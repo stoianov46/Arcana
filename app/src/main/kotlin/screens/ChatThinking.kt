@@ -198,33 +198,6 @@ internal fun thinkingSegment(app: AppContext, plain: Boolean): StatusSegment {
 /** The most rows (frame included) the thinking strip takes while a dialog is open; the dialog gives up as many lines. */
 internal const val DIALOG_STRIP_MAX = 6
 
-/** The thinking pane's size range in percent of the main axis (`[` `]` step 5; the same as the Settings stepper). */
-internal const val THINKING_MIN = 10
-
-internal const val THINKING_MAX = 90
-
-/** One docked column: its [side], its [width] in columns and what it draws. */
-internal class DockColumn(val side: String, val width: Int, val content: @Composable () -> Unit)
-
-/** Where the thinking pane goes and how big: [size] is its text rows for "top" and "bottom", its whole width in columns for "left" and "right". */
-internal class ThinkingPaneLayout(val placement: String, val size: Int)
-
-/**
- * The pane's place for a [width] x [height] content area, or null when it does not fit. [blockRows] is the height the conversation has when there is no pane
- * (its frame and status row included): the strip takes [percent] of it, and the conversation keeps at least 5 rows. A column takes [percent] of [width]
- * and leaves the conversation at least 40 columns; a window under 80 columns or 16 rows has no side column, so the pane goes to the bottom there.
- */
-internal fun thinkingPaneLayout(placement: String, percent: Int, width: Int, height: Int, blockRows: Int, dialog: Boolean = false): ThinkingPaneLayout? {
-    val p = percent.coerceIn(10, 90)
-    if ((placement == "left" || placement == "right") && width >= 80 && height >= 16) {
-        return ThinkingPaneLayout(placement, (width * p / 100).coerceIn(24, width - 41))
-    }
-    if (height < 26) return null
-    // a dialog takes most of the window: the strip then stays at a few rows (its text rows are 2 to 4) instead of going away with the conversation's room
-    if (dialog) return ThinkingPaneLayout(if (placement == "top") "top" else "bottom", ((blockRows * p / 100).coerceIn(4, DIALOG_STRIP_MAX)) - 2)
-    val outer = (blockRows * p / 100).coerceAtMost(blockRows - 2 - 5 - 2)
-    return if (outer < 4) null else ThinkingPaneLayout(if (placement == "top") "top" else "bottom", outer - 2)
-}
 
 /**
  * What the thinking pane says while a reply runs and no thoughts have come yet: not a generic "waiting", but what is true for THIS message. The level is the one the message was
@@ -262,7 +235,7 @@ internal fun ThinkingPane(app: AppContext, gen: Generation, chat: ChatSession, r
     val width = panelWidth()
     val wrapped = if (text.isEmpty()) emptyList() else wrapWords(sanitizeForTerminal(text), width)
     val shown = wrapped.takeLast(rows)
-    Panel("Thinking · $model" + thinkTitleWord(app, chat, running) + (if (running) " · live" else "") + (if (text.isEmpty()) "" else " · ${UsageStats.compact((if (running) maxOf(gen.liveThinkingChars, text.length) else text.length).toLong())} characters")) {
+    Panel("Thinking · $model" + thinkTitleWord(app, chat, running) + (if (running) " · live" else "") + (if (text.isEmpty()) "" else " · ${UsageStats.compact((if (running) maxOf(gen.liveThinkingChars, text.length) else text.length).toLong())} characters"), modifier, accent = Palette.Muted) {
         // nothing to show yet: say so, wrapped to the pane (a side column is narrow)
         val empty = if (shown.isNotEmpty()) emptyList() else wrapWords(if (running) thinkingWaitText(app, gen, model) else "The thoughts of a reasoning model appear here while it works.", width)
         for (i in 0 until rows) {

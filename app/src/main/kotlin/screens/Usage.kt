@@ -34,9 +34,18 @@ import java.util.Locale
 
 private enum class Period(val title: String) { Session("This session"), Today("Today"), Week("7 days"), Month("30 days"), All("All time") }
 
-private enum class Page(val title: String) { Overview("Overview"), Breakdown("Breakdown"), Team("Orchestration"), Tools("Tools"), Recent("Recent replies") }
+private enum class Page(val title: String) { Overview("Overview"), Breakdown("Breakdown"), Team("Orchestration"), Tools("Tools"), Recent("Recent replies"), Traces("Traces") }
 
 private const val DAY = 86_400_000L
+
+/** When [period] starts. */
+private fun periodStart(period: Period, sessionStart: Long): Long = when (period) {
+    Period.Session -> sessionStart
+    Period.Today -> UsageStats.startOfToday()
+    Period.Week -> UsageStats.startOfToday() - 6 * DAY
+    Period.Month -> UsageStats.startOfToday() - 29 * DAY
+    Period.All -> 0L
+}
 
 @Composable
 fun UsageScreen(app: AppContext) {
@@ -47,9 +56,19 @@ fun UsageScreen(app: AppContext) {
     val teamOutput = remember { OutputState().also { it.showTop() } }
     val scroll = rememberScrollState()
     var notice by remember { mutableStateOf<Notice?>(null) }
+    // the Traces page: the turns of every kept chat (newest first), and one turn's tree after Enter
+    val tracesView = remember { TracesState() }
+    val traceList = remember(page, period, app.chat.traces.size) {
+        if (page != Page.Traces) emptyList()
+        else runCatching { com.arcana.brain.core.TraceStore(app.chat.store.dir.resolve(com.arcana.brain.core.TraceStore.FOLDER)).recent(500) }.getOrDefault(emptyList())
+            .filter { it.start >= periodStart(period, app.sessionStart) }
+    }
+    val chatTitles = remember(page) { if (page != Page.Traces) emptyMap() else runCatching { app.chat.store.list().associate { it.id to it.title } }.getOrDefault(emptyMap()) }
 
     FocusMode(confirmClear)
-    if (confirmClear) Hints("y  clear history", "any other key  keep") else Hints("←→  period", "Tab  page", "↑↓  scroll", "c  clear history")
+    if (confirmClear) Hints("y  clear history", "any other key  keep")
+    else if (page == Page.Traces) (if (tracesView.reading) Hints("↑↓  scroll", "c  copy as Markdown", "e  write to a file", "Esc  back to the turns") else Hints("←→  period", "Tab  page", "↑↓  choose", "Enter  the turn's tree", "c  copy", "e  write to a file"))
+    else Hints("←→  period", "Tab  page", "↑↓  scroll", "c  clear history")
 
     KeyHandler { key ->
         when {
@@ -61,6 +80,13 @@ fun UsageScreen(app: AppContext) {
                 confirmClear = false
                 true
             }
+            // the Traces page: its own list keys; ← and → still change the period while the list is shown
+            page == Page.Traces && (tracesView.reading || (key != Key.Left && key != Key.Right)) && key != Key.Tab && key != Key.BackTab &&
+                tracesView.handle(key, traceList) { t, what ->
+                    val title = chatTitles[t.chat].orEmpty()
+                    notice = if (what == 'c') Notice(if (com.idea.ink.input.Clipboard.writeText(com.arcana.brain.core.TraceFormat.markdown(t, title))) "Copied turn ${t.turn} as Markdown." else "Could not reach the clipboard.")
+                    else runCatching { exportTrace(t, title) }.fold({ Notice("Turn ${t.turn} written to ${it.toString().replace(System.getProperty("user.home"), "~")}") }, { Notice("Could not write the trace: ${it.message}", isError = true) })
+                } -> true
             key == Key.Left -> { period = Period.entries[(period.ordinal - 1).mod(Period.entries.size)]; teamOutput.showTop(); true }
             key == Key.Right -> { period = Period.entries[(period.ordinal + 1).mod(Period.entries.size)]; teamOutput.showTop(); true }
             key == Key.Tab -> { page = Page.entries[(page.ordinal + 1).mod(Page.entries.size)]; scroll.reset(); teamOutput.showTop(); true }
@@ -124,6 +150,14 @@ fun UsageScreen(app: AppContext) {
                 Period.All -> 0L
             }
             when (page) {
+                Page.Traces -> {
+                    val t = tracesView.picked(traceList)
+                    if (tracesView.reading && t != null) Panel("Turn ${t.turn} · ${chatTitles[t.chat] ?: "a deleted chat"} · ${relativeTime(t.start)}", accent = Palette.Blue) {
+                        TraceTreeView(t, tracesView.output, room - 2, app.config.plainGlyphs)
+                    } else Panel("${traceList.size} turns · every kept chat · newest first · r rounds · t tool calls · ! problems", accent = Palette.Blue) {
+                        TracesList(traceList, tracesView.index, (room - 4).coerceAtLeast(3)) { chatTitles[it.chat]?.take(24) ?: "deleted chat" }
+                    }
+                }
                 Page.Tools -> ToolsPanel(toolRecords, scroll)
                 Page.Team -> TeamPage(TeamStatsBuilder.build(records, TeamStatsBuilder.since(app.events.toList(), since), app.config.estPriceIn, app.config.estPriceOut), teamOutput, room, app.config.plainGlyphs, app.config.estPriceIn, app.config.estPriceOut)
                 else -> Dashboard(period, page, records, all, room, scroll)
@@ -507,11 +541,12 @@ private fun ToolsPanel(records: List<ToolUseRecord>, scroll: ScrollState) {
                     if (m.errors > 0) Label(" ✕${m.errors}", color = Palette.Red)
                     if (m.unknown > 0) Label(" ?${m.unknown} unknown tool", color = Palette.Warn)
                     if (m.malformed > 0) Label(" ⚠${m.malformed} malformed", color = Palette.Warn)
+                    if (m.invalid > 0) Label(" ≠${m.invalid} bad arguments", color = Palette.Warn)
                     if (m.denied > 0) Label(" ⊘${m.denied}", color = Palette.Muted)
                 }
             }
         }
-        Hint("≈ tokens: what the results added to the conversation (4 characters ≈ 1 token). ×calls · average time · ✕ failed · ⊘ denied. By model: the share of its calls that worked (denials not counted) · ? a tool that does not exist · ⚠ a call Ollama could not read.")
+        Hint("≈ tokens: what the results added to the conversation (4 characters ≈ 1 token). ×calls · average time · ✕ failed · ⊘ denied. By model: the share of its calls that worked (denials not counted) · ? a tool that does not exist · ⚠ a call Ollama could not read · ≠ arguments that did not fit the tool (nothing ran).")
     }
 }
 

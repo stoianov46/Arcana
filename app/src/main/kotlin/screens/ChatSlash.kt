@@ -138,7 +138,10 @@ internal val SlashCommands = listOf(
     SlashItem("/artifacts", "Files and notes the model wrote or changed in this chat", false),
     SlashItem("/context", "Context inspector: what the model was sent with the last request, part by part (system prompt, memory, tools, excerpts, history)", false),
     SlashItem("/thinking", "Thoughts pane: watch the model's thoughts under the conversation (toggle; not the effort, see /effort)", false),
-    SlashItem("/status", "Status pane: model, sampling (editable) and context window in a right-side column (toggle; { wider, } narrower, off at the smallest)", false),
+    SlashItem("/status", "Status pane: model, sampling (editable) and context window in a column (toggle; its side resizes with { } on the right, ] [ on the left)", false),
+    SlashItem("/trace", "Trace pane: the turn under way as a tree of rounds, tool calls, waits and helpers with times and tokens (toggle; Ctrl+T switches tabs)", false),
+    SlashItem("/traces", "Every turn of this chat as a tree with times; copy or export one as Markdown", false),
+    SlashItem("/pane", "Move a pane (thinking, status, trace) to another slot, or to its next one; Ctrl+L moves the last used pane", false, usage = "e.g. /pane trace bottom   or   /pane status   (alone it lists the panes and slots)"),
     SlashItem("/append", "Add the last answer to a note", false),
     SlashItem("/replace", "Replace a note with the last answer", false),
     SlashItem("/clear", "Erase this chat", false),
@@ -162,6 +165,7 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/skills" -> if (config.skillsEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/thinking" -> if (config.thinkingPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/roles" -> if (config.skillRolesEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/flow" -> if (config.flow == Flow.OFF) "OFF" to Palette.Dim else config.flow.uppercase() to Palette.Green
@@ -195,8 +199,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/model" to "switch the chat model: pick from the installed ones, /model name switches at once, --retry runs your last message again on it",
         "/effort" to "reasoning effort for the next message: pick from what the model offers (Ctrl+G; /effort xhigh sets it directly)",
         "/sampling" to "temperature, top P, top K, min P and the penalties: model defaults or your values (Ctrl+R)",
-        "/thinking" to "thoughts pane under the conversation ([ and ] also switch it on and off and resize it)",
-        "/status" to "status pane: model, sampling options (Ctrl+R edits them in it) and context window in a right-side column ({ wider and on, } narrower and off)",
+        "/thinking" to "thoughts pane beside the conversation (its side resizes with its keys: ] [ left, { } right, ( ) bottom, < > top)",
+        "/status" to "status pane: model, sampling options (Ctrl+R edits them in it) and context window in a column ({ } resize the right side, ] [ the left)",
         "/mode" to "tools: ask, auto, plan",
         "/tools" to "tools on or off",
         "/autorun" to "shell commands without asking",
@@ -231,6 +235,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "Esc" to "cancel the reply (asks first)",
         Shortcuts.label("Ctrl+G") to "reasoning effort: choose what the model offers (off, low, medium, xhigh…) for the next message",
         Shortcuts.label("Ctrl+R") to "sampling: temperature, top P, top K, min P, penalties (model defaults or your values)",
+        Shortcuts.label("Ctrl+T") to "the next tab of a docked pane slot that holds several panes (thinking, status, trace)",
+        Shortcuts.label("Ctrl+L") to "move the last used pane to its next slot (/pane picks the pane and the slot)",
         "↑↓" to "scroll while it writes",
     )),
     com.arcana.brain.app.navigation.KeySection("Browsing (Esc from the field)", listOf(
@@ -247,5 +253,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/note, /image" to "attach a note, a file or picture",
         "/artifacts" to "files and notes written in this chat",
         "/context" to "what the model was sent, part by part",
+        "/trace" to "trace pane: the turn under way as a tree (rounds, tool calls, waits for you, helpers, guards) with times and tokens",
+        "/traces" to "every turn of this chat as a tree; c copies one as Markdown, e writes it to a file",
+        "/pane" to "move a pane to a slot: /pane trace bottom, /pane status right-bottom; /pane trace alone: its next slot",
     )),
 )

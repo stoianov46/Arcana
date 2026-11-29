@@ -222,7 +222,17 @@ class AppContext(
         val record = UsageRecord(System.currentTimeMillis(), feature, model, chunk.promptTokens, chunk.completionTokens, chunk.totalMillis)
         usage += record
         runCatching { usageStore.append(record) }
+        usageObserver?.invoke(feature, chunk, model)
     }
+
+    /** The pane shown in each dock slot that holds several (Ctrl+T switches; see screens/Docks.kt): kept while Arcana runs, not saved. */
+    val paneTabs = androidx.compose.runtime.mutableStateMapOf<com.idea.ink.layout.Slot, String>()
+
+    /** The pane used last (switched on, shown with Ctrl+T, moved): the one Ctrl+L moves. Kept while Arcana runs. */
+    var focusPane: String? = null
+
+    /** Told about every request recorded above: the chat's turn trace gives a helper model's tokens to its span (see ChatTrace.kt). */
+    var usageObserver: ((feature: String, chunk: ChatChunk, model: String) -> Unit)? = null
 
     /** Clears the files of a [com.arcana.brain.core.StorageArea] (only those older than [olderThanDays] when it is above 0) and what is kept in memory for it; returns how many files went. */
     fun clearStorage(area: com.arcana.brain.core.StorageArea, olderThanDays: Int = 0): Int {

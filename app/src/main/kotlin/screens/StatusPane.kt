@@ -36,29 +36,9 @@ import com.jakewharton.mosaic.ui.TextStyle
 /*
  * The status pane: a column on the right of the Chat conversation that gathers what shapes the answers, in three sections: Model (its name, where it runs), Sampling (every option as
  * a value and a small slider, editable in place with Ctrl+R) and Context (how full the window is, drawn as ▰▰▰▰▰▰▰▱▱▱, and the compaction state: where auto-compact starts, how much room is
- * left before it, a summary being written). `{` makes it wider (and switches it on), `}` narrower (and, at the smallest size, off): the keys point the way the column's left edge moves.
+ * left before it, a summary being written). Its side's size keys are the dock's (`{` `}` on the right, `]` `[` on the left; see Docks.kt).
  */
 
-/** What `{` / `}` do to the pane: whether it is on, its width in percent, and what to tell the user (empty = nothing). */
-internal class PaneStep(val on: Boolean, val percent: Int, val message: String)
-
-/**
- * `{` (wider = true) switches the pane on when it is off, then widens it by 5 % up to [THINKING_MAX]; `}` narrows it by 5 % and, at [THINKING_MIN], switches it off. `}` does nothing while it is off.
- * The messages name the keys of the dock: on the left the keys swap (`}` points right, the way the pane's right edge moves).
- */
-internal fun statusPaneStep(on: Boolean, percent: Int, wider: Boolean, left: Boolean = false): PaneStep {
-    val w = if (left) '}' else '{'
-    val n = if (left) '{' else '}'
-    val now = percent.coerceIn(THINKING_MIN, THINKING_MAX)
-    if (!on) {
-        if (!wider) return PaneStep(false, now, "")
-        return PaneStep(true, now, "Status pane on at $now % ($w wider, $n narrower, step 5 %; $n at $THINKING_MIN % hides it).")
-    }
-    if (wider && now >= THINKING_MAX) return PaneStep(true, now, "The status pane is already at its widest: $now %.")
-    if (!wider && now <= THINKING_MIN) return PaneStep(false, THINKING_MIN, "Status pane off ($w turns it on again at $THINKING_MIN %).")
-    val next = (if (wider) (now / 5 + 1) * 5 else ((now + 4) / 5 - 1) * 5).coerceIn(THINKING_MIN, THINKING_MAX)
-    return PaneStep(true, next, "Status pane: $next % ($w wider, $n narrower, step 5 %; $n at $THINKING_MIN % hides it).")
-}
 
 /** How many of [cells] a slider fills for [value] inside [min]..[max]: none at the minimum, at least one for anything above it, all at the maximum. */
 internal fun sliderCells(value: Double, min: Double, max: Double, cells: Int): Int {
@@ -116,7 +96,7 @@ internal fun contextColor(share: Double): Color = when {
 }
 
 /** Where the thinking pane can go: a strip under or over the conversation, or a column on a side. */
-internal val THINKING_PLACES = listOf("bottom", "top", "left", "right")
+internal val THINKING_PLACES = Docks.places(PaneId.Thinking).map { it.id }
 
 /** The rows of the pane that can be selected, top to bottom: model, sampling mode and options, thinking, then the context settings. */
 internal object PaneRows {
@@ -213,13 +193,13 @@ class PaneEditor {
         notice = Notice(if (custom) "Sampling: model defaults, nothing is sent" else "Sampling: custom, your values are sent")
     }
 
-    /** Moves a pane to [side] (the thinking pane also to the top or bottom strip); a side another pane holds is refused with the reason. */
-    private fun dock(app: AppContext, id: PaneId, side: String) {
-        val c = app.config
-        val refused = if (Docks.enabled(c, id)) Docks.refusal(c, id, side) else null
-        if (refused != null) return run { notice = Notice(refused, isError = true) }
-        app.update(if (id == PaneId.Status) c.copy(statusPanePlacement = side) else c.copy(thinkingPanePlacement = side))
-        notice = Notice("${id.title.replaceFirstChar { it.uppercase() }}: ${side}")
+    /** Moves a pane to [slot] (the status pane only to a column); a slot another pane holds is shared as tabs. */
+    private fun dock(app: AppContext, id: PaneId, slot: String) {
+        val to = com.idea.ink.layout.Slot.of(slot, Docks.placement(app.config, id))
+        Docks.refusal(id, to)?.let { return run { notice = Notice(it, isError = true) } }
+        app.update(Docks.withPlacement(app.config, id, to))
+        app.paneTabs[to] = id.id
+        notice = Notice("${id.title.replaceFirstChar { it.uppercase() }}: ${to.title.lowercase()}")
     }
 
     private fun change(app: AppContext, dir: Int) {
@@ -232,8 +212,8 @@ class PaneEditor {
                 app.update(c.copy(model = next))
                 notice = Notice("Model $next (${models.indexOf(next) + 1} of ${models.size})")
             }
-            index == PaneRows.DOCK -> dock(app, PaneId.Status, nextChoice(Docks.SIDES, c.statusPanePlacement, dir))
-            index == PaneRows.PLACE -> dock(app, PaneId.Thinking, nextChoice(THINKING_PLACES, c.thinkingPanePlacement, dir))
+            index == PaneRows.DOCK -> dock(app, PaneId.Status, nextChoice(Docks.places(PaneId.Status).map { it.id }, Docks.placement(c, PaneId.Status).id, dir))
+            index == PaneRows.PLACE -> dock(app, PaneId.Thinking, nextChoice(THINKING_PLACES, Docks.placement(c, PaneId.Thinking).id, dir))
             index == PaneRows.MODE -> toggleMode(app)
             p != null -> {
                 val now = Sampling.step(Sampling.toCustom(c, app.modelParameters), p, dir, app.modelParameters)
@@ -248,9 +228,8 @@ class PaneEditor {
             }
             index == PaneRows.VIEW -> { val n = nextChoice(THINKING_VIEW_CHOICES, c.thinkingView, dir); app.update(c.copy(thinkingView = n)); notice = Notice("Thinking in Chat: $n") }
             index == PaneRows.PANE -> {
-                val refused = if (c.thinkingPane) null else Docks.refusal(c, PaneId.Thinking)
-                if (refused != null) notice = Notice(refused, isError = true)
-                else { app.update(c.copy(thinkingPane = !c.thinkingPane)); notice = Notice("Thinking pane ${if (c.thinkingPane) "off" else "on"}") }
+                if (!c.thinkingPane) app.paneTabs[Docks.placement(c, PaneId.Thinking)] = PaneId.Thinking.id
+                app.update(c.copy(thinkingPane = !c.thinkingPane)); notice = Notice("Thinking pane ${if (c.thinkingPane) "off" else "on"}")
             }
             index == PaneRows.WINDOW -> { val n = nextChoice(WINDOW_CHOICES, c.contextTokens, dir); app.update(c.copy(contextTokens = n)); notice = Notice("Context window ${windowLabel(n)}") }
             index == PaneRows.AUTO -> { val n = nextChoice(AUTO_COMPACT_CHOICES, c.autoCompactPercent, dir); app.update(c.copy(autoCompactPercent = n)); notice = Notice("Auto-compact ${autoCompactLabel(n).lowercase()}") }
@@ -388,7 +367,7 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
             Label(if (modelSelected) "» " else "", color = Palette.Accent)
             model.parts.forEachIndexed { i, part -> Label(if (i == 0 && !modelSelected) part.text.trim() else part.text.trim() + " ", color = part.color, background = if (modelSelected && i == 0) Palette.Selected else part.background, textStyle = if (part.bold) TextStyle.Bold else TextStyle.Unspecified) }
         }
-        ValueRow("Side", c.statusPanePlacement.replaceFirstChar { it.uppercase() }, focused && d.index == PaneRows.DOCK)
+        ValueRow("Slot", Docks.placement(c, PaneId.Status).title, focused && d.index == PaneRows.DOCK)
         if (modelSelected) {
             val models = (app.connection as? Connection.Online)?.models ?: (app.connection as? Connection.ModelMissing)?.models.orEmpty()
             Label(if (models.isEmpty()) "  no models known" else "  ←→ choose · ${models.indexOf(c.model) + 1} of ${models.size}", color = Palette.Dim)
@@ -457,7 +436,7 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
             }
             if (PaneRows.VIEW in shown) ValueRow("In chat", c.thinkingView.replaceFirstChar { it.uppercase() }, focused && d.index == PaneRows.VIEW)
             if (PaneRows.PANE in shown) ValueRow("Pane", if (c.thinkingPane) "On" else "Off", focused && d.index == PaneRows.PANE, if (c.thinkingPane) (Palette.StatusAccent ?: Palette.Green) else Palette.Muted)
-            if (PaneRows.PLACE in shown) ValueRow("Side", c.thinkingPanePlacement.replaceFirstChar { it.uppercase() }, focused && d.index == PaneRows.PLACE)
+            if (PaneRows.PLACE in shown) ValueRow("Slot", Docks.placement(c, PaneId.Thinking).title, focused && d.index == PaneRows.PLACE)
             if (!tight) VGap()
         }
 
@@ -518,7 +497,7 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
         if (focused) Label(if (tight) "↑↓ ←→ Enter m r Esc" else "↑↓ move  ←→ change  Enter type  m mode  r reset  Esc done", color = Palette.Dim, wrap = true)
         else if (!tight) {
             Label("Ctrl+R  edit the values", color = Palette.Dim)
-            Label("{ wider  } narrower", color = Palette.Dim)
+            Label(Docks.KEYS.getValue(Docks.placement(app.config, PaneId.Status).dock).let { (w, n) -> "$w wider  $n narrower (the side)" }, color = Palette.Dim)
         }
     }
 }

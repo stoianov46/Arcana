@@ -117,7 +117,7 @@ internal const val MaxNotes = 5
 /** How many queued messages are listed above the message field; the rest are counted. */
 internal const val QUEUE_SHOWN = 3
 
-internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Model }
+internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model }
 
 /** What happens to the last answer when it is sent to an existing note. */
 internal enum class Target(val verb: String) { Append("Append"), Replace("Replace") }
@@ -145,7 +145,9 @@ fun ChatScreen(app: AppContext) {
     val sampling = remember { SamplingDialog() }
     val paneEditor = remember { PaneEditor() }
     // with the status pane on screen, Ctrl+R edits the sampling in the pane itself instead of opening the full dialog
-    val statusFits = Docks.sideOf(app.config, PaneId.Status) != null && LocalContentWidth.current >= 80
+    val contentWidth = LocalContentWidth.current
+    val contentHeight = LocalContentHeight.current
+    val statusFits = Docks.plan(app.config, contentWidth, contentHeight, contentHeight, app.paneTabs).showing(PaneId.Status.id) != null
     var thinkChoices by remember { mutableStateOf(emptyList<ThinkChoice>()) }
     val notePicker = remember { PickerState() }
     val input = chat.input
@@ -153,6 +155,8 @@ fun ChatScreen(app: AppContext) {
     val artifactsDialog = remember { ArtifactsState() }
     // the context inspector: the part chosen, and the scroll of the part opened with Enter
     val inspector = remember { ContextInspectorState() }
+    // /traces: every turn of the chat, and one turn's tree
+    val tracesView = remember { TracesState() }
     // Chat opens with the field NOT focused (browsing): j/k/g/s and the number keys are shortcuts until Enter starts typing; Esc leaves the field again.
     var browsing by remember { mutableStateOf(true) }
     var past by remember { mutableStateOf<List<StoredChat>>(emptyList()) }
@@ -308,52 +312,96 @@ fun ChatScreen(app: AppContext) {
         else { inspector.open(); mode = ChatMode.Context }
     }
 
+    /** The keys of [dock] for a message: `{ larger, } smaller`. */
+    fun sideKeys(dock: com.idea.ink.layout.Dock) = Docks.KEYS.getValue(dock).let { (w, n) -> "$w larger, $n smaller" }
+
+    /** The footer's pane keys: the size keys of each side that holds a pane (`{ }  right side`), `Ctrl+T` when a slot has tabs, `Ctrl+L` when a pane is on. */
+    fun paneHints(): Array<String> {
+        val c = app.config
+        val sides = com.idea.ink.layout.Dock.entries.filter { Docks.panesOn(c, it).isNotEmpty() }.map { d -> Docks.KEYS.getValue(d).let { (w, n) -> "$w $n  ${d.id} side" } }
+        val tabs = PaneId.entries.filter { Docks.enabled(c, it) && Docks.placement(c, it).dock !in Docks.hidden(c) }.groupBy { Docks.placement(c, it) }.any { it.value.size > 1 }
+        return (sides + listOfNotNull("Ctrl+T  tab".takeIf { tabs }, "Ctrl+L  move pane".takeIf { sides.isNotEmpty() })).toTypedArray()
+    }
+
+    /** A pane switched on comes to the front of its slot (it may share the slot with others as tabs). */
+    fun showPane(id: PaneId) {
+        val slot = Docks.placement(app.config, id)
+        app.paneTabs[slot] = id.id
+        app.focusPane = id.id
+        // a pane switched on (or moved) onto a folded side unfolds it, or it would not be seen
+        if (slot.dock in Docks.hidden(app.config)) app.update(Docks.withHidden(app.config, slot.dock, false))
+    }
+
+    /**
+     * Ctrl+L / `/pane`: moves a pane to [to], or to its next slot (the status pane only through the columns); a pane that is off is switched on there. Without [id], the pane
+     * used last (switched on, shown with Ctrl+T, moved) is moved, else the first one that is on.
+     */
+    fun movePane(id: PaneId? = null, to: com.idea.ink.layout.Slot? = null) {
+        val c = app.config
+        val pane = id ?: PaneId.of(app.focusPane.orEmpty())?.takeIf { Docks.enabled(c, it) } ?: PaneId.entries.firstOrNull { Docks.enabled(c, it) }
+            ?: return toast("No pane is on to move. Switch one on: /thinking, /status or /trace (or /pane trace bottom: on, in that slot).")
+        val places = Docks.places(pane)
+        val now = Docks.placement(c, pane)
+        val target = to ?: places[(places.indexOf(now) + 1) % places.size]
+        Docks.refusal(pane, target)?.let { return toast(it, error = true) }
+        app.update(Docks.withHidden(Docks.withEnabled(Docks.withPlacement(c, pane, target), pane, true), target.dock, false))
+        app.paneTabs[target] = pane.id
+        app.focusPane = pane.id
+        val next = places[(places.indexOf(target) + 1) % places.size]
+        toast("${pane.tab} pane → ${target.title}. Ctrl+L again: ${next.title}. To move another pane: /pane ${PaneId.entries.first { it != pane }.id} (or show it with Ctrl+T first).")
+    }
+
+    /** `/pane`: `/pane trace` moves it to its next slot, `/pane trace bottom` to that slot (and switches it on); alone it lists the panes and their slots. */
+    fun runPane(args: String) {
+        val words = args.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return toast("Panes: " + PaneId.entries.joinToString(" · ") { "${it.id} ${if (Docks.enabled(app.config, it)) Docks.placement(app.config, it).title.lowercase() else "off"}" } + ". /pane <thinking|status|trace> [slot]; slots: " + com.idea.ink.layout.Slot.entries.joinToString(", ") { it.id } + ". Ctrl+L moves the last used pane to its next slot.")
+        val pane = PaneId.of(words[0]) ?: return toast("No pane called “${words[0]}”: thinking, status or trace.", error = true)
+        val slot = words.drop(1).joinToString("-").takeIf { it.isNotEmpty() }?.let { w -> com.idea.ink.layout.Slot.entries.firstOrNull { it.id == w } ?: com.idea.ink.layout.Slot.of(w, com.idea.ink.layout.Slot.Top).takeIf { w in listOf("left-top", "right-top", "bottom-left", "top-left", "top") } ?: return toast("No slot called “$w”: " + com.idea.ink.layout.Slot.entries.joinToString(", ") { it.id } + ".", error = true) }
+        movePane(pane, slot)
+    }
+
     fun toggleThinkingPane() {
         val on = !app.config.thinkingPane
-        if (on) Docks.refusal(app.config, PaneId.Thinking)?.let { return toast(it, error = true) }
+        if (on) showPane(PaneId.Thinking)
         app.update(app.config.copy(thinkingPane = on))
-        toast(if (on) "Thinking pane on: it follows the model's thoughts under the conversation ([ and ] change its size and hide it; needs a model that can think and a terminal at least 26 rows tall)." else "Thinking pane off.")
+        toast(if (on) "Thinking pane on (${Docks.placement(app.config, PaneId.Thinking).title.lowercase()}): it follows the model's thoughts (${sideKeys(Docks.placement(app.config, PaneId.Thinking).dock)} size its side; needs a model that can think)." else "Thinking pane off.")
     }
 
     fun toggleStatusPane() {
         val on = !app.config.statusPane
-        if (on) Docks.refusal(app.config, PaneId.Status)?.let { return toast(it, error = true) }
+        if (on) showPane(PaneId.Status)
         app.update(app.config.copy(statusPane = on))
-        val left = app.config.statusPanePlacement == Docks.LEFT
-        toast(if (on) "Status pane on: the model, sampling options and context window in a ${app.config.statusPanePlacement}-side column (${if (left) "} wider, { narrower" else "{ wider, } narrower"} and off; Ctrl+R edits the sampling in it)." else "Status pane off.")
+        toast(if (on) "Status pane on: the model, sampling options and context window in a column (${Docks.placement(app.config, PaneId.Status).title.lowercase()}; ${sideKeys(Docks.placement(app.config, PaneId.Status).dock)} size its side; Ctrl+R edits the sampling in it)." else "Status pane off.")
+    }
+
+    fun toggleTracePane() {
+        val on = !app.config.tracePane
+        if (on) showPane(PaneId.Trace)
+        app.update(app.config.copy(tracePane = on))
+        toast(if (on) "Trace pane on (${Docks.placement(app.config, PaneId.Trace).title.lowercase()}): the turn under way as a tree of rounds, tool calls and waits, with times and tokens. /traces opens every turn of this chat; panes in one slot are tabs (Ctrl+T)." else "Trace pane off.")
+    }
+
+    /** Ctrl+T: the next tab of the box that holds several panes (only one can, with three panes); says how to get tabs when none does. */
+    fun nextPaneTab() {
+        val plan = Docks.plan(app.config, contentWidth, contentHeight, contentHeight, app.paneTabs)
+        val box = plan.boxes.firstOrNull { it.tabs.size > 1 } ?: return toast("Ctrl+T switches between panes that share a slot, and none do now. Put two panes in one slot in Settings → Console (or switch more on: /thinking, /status, /trace).")
+        val next = box.tabs[(box.tabs.indexOf(box.active) + 1) % box.tabs.size]
+        app.paneTabs[box.slot] = next
+        app.focusPane = next
+        // the slot as the user set it, so the choice stays when the split comes back
+        PaneId.of(next)?.let { app.paneTabs[Docks.placement(app.config, it)] = next }
     }
 
     /**
-     * `]` / `[` (empty field or browsing): the one pair of keys for the pane. `]` switches it on when it is off, then makes it 5 % larger (up to [THINKING_MAX]);
-     * `[` makes it 5 % smaller and, at [THINKING_MIN], switches it off. The same 5 % step and the same 10 to 90 % range as Settings → Console → Thinking pane size
-     * and as the Library's list width. `/thinking` and Settings switch the pane too.
+     * A side's size key (empty field or browsing): `]` / `[` the left side, `{` / `}` the right, `(` / `)` the bottom, `<` / `>` the top. The size belongs to the side, whatever panes
+     * it holds; at the smallest size the smaller key folds the side away (its panes stay on) and the larger key brings it back. The rules are in [Docks.sideStep].
      */
-    fun stepThinkingPane(larger: Boolean) {
-        val now = app.config.thinkingPanePercent.coerceIn(THINKING_MIN, THINKING_MAX)
-        if (!app.config.thinkingPane) {
-            if (!larger) return
-            Docks.refusal(app.config, PaneId.Thinking)?.let { return toast(it, error = true) }
-            app.update(app.config.copy(thinkingPane = true, thinkingPanePercent = now))
-            return toast("Thinking pane on at $now % ([ smaller, ] larger, step 5 %; [ at $THINKING_MIN % hides it; needs a model that can think and a terminal at least 26 rows tall).")
-        }
-        if (larger && now >= THINKING_MAX) return toast("The thinking pane is already at its largest: $now %.")
-        if (!larger && now <= THINKING_MIN) {
-            app.update(app.config.copy(thinkingPane = false, thinkingPanePercent = THINKING_MIN))
-            return toast("Thinking pane off (] turns it on again at $THINKING_MIN %).")
-        }
-        val next = if (larger) (now / 5 + 1) * 5 else ((now + 4) / 5 - 1) * 5
-        app.update(app.config.copy(thinkingPanePercent = next.coerceIn(THINKING_MIN, THINKING_MAX)))
-        toast("Thinking pane: ${next.coerceIn(THINKING_MIN, THINKING_MAX)} % ([ smaller, ] larger, step 5 %; [ at $THINKING_MIN % hides it).")
-    }
-
-    /**
-     * `{` / `}` (empty field or browsing): the status pane's keys. The pane is on the right, so the keys point the way its left edge moves: `{` makes it wider (and switches it on when it is
-     * off), `}` narrower and, at [THINKING_MIN], off. The 5 % step and the 10 to 90 % range are the thinking pane's. The rules are in [statusPaneStep].
-     */
-    fun stepStatusPane(wider: Boolean) {
-        if (!app.config.statusPane && wider) Docks.refusal(app.config, PaneId.Status)?.let { return toast(it, error = true) }
-        val step = statusPaneStep(app.config.statusPane, app.config.statusPanePercent, wider, left = app.config.statusPanePlacement == Docks.LEFT)
-        if (step.on != app.config.statusPane || step.percent != app.config.statusPanePercent) app.update(app.config.copy(statusPane = step.on, statusPanePercent = step.percent))
+    fun stepSide(dock: com.idea.ink.layout.Dock, larger: Boolean) {
+        val c = app.config
+        // the strips' share is of the conversation's rows, about the window less the field and bars
+        val step = Docks.sideStep(dock, Docks.sidePercent(c, dock), dock in Docks.hidden(c), larger, Docks.floorPercent(dock, contentWidth, (contentHeight - 12).coerceAtLeast(8)))
+        val next = Docks.withHidden(Docks.withSidePercent(c, dock, step.percent), dock, step.hidden)
+        if (next != c) app.update(next)
         if (step.message.isNotEmpty()) toast(step.message)
     }
 
@@ -535,7 +583,7 @@ fun ChatScreen(app: AppContext) {
 
     fun runCommand(command: String, args: String = "") {
         // text after a command is only meaningful for these; anywhere else say so instead of guessing
-        if (args.isNotEmpty() && command !in setOf("/oracul", "/compare", "/revise", "/flow", "/goal", "/memory", "/effort", "/think", "/sampling", "/model")) return toast("$command takes no text after it. Type just $command.", error = true)
+        if (args.isNotEmpty() && command !in setOf("/oracul", "/compare", "/revise", "/flow", "/goal", "/memory", "/effort", "/think", "/sampling", "/model", "/pane")) return toast("$command takes no text after it. Type just $command.", error = true)
         when (command) {
             "/new" -> startNew()
             "/history" -> openHistory()
@@ -554,6 +602,9 @@ fun ChatScreen(app: AppContext) {
             "/helpers" -> { val on = !app.config.oraculEnabled; app.update(app.config.copy(oraculEnabled = on)); toast(if (on) "Helper models on." else "Helper models off: only ${app.config.model} works (skill roles are separate: /roles).") }
             "/roles" -> { val on = !app.config.skillRolesEnabled; app.update(app.config.copy(skillRolesEnabled = on)); toast(if (on) "Skill roles on: skills use the worker, planner and reviewer they name." else "Skill roles off: a skill is run by ${app.config.model} alone.") }
             "/context" -> openContext()
+            "/trace" -> toggleTracePane()
+            "/pane" -> runPane(args)
+            "/traces" -> { tracesView.open(); mode = ChatMode.Traces }
             "/artifacts" -> if (chat.artifacts.isEmpty()) toast("Nothing written or changed in this chat yet.") else { artifactsDialog.index = 0; mode = ChatMode.Artifacts }
             "/goal" -> runGoal(args)
             "/mode" -> cycleMode()
@@ -633,6 +684,9 @@ fun ChatScreen(app: AppContext) {
             Command(if (app.config.chatUseVault) "Answer from my vault: turn off" else "Answer from my vault: turn on", "Chat", "/vault") { toggleVault() },
             Command("Files and notes changed in this chat", "Chat", "Esc then f", chat.artifacts.isNotEmpty()) { artifactsDialog.index = 0; mode = ChatMode.Artifacts },
             Command("What the model was sent (context inspector)", "Chat", "/context", chat.lastContext != null) { openContext() },
+            Command(if (app.config.tracePane) "Trace pane: turn off" else "Trace pane: follow the turn (rounds, tools, waits, times)", "Chat", "/trace") { toggleTracePane() },
+            Command("Traces: every turn of this chat as a tree with times", "Chat", "/traces") { tracesView.open(); mode = ChatMode.Traces },
+            Command("Move the last used pane to its next slot", "Chat", Shortcuts.label("Ctrl+L"), PaneId.entries.any { Docks.enabled(app.config, it) }) { movePane() },
             Command("Select & copy", "Chat", "Esc then s", entries.isNotEmpty()) { browsing = true; output.beginSelect { toast(it.text) } },
             Command("Append the last answer to a note…", "Chat", "/append", lastAnswer != null) { openTargetPick(Target.Append) },
             Command("Replace a note with the last answer…", "Chat", "/replace", lastAnswer != null) { openTargetPick(Target.Replace) },
@@ -695,6 +749,7 @@ fun ChatScreen(app: AppContext) {
         ChatMode.Leave -> Hints("w  save to vault", "Esc  leave chat", "any other key  stay")
         ChatMode.ConfirmClear -> Hints("y  erase this chat", "any other key  keep")
         ChatMode.Artifacts -> Hints("↑↓  choose", "Enter  open the note in the Library", "1-9  open that one", "any other key  back")
+        ChatMode.Traces -> if (tracesView.reading) Hints("↑↓  scroll", "c  copy as Markdown", "e  write to a file", "Esc  back to the turns") else Hints("↑↓  choose", "Enter  the turn's tree", "c  copy", "e  write to a file", "Esc  back")
         ChatMode.Context -> if (inspector.reading) Hints("↑↓  scroll", "PgUp/PgDn  page", "c  copy it", "Esc  back to the parts") else Hints("↑↓  choose", "Enter  read the part as sent", "c  copy it", "Esc  back")
         ChatMode.ConfirmMemory -> Hints("y  remove the repeated lines", "any other key  leave it as it is")
         ChatMode.ConfirmCancel -> Hints("Enter  cancel it", "y  cancel it", "any other key  keep going")
@@ -709,10 +764,10 @@ fun ChatScreen(app: AppContext) {
         ChatMode.Chat -> when {
             output.selecting -> Hints("↑↓  move", "Space  tick", "c  copy", "b  code only", "Esc  leave")
             chat.compacting -> Hints("Wait: summarizing the chat, then you can send", "↑↓  scroll")
-            gen.state == GenState.Running -> Hints("Enter  queue a message", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), "Esc  cancel reply", "↑↓  scroll", "[ ]  thinking", "{ }  status pane")
-            browsing -> Hints("Enter  type a message", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", "[ ]  thinking", "{ }  status pane")
+            gen.state == GenState.Running -> Hints("Enter  queue a message", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), "Esc  cancel reply", "↑↓  scroll", *paneHints())
+            browsing -> Hints("Enter  type a message", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", *paneHints())
             slashMatches.isNotEmpty() -> Hints("↑↓  choose", "Tab  complete", "Enter  run", "Esc  close")
-            else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+S  save", "↑↓  scroll", "[ ]  thinking", "{ }  status pane")
+            else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+S  save", "↑↓  scroll", *paneHints())
         }
     }
 
@@ -797,6 +852,15 @@ fun ChatScreen(app: AppContext) {
                     toast("Chat erased")
                 }
                 mode = ChatMode.Chat
+                true
+            }
+            ChatMode.Traces -> {
+                val title = chat.title
+                val used = tracesView.handle(key, chat.traces.reversed()) { t, what ->
+                        if (what == 'c') toast(if (com.idea.ink.input.Clipboard.writeText(com.arcana.brain.core.TraceFormat.markdown(t, title))) "Copied turn ${t.turn} as Markdown." else "Could not reach the clipboard.")
+                        else runCatching { exportTrace(t, title) }.onSuccess { toast("Turn ${t.turn} written to ${it.toString().replace(System.getProperty("user.home"), "~")}") }.onFailure { toast("Could not write the trace: ${it.message}", error = true) }
+                    }
+                if (!used && key == Key.Escape) mode = ChatMode.Chat
                 true
             }
             ChatMode.Context -> {
@@ -907,12 +971,12 @@ fun ChatScreen(app: AppContext) {
                 key.char == '?' && input.text.isEmpty() && !browsing && slashMatches.isEmpty() -> false
                 // a digit with an empty field during a reply is a screen number: leave it to the shell
                 gen.state == GenState.Running && input.text.isEmpty() && !browsing && key.char?.let { it in '0'..'9' } == true -> false
-                // [ and ] are the thinking pane's keys (on, size, off): only with nothing typed yet (or while browsing), and [ only when the pane is on, so a bracket opening a message is still typed
-                (key.char == ']' || (key.char == '[' && app.config.thinkingPane)) && (input.text.isEmpty() || browsing) -> { stepThinkingPane(key.char == ']'); true }
-                // { and } are the status pane's keys (on, size, off); the pane is on the right, so { (pointing left) makes it wider and } narrower; } is typed as text while the pane is off
-                // (on the left the keys swap: } points right, the way its right edge moves)
-                (key.char == '{' || key.char == '}') && (key.char == (if (app.config.statusPanePlacement == Docks.LEFT) '}' else '{') || app.config.statusPane) && (input.text.isEmpty() || browsing) ->
-                    { stepStatusPane(key.char == (if (app.config.statusPanePlacement == Docks.LEFT) '}' else '{')); true }
+                // a side's size keys (] [ left, { } right, ( ) bottom, < > top): only with nothing typed yet (or while browsing), and only for a side that holds a pane (shown or folded),
+                // so a bracket opening a message is still typed when no pane docks there
+                key.char?.let { Docks.sideOfKey(it) }?.let { (dock, _) -> Docks.panesOn(app.config, dock).isNotEmpty() } == true && (input.text.isEmpty() || browsing) ->
+                    { Docks.sideOfKey(key.char!!)!!.let { (dock, larger) -> stepSide(dock, larger) }; true }
+                key == Key.NextTab -> { nextPaneTab(); true }
+                key == Key.MovePane -> { movePane(); true }
                 key == Key.Effort -> { openThinkPicker(); true }
                 key == Key.Sampling -> { openSampling(); true }
                 key == Key.Save -> { openSave(null); true }
@@ -965,6 +1029,7 @@ fun ChatScreen(app: AppContext) {
             ChatMode.Save -> SaveDialog(saveTitle, request?.lastAnswerOnly == true, chat.messages.size, app.config.outputFolder)
             ChatMode.Leave -> LeaveDialog(chat.title, chat.messages.size - chat.savedMessages)
             ChatMode.ConfirmClear -> ConfirmClearDialog(chat.title, chat.messages.size)
+            ChatMode.Traces -> TracesView(chat, tracesView, app.config.plainGlyphs)
             ChatMode.Context -> if (inspector.reading) ContextPartView(inspector.part(chat.lastContext), inspector.output) else ContextInspectorView(chat.lastContext, inspector.index, app.config.plainGlyphs)
             ChatMode.Artifacts -> ArtifactsDialog(chat.artifacts.toList(), app.openVault().getOrNull()?.root, artifactsDialog.index, app.config.plainGlyphs)
             ChatMode.ConfirmMemory -> ConfirmMemoryDialog(memoryAudit)
@@ -1031,17 +1096,16 @@ fun ChatScreen(app: AppContext) {
                 val statusRow = (if (chat.compacting || gen.state == GenState.Running || gen.state == GenState.Failed || gen.state == GenState.Cancelled || chat.consulting != null) 1 else 0) + (if (chat.semantic.indexing != null) 1 else 0)
                 // what sits under the conversation: the message field, or the change waiting for an answer
                 val typeRows = if (question != null) (if (question.typing) wrapRows(question.field.text, (panelWidth() - 6).coerceAtLeast(10)).size.coerceIn(1, 3) else 1) else 0
-                // while a dialog is open the thinking pane stays (a short strip, or its column): the dialog gives up a few lines for it instead of pushing it out
+                // while a dialog is open the docked panes stay (a short strip, or their column): the dialog gives up a few lines for a strip instead of pushing it out
                 val dialogOpen = question != null || approval != null
-                val paneReserve = if (app.config.thinkingPane && dialogOpen && app.config.thinkingPanePlacement.let { it != "left" && it != "right" }) DIALOG_STRIP_MAX else 0
+                val paneReserve = if (dialogOpen && Docks.anyStrip(app.config)) DIALOG_STRIP_MAX else 0
                 val queuedRows = if (question == null && approval == null) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) else 0
                 val below = queuedRows + (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else 2 + inputRows + pendingRow + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
-                // the thinking pane: a split window around the conversation (a strip above or below it, a column beside it)
+                // the docked panes (thinking, status, trace): columns beside the conversation at its full height, strips above and below it, tabs where panes share a slot (see Docks)
                 val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap, actions = actions)
-                val pane = if (app.config.thinkingPane) thinkingPaneLayout(app.config.thinkingPanePlacement, app.config.thinkingPanePercent, LocalContentWidth.current, LocalContentHeight.current, freeRows + statusRow + 2, dialogOpen) else null
-                val side = pane != null && pane.placement.let { it == "left" || it == "right" }
-                val stripRows = if (pane != null && !side) pane.size + 2 else 0
-                val scrollRows = (freeRows - stripRows).coerceAtLeast(3)
+                val blockRows = freeRows + statusRow + 2
+                val plan = Docks.plan(app.config, LocalContentWidth.current, blockRows, LocalContentHeight.current, app.paneTabs, stripMax = if (dialogOpen) DIALOG_STRIP_MAX else Int.MAX_VALUE)
+                val scrollRows = (plan.mainHeight - statusRow - 2).coerceAtLeast(3)
                 val conversation: @Composable () -> Unit = {
                     Panel(conversationTitle) {
                         val width = outputWidth()
@@ -1065,40 +1129,21 @@ fun ChatScreen(app: AppContext) {
                         chat.semantic.indexing?.let { Label((if (app.config.plainGlyphs) "" else "◌ ") + it, color = Palette.Blue) }
                     }
                 }
-                // the docks: full-height columns beside the conversation, one panel per side (see Docks). A column needs room, so with too little the conversation takes the whole width.
-                val total = LocalContentWidth.current
-                val paneHeight = scrollRows + statusRow + 2
-                val columns = buildList<DockColumn> {
-                    if (pane != null && side) add(DockColumn(pane.placement, pane.size) { ThinkingPane(app, gen, chat, paneHeight - 2, app.config.model, Modifier.height(paneHeight)) })
-                    val statusDock = Docks.sideOf(app.config, PaneId.Status)
-                    if (statusDock != null && total >= 80 && none { it.side == statusDock }) {
-                        // the column keeps the conversation at least 40 columns when the other side is taken too
-                        val room = total - 40 - 1 - sumOf { it.width + 1 }
-                        val want = (total * app.config.statusPanePercent.coerceIn(THINKING_MIN, THINKING_MAX) / 100).coerceIn(24, (total - 60).coerceAtLeast(24))
-                        val w = minOf(want, room - 1)
-                        if (w >= 24) add(DockColumn(statusDock, w) { StatusPane(app, chat, paneEditor, mode == ChatMode.Status, paneHeight) })
-                    }
-                }
-                when {
-                    columns.isNotEmpty() -> {
-                        val left = columns.firstOrNull { it.side == Docks.LEFT }
-                        val right = columns.firstOrNull { it.side == Docks.RIGHT }
-                        val convWidth = total - columns.sumOf { it.width + 1 }
-                        val box: @Composable RowScope.(DockColumn) -> Unit = { col ->
-                            Box(Modifier.weight(col.width.toFloat() / total)) { CompositionLocalProvider(LocalContentWidth provides col.width) { col.content() } }
+                if (plan.boxes.isEmpty()) conversation()
+                else DockedPanes(
+                    plan, blockRows,
+                    title = { PaneId.of(it)?.tab ?: it },
+                    hint = Shortcuts.label("Ctrl+T"),
+                    window = { id, w, h ->
+                        when (PaneId.of(id)) {
+                            PaneId.Thinking -> ThinkingPane(app, gen, chat, h - 2, app.config.model, Modifier.height(h))
+                            PaneId.Status -> StatusPane(app, chat, paneEditor, mode == ChatMode.Status, h)
+                            PaneId.Trace -> TracePane(app, chat, h)
+                            null -> {}
                         }
-                        Row(Modifier.fillMaxWidth()) {
-                            if (left != null) { box(left); HGap() }
-                            Box(Modifier.weight(convWidth.toFloat() / total)) { CompositionLocalProvider(LocalContentWidth provides convWidth) { conversation() } }
-                            if (right != null) { HGap(); box(right) }
-                        }
-                    }
-                    else -> {
-                        if (pane?.placement == "top") ThinkingPane(app, gen, chat, pane.size, app.config.model)
-                        conversation()
-                        if (pane != null && pane.placement == "bottom") ThinkingPane(app, gen, chat, pane.size, app.config.model)
-                    }
-                }
+                    },
+                    main = { _, _ -> conversation() },
+                )
                 if (question != null) {
                     val qLines = questionLines(question, panelWidth())
                     Panel("Question", accent = Palette.Cta) {

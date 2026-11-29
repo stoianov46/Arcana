@@ -35,6 +35,15 @@ object ChatTools {
     /** The definitions offered next to the toolbox's own, in order. */
     fun definitions(state: OfferState): List<JsonObject> = all.mapNotNull { it.offered(state) }
 
+    /** The JSON schema of chat tool [name]'s arguments (as offered in any state), or null for a name that is not a chat tool: what [ToolArgs] checks a call against. */
+    fun parameters(name: String): JsonObject? {
+        val every = definitions(OfferState(listOf("shell", "web"), planMode = true, consult = true)) + ASK_USER_DEFINITION
+        return every.firstNotNullOfOrNull { d ->
+            val f = d["function"] as? JsonObject
+            if ((f?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content == name) f["parameters"] as? JsonObject else null
+        }
+    }
+
     /** With tools off: only asking for them, and asking the user (when the model can use tools at all), else nothing. */
     fun withoutToolbox(canRequest: Boolean): List<JsonObject>? = if (canRequest) listOf(REQUEST_ACCESS_DEFINITION, ASK_USER_DEFINITION) else null
 }

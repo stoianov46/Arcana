@@ -240,6 +240,31 @@ class OraculTest {
     }
 
     @Test
+    fun theOraculsToolCallsAreTracedUnderItsOwnSpan() {
+        val f = fake()
+        try {
+            val vault = Files.createDirectories(Files.createTempDirectory("arcana-oracul-vault").resolve("v"))
+            Files.writeString(vault.resolve("facts.md"), "seven is prime")
+            f.script = { model, body -> if (model == "big" && "tool_calls" !in body && "tools" in body) call("read_note", """{"path":"facts.md"}""") else null }
+            val app = app(f) { copy(oraculModel = "big", toolsEnabled = true, toolAutoRead = true, vaultPath = vault.toString()) }
+            val chat = app.chat
+            chat.add(ChatMessage.user("Is 7 prime?")); chat.add(ChatMessage.assistant("Yes."))
+            // inside a turn, as the automatic opinion after a reply is
+            chat.trace.begin(chat.id, 1, "Is 7 prime?", "worker")
+            runBlocking { chat.secondOpinion() }
+            val t = chat.trace.finish(com.arcana.brain.core.TraceStatus.OK)!!
+            val helper = t.spans.single { it.kind == com.arcana.brain.core.TraceKind.HELPER }
+            assertEquals("big", helper.model)
+            assertTrue(helper.tokensIn > 0, "its requests' tokens reach its span")
+            val tool = t.spans.single { it.kind == com.arcana.brain.core.TraceKind.TOOL }
+            assertEquals("read_note", tool.name)
+            assertEquals(helper.id, tool.parent, "the call hangs under the Oracul's span")
+            assertEquals(com.arcana.brain.core.TraceStatus.OK, tool.status)
+            assertTrue("facts.md" in tool.detail, tool.detail)
+        } finally { f.server.stop(0) }
+    }
+
+    @Test
     fun theOraculWithToolsRunsThroughTheWorkersLoopAndIsAskedAgainAfterAnEmptyReply() {
         val f = fake()
         try {

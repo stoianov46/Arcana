@@ -178,8 +178,30 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             onLoop = { app.recordEvent(Events.LOOP, it) },
             onBadCall = { app.recordToolUse(ToolUseRecord(System.currentTimeMillis(), com.arcana.brain.core.MALFORMED, 0, "malformed", 0, runWorker ?: app.config.model)) },
             refresh = { refreshRequest?.takeIf { autoCompactDue(messages.toList()) }?.let { rebuild -> runCatching { compact(auto = true) }.getOrNull()?.let { rebuild() } } },
+            trace = trace,
+            traceModel = { workerModel },
+            onEnd = { endTrace(it) },
         )
     }
+
+    /**
+     * The trace of the turn under way (rounds, tool calls, waits for you, helper models, guards; see [com.arcana.brain.core.TraceRecorder]) and the finished turns of this
+     * chat, oldest first, kept with the chat ([traceStore]). [traceTick] changes with every step, so the Trace pane redraws.
+     */
+    val trace = com.arcana.brain.core.TraceRecorder()
+    internal val traceStore = com.arcana.brain.core.TraceStore(store.dir.resolve(com.arcana.brain.core.TraceStore.FOLDER))
+    val traces = mutableStateListOf<com.arcana.brain.core.TurnTrace>()
+    var traceTick by mutableIntStateOf(0)
+        private set
+
+    /** Counts the turns begun, so a turn closed late (after its checks) does not close a newer one. */
+    internal var traceSeq = 0
+
+    /** The tool call being run: the span an approval's wait is recorded under (0 = none). */
+    internal var traceSpan = 0
+
+    /** The helper model at work ([consulting]): its span in the trace (0 = none); the Oracul's own tool calls hang under it. */
+    internal var helperSpan = 0
 
     /**
      * The skill being run, with its required steps ticked off as the model does them (null when no skill with `requires:` is active). It is
@@ -245,8 +267,13 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     val artifacts = androidx.compose.runtime.mutableStateListOf<Artifact>()
 
     /** What the model in [consulting] is doing for a flow ("analysing the request", "planning", "reviewing the answer", "checking the answer"); null = just answering. */
-    var consultingStage by androidx.compose.runtime.mutableStateOf<String?>(null)
-        internal set
+    private var consultingStageNow by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var consultingStage: String?
+        get() = consultingStageNow
+        internal set(value) {
+            consultingStageNow = value
+            if (value != null) trace.describe(helperSpan, detail = value)
+        }
 
     /** How many times the controller has sent the worker back for the message being worked on; reset by a message of the user. */
     internal var flowRedos = 0
@@ -388,7 +415,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     internal suspend fun awaitApproval(pending: Approval): ApprovalChoice = approvalLock.withLock {
         approval = pending
-        try { pending.answer.await() } finally { approval = null }
+        // the time the dialog waits for you is counted apart in the trace, under the call that asked, so it does not look like a slow model or tool
+        try { trace.waiting(pending.heading, also = traceSpan) { pending.answer.await() } } finally { approval = null }
     }
 
     /** Tools the user allowed "always" for this session. */
@@ -555,6 +583,11 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             if (value != consultingNow) consultingSince = System.currentTimeMillis()
             // a helper model at work keeps the logo animated, like a reply does (the count goes up once when the first one starts and down once when none is left)
             if (consultingNow == null && value != null) app.busy++ else if (consultingNow != null && value == null) { app.busy = (app.busy - 1).coerceAtLeast(0); app.scope.launch { app.refreshLoadedContext() } }
+            // a helper model at work is a span of the turn's trace (its name comes with its first request: Planner, Judge…; see traceUsage)
+            if (value != consultingNow) {
+                trace.close(helperSpan)
+                helperSpan = if (value != null) trace.open(com.arcana.brain.core.TraceKind.HELPER, "helper", model = value) else 0
+            }
             consultingNow = value
             if (value == null) consultingStage = null
         }
@@ -603,6 +636,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         // a new request is a new run (what it writes is recorded against it: Provenance); a cut-off run that this message only continues keeps its run
         val newChip = history.lastOrNull { it.role == "user" }?.noteNames?.any { Skills.isEntry(it) } == true
         if (run == null || !(skillRun != null && runInterrupted(history) && !newChip)) beginRun(body)
+        beginTrace(body)
         val modelCanUseTools = app.tools != false
         val box = if (!modelCanUseTools) null else toolboxFor(app.config)
         toolbox = box
@@ -745,6 +779,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         pendingInfo = emptyMap()
         pendingCut = emptyList()
         gen.consume()
+        closeTraceAfterChecks()
         stampBacklog()
         stampReports()
         // the model ends its turn with open steps on its own todo list: back once, to finish them or close the list
@@ -767,6 +802,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     var autoSend by mutableStateOf(false)
 
     init {
+        trace.onChange = { traceTick++ }
+        app.usageObserver = { feature, chunk, model -> traceUsage(feature, chunk, model) }
         if (app.config.keepChats) store.latest()?.let { open(it) }
     }
 

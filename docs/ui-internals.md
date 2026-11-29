@@ -85,6 +85,15 @@ then `renderMarkdown(blocks, width, entry, rich, plainGlyphs)` → `List<Line>` 
 
 Anything with a `background` run is treated as an unbreakable chip by `wrapRuns` — keep that in mind when tinting text.
 
+### Docked panes (Chat: thinking, status, trace)
+
+The panes around the conversation are laid out by Ink's `planPanes` (pure, tested in Ink and in `DocksTest`) and drawn by Ink's `DockedPanes`, which gives every part an exact
+size (`Modifier.size`) and sets `LocalContentWidth` to it, so a pane wraps to its own width (`LocalContentHeight` stays the window's: the density, which drops a panel's frame below 13 rows, describes the window; a pane uses the height it is given). The plan is made for the conversation's block
+(`blockRows` = the rows `outputRows` leaves + the reply line + the frame): columns take that full height, strips come out of it, and `scrollRows` is what the main part keeps
+minus its frame and reply line. A box with several panes spends one row on its tab strip (`SlotFrame`), so a pane is drawn with `h - 1` rows there. Panes draw a `Panel` of
+exactly the height they are given (`ThinkingPane(…, h - 2, …, Modifier.height(h))`, `StatusPane(…, h)`, `TracePane(…, h)`). Another pane joins by a `PaneId`, three settings and a
+line in `Docks`, and a branch in Chat's `window` lambda.
+
 ### Columns made of rendered lines (the comparison split view, `Chat.sideBySide`)
 
 A row of the conversation is one `Line`, so two columns are made by rendering each part on its own at the column width (`renderMarkdown(…, cw)`) and joining

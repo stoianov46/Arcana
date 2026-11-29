@@ -248,8 +248,11 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     fun execute(call: ToolCall): String {
         OFF_TOOLS[call.name]?.takeIf { it in switchedOff }?.let { what -> return "Error: ${call.name} is switched off. Call $TURN_ON_TOOLS with what: \"$what\" and a reason to ask the user to turn it on." }
         val spec = find(call.name) ?: return "Error: there is no tool called ${call.name}. Available: ${specs.joinToString { it.name }}." + wrongNameHint(call.name)
+        // the arguments against the tool's schema: harmless slips fixed, the rest sent back (the chat checks before asking the user; this covers every other caller)
+        val checked = ToolArgs.check(spec.name, spec.parameters, call.arguments)
+        if (!checked.ok) return ToolArgs.error(spec.name, spec.parameters, checked)
         return try {
-            spec.run(call.arguments)
+            spec.run(checked.args)
         } catch (e: Exception) {
             "Error: ${e.message ?: e.javaClass.simpleName}"
         }

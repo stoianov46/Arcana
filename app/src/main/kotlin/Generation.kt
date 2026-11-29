@@ -14,6 +14,9 @@ import com.arcana.brain.core.LoopGuard
 import com.arcana.brain.core.ReplyStats
 import com.arcana.brain.core.TextToolCalls
 import com.arcana.brain.core.ToolCall
+import com.arcana.brain.core.TraceKind
+import com.arcana.brain.core.TraceRecorder
+import com.arcana.brain.core.TraceStatus
 import kotlinx.serialization.json.JsonArray
 import com.arcana.brain.core.OllamaClient
 import com.arcana.brain.core.OllamaException
@@ -66,6 +69,12 @@ class Generation(
     private val onLoop: (String) -> Unit = {},
     /** Told each time the model wrote a tool call Ollama could not read (it is asked again, out of sight): counted per model on the Usage screen. */
     private val onBadCall: () -> Unit = {},
+    /** Where each request to the model is recorded as a round of the turn's trace (see [TraceRecorder]); null = not traced. */
+    private val trace: TraceRecorder? = null,
+    /** The model that answers now, for the trace. */
+    private val traceModel: () -> String = { "" },
+    /** Told when the reply stops running, with how it ended (done, failed, cancelled): the owner closes the turn's trace. */
+    private val onEnd: (GenState) -> Unit = {},
 ) {
     var state by mutableStateOf(GenState.Idle)
         private set
@@ -140,6 +149,7 @@ class Generation(
                 var emptyRetries = 0
                 var loopRetries = 0
                 var badCallRetries = 0
+                var requests = 0
                 while (true) {
                     val buffer = StringBuilder()
                     val thoughts = StringBuilder()
@@ -151,6 +161,11 @@ class Generation(
                         limit += onStepLimit.invoke(step)
                     }
                     val offered = if (onToolRound != null && step < limit && !toolsHalted()) activeTools else null
+                    // every request to the model is a round of the turn's trace; its tool calls hang under it
+                    requests++
+                    val span = trace?.open(TraceKind.ROUND, "round $requests", model = traceModel()) ?: 0
+                    var tokensIn = 0
+                    var tokensOut = 0
                     var pieces = 0
                     var liveAdded = 0
                     roundPieces = 0
@@ -167,6 +182,7 @@ class Generation(
                         client.chat(messages, json, offered, repeatPenalty = if (loopRetries > 0) LOOP_RETRY_PENALTY else null).collect { chunk ->
                             if (chunk.done && (chunk.promptTokens > 0 || chunk.completionTokens > 0)) {
                                 onUsage(chunk)
+                                tokensIn += chunk.promptTokens; tokensOut += chunk.completionTokens
                                 // the exact figures are in now: take back the estimate that stood in for them
                                 if (liveAdded != 0) { onLive(-liveAdded); liveAdded = 0 }
                             }
@@ -210,8 +226,10 @@ class Generation(
                         // handled below: the stream is closed, what it wrote so far is still in the buffers
                     } catch (e: OllamaException) {
                         // the model wrote a tool call Ollama could not parse (broken JSON escapes in a long file body): not the user's fault, ask again, out of sight
-                        if (offered == null || !e.message.orEmpty().contains("error parsing tool call")) throw e
+                        if (offered == null || !e.message.orEmpty().contains("error parsing tool call")) { trace?.close(span, TraceStatus.ERROR, e.message.orEmpty().take(200)); throw e }
                         onBadCall()
+                        trace?.close(span, TraceStatus.ERROR, "wrote a tool call Ollama could not read", tokensIn, tokensOut)
+                        trace?.point(TraceKind.GUARD, "malformed call: asked again", TraceStatus.BLOCKED, parent = span)
                         if (badCallRetries >= MAX_BAD_CALL_RETRIES) throw e
                         badCallRetries++
                         messages = messages + ChatMessage.user(BAD_CALL_NUDGE)
@@ -219,12 +237,20 @@ class Generation(
                         liveThinking = ""; liveThinkingChars = 0
                         stats = null
                         continue
+                    } catch (e: CancellationException) {
+                        trace?.close(span, TraceStatus.CANCELLED, tokensIn = tokensIn, tokensOut = tokensOut)
+                        throw e
+                    } catch (e: Exception) {
+                        trace?.close(span, TraceStatus.ERROR, (e.message ?: e.toString()).take(200), tokensIn, tokensOut)
+                        throw e
                     } finally {
                         // a cancelled or failed request never gets exact figures: do not leave its estimate in the counters
                         if (liveAdded != 0) onLive(-liveAdded)
                     }
+                    trace?.close(span, if (looped) TraceStatus.BLOCKED else TraceStatus.OK, tokensIn = tokensIn, tokensOut = tokensOut)
                     if (looped) {
                         onLoop("text")
+                        trace?.point(TraceKind.GUARD, "loop guard: the text repeated itself", TraceStatus.BLOCKED, if (loopRetries < MAX_LOOP_RETRIES) "asked again with a stronger repeat penalty" else "stopped", parent = span)
                         // it chanted its answer: keep the first round of it. It only thought in circles (or chanted again after the nudge): ask once more, out of
                         // sight, with a stronger repeat penalty; a second time the reply is an error that says so rather than a wall of repeated text
                         val answered = LoopGuard.withoutLoop(buffer.toString())
@@ -254,9 +280,13 @@ class Generation(
                     if (calls.isEmpty() && onToolRound != null && offered != null && textCalls() != "off") {
                         val names = offered.mapNotNull { ((it as? kotlinx.serialization.json.JsonObject)?.get("function") as? kotlinx.serialization.json.JsonObject)?.get("name")?.let { n -> (n as? kotlinx.serialization.json.JsonPrimitive)?.content } }.toSet()
                         val (found, rest) = TextToolCalls.extract(buffer.toString(), names)
-                        if (found.isNotEmpty() && (textCalls() != "ask" || confirmTextCalls?.invoke(found) == true)) { calls += found; roundText = rest.trim() }
+                        if (found.isNotEmpty() && (textCalls() != "ask" || confirmTextCalls?.invoke(found) == true)) {
+                            calls += found; roundText = rest.trim()
+                            trace?.point(TraceKind.GUARD, "call written as text: run as a call", detail = found.joinToString { it.name }, parent = span)
+                        }
                     }
                     if (calls.isNotEmpty() && onToolRound != null && offered != null) {
+                        trace?.describe(span, "${calls.size} call${if (calls.size == 1) "" else "s"}")
                         step++
                         nudges = 0 // the limit is for announcements in a row: a long runbook narrates before many of its steps
                         val round = stats
@@ -270,6 +300,7 @@ class Generation(
                     // the model said what it is about to do instead of doing it: the loop would end and wait for the user, so push it on
                     if (calls.isEmpty() && onToolRound != null && offered != null && nudges < MAX_NUDGES && announcesAction(buffer.toString())) {
                         nudges++
+                        trace?.point(TraceKind.GUARD, "announced a step without doing it: pushed on", parent = span)
                         messages = messages + onToolRound.invoke(buffer.toString().trim(), emptyList(), stats) + ChatMessage.user(NUDGE)
                         text = ""
                         stats = null
@@ -279,6 +310,7 @@ class Generation(
                     if (calls.isEmpty() && onToolRound != null && offered != null && gate != null) {
                         val push = gate.invoke()
                         if (push != null) {
+                            trace?.point(TraceKind.GUARD, "skill step still open: sent back", parent = span)
                             val said = buffer.toString().trim()
                             messages = messages + (if (said.isEmpty()) emptyList() else onToolRound.invoke(said, emptyList(), stats)) + ChatMessage.user(push)
                             text = ""
@@ -288,6 +320,7 @@ class Generation(
                     }
                     // it spent the whole limit thinking and wrote nothing: asking again would only do the same
                     if (cut && buffer.isBlank() && calls.isEmpty()) {
+                        trace?.describe(span, "used the whole limit thinking, no answer")
                         error = CUT_EMPTY
                         transition(GenState.Failed)
                         break
@@ -295,6 +328,7 @@ class Generation(
                     // some models end a round, or a finished skill, with nothing at all: ask once more, out of sight, before calling it a failure
                     if (buffer.isBlank() && calls.isEmpty() && emptyRetries < MAX_EMPTY_RETRIES) {
                         emptyRetries++
+                        trace?.point(TraceKind.GUARD, "empty reply: asked again", parent = span)
                         messages = messages + ChatMessage.user(EMPTY_NUDGE)
                         text = ""
                         stats = null
@@ -306,6 +340,7 @@ class Generation(
                     } else {
                         // a reply cut off by a limit is kept, but says so: otherwise it reads as a whole answer
                         val reply = if (cut) buffer.toString().trimEnd() + CUT_NOTE else buffer.toString()
+                        trace?.describe(span, "answer · ${reply.length} chars" + if (cut) " · cut off at the limit" else "")
                         if (cut) text = reply
                         transition(GenState.Done)
                         onComplete(reply, stats)
@@ -330,8 +365,10 @@ class Generation(
     /** Every state change goes through here, so [onBusy] fires exactly when a reply starts or stops. */
     private fun transition(to: GenState) {
         if (state != GenState.Running && to == GenState.Running) onBusy(true)
-        if (state == GenState.Running && to != GenState.Running) onBusy(false)
+        val ended = state == GenState.Running && to != GenState.Running
+        if (ended) onBusy(false)
         state = to
+        if (ended) onEnd(to)
     }
 
     /** The reply has been taken (stored elsewhere): back to idle without cancelling anything. */

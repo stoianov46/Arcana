@@ -235,16 +235,29 @@ data class AppConfig(
     val workSkillTodo: String = "",
     /** A pane under the Chat conversation that shows what a reasoning model is thinking while it streams (and the last thoughts when it is idle). Off by default. */
     val thinkingPane: Boolean = false,
-    /** Where the thinking pane sits around the conversation: "bottom", "top", "left" or "right". */
+    /**
+     * Where the thinking pane sits around the conversation: one of the eight slots of a side and its second half, "left", "left-bottom", "right", "right-bottom",
+     * "bottom", "bottom-right", "top" or "top-right" (Ink's `Slot`). Panes in one slot are tabs (Ctrl+T); a side whose two halves are used splits when there is room.
+     */
     val thinkingPanePlacement: String = "bottom",
-    /** How much of the main axis the thinking pane takes, in percent: of the height for "top" and "bottom", of the width for "left" and "right". */
-    val thinkingPanePercent: Int = 30,
     /** A column beside the Chat conversation that shows the model, the sampling parameters and the context window (the three facts the bottom bar also shows). Off by default. */
     val statusPane: Boolean = false,
-    /** How much of the width the status pane takes, in percent (10 to 90). */
-    val statusPanePercent: Int = 30,
-    /** The side the status pane docks on: "right" or "left". A side holds one panel, so it must be free (the thinking pane may sit there too). */
+    /** The slot the status pane docks in: a column only, "right", "right-bottom", "left" or "left-bottom" (see [thinkingPanePlacement]). */
     val statusPanePlacement: String = "right",
+    /** A pane that follows the turn under way as a tree (model rounds, tool calls, waits for you, helper models, guards) with timings and tokens; `/trace` toggles it, `/traces` opens every turn of the chat. Off by default. */
+    val tracePane: Boolean = false,
+    /** The slot the trace pane docks in (see [thinkingPanePlacement]); under the status pane by default, so turning both on splits the right side. */
+    val tracePanePlacement: String = "right-bottom",
+    /**
+     * How large each side of the Chat's dock is, in percent (10 to 90): the left and right columns of the window's width, the bottom and top strips of the conversation's
+     * height. A side's size belongs to the side, whichever panes it holds (tabs or a split): `]` / `[` the left, `{` / `}` the right, `(` / `)` the bottom, `<` / `>` the top.
+     */
+    val dockLeftPercent: Int = 30,
+    val dockRightPercent: Int = 30,
+    val dockBottomPercent: Int = 30,
+    val dockTopPercent: Int = 30,
+    /** The sides folded away by their "narrower" key at the smallest size, comma separated (`right,bottom`): their panes stay on and come back with the "wider" key. */
+    val dockHidden: String = "",
     /** What happens to the results of tools from earlier turns when the chat is sent again: "whole" (kept as they were; the default, nothing is cut silently) or "shorten" (each cut to 1,200 characters, for small context windows). */
     val oldToolOutput: String = "whole",
     /** How many seconds an identical read, search or page fetch of the current question is answered from memory instead of being run (and asked about) again; 0 = every call runs. */

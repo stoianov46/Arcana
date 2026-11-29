@@ -126,6 +126,7 @@ fun ChatSession.startNew() {
     attachments.clear()
     savedMessages = 0
     id = newId()
+    traces.clear()
 }
 
 fun ChatSession.open(chat: StoredChat) {
@@ -142,6 +143,7 @@ fun ChatSession.open(chat: StoredChat) {
     messages += chat.messages
     attachments.clear()
     id = chat.id
+    loadTraces()
     // A chat brought back from the history is not nagged about: it was already kept, and the user chose to open it.
     savedMessages = messages.size
 }

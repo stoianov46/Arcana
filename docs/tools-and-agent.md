@@ -27,7 +27,9 @@ user message ──► ChatSession.send ──► (maybe offerTools) ──► a
               │   else finish (final reply, onComplete)                  │
               │   calls: ChatSession.runTools(text, calls, stats)        │
               │     add assistant(toolCalls) message to the chat         │
-              │     for each call: dialogs (folder, switches, approval)  │
+              │     for each call: argument check (ToolArgs: fix or      │
+              │       refuse, before anything asks), then dialogs        │
+              │       (folder, switches, approval)                       │
               │       → ToolBox.execute on IO (runInterruptible)         │
               │       → add tool-result message to the chat              │
               │   messages += [assistant(toolCalls), tool results…]      │
@@ -44,6 +46,25 @@ user message ──► ChatSession.send ──► (maybe offerTools) ──► a
   Each round's tokens are recorded to usage. A round that ended in a tool call shows a quiet `· step` footer; only the last says `✓ Done`.
 - Cancelling (`Esc` in Chat, after the *Cancel this reply?* question; `Generation.cancel`) cancels the coroutine; pending dialogs are cancelled and a running command is interrupted.
 - The model's capability is checked (`AppContext.tools`); without it Chat sends without tools and says so (toast, `⚠ no tools` pill).
+- Every round, call, wait for the user and guard of the loop is recorded in the turn's trace (`TraceRecorder`; rounds by `Generation`, calls by `runTools`, waits by
+  `awaitApproval` / `askUser`): see functionality.md → *Trace pane and turn traces*.
+
+## Argument check (`core/ToolArgs.kt`)
+
+Before a call runs, and before it can ask anything (cache, folder grant, switches, approval), `runTools` checks its arguments against the tool's JSON schema (a toolbox tool's
+`ToolSpec.parameters`, a chat tool's definition through `ChatTools.parameters`); `ToolBox.execute` checks again, so the Oracul's calls are covered too.
+
+- **Fixed quietly** (the trace shows `⚠ arguments fixed …` under the call): a number or `true` where text is wanted (`5` → `"5"`); a list of lines where one text is wanted (a
+  `todo` sent with `items` as a list: one item per line; the tool's reader used to see an empty list); `"5"` or `5.0` for an integer; `"true"` / `"yes"` / `1` (and the opposites)
+  for a yes/no; one text where a list is wanted (a JSON list written as text is read as the list, several lines or `;` / `|` become several items); an enum value in another case
+  (`Keywords` → `keywords`); a missing required argument written under exactly one other likely name (`user_question` → `question`, `file` / `file_path` → `path`, `q` →
+  `query`, `cmd` → `command`, a close misspelling); an argument the tool does not have (dropped, the tool would ignore it).
+- **Refused** (nothing runs, nobody is asked): a required argument left out (an empty text is a value: `edit_file` with `new = ""` deletes the old text), a value of the wrong
+  kind that cannot be fixed (a list for a number, `abc` for an integer, `2.5` for an integer), an enum value that is not allowed. The model gets one line it can act on:
+  `Error: the arguments of read_note do not fit: path is missing (you wrote file and filename: did you mean path?). Nothing ran. Call it again as read_note(path: string)`
+  (`ToolArgs.signature`: the names, `?` for optional ones, the kinds, an enum's values). The call counts as `invalid` in Usage → Tools → By model (`≠ N bad arguments`), as
+  `blocked` in the trace, and for the loop guard like any repeated call.
+- Measured on the saved chats (1,604 calls with a known tool, 28 November 2026): 4 would be fixed, none refused.
 
 ## The tools
 
@@ -180,7 +201,7 @@ on timeout or cancel. `cwd` must be inside an allowed folder. Plan mode never of
 
 ## Approvals are queued (`awaitApproval`)
 
-Every dialog (change, command, web, access, mode, step limit, text call, memory) goes through `ChatSession.awaitApproval`, which holds a `Mutex`, so only one is on screen and the Oracul's and the worker's wait for each other in the order they ask. The dialogs are the same panel (`approval`); the Oracul's heading starts with `Ψ Oracul ·`.
+Every dialog (change, command, web, access, mode, step limit, text call, memory) goes through `ChatSession.awaitApproval`, which holds a `Mutex`, so only one is on screen and the Oracul's and the worker's wait for each other in the order they ask. The time a dialog waits is recorded in the turn's trace as a wait under the call that asked (`ChatSession.traceSpan`), counted apart from the model's and the tool's own time. The dialogs are the same panel (`approval`); the Oracul's heading starts with `Ψ Oracul ·`.
 
 ## Project context (`projectFolder`)
 
@@ -281,7 +302,7 @@ Brain/Library reread the vault.
 ## How to add a tool
 
 1. Add a `ToolSpec` in `vaultTools` (`VaultTools.kt`) or `fileTools` (`FileTools.kt`), or a dedicated `ToolBox.xxxTool()` extension in the file of its area (like `shellTool` in `ShellTools.kt`, `webTool` in `WebTools.kt`): choose `ToolRisk`,
-   write a clear `description` and a JSON schema (`schema(...)` helper), `summary`, and for anything that acts a `preview`
+   write a clear `description` and a JSON schema (`schema(...)` helper; it is also what the argument check, `ToolArgs`, holds calls to: mark only truly required arguments `required`, give every argument its real type), `summary`, and for anything that acts a `preview`
    (`alwaysAsk = true` for destructive ones). Add it to `specs`.
 2. Keep path handling through `access.resolve(...)` (files) or `Vault` methods (notes); throw `IllegalArgumentException` with a helpful
    message (it becomes `Error: …` for the model). If it takes a folder argument, add it to `folderToGrant`.
@@ -295,4 +316,4 @@ Brain/Library reread the vault.
 - A Skills screen (list with problems, open the entry note, create from a template); skill-level `needs` checks (warn when a needed tool is off).
 
 - More search backends; cookies/uploads for `http_request` (only behind the same gate and preview).
-- MCP client support (reuse the same loop/permission layer); per-folder read/write rights; tools in AI notes.
+- MCP client support was decided against (R10, 2026-11-03; reconsidered and kept out in proposal 0008); per-folder read/write rights; tools in AI notes.

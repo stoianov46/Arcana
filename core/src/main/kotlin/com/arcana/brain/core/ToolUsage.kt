@@ -13,8 +13,8 @@ data class ToolUseRecord(
     val tool: String,
     val millis: Long,
     /**
-     * `ok`, `error` (the tool reported "Error: …"), `denied` (the user said no, or Arcana refused it), `unknown` (the model called a tool that does not exist) or `malformed`
-     * (it wrote a call Ollama could not read, [MALFORMED] as the tool).
+     * `ok`, `error` (the tool reported "Error: …"), `denied` (the user said no, or Arcana refused it), `unknown` (the model called a tool that does not exist), `invalid` (its
+     * arguments did not fit the tool and could not be fixed, see [ToolArgs]; nothing ran) or `malformed` (it wrote a call Ollama could not read, [MALFORMED] as the tool).
      */
     val outcome: String,
     /** Characters of the result that went back to the model: what the call cost the context window. */
@@ -57,8 +57,8 @@ data class ToolTotals(val tool: String, val calls: Int, val errors: Int, val den
     val approxTokens: Long get() = (resultChars + 3) / 4
 }
 
-/** How one model did with the tools: its calls, how many worked, failed, were denied, named a tool that does not exist, or could not be read at all. */
-data class ModelToolTotals(val model: String, val calls: Int, val ok: Int, val errors: Int, val denied: Int, val unknown: Int, val malformed: Int) {
+/** How one model did with the tools: its calls, how many worked, failed, were denied, named a tool that does not exist, could not be read at all, or had arguments that did not fit. */
+data class ModelToolTotals(val model: String, val calls: Int, val ok: Int, val errors: Int, val denied: Int, val unknown: Int, val malformed: Int, val invalid: Int = 0) {
     /** The share of calls that worked, of those the model is responsible for (a denial is the user's choice). */
     val okPercent: Int get() = (calls - denied).let { if (it <= 0) 0 else ok * 100 / it }
 }
@@ -70,7 +70,7 @@ object ToolStats {
     /** Totals per model (records with a model only), the one with the most calls first. */
     fun byModel(records: List<ToolUseRecord>): List<ModelToolTotals> =
         records.filter { it.model.isNotBlank() }.groupBy { it.model }.map { (model, list) ->
-            ModelToolTotals(model, list.size, list.count { it.outcome == "ok" }, list.count { it.outcome == "error" }, list.count { it.outcome == "denied" }, list.count { it.outcome == "unknown" }, list.count { it.outcome == "malformed" })
+            ModelToolTotals(model, list.size, list.count { it.outcome == "ok" }, list.count { it.outcome == "error" }, list.count { it.outcome == "denied" }, list.count { it.outcome == "unknown" }, list.count { it.outcome == "malformed" }, list.count { it.outcome == "invalid" })
         }.sortedWith(compareByDescending<ModelToolTotals> { it.calls }.thenBy { it.model })
 
     /** Totals per tool, the one that put the most text into the context first. */

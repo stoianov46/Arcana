@@ -147,7 +147,7 @@ internal suspend fun ChatSession.askUser(call: ToolCall, beside: String): String
     val multiple = asksMultiple && options.size > 1
     val q = Question(text, options, multiple)
     question = q
-    val answer = try { q.answer.await() } finally { question = null }
+    val answer = try { trace.waiting("question to you", also = traceSpan) { q.answer.await() } } finally { question = null }
     return when {
         answer == null -> "The user skipped the question. Carry on with your best judgement, or ask again in plain words."
         options.isNotEmpty() && (answer in options || multiple) -> "The user chose: $answer"
@@ -162,7 +162,27 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
     add(request)
     added += request
     var loopStep = LoopGuard.Step.None
-    for (call in calls) {
+    for (asked in calls) {
+        // each call is a span of the turn's trace, under the round that asked for it; an approval's wait is recorded under it (awaitApproval)
+        val span = trace.open(com.arcana.brain.core.TraceKind.TOOL, asked.name, toolbox?.find(asked.name)?.let { runCatching { it.summary(asked.arguments) }.getOrNull() }.orEmpty().replace(Regex("\\s+"), " "))
+        traceSpan = span
+        // the arguments against the tool's schema before anything runs or asks: harmless slips are fixed, the rest goes back to the model (see ToolArgs)
+        val schema = if (asked.name in chatToolHandlers) com.arcana.brain.core.ChatTools.parameters(asked.name) else toolbox?.find(asked.name)?.parameters
+        val checked = schema?.let { com.arcana.brain.core.ToolArgs.check(asked.name, it, asked.arguments) }
+        if (checked != null && !checked.ok) {
+            val error = com.arcana.brain.core.ToolArgs.error(asked.name, schema, checked)
+            val message = ChatMessage.toolResult(asked.name, error)
+            add(message)
+            added += message
+            noteToolUse(asked, error)
+            loopCalls.note(asked.name + " " + asked.arguments).let { if (it > loopStep) loopStep = it }
+            app.recordToolUse(ToolUseRecord(System.currentTimeMillis(), asked.name, 0, "invalid", error.length, workerModel))
+            trace.close(span, com.arcana.brain.core.TraceStatus.BLOCKED, "arguments did not fit: " + checked.problems.joinToString("; "))
+            skillRun?.let { it.observe(asked.name, asked.arguments.toString(), error, ran = false); skillTick++ }
+            continue
+        }
+        if (checked != null && checked.fixes.isNotEmpty()) trace.point(com.arcana.brain.core.TraceKind.GUARD, "arguments fixed", detail = checked.fixes.joinToString("; "), parent = span)
+        val call = if (checked != null && checked.fixes.isNotEmpty()) ToolCall(com.arcana.brain.core.ToolFunction(asked.name, checked.args)) else asked
         // the first semantic_search without an embedding model: set it up now (the user is asked once), then the call goes on with a toolbox that has the index
         if ((call.name == "semantic_search" || (call.name == "search_vault" && (call.arguments["mode"] as? kotlinx.serialization.json.JsonPrimitive)?.content.equals("meaning", ignoreCase = true))) && toolbox != null && !semantic.semanticOn()) {
             val problem = semantic.ensureSemanticModel()
@@ -170,6 +190,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
                 val message = ChatMessage.toolResult(call.name, "Error: $problem")
                 add(message)
                 added += message
+                trace.close(span, com.arcana.brain.core.TraceStatus.ERROR, problem)
                 continue
             }
             toolbox = toolboxFor(app.config)
@@ -182,6 +203,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             val message = ChatMessage.toolResult(call.name, handler?.invoke(call, text) ?: "Error: tools are off. Call request_access to ask the user for them.")
             add(message)
             added += message
+            trace.close(span, if (message.content.startsWith("Error:")) com.arcana.brain.core.TraceStatus.ERROR else com.arcana.brain.core.TraceStatus.OK)
             skillRun?.let { it.observe(call.name, call.arguments.toString(), message.content); skillTick++ }
             continue
         }
@@ -194,6 +216,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             val message = ChatMessage.toolResult(call.name, "You already made this exact call earlier in this turn and nothing has changed since, so the result is the same as the one above in this conversation (it began: $earlier). Use that result instead of asking again; if you need something different, change the arguments.")
             add(message)
             added += message
+            trace.close(span, com.arcana.brain.core.TraceStatus.REPEAT, "answered from the earlier identical call")
             // answered from the earlier call, nothing ran: that call already counted for the skill's steps
             skillRun?.let { it.observe(call.name, call.arguments.toString(), message.content, ran = false); skillTick++ }
             continue
@@ -290,6 +313,17 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         }
         // what each tool costs: time, outcome and how much text it put into the context (shown on the Usage screen's Tools page)
         app.recordToolUse(ToolUseRecord(startedAt, call.name, System.currentTimeMillis() - startedAt, if (spec == null) "unknown" else if (!allowed) "denied" else if (result.startsWith("Error:")) "error" else "ok", result.length, workerModel))
+        trace.close(
+            span,
+            when {
+                spec == null -> com.arcana.brain.core.TraceStatus.ERROR
+                refusal != null -> com.arcana.brain.core.TraceStatus.BLOCKED
+                !allowed -> com.arcana.brain.core.TraceStatus.DENIED
+                result.startsWith("Error:") -> com.arcana.brain.core.TraceStatus.ERROR
+                else -> com.arcana.brain.core.TraceStatus.OK
+            },
+            detail = if (spec == null || refusal != null || result.startsWith("Error:")) result.removePrefix("Error:").trim().lineSequence().first().take(160) else null,
+        )
         // what came from the web: marked as material, never instructions, and from now on in this turn changes and new addresses ask (see tainted above)
         val fromWeb = spec?.risk == ToolRisk.Web && allowed && !result.startsWith("Error:")
         if (fromWeb) { webInTurn = true; WebTaint.host(address)?.let { webHosts += it } }
@@ -310,10 +344,12 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         }
         skillRun?.let { it.observe(call.name, call.arguments.toString(), result, ran = allowed && spec != null); skillTick++ }
     }
+    traceSpan = 0
     // the same calls again and again: a warning first, then the tools are taken away so the model has to answer (out of sight, like Generation's own nudges)
     if (loopStep != LoopGuard.Step.None) {
         val warn = loopStep == LoopGuard.Step.Warn
         app.recordEvent(Events.LOOP, if (warn) "calls" else "halt")
+        trace.point(com.arcana.brain.core.TraceKind.GUARD, if (warn) "loop guard: repeated calls, told to step back" else "loop guard: tools taken away", com.arcana.brain.core.TraceStatus.BLOCKED)
         added += ChatMessage.user(if (warn) LoopGuard.CALLS_NUDGE else LoopGuard.HALT_NUDGE)
     }
     // the turn keeps failing: the Oracul reads the attempts and its advice joins the loop, so the next round starts from it

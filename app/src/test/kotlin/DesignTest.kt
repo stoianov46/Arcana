@@ -460,7 +460,8 @@ class DesignTest {
         )
         val all = com.arcana.brain.app.screens.slashMatches(items, "")
         assertEquals(items.size, all.size)
-        assertEquals(listOf("/new"), com.arcana.brain.app.screens.slashMatches(items, "ne").map { it.name })
+        // a name that starts with the text comes first; /pane only contains it
+        assertEquals(listOf("/new", "/pane"), com.arcana.brain.app.screens.slashMatches(items, "ne").map { it.name })
         assertEquals(listOf("search_notes"), com.arcana.brain.app.screens.slashMatches(items, "search").map { it.name })
         // names that start with the text come before names that only contain it
         assertEquals(listOf("/note", "search_notes"), com.arcana.brain.app.screens.slashMatches(items, "not").map { it.name })
@@ -587,23 +588,6 @@ class DesignTest {
     }
 
     @Test
-    fun theThinkingPaneGoesWhereTheSettingSaysAndSizesInPercentOfItsAxis() {
-        val layout = { p: String, pc: Int, w: Int, h: Int, b: Int -> com.arcana.brain.app.screens.thinkingPaneLayout(p, pc, w, h, b) }
-        // a strip takes its percent of the conversation's height (frame included), the conversation keeps 5 rows
-        assertEquals("bottom", layout("bottom", 30, 120, 40, 34)!!.placement)
-        assertEquals(8, layout("bottom", 30, 120, 40, 34)!!.size)
-        assertEquals("top", layout("top", 30, 120, 40, 34)!!.placement)
-        assertEquals(34 * 70 / 100 - 2, layout("bottom", 70, 120, 40, 34)!!.size)
-        assertEquals(20 - 2 - 5 - 2 - 2, layout("bottom", 70, 120, 40, 20)!!.size)
-        // a column takes its percent of the width, never leaving the conversation under 40 columns
-        assertEquals(36, layout("left", 30, 120, 40, 34)!!.size)
-        assertEquals(120 - 41, layout("right", 70, 120, 40, 34)!!.size)
-        // a narrow window has no column: the pane goes to the bottom; a short one has no pane
-        assertEquals("bottom", layout("left", 30, 79, 40, 34)!!.placement)
-        assertEquals(null, layout("bottom", 30, 120, 25, 20))
-    }
-
-    @Test
     fun thinkingLinesFollowTheViewAndStayOutOfSelection() {
         val text = "first second\nthird"
         assertTrue(com.arcana.brain.app.screens.thinkingLines(text, "hidden", false, 40).isEmpty())
@@ -643,7 +627,7 @@ class DesignTest {
         assertEquals("usage: /some_new_tool <path> <content>", toolUsage("some_new_tool", listOf("path", "content")), "a tool without a curated example shows its required arguments")
         assertEquals("needs no text: just /another", toolUsage("another", emptyList()))
         val withText = SlashCommands.filter { it.usage.isNotEmpty() }.map { it.name }
-        assertEquals(listOf("/oracul", "/revise", "/compare", "/model", "/effort", "/sampling", "/memory", "/flow", "/goal"), withText, "exactly the commands that accept text carry an example")
+        assertEquals(listOf("/oracul", "/revise", "/compare", "/model", "/effort", "/sampling", "/memory", "/flow", "/goal", "/pane"), withText, "exactly the commands that accept text carry an example")
         assertTrue(SlashCommands.filter { it.usage.isEmpty() }.none { it.name in setOf("/oracul", "/revise", "/compare", "/flow", "/goal", "/memory") })
     }
 

@@ -11,34 +11,14 @@ import com.arcana.brain.app.screens.windowLabel
 import com.arcana.brain.core.Sampling
 import com.arcana.brain.app.screens.sliderCells
 import com.arcana.brain.app.screens.slimBar
-import com.arcana.brain.app.screens.statusPaneStep
 import com.arcana.brain.app.screens.contextCells
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The pure parts of the Chat status pane: its width keys, the sampling sliders and the context / compaction state. */
+/** The pure parts of the Chat status pane: the sampling sliders and the context / compaction state. */
 class StatusPaneTest {
-    @Test
-    fun curlyBracesPointTheWayTheColumnsLeftEdgeMoves() {
-        // { widens (and switches the pane on), } narrows (and, at the smallest size, switches it off)
-        val on = statusPaneStep(on = false, percent = 30, wider = true)
-        assertTrue(on.on); assertEquals(30, on.percent); assertTrue(on.message.startsWith("Status pane on at 30 %"))
-        val wider = statusPaneStep(true, 30, wider = true)
-        assertEquals(35, wider.percent); assertTrue(wider.on)
-        val narrower = statusPaneStep(true, 30, wider = false)
-        assertEquals(25, narrower.percent); assertTrue(narrower.on)
-        assertEquals(30, statusPaneStep(true, 33, wider = false).percent, "steps land on multiples of 5")
-        assertEquals(35, statusPaneStep(true, 33, wider = true).percent)
-        val off = statusPaneStep(true, 10, wider = false)
-        assertFalse(off.on); assertEquals(10, off.percent)
-        val widest = statusPaneStep(true, 90, wider = true)
-        assertEquals(90, widest.percent); assertTrue("widest" in widest.message)
-        val nothing = statusPaneStep(false, 30, wider = false)
-        assertFalse(nothing.on); assertEquals("", nothing.message, "} does nothing while the pane is off")
-    }
-
     @Test
     fun theTwoSamplingModesHaveOneNameEverywhere() {
         assertEquals("Model defaults", Sampling.modeLabel(Sampling.MODEL))

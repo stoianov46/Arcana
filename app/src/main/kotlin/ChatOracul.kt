@@ -223,6 +223,32 @@ internal suspend fun ChatSession.oraculAgent(model: String, box: ToolBox, reques
 
 /** One tool call of the Oracul: asked about first unless it only reads, then run on the IO thread; recorded like the worker's calls. */
 internal suspend fun ChatSession.oraculCall(model: String, box: ToolBox, call: ToolCall): String {
+    // each call is a span of the turn's trace under the Oracul's own line (its approval's wait hangs under the call, as for the worker)
+    val span = trace.open(com.arcana.brain.core.TraceKind.TOOL, call.name, box.find(call.name)?.let { runCatching { it.summary(call.arguments) }.getOrNull() }.orEmpty().replace(Regex("\\s+"), " "), parent = helperSpan)
+    val outer = traceSpan
+    traceSpan = span
+    try {
+        val result = oraculCallTraced(model, box, call)
+        trace.close(
+            span,
+            when {
+                result.startsWith("The user denied") -> com.arcana.brain.core.TraceStatus.DENIED
+                result.startsWith("Error: the arguments of") -> com.arcana.brain.core.TraceStatus.BLOCKED
+                result.startsWith("Error:") || Oracul.isFailureText(result) -> com.arcana.brain.core.TraceStatus.ERROR
+                else -> com.arcana.brain.core.TraceStatus.OK
+            },
+            detail = if (result.startsWith("Error:")) result.removePrefix("Error:").trim().lineSequence().first().take(160) else null,
+        )
+        return result
+    } catch (e: Throwable) {
+        trace.close(span, com.arcana.brain.core.TraceStatus.CANCELLED)
+        throw e
+    } finally {
+        traceSpan = outer
+    }
+}
+
+private suspend fun ChatSession.oraculCallTraced(model: String, box: ToolBox, call: ToolCall): String {
     val spec = box.find(call.name) ?: return "Error: there is no tool called ${call.name}. Available: ${box.specs.joinToString { it.name }}."
     val ask = ApprovalPolicy.mustAsk(spec, Actor.Oracul, ApprovalSettings.of(app.config)) // changes, commands and web: always, whatever the mode
     var allowed = true

@@ -40,6 +40,8 @@ class ChatStore(val dir: Path = defaultDir()) {
 
     fun delete(id: String) {
         Files.deleteIfExists(dir.resolve("$id.json"))
+        // the chat's turn traces go with it (see TraceStore)
+        Files.deleteIfExists(dir.resolve(TraceStore.FOLDER).resolve("$id.jsonl"))
     }
 
     /** Keeps the [keep] most recently used chats and deletes the rest. */

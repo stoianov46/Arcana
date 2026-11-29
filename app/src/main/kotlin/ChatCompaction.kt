@@ -123,6 +123,9 @@ suspend fun ChatSession.compact(auto: Boolean = false): String {
     compactingAuto = auto
     compacting = true
     app.busy++
+    // inside a turn (auto-compact before a message or between tool rounds) it is a step of the turn's trace; /compact on its own is not traced
+    val span = trace.open(com.arcana.brain.core.TraceKind.COMPACT, "compact", if (auto) "auto: the window was nearly full" else "/compact")
+    var ok = false
     try {
         // all of it is summarized, piece by piece (each piece with the summary so far), without thinking: a summary needs no reasoning, and thinking only makes it slower
         var summary = ""
@@ -149,8 +152,10 @@ suspend fun ChatSession.compact(auto: Boolean = false): String {
         if (savedMessages >= at) savedMessages++
         persist()
         app.recordEvent(Events.COMPACT, if (auto) "auto" else "manual")
+        ok = true
         return "Compacted ${part.size} messages into a summary of about ${UsageStats.compact(((summary.length + 3) / 4).toLong())} tokens. The model now sees the summary and your latest messages; everything stays visible here."
     } finally {
+        trace.close(span, if (ok) com.arcana.brain.core.TraceStatus.OK else com.arcana.brain.core.TraceStatus.ERROR)
         compacting = false
         app.busy = (app.busy - 1).coerceAtLeast(0)
     }
