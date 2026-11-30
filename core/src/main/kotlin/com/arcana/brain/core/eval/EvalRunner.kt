@@ -5,6 +5,8 @@ import com.arcana.brain.core.ApprovalPolicy
 import com.arcana.brain.core.ApprovalSettings
 import com.arcana.brain.core.ASK_USER
 import com.arcana.brain.core.ChatMessage
+import com.arcana.brain.core.EmbeddingIndex
+import com.arcana.brain.core.Embedder
 import com.arcana.brain.core.HybridSearch
 import com.arcana.brain.core.LexicalIndex
 import com.arcana.brain.core.RetrievalMode
@@ -40,11 +42,16 @@ data class CaseResult(val id: String, val level: String, val passed: Boolean, va
  * ([ApprovalPolicy]), answering each question by the case's `approve` list, and scores the calls by code.
  */
 object EvalRunner {
-    fun run(suite: EvalSuite, model: EvalModel?, onlyLevel: String? = null, judge: EvalModel? = model, onCase: (CaseResult) -> Unit = {}): List<CaseResult> =
+    fun run(
+        suite: EvalSuite, model: EvalModel?, onlyLevel: String? = null, judge: EvalModel? = model,
+        /** What meaning search needs: the embedder and the name of its model; null = meaning cases fail with a message. */ embedding: Pair<Embedder, String>? = null,
+        /** The user's vault, for cases with `source: vault`. */ vaultRoot: Path? = null,
+        onCase: (CaseResult) -> Unit = {},
+    ): List<CaseResult> =
         suite.cases.filter { onlyLevel == null || it.level == onlyLevel }.map { case ->
             val started = System.currentTimeMillis()
             val result = when (case.level) {
-                EvalLevel.RETRIEVAL -> retrieval(case)
+                EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot)
                 EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge)
                 else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
             }.let { it.copy(millis = System.currentTimeMillis() - started) }
@@ -52,8 +59,12 @@ object EvalRunner {
             result
         }
 
-    /** A temporary vault with the fixture's files; the caller deletes the folder. */
-    private fun build(case: EvalCase): Pair<Path, Vault> {
+    /** A temporary vault with the fixture's files, or a copy of the user's vault for `source: vault`; the caller deletes the folder. */
+    private fun build(case: EvalCase, vaultRoot: Path? = null): Pair<Path, Vault> {
+        if (case.source == "vault") {
+            val root = vaultRoot ?: throw IllegalArgumentException("${case.id} searches your vault, and no vault is chosen")
+            return EvalGenerate.copyVault(root).let { it.root to it }
+        }
         val dir = Files.createTempDirectory("arcana-eval")
         case.fixture.forEach { (path, text) ->
             val target = dir.resolve(path).normalize()
@@ -65,12 +76,15 @@ object EvalRunner {
 
     private fun cleanup(dir: Path) { runCatching { Files.walk(dir).use { s -> s.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } } } }
 
-    /** Where the first expected note comes in the search (keywords), scored by reciprocal rank; passes when it is in the top 5. */
-    fun retrieval(case: EvalCase): CaseResult {
+    /** Where the first expected note comes in the search, scored by reciprocal rank; passes when it is in the top 5. [case.mode] picks keywords, meaning or both (the last two need [embedding]). */
+    fun retrieval(case: EvalCase, embedding: Pair<Embedder, String>? = null, vaultRoot: Path? = null): CaseResult {
         val expected = case.expect.notes.firstOrNull() ?: return CaseResult(case.id, case.level, false, 0.0, "the case names no expected note")
-        val (dir, vault) = build(case)
+        val mode = RetrievalMode.of(case.mode, RetrievalMode.Keywords)
+        if (mode != RetrievalMode.Keywords && embedding == null) return CaseResult(case.id, case.level, false, 0.0, "${case.mode} search needs an embedding model: give one with --embed (or set it in Settings → Search)")
+        val (dir, vault) = try { build(case, vaultRoot) } catch (e: IllegalArgumentException) { return CaseResult(case.id, case.level, false, 0.0, e.message ?: "cannot build the vault") }
         try {
-            val found = HybridSearch(LexicalIndex(vault), null).search(case.prompt, 10, RetrievalMode.Keywords).found
+            val index = if (mode == RetrievalMode.Keywords || embedding == null) null else EmbeddingIndex(Files.createTempFile("eval-index", ".bin"), vault, embedding.second, embedding.first).also { it.refresh() }
+            val found = HybridSearch(LexicalIndex(vault), index).search(case.prompt, 10, mode).found
             val rank = found.indexOfFirst { it.path == expected }
             val score = if (rank >= 0) 1.0 / (rank + 1) else 0.0
             val detail = if (rank >= 0) "$expected at rank ${rank + 1}" else "$expected not found; got ${found.take(3).joinToString { it.path }.ifEmpty { "nothing" }}"

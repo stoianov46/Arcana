@@ -13,30 +13,10 @@ object RealVaultBench {
 
     data class Score(val top1: Double, val top5: Double, val mrr: Double)
 
-    /** A copy of the Markdown notes of [source] (hidden folders left out), so an index built for a check never touches the real vault. */
-    fun copy(source: Path): Vault {
-        val copy = Files.createTempDirectory("bench-vault")
-        Files.walk(source).use { paths ->
-            paths.filter { Files.isRegularFile(it) && it.toString().endsWith(".md") && source.relativize(it).none { p -> p.toString().startsWith(".") } }.forEach {
-                val target = copy.resolve(source.relativize(it).toString()); Files.createDirectories(target.parent); Files.copy(it, target)
-            }
-        }
-        return Vault(copy)
-    }
+    /** A copy of the Markdown notes of [source] (hidden folders left out); shared with the evals ([com.arcana.brain.core.eval.EvalGenerate]). */
+    fun copy(source: Path): Vault = com.arcana.brain.core.eval.EvalGenerate.copyVault(source)
 
-    fun questions(vault: Vault): List<Question> {
-        val out = ArrayList<Question>()
-        for (note in vault.notes()) {
-            val path = note.path
-            val text = runCatching { Vault.splitFrontmatter(vault.read(path)).second }.getOrDefault("")
-            if (text.length < 200) continue
-            out += Question("title", note.title, path)
-            text.lines().drop(1).firstOrNull { it.startsWith("## ") && it.length in 8..80 }?.let { out += Question("heading", it.removePrefix("## ").trim(), path) }
-            val sentences = text.replace('\n', ' ').split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.length in 50..220 && !it.startsWith("|") && !it.startsWith("#") }
-            if (sentences.size >= 3) out += Question("sentence", sentences[sentences.size / 2], path)
-        }
-        return out
-    }
+    fun questions(vault: Vault): List<Question> = com.arcana.brain.core.eval.EvalGenerate.questions(vault).map { Question(it.kind, it.query, it.expected) }
 
     fun score(index: EmbeddingIndex, qs: List<Question>): Score {
         var top1 = 0; var top5 = 0; var rr = 0.0

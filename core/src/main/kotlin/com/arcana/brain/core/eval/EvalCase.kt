@@ -44,6 +44,10 @@ data class EvalCase(
     val fixture: Map<String, String> = emptyMap(),
     val expect: EvalExpect = EvalExpect(),
     val repeat: Int = 1,
+    /** Retrieval: `keywords` (the default), `meaning` or `both`; the last two need an embedding model (`--embed`). */
+    val mode: String = "keywords",
+    /** Retrieval: `vault` = search a copy of the user's own vault (the notes and the questions come from it) instead of [fixture]. */
+    val source: String = "",
 )
 
 @Serializable

@@ -5,6 +5,7 @@ import com.arcana.brain.core.ConfigStore
 import com.arcana.brain.core.Layout
 import com.arcana.brain.core.Vault
 import com.arcana.brain.core.OllamaClient
+import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalLevel
 import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.core.eval.EvalRunner
@@ -30,11 +31,13 @@ Usage:
   arcana --migrate               move the chosen vault's Skills/ and root ARCANA.md into its hidden .arcana/ folder
                                  (.arcana/skills, .arcana/ARCANA.md), so the vault shows only content. Nothing is
                                  overwritten; a link to a moved note is not rewritten.
-  arcana --eval <suite.json>     run an eval suite (proposal 0010) and print a table; the run is kept in the vault's
+  arcana --eval <suite>          run an eval suite (proposal 0010: a built-in name such as tools-core, one of yours in
+                                 <vault>/.arcana/evals, or a .json file) and print a table; the run is kept in the vault's
                                  .arcana/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
                                  model when left out).
       --level retrieval|tools|answer   run one level only
       --judge <name>             the model that judges the answer level (the --model one when left out; the result says so)
+      --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --compare                  also show what got better or worse than the last run of this suite and model
   arcana --mcp                   start the MCP servers listed in config.json (mcpServers) and print their tools or why they fail
   arcana --help                  this text
@@ -74,22 +77,42 @@ Usage:
         } finally { registry.stopAll() }
     }
 
-    /** `--eval <suite.json>`: [EvalRunner] on the suite, the table printed, the run saved next to the vault's other Arcana files; `--compare` shows the change since the last run. */
+    /** `--eval-generate [name] [--limit n] [--mode keywords|meaning|both]`: retrieval cases made from the notes of the vault (title, a heading and a sentence of each), saved as `<vault>/.arcana/evals/<name>.json`. */
+    private fun generate(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
+        fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
+        val config = store.load()
+        val root = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen yet."); return 1 }
+        val name = option("--eval-generate") ?: "generated"
+        require(Regex("[A-Za-z0-9_-]{1,40}").matches(name)) { "the name is letters, digits, - and _" }
+        val mode = option("--mode") ?: "keywords"
+        if (mode !in listOf("keywords", "meaning", "both")) { out("--mode is keywords, meaning or both."); return 2 }
+        val copy = com.arcana.brain.core.eval.EvalGenerate.copyVault(root)
+        val suite = try { com.arcana.brain.core.eval.EvalGenerate.suite(copy, name, option("--limit")?.toIntOrNull() ?: 100, mode) } finally { runCatching { copy.root.toFile().deleteRecursively() } }
+        if (suite.cases.isEmpty()) { out("The vault has no note long enough to ask about."); return 1 }
+        val file = EvalCatalog.userFolder(root).resolve("$name.json")
+        Files.createDirectories(file.parent); Files.writeString(file, EvalSuite.toJson(suite))
+        out("${suite.cases.size} questions written to $file. Run them with: arcana --eval $name${if (mode != "keywords") " --embed <model>" else ""}")
+        return 0
+    }
+
+    /** `--eval <suite>`: [EvalRunner] on the suite, the table printed, the run saved next to the vault's other Arcana files; `--compare` shows the change since the last run. */
     private fun eval(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
         fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
-        val path = option("--eval") ?: run { out("--eval needs a suite file: arcana --eval evals/tools-basic.json"); return 2 }
-        val file = AppContext.expandHome(path)
-        val suite = runCatching { EvalSuite.parse(Files.readString(file)) }.getOrElse { out("Cannot read the suite $file: ${it.message}"); return 1 }
+        val path = option("--eval") ?: run { out("--eval needs a suite: a built-in name (${EvalCatalog.BUILT_IN.joinToString()}), one of yours in <vault>/.arcana/evals, or a file: arcana --eval tools-core"); return 2 }
+        val config0 = store.load()
+        val vaultRoot = config0.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
+        val suite = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
         val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
         val model = if (wantsModel) OllamaEvalModel(OllamaClient { config }) else null
         out("Running ${suite.name}${if (wantsModel) " with ${config.model}" else ""}…")
         val judge = option("--judge")?.let { OllamaEvalModel(OllamaClient { config.copy(model = it) }) } ?: model
-        val results = runCatching { EvalRunner.run(suite, model, level, judge) { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") } }.getOrElse { out("The run failed: ${it.message}"); return 1 }
+        val embedName = (option("--embed") ?: config.embedModel).trim()
+        val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
+        val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot) { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") } }.getOrElse { out("The run failed: ${it.message}"); return 1 }
         val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results)
-        val vault = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
-        val runs = vault?.let { EvalStore(it.resolve(".arcana/evals/runs")) }
+        val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
         EvalStore.table(run).forEach(out)
         if ("--compare" in args) { if (last == null) out("No earlier run of this suite to compare with.") else { out("Compared with ${last.at}:"); EvalStore.compare(last, run).forEach(out) } }
@@ -115,6 +138,7 @@ Usage:
         val wanted = groups.filterKeys { it !in skipped }.values.flatten().toSet()
         val made = runCatching { Bootstrap.create(vault, config, wanted) }.getOrElse { out("Could not set the vault up: ${it.message}"); return 1 }
         store.save(config)
+        if ("--eval-generate" in args) return generate(args, store, out)
         out("Vault: ${config.vaultPath}")
         out(if (made.isEmpty()) "Nothing to create: everything was already there." else "Created:\n" + made.joinToString("\n") { "  $it" })
         out("Start Arcana with: arcana")

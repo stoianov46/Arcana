@@ -121,19 +121,22 @@ Always remove test artifacts you created in the test vault (notes, attachments, 
 - The affected screen was driven in a pty at about 120×40 **and** 80×24 (no overflow, borders intact, row accounting exact).
 - Docs updated: [functionality.md](functionality.md), the Guide page, and the module doc if structure changed.
 
-## Evals (`arcana --eval`)
+## Evals (`arcana --eval`, `/eval`)
 
-Fixed cases that measure Arcana, not just check it (proposal [0010](../proposals/0010-evals.md)). A suite is a JSON file (`evals/basic.json` is the first); a case has a `fixture` (the files of a temporary vault: a run never touches your notes), a `prompt`, and what is `expect`ed.
+Fixed cases that measure Arcana, not just check it (proposal [0010](../proposals/0010-evals.md)). A suite is a JSON file; the ones that ship with Arcana (`basic`, `retrieval`, `tools-core`, `answers`; see `evals/README.md`) run by name, your own go in `<vault>/.arcana/evals/`. A case has a `fixture` (the files of a temporary vault: a run never touches your notes), a `prompt`, and what is `expect`ed.
 
 ```bash
-arcana --eval evals/basic.json --level retrieval            # no model
-arcana --eval evals/tools-core.json --model qwen3:14b --compare   # tools level; then what changed since the last run of this suite and model
-arcana --eval evals/answers.json --model qwen3:14b --judge qwen3:30b   # a judge scores the answers
+arcana --eval retrieval --embed nomic-embed-text            # words, meaning and both
+arcana --eval tools-core --model qwen3:14b --compare         # tools level; then what changed since the last run of this suite and model
+arcana --eval answers --model qwen3:14b --judge qwen3:30b    # a judge scores the answers
+arcana --eval-generate mine --limit 100 --mode both          # questions from your own notes
 ```
 
-- **retrieval**: the same search as the chat (keywords; meaning is not in the runner yet); score = reciprocal rank of the expected note, passes in the top 5.
+In Chat, `/eval` lists the suites and `/eval <suite> [level]` runs one on the current model in the background (the judge model of Settings → Helpers judges answers), saves the run and shows how it compares with the last one.
+
+- **retrieval**: the same search as the chat; a case's `mode` is `keywords` (default), `meaning` or `both` (the last two need an embedding model: `--embed`, or the one in Settings → Search; without one the case fails and says so). Score = reciprocal rank of the expected note, passes in the top 5. `source: vault` searches a copy of *your* vault (Markdown only, hidden folders left out) instead of the fixture: `--eval-generate` writes such cases, three per long note (its title, a heading, a sentence from its middle).
 - **tools**: the model works with the real `ToolBox` (real tools, real argument check, real approval rule); each question to the user is answered *yes* only for the tools in the case's `approve`. Scored by code from the calls: expected calls (name and argument text), `forbid`den tools, unknown tool names, files that must exist, text the answer must contain, a round limit. A case with `repeat: 3` reports the share of passing runs and passes only if all do.
 - **answer**: the model answers like a tools case, then a **judge** model (`--judge <name>`; the `--model` one when left out, and the result then says "the judge is the model that answered") reads the answer against the case's `rubric` and, for every item it accepts, must **quote** the supporting sentence. Arcana checks that each quote is really in the answer or in what the tools returned: a yes without a real quote scores nothing, so a small judge that rubber-stamps gets no credit. Score = the share of accepted items; the case passes when the usual checks pass and every item holds.
 - A run is saved to `<vault>/.arcana/evals/runs/` as JSON (no vault chosen: it is printed, not saved). Exit code 0 when every case passed.
 
-Suites: `evals/` (`basic.json`, `tools-core.json` with 16 tool cases run 3 times each, `answers.json`; see `evals/README.md`). Code: `core/.../eval/` (`EvalCase`, `EvalRunner`, `EvalJudge`, `EvalStore`, `OllamaEvalModel`), the command in `app/.../Cli.kt`. The tool level drives the toolbox with its own small loop (one Ollama request per round), not the chat session's loop (which holds Compose state), so it measures the tools and the model, not the chat screen.
+Code: `core/.../eval/` (`EvalCase`, `EvalRunner`, `EvalJudge`, `EvalStore`, `EvalCatalog`, `EvalGenerate`, `OllamaEvalModel`), the command in `app/.../Cli.kt`, `/eval` in `screens/Chat.kt`. The tool level drives the toolbox with its own small loop (one Ollama request per round), not the chat session's loop (which holds Compose state), so it measures the tools and the model, not the chat screen.

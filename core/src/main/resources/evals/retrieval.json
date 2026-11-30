@@ -1,0 +1,157 @@
+{
+  "name": "retrieval",
+  "cases": [
+    {
+      "id": "kw-exact-identifier",
+      "level": "retrieval",
+      "prompt": "gradlew",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "keywords",
+      "expect": {
+        "notes": [
+          "Dev/Gradle.md"
+        ]
+      }
+    },
+    {
+      "id": "kw-two-words",
+      "level": "retrieval",
+      "prompt": "arborio rice ladle",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "keywords",
+      "expect": {
+        "notes": [
+          "Cooking/Risotto.md"
+        ]
+      }
+    },
+    {
+      "id": "kw-port-number",
+      "level": "retrieval",
+      "prompt": "port 11434",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "keywords",
+      "expect": {
+        "notes": [
+          "Dev/Ollama.md"
+        ]
+      }
+    },
+    {
+      "id": "meaning-paraphrase-rice",
+      "level": "retrieval",
+      "prompt": "creamy italian rice dish cooked slowly with broth",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "meaning",
+      "expect": {
+        "notes": [
+          "Cooking/Risotto.md"
+        ]
+      }
+    },
+    {
+      "id": "meaning-paraphrase-async",
+      "level": "retrieval",
+      "prompt": "non-blocking code that reads like normal steps",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "meaning",
+      "expect": {
+        "notes": [
+          "Dev/Kotlin.md"
+        ]
+      }
+    },
+    {
+      "id": "meaning-paraphrase-sleep",
+      "level": "retrieval",
+      "prompt": "how many hours of rest should a grown person get",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "meaning",
+      "expect": {
+        "notes": [
+          "Health/Sleep.md"
+        ]
+      }
+    },
+    {
+      "id": "both-exact-and-paraphrase",
+      "level": "retrieval",
+      "prompt": "how to resolve the wrapper script of the build tool gradlew",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "both",
+      "expect": {
+        "notes": [
+          "Dev/Gradle.md"
+        ]
+      }
+    },
+    {
+      "id": "both-paraphrase-pan",
+      "level": "retrieval",
+      "prompt": "letting dough-like mixture settle before cooking it in a skillet",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir until creamy.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying in a hot pan.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values over time.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper script is gradlew.\n",
+        "Dev/Ollama.md": "# Ollama\n\nRuns local language models on your machine. The server listens on port 11434 by default.\n",
+        "Health/Sleep.md": "# Sleep\n\nAdults need seven to nine hours. A cool dark room and a fixed bedtime help you fall asleep.\n"
+      },
+      "mode": "both",
+      "expect": {
+        "notes": [
+          "Cooking/Pancakes.md"
+        ]
+      }
+    }
+  ]
+}

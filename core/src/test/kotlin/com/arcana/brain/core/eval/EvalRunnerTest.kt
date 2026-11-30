@@ -73,7 +73,8 @@ class EvalRunnerTest {
     @Test fun aSuiteRoundTripsAndFixturesCannotLeaveTheVault() {
         val suite = EvalSuite("s", listOf(EvalCase("a", prompt = "q", fixture = fixture, expect = EvalExpect(notes = listOf("Dev/Kotlin.md")))))
         assertEquals(suite, EvalSuite.parse(EvalSuite.toJson(suite)))
-        assertFailsWith<IllegalArgumentException> { EvalRunner.retrieval(EvalCase("evil", prompt = "q", fixture = mapOf("../escape.md" to "x"), expect = EvalExpect(notes = listOf("a.md")))) }
+        val evil = EvalRunner.retrieval(EvalCase("evil", prompt = "q", fixture = mapOf("../escape.md" to "x"), expect = EvalExpect(notes = listOf("a.md"))))
+        assertFalse(evil.passed); assertTrue("leaves the vault" in evil.detail)
     }
 
     @Test fun runsAreStoredAndComparedByCase() {
@@ -124,23 +125,83 @@ class EvalJudgeTest {
     }
 }
 
-/** The suites in `evals/` must not rot: they parse, and every tool they name still exists. */
+/** The suites that ship with Arcana must not rot: they load by name, parse, and every tool they name still exists. */
 class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
-        val folder = listOf("evals", "../evals").map { java.nio.file.Path.of(it) }.first { Files.isDirectory(it) }
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
         val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names
-        val suites = Files.list(folder).use { s -> s.filter { it.toString().endsWith(".json") }.toList() }
-        assertTrue(suites.size >= 3)
-        for (file in suites) {
-            val suite = EvalSuite.parse(Files.readString(file))
-            assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "${file.fileName}: cases and unique ids")
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval"), EvalCatalog.BUILT_IN)
+        for (name in EvalCatalog.BUILT_IN) {
+            val suite = EvalCatalog.load(name, null)
+            assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
             for (case in suite.cases) {
                 val named = case.expect.tools.map { it.name } + case.expect.forbid + case.expect.approve
-                named.filter { it !in known }.let { assertTrue(it.isEmpty(), "${file.fileName}/${case.id} names unknown tools $it") }
+                named.filter { it !in known }.let { assertTrue(it.isEmpty(), "$name/${case.id} names unknown tools $it") }
                 if (case.level == EvalLevel.RETRIEVAL) assertTrue(case.expect.notes.all { it in case.fixture }, "${case.id}: expected notes are in the fixture")
                 if (case.level == EvalLevel.ANSWER) assertTrue(case.expect.rubric.isNotEmpty(), "${case.id}: an answer case has a rubric")
             }
         }
+    }
+
+    @Test fun suitesAreFoundByFileByTheUsersOwnFolderAndByBuiltInName() {
+        val vault = Files.createTempDirectory("vault")
+        val own = EvalCatalog.userFolder(vault).also { Files.createDirectories(it) }.resolve("mine.json")
+        Files.writeString(own, EvalSuite.toJson(EvalSuite("mine", listOf(EvalCase("a", prompt = "q", expect = EvalExpect(notes = listOf("a.md")))))))
+        assertEquals("mine", EvalCatalog.load("mine", vault).name)
+        assertEquals("mine", EvalCatalog.load(own.toString(), null).name)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mine"), EvalCatalog.names(vault))
+        assertTrue("Built in: basic, tools-core, answers, retrieval" in assertFailsWith<IllegalArgumentException> { EvalCatalog.load("nope", vault) }.message!!)
+        val run = EvalRun("s", "m", "t", listOf(CaseResult("a", "tools", true, 1.0, "ok"), CaseResult("b", "tools", false, 0.0, "x")))
+        assertEquals("s · m: 1/2 passed, mean 0.50 (was 2/2); failing: b", EvalCatalog.summary(run, EvalRun("s", "m", "t0", listOf(CaseResult("a", "tools", true, 1.0, ""), CaseResult("b", "tools", true, 1.0, "")))))
+    }
+
+    private inline fun <reified T : Throwable> assertFailsWith(block: () -> Unit): T { try { block() } catch (e: Throwable) { if (e is T) return e; throw e }; throw AssertionError("expected ${T::class.simpleName}") }
+}
+
+/** Meaning search, the vault copy and the generated cases (proposal 0010). */
+class EvalRetrievalModesTest {
+    /** A toy embedder: texts that talk about the same thing get the same direction, whatever words they use. */
+    private val concepts = listOf(
+        listOf("rice", "risotto", "arborio", "italian", "broth", "stock"), listOf("code", "coroutines", "asynchronous", "blocking", "kotlin"),
+        listOf("sleep", "rest", "hours", "bedtime", "adults", "grown"), listOf("build", "gradle", "wrapper", "gradlew"),
+    )
+    private val embedder = com.arcana.brain.core.Embedder { texts -> texts.map { t -> val l = t.lowercase(); FloatArray(concepts.size + 1) { i -> if (i == concepts.size) 0.01f else concepts[i].count { it in l }.toFloat() } } }
+    private val fixture = mapOf(
+        "Risotto.md" to "# Risotto\n\nToast the arborio rice in butter, then add hot stock and stir.\n",
+        "Kotlin.md" to "# Kotlin\n\nCoroutines make asynchronous code look sequential.\n",
+        "Sleep.md" to "# Sleep\n\nAdults need seven to nine hours and a fixed bedtime.\n",
+    )
+    private fun case(mode: String, query: String, note: String) = EvalCase("c", EvalLevel.RETRIEVAL, query, fixture, EvalExpect(notes = listOf(note)), mode = mode)
+
+    @Test fun aParaphraseIsFoundByMeaningNotByWords() {
+        val q = "a creamy italian rice dish cooked in broth"
+        val meaning = EvalRunner.retrieval(case("meaning", q, "Risotto.md"), embedder to "toy")
+        assertTrue(meaning.passed && meaning.score == 1.0, meaning.detail)
+        val both = EvalRunner.retrieval(case("both", q, "Risotto.md"), embedder to "toy")
+        assertTrue(both.passed, both.detail)
+    }
+
+    @Test fun meaningWithoutAnEmbeddingModelFailsWithAnExplanation() {
+        val r = EvalRunner.retrieval(case("meaning", "rice", "Risotto.md"))
+        assertFalse(r.passed); assertTrue("needs an embedding model" in r.detail)
+    }
+
+    @Test fun aGeneratedSuiteAsksAboutTheUsersOwnNotesWithoutTouchingThem() {
+        val root = Files.createTempDirectory("my-vault")
+        Files.createDirectories(root.resolve(".arcana")); Files.writeString(root.resolve(".arcana/Secret.md"), "# Hidden\n\n" + "x ".repeat(200))
+        val body = "# Espresso\n\nGrind the beans fine and tamp them evenly in the basket before pulling the shot. " + "The water should be about ninety degrees. ".repeat(3) +
+            "\n## Cleaning the machine\n\nBackflush the group head every day with a blind basket and a little detergent, then rinse.\n"
+        Files.writeString(root.resolve("Espresso.md"), body)
+        Files.writeString(root.resolve("Tiny.md"), "# Tiny\n\nshort\n")
+        val copy = EvalGenerate.copyVault(root)
+        assertTrue(Files.exists(copy.root.resolve("Espresso.md")) && !Files.exists(copy.root.resolve(".arcana")))
+        val suite = EvalGenerate.suite(copy, "mine", limit = 100)
+        assertTrue(suite.cases.map { it.id.substringBefore('-') }.toSet() == setOf("title", "heading", "sentence") || suite.cases.size >= 2, suite.cases.toString())
+        assertTrue(suite.cases.all { it.source == "vault" && it.expect.notes == listOf("Espresso.md") })
+        // run against a copy of the real vault; a case that names the vault but has none chosen says so
+        val results = EvalRunner.run(suite, null, vaultRoot = root)
+        assertTrue(results.all { it.passed }, results.toString())
+        assertTrue("no vault is chosen" in EvalRunner.retrieval(suite.cases.first()).detail)
+        assertEquals(1, EvalGenerate.suite(copy, limit = 1).cases.size)
     }
 }

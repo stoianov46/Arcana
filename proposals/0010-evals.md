@@ -1,6 +1,6 @@
 # 0010 · Evals
 
-**Status:** phases 1 (retrieval runner, keywords), 2 (tool-use eval) and 4 (answer level with a judge) shipped 2026-11-30; phase 3 (in-app `/eval` and pane) and the use of evals in phase 5 not started
+**Status:** phases 1 to 4 shipped 2026-11-30 (the Trace-dock pane for a live run was not built; `/eval` reports in a toast); phase 5 (use the evals before and after each change) is a habit, not code, and has started: see the baseline results below
 
 ## Problem
 
@@ -64,7 +64,7 @@ expect: { notes: [...] }                              # retrieval: the note(s) t
 
 1. **Retrieval runner** *(shipped 2026-11-30, with differences below)*. Case format, `EvalRunner` for the retrieval level, the existing `Real*Check` tests moved onto it, run files with `--compare`. Tested offline on a crafted corpus with a known score, and a second run that proves the comparison.
 2. **Tool-use eval** *(shipped 2026-11-30; `evals/tools-core.json` has 16 cases run 3 times each, `basic.json` 5 more; no baseline per model has been run yet)*. The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
-3. **`/eval` command and pane** *(not started; `arcana --eval` on the command line exists instead)*. Table, compare, history; pty-harness snapshots.
+3. **`/eval` command and pane** *(`/eval` shipped 2026-11-30: lists suites, runs one in the background on the current model, saves the run, tells how it went against the last; no pane, no table in the UI: `arcana --eval … --compare` shows every case)*. Table, compare, history; pty-harness snapshots.
 4. **Answer level** *(shipped 2026-11-30: `--judge`, rubric, every accepted item needs a quote that Arcana finds in the answer or the sources; two cases in `evals/answers.json`)*. The judge with a rubric and quoted evidence; first for reports (seed a claim its source does not support, the judge must flag it).
 5. **Use it.** Run before and after each change to tool descriptions, tool sets (0006), retrieval tuning and MCP servers (0009 phase 4); the proposal that makes the change states what the eval showed.
 
@@ -80,10 +80,10 @@ Each phase updates `docs/testing.md`, `docs/development.md`, `docs/tools-and-age
 
 ## What shipped differs from the plan
 
-- The runner is `arcana --eval` (CLI); the in-app `/eval` command and pane are phase 3.
+- The runner is `arcana --eval` (CLI) and `/eval` in Chat (a toast); there is no live pane.
 - The tool level uses the real `ToolBox`, argument check and `ApprovalPolicy`, but its own small loop, not `ChatSession`'s (which is tied to Compose state); the trace is not used, the runner records the calls itself.
-- Retrieval runs keywords only (no embedding model in the runner yet); the `Real*Check` tests were not moved onto it, and generated cases from a real vault are not built.
-- Case files are JSON with the fixture inline; the vault-note format and `<vault>/.arcana/evals/` for the user's own cases are not read yet (runs are saved there).
+- Retrieval runs keywords, meaning and both (`--embed`); generated cases from a real vault exist (`--eval-generate`). The `Real*Check` tests share the question generator and the vault copy (`EvalGenerate`) but still print their own reports.
+- Case files are JSON with the fixture inline; the user's own suites are read from `<vault>/.arcana/evals/<name>.json`. Cases written as vault notes (Markdown with properties) are not supported.
 
 ## Open questions
 
