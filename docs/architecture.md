@@ -25,7 +25,7 @@ Arcana (Gradle multi-project)
  navigation/   Shell (layout, sidebar/top bar, footer, global keys)  Navigator (screens, overlays, guards, toasts)
         │                                │
         ▼                                ▼
- screens/      Home Chat Library Compose Usage Settings Guide Changelog     overlays: help, palette, capture
+ screens/      Home Chat Library Compose Usage Evals Settings Guide Changelog     overlays: help, palette, capture
         │  use                           │ publish Hints / Commands / FocusMode to Navigator
         ▼
  Ink (com.idea.ink.ui) Palette Panel Label Stack Picker FilePicker ScrollView Markdown TextInput StatusBar …   +   design/ (Arcana's own: Attachments SlashKind ModelIcon ReplyFooter)

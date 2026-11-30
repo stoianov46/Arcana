@@ -27,6 +27,13 @@ class EvalStore(private val folder: Path) {
         return file
     }
 
+    /** Every saved run of every suite, oldest first. */
+    fun all(): List<EvalRun> {
+        if (!Files.isDirectory(folder)) return emptyList()
+        return Files.list(folder).use { s -> s.filter { it.toString().endsWith(".json") }.toList() }
+            .mapNotNull { runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(it)) }.getOrNull() }.sortedBy { it.at }
+    }
+
     /** Every saved run of [suite] (and [model] when given), oldest first. */
     fun runs(suite: String, model: String? = null): List<EvalRun> {
         if (!Files.isDirectory(folder)) return emptyList()

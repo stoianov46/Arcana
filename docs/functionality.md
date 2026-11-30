@@ -244,6 +244,10 @@ day, insights: busiest day, peak hour, streak, week on week, typical/slowest rep
 hour heat strip, speed sparkline), **Recent replies** (table; longest green, slowest orange), **Traces** (turns of every kept chat, see above). Its header is a `StatusHeader` (page, period,
 replies, tokens, estimated price, speed, session time). Overview and Breakdown are one `ScrollColumn` of panels: every panel is always there and a short window scrolls (↑↓, PgUp/PgDn, scrollbar on the right); Recent replies (up to 200 rows) and Tools scroll their rows inside the panel.
 
+## Evals (screen 7)
+
+Every saved eval run side by side (`screens/EvalsScreen.kt`, numbers from `core/eval/EvalStats.kt`), from `<vault>/.arcana/evals/runs`, so models and changes can be compared at a glance. Pages (`←→` or Tab): **Compare** (models ranked by the share of cases passed over the latest run of each suite, with a bar, cases, mean score and time; the split by kind of case; speed as seconds per case and correct cases per minute; the suite by model matrix, `*` = a run of only part of the suite; the hardest cases for every model), **Cases** (one suite, `s` switches: every case across the models, hardest first, `≠` where the models disagree, `n/m` runs passed), **Why it fails** (the kinds of failure: too many rounds, missing tool call, wrong answer, forbidden tool, file check…, in total and by model), **History** (a sparkline of each suite and model over time and the latest runs). `r` reloads. Runs come from Settings → Evals, `/eval` or `arcana --eval`.
+
 ## Changelog (key 0)
 
 Six pages (`←→`) written by hand in `screens/Changelog.kt` (`changePages()`): Latest, Tools, Chat, Brain, Interface, Start. When something

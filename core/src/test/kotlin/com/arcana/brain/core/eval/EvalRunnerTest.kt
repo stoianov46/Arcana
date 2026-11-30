@@ -395,3 +395,57 @@ class EvalControlTest {
 
     private inline fun <reified T : Throwable> assertFailsWith(block: () -> Unit) { try { block() } catch (e: Throwable) { if (e is T) return; throw e }; throw AssertionError("expected ${T::class.simpleName}") }
 }
+
+class EvalStatsTest {
+    private fun r(level: String, id: String, passed: Boolean, detail: String = "", score: Double = if (passed) 1.0 else 0.0, skipped: Boolean = false) = CaseResult(id, level, passed, score, detail, skipped = skipped)
+    private fun run(suite: String, model: String, at: String, vararg results: CaseResult, millis: Long = 0) = EvalRun(suite, model, at, results.toList()).let { EvalRun(it.suite, it.model, it.at, it.results.map { c -> c.copy(millis = millis / maxOf(1, results.size)) }) }
+
+    private val runs = listOf(
+        run("tools-core", "big", "2026-12-01T10-00-00", r("tools", "a", true), r("tools", "b", true), r("tools", "c", false, "more than 8 rounds"), r("tools", "d", true), millis = 40_000),
+        run("tools-core", "small", "2026-12-01T09-00-00", r("tools", "a", true), r("tools", "b", false, "missing call read_note"), r("tools", "c", false, "more than 8 rounds"), r("tools", "d", false, "answer lacks \"x\""), millis = 20_000),
+        run("tools-core", "small", "2026-12-01T11-00-00", r("tools", "a", true), r("tools", "b", true), r("tools", "c", false, "more than 8 rounds"), r("tools", "d", false, "forbidden tool run_command was called"), millis = 24_000),
+        run("retrieval", "none", "2026-12-01T08-00-00", r("retrieval", "x", true), r("retrieval", "y", true)),
+        run("basic", "big", "2026-12-01T10-30-00", r("tools", "p", true), r("retrieval", "q", false, "n.md not found; got nothing"), r("tools", "s", false, "", skipped = true)),
+    )
+
+    @Test fun theLatestRunOfEachSuiteAndModelCounts_modelsAreRankedAndSearchOnlyIsNotAModel() {
+        assertEquals(setOf("tools-core" to "big", "tools-core" to "small", "retrieval" to "none", "basic" to "big"), EvalStats.latest(runs).keys)
+        assertEquals("2026-12-01T11-00-00", EvalStats.latest(runs).getValue("tools-core" to "small").at, "the newer run of a model replaces the older")
+        assertEquals(listOf("big", "small"), EvalStats.models(runs))
+        val big = EvalStats.summary(runs, "big")
+        assertEquals(2, big.suites); assertEquals(6, big.cases, "4 + 3 cases, the skipped one is not counted"); assertEquals(4, big.passed)
+        assertEquals(4 to 5, big.byLevel["tools"]); assertEquals(0 to 1, big.byLevel["retrieval"])
+        assertEquals(mapOf("too many rounds" to 1, "search miss" to 1), big.failures)
+        assertTrue(big.rate > EvalStats.summary(runs, "small").rate)
+    }
+
+    @Test fun cellsSayWhenARunCoveredOnlyPartOfASuite() {
+        val cells = EvalStats.cells(runs, mapOf("tools-core" to 16, "basic" to 8)).associateBy { it.suite to it.model }
+        val big = cells.getValue("tools-core" to "big")
+        assertEquals(3, big.passed); assertEquals(4, big.ran); assertTrue(big.partial && big.total == 16)
+        assertEquals(1, cells.getValue("basic" to "big").skipped); assertEquals(0.5, cells.getValue("basic" to "big").rate)
+        assertTrue(!cells.getValue("retrieval" to "none").partial, "unknown size: not marked partial")
+    }
+
+    @Test fun failuresAreSortedIntoKindsAndCasesIntoHardestFirst() {
+        for ((detail, kind) in listOf("more than 8 rounds" to "too many rounds", "missing call a{}" to "missing tool call", "forbidden tool x was called" to "forbidden tool", "unknown tool teleport" to "unknown tool name",
+            "answer lacks \"y\"; calls: none" to "wrong answer", "file S.md does not exist" to "file check", "MCP server d: cannot start" to "MCP server", "item 1 failed: names it" to "judge: rubric",
+            "a.md not found; got b.md" to "search miss", "meaning search needs an embedding model: x" to "no embedding model", "something new" to "other")) assertEquals(kind, EvalStats.failureKind(detail), detail)
+        val table = EvalStats.caseTable(runs, "tools-core")
+        assertEquals(listOf("c", "d", "a", "b"), table.map { it.id }, "hardest first; ties keep their order")
+        assertTrue(table.first { it.id == "d" }.disagreement && !table.first { it.id == "c" }.disagreement)
+        assertEquals(setOf("big", "small"), table.first().perModel.keys)
+    }
+
+    @Test fun aTrendIsTheRunsOfOneModelOverTime() {
+        val t = EvalStats.trend(runs, "tools-core", "small")
+        assertEquals(listOf("2026-12-01T09-00-00", "2026-12-01T11-00-00"), t.map { it.at }); assertEquals(listOf(0.25, 0.5), t.map { it.rate })
+        assertEquals(emptyList(), EvalStats.trend(runs, "tools-core", "nobody"))
+    }
+
+    @Test fun allRunsOfAStoreAreReadOldestFirst() {
+        val store = EvalStore(Files.createTempDirectory("runs"))
+        runs.reversed().forEach { store.save(it) }
+        assertEquals(runs.map { it.at }.sorted(), store.all().map { it.at })
+    }
+}

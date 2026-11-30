@@ -1,0 +1,67 @@
+package com.arcana.brain.app
+
+import com.arcana.brain.app.screens.casesLines
+import com.arcana.brain.app.screens.compareLines
+import com.arcana.brain.app.screens.emptyEvalsLines
+import com.arcana.brain.app.screens.failureLines
+import com.arcana.brain.app.screens.historyLines
+import com.arcana.brain.app.screens.passColor
+import com.arcana.brain.app.screens.rateBar
+import com.arcana.brain.core.eval.CaseResult
+import com.arcana.brain.core.eval.EvalRun
+import com.idea.ink.ui.Palette
+import com.idea.ink.ui.Run
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The Evals screen's pages are lines of coloured runs; these check what the tables say. */
+class EvalsScreenTest {
+    private fun r(id: String, ok: Boolean, detail: String = "", level: String = "tools", runs: Int = 3) = CaseResult(id, level, ok, if (ok) 1.0 else 0.0, detail, runs, if (ok) runs else 1, millis = 1000)
+    private fun run(suite: String, model: String, at: String, vararg c: CaseResult) = EvalRun(suite, model, at, c.toList())
+    private val runs = listOf(
+        run("tools-core", "big:27b", "2026-12-01T10-00-00", r("a", true), r("b", true), r("c", false, "more than 8 rounds"), r("d", true)),
+        run("tools-core", "mini:26b", "2026-12-01T09-00-00", r("a", true), r("b", false, "missing call read_note"), r("c", false, "more than 8 rounds"), r("d", false, "answer lacks \"x\"")),
+        run("tools-core", "mini:26b", "2026-12-01T11-00-00", r("a", true), r("b", true), r("c", false, "more than 8 rounds"), r("d", false, "answer lacks \"x\"")),
+        run("retrieval", "none", "2026-12-01T08-00-00", r("x", true, level = "retrieval", runs = 1)),
+    )
+    private fun text(lines: List<List<Run>>) = lines.map { l -> l.joinToString("") { it.text } }
+
+    @Test fun theCompareHeadlineRanksModelsAndTheMatrixShowsEachSuite() {
+        val t = text(compareLines(runs, mapOf("tools-core" to 4, "retrieval" to 1), 100))
+        val big = t.indexOfFirst { it.contains("big:27b") && it.contains("75%") }; val mini = t.indexOfFirst { it.contains("mini:26b") && it.contains("50%") }
+        assertTrue(big in 0 until mini, "the better model is listed first: $t")
+        assertTrue(t.any { it.contains("3/4") && it.contains("big:27b") } && t.any { it.contains("By kind of case") && true } && t.any { it.startsWith("Speed") || it.contains("Speed:") })
+        assertTrue(t.any { it.contains("search only") && it.contains("1/1") }, "search-only runs are in the matrix, not among the models")
+        assertTrue(t.none { it.startsWith(" 3 ") || it.startsWith("3 ") }, "only two models are ranked")
+        assertTrue(text(compareLines(runs, mapOf("tools-core" to 16), 100)).any { it.contains("3/4*") }, "a run of part of the suite is marked")
+    }
+
+    @Test fun theCasesPageShowsWhereModelsDisagree_hardestFirst() {
+        val t = text(casesLines(runs, "tools-core", 100))
+        val c = t.indexOfFirst { it.contains(" c ") || it.contains("c  ") }; val a = t.indexOfFirst { it.contains(" a ") }
+        assertTrue(c in 0 until a, "the hardest case first: $t")
+        assertTrue(t.first { it.contains(" d ") }.startsWith(" ≠"), "d: one model passes, the other fails"); assertTrue(!t.first { it.contains(" a ") }.startsWith(" ≠"))
+        assertTrue(t.any { it.contains("3/3") } && t.any { it.contains("1/3") })
+        assertEquals(emptyEvalsLines().size, casesLines(runs, null, 100).size)
+    }
+
+    @Test fun theFailuresPageCountsWhyByKindAndModel() {
+        val t = text(failureLines(runs, 100))
+        assertTrue(t.any { it.contains("too many rounds") && it.trimEnd().endsWith("2") }, "c fails for both: $t")
+        assertTrue(t.any { it.contains("wrong answer") } && t.any { it.contains("By model") })
+        assertTrue(text(failureLines(listOf(run("s", "m", "t", r("a", true))), 100)).first().contains("No failures"))
+    }
+
+    @Test fun theHistoryPageShowsATrendAndTheLatestRuns() {
+        val t = text(historyLines(runs, 100))
+        assertTrue(t.any { it.contains("mini:26b") && it.contains("2 runs") && it.contains("now  50%") && it.contains("points since the first") }, t.toString())
+        assertTrue(t.indexOfFirst { it.contains("2026-12-01 11-00-00") } < t.indexOfFirst { it.contains("2026-12-01 09-00-00") }, "the latest first")
+        assertTrue(text(emptyEvalsLines()).first().contains("No eval runs yet"))
+    }
+
+    @Test fun barsAndColoursSayHowGoodItIs() {
+        assertEquals("██████░░░░", rateBar(0.6, 10).joinToString("") { it.text }); assertEquals("█░░░░░░░░░", rateBar(0.01, 10).joinToString("") { it.text }); assertEquals("░░░░░░░░░░", rateBar(0.0, 10).joinToString("") { it.text })
+        assertEquals(listOf(Palette.Green, Palette.Cta, Palette.Orange, Palette.Red), listOf(0.95, 0.75, 0.5, 0.1).map { passColor(it) })
+    }
+}

@@ -73,6 +73,7 @@ Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-mod
 - A result from an outside tool also makes the turn "tainted" (changes and commands ask even in Auto mode), as a web page does.
 - The registry starts a server when a message builds its tools, on the thread that builds them (up to 15 s for a slow start, once; a failed start is not retried for 60 s).
 
+- The older HTTP+SSE transport (`"type": "sse"`) was added on 2026-12-01 (`SseTransport`): Claude Code's `.mcp.json` uses it for local servers such as Figma. The servers can be edited in an editor inside Arcana (Ink 0.6.0 `CodeEditor`).
 - Context cost is visible and controllable (added 2026-11-30): tokens per tool and per server are shown, a server that is off is stopped, and a master switch (`mcpEnabled`, `/mcp off`) turns all MCP tools off without losing the servers' settings.
 
 ## Risks

@@ -1,0 +1,222 @@
+package com.arcana.brain.app.screens
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.arcana.brain.app.AppContext
+import com.arcana.brain.app.design.*
+import com.arcana.brain.app.navigation.Hints
+import com.arcana.brain.core.UsageStats
+import com.arcana.brain.core.eval.EvalCatalog
+import com.arcana.brain.core.eval.EvalRun
+import com.arcana.brain.core.eval.EvalStats
+import com.idea.ink.chart.Chart
+import com.idea.ink.input.Key
+import com.idea.ink.theme.*
+import com.idea.ink.ui.*
+import com.jakewharton.mosaic.ui.Color
+
+// The Evals screen: every saved eval run put side by side, so models and changes can be compared at a glance (proposal 0010). The pages are lines of coloured runs built by the pure
+// functions below, so the tables are tested; the screen only scrolls them.
+
+private enum class EvalsPage(val title: String, val about: String) {
+    Compare("Compare", "Each model over the latest run of every suite, and the suite by model matrix."),
+    Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
+    Failures("Why it fails", "What went wrong in the cases that failed, by kind and model."),
+    History("History", "How each suite went over time, and the saved runs."),
+}
+
+internal fun passColor(rate: Double): Color = when { rate >= 0.9 -> Palette.Green; rate >= 0.7 -> Palette.Cta; rate >= 0.4 -> Palette.Orange; else -> Palette.Red }
+
+private fun run(text: String, color: Color = Palette.Text, background: Color = Color.Unspecified) = Run(text, color, background)
+
+/** A bar of [width] cells filled to [rate] (0..1) in the colour of how good it is. */
+internal fun rateBar(rate: Double, width: Int, color: Color = passColor(rate)): List<Run> {
+    val filled = Math.round(width * rate.coerceIn(0.0, 1.0)).toInt().coerceIn(if (rate > 0) 1 else 0, width)
+    return listOf(Run("█".repeat(filled), color), Run("░".repeat(width - filled), Palette.Dim))
+}
+
+private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
+private fun clock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+internal fun modelLabel(model: String) = if (model == EvalStats.SEARCH_ONLY) "search only" else model
+
+private fun heading(text: String) = listOf(run(text, Palette.Accent))
+private fun blank() = emptyList<Run>()
+private fun note(text: String) = listOf(run(text, Palette.Dim))
+
+internal fun emptyEvalsLines(): List<List<Run>> = listOf(
+    heading("No eval runs yet"), blank(),
+    listOf(run("Run a suite from Settings → Evals (or arcana --eval tools-core --model <name>). Every saved run lands here, so models and changes can be compared.", Palette.Muted)),
+    listOf(run("Runs are kept in <vault>/.arcana/evals/runs.", Palette.Dim)),
+)
+
+/** The Compare page: a row per model (pass rate bar, cases, mean score, time), the split by level, speed, and the suite by model matrix. */
+internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: Int): List<List<Run>> {
+    val models = EvalStats.models(runs)
+    val out = ArrayList<List<Run>>()
+    if (models.isEmpty() && runs.isEmpty()) return emptyEvalsLines()
+    val nameW = (models.map { it.length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, 28)
+    val barW = (width - nameW - 52).coerceIn(8, 30)
+    val summaries = models.map { EvalStats.summary(runs, it) }
+    out += heading("Models: the latest run of each suite, summed")
+    out += listOf(run("  ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 6)}  cases      mean   time  per case", Palette.Dim))
+    summaries.forEachIndexed { i, s ->
+        out += listOf(run("${(i + 1).toString().padStart(2)} ${s.model.take(nameW).padEnd(nameW)} ", if (i == 0) Palette.Text else Palette.Muted)) + rateBar(s.rate, barW) +
+            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run("${s.passed}/${s.cases}".padEnd(8), Palette.Text), run("${"%.2f".format(java.util.Locale.ROOT, s.score)}  ", Palette.Muted), run("${clock(s.millis)}  ", Palette.Muted), run("${s.perCaseMillis / 1000}s", Palette.Dim))
+    }
+    if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
+    out += blank()
+    // by level
+    val levels = listOf("retrieval", "tools", "answer")
+    if (summaries.isNotEmpty()) {
+        out += heading("By kind of case")
+        out += listOf(run("  ${"model".padEnd(nameW)} " + levels.joinToString("   ") { it.padEnd(14) }, Palette.Dim))
+        summaries.forEach { s ->
+            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + levels.flatMap { l ->
+                val v = s.byLevel[l]
+                if (v == null || v.second == 0) listOf(run("${"–".padEnd(14)}   ", Palette.Dim)) else rateBar(v.first.toDouble() / v.second, 8) + listOf(run(" ${pct(v.first.toDouble() / v.second)}   ", passColor(v.first.toDouble() / v.second)))
+            }
+        }
+        out += blank()
+        // speed
+        out += heading("Speed: seconds per case (shorter is faster)")
+        val slowest = summaries.maxOf { it.perCaseMillis }.coerceAtLeast(1)
+        summaries.sortedBy { it.perCaseMillis }.forEach { s ->
+            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute", Palette.Dim))
+        }
+        out += blank()
+    }
+    // the matrix
+    val cells = EvalStats.cells(runs, sizes)
+    val suites = cells.map { it.suite }.distinct().sorted()
+    val rows = (models + (if (cells.any { it.model == EvalStats.SEARCH_ONLY }) listOf(EvalStats.SEARCH_ONLY) else emptyList()))
+    out += heading("Suite by model: passed / cases of the latest run (* = only part of the suite)")
+    val colW = (suites.maxOfOrNull { it.length } ?: 8).coerceIn(8, 14) + 2
+    out += listOf(run("  ${"".padEnd(nameW)} " + suites.joinToString("") { it.take(colW - 2).padEnd(colW) }, Palette.Dim))
+    rows.forEach { m ->
+        out += listOf(run("  ${modelLabel(m).take(nameW).padEnd(nameW)} ", Palette.Muted)) + suites.map { s ->
+            val c = cells.firstOrNull { it.suite == s && it.model == m }
+            if (c == null) run("–".padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
+        }
+    }
+    out += blank()
+    // the hardest cases over all models
+    val hard = suites.flatMap { s -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, s).map { s to it } }.filter { it.second.perModel.isNotEmpty() }.sortedBy { it.second.mean }.take(5)
+    if (hard.isNotEmpty() && hard.first().second.mean < 1.0) {
+        out += heading("Hardest cases for every model")
+        hard.filter { it.second.mean < 1.0 }.forEach { (s, c) -> out += listOf(run("  ${pct(c.mean)}  ", passColor(c.mean)), run("$s › ${c.id}", Palette.Text), run("  (${c.perModel.size} model${if (c.perModel.size == 1) "" else "s"})", Palette.Dim)) }
+    }
+    return out
+}
+
+/** The Cases page: for one [suite], every case as a row with each model's result and the mean, hardest first. */
+internal fun casesLines(runs: List<EvalRun>, suite: String?, width: Int): List<List<Run>> {
+    if (suite == null) return emptyEvalsLines()
+    val models = EvalStats.models(runs.filter { it.suite == suite }).ifEmpty { runs.filter { it.suite == suite }.map { it.model }.distinct() }
+    val table = EvalStats.caseTable(runs, suite)
+    val idW = (table.maxOfOrNull { it.id.length } ?: 10).coerceIn(10, 34)
+    val colW = (models.maxOfOrNull { it.length } ?: 8).coerceIn(9, 16) + 2
+    val out = ArrayList<List<Run>>()
+    out += heading("Suite ${suite}: ${table.size} cases, ${models.size} model${if (models.size == 1) "" else "s"}   (s switches suite)")
+    out += listOf(run("   ${"case".padEnd(idW)} " + models.joinToString("") { modelLabel(it).take(colW - 2).padEnd(colW) } + " mean", Palette.Dim))
+    table.forEach { c ->
+        out += listOf(run(" ${if (c.disagreement) "≠" else " "} ", Palette.Orange), run("${c.id.take(idW).padEnd(idW)} ", Palette.Text)) + models.map { m ->
+            val r = c.perModel[m]
+            if (r == null) run("·".padEnd(colW), Palette.Dim)
+            else run("${if (r.skipped) "↷" else if (r.passed) "✓" else "✕"} ${if (r.runs > 1) "${r.passes}/${r.runs}" else if (r.passed) "ok" else "fail"}".padEnd(colW), if (r.skipped) Palette.Muted else passColor(r.score))
+        } + listOf(run(" ${pct(c.mean)}", passColor(c.mean)))
+    }
+    out += blank()
+    out += note("  ≠ the models disagree on this case · ✓ passed ✕ failed ↷ skipped · n/m = runs passed of runs made · · = not run")
+    return out
+}
+
+/** The Failures page: the kinds of failure, in total and by model, with bars. */
+internal fun failureLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
+    val models = EvalStats.models(runs)
+    if (models.isEmpty()) return emptyEvalsLines()
+    val summaries = models.map { EvalStats.summary(runs, it) }
+    val kinds = summaries.flatMap { it.failures.keys }.distinct().sortedByDescending { k -> summaries.sumOf { it.failures[k] ?: 0 } }
+    val out = ArrayList<List<Run>>()
+    if (kinds.isEmpty()) return listOf(heading("No failures in the latest runs"), note("  Every counted case passed."))
+    val nameW = kinds.maxOf { it.length }.coerceAtLeast(10)
+    val most = kinds.maxOf { k -> summaries.sumOf { it.failures[k] ?: 0 } }.coerceAtLeast(1)
+    out += heading("Why cases failed, over all models (latest run of each suite)")
+    kinds.forEach { k -> val n = summaries.sumOf { it.failures[k] ?: 0 }; out += listOf(run("  ${k.padEnd(nameW)} ", Palette.Text)) + rateBar(n.toDouble() / most, 20, Palette.Orange) + listOf(run(" $n", Palette.Text)) }
+    out += blank()
+    out += heading("By model")
+    val colW = (models.maxOf { it.length }).coerceIn(8, 16) + 2
+    out += listOf(run("  ${"".padEnd(nameW)} " + models.joinToString("") { it.take(colW - 2).padEnd(colW) }, Palette.Dim))
+    kinds.forEach { k -> out += listOf(run("  ${k.padEnd(nameW)} ", Palette.Muted)) + summaries.map { s -> val n = s.failures[k] ?: 0; run((if (n == 0) "·" else n.toString()).padEnd(colW), if (n == 0) Palette.Dim else Palette.Orange) } }
+    out += blank()
+    out += note("  too many rounds: the model kept calling tools · missing tool call: never made the call the case needs · wrong answer: the answer lacked the fact · forbidden tool: used web or shell for a plain read")
+    return out
+}
+
+/** The History page: per suite and model how the pass rate moved over the saved runs, then the latest runs. */
+internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
+    if (runs.isEmpty()) return emptyEvalsLines()
+    val out = ArrayList<List<Run>>()
+    out += heading("Pass rate over time (each mark is a run, oldest left)")
+    val pairs = runs.map { it.suite to it.model }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
+    pairs.forEach { (suite, model) ->
+        val t = EvalStats.trend(runs, suite, model)
+        val last = t.last()
+        out += listOf(run("  ${suite.padEnd(12)} ${modelLabel(model).take(24).padEnd(24)} ", Palette.Text), run(Chart.spark(t.map { Math.round(it.rate * 100) }.takeLast(24)).padEnd(26), Palette.ChartA), run("${t.size} run${if (t.size == 1) " " else "s"} · now ${pct(last.rate)}", passColor(last.rate)),
+            run(if (t.size > 1) "  (${if (last.rate > t.first().rate) "+" else ""}${Math.round((last.rate - t.first().rate) * 100)} points since the first)" else "", Palette.Dim))
+    }
+    out += blank()
+    out += heading("Latest runs")
+    out += listOf(run("  ${"when".padEnd(19)} ${"suite".padEnd(12)} ${"model".padEnd(24)} passed       mean   time", Palette.Dim))
+    runs.sortedByDescending { it.at }.take(20).forEach { r ->
+        val rate = if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size
+        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${modelLabel(r.model).take(24).padEnd(24)} ", Palette.Muted), run("${r.passed}/${r.results.size}".padEnd(8), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
+    }
+    return out
+}
+
+@Composable
+fun EvalsScreen(app: AppContext) {
+    val vaultRoot = remember(app.config.vaultPath) { app.openVault().getOrNull()?.root }
+    var tick by remember { mutableIntStateOf(0) }
+    val runs = remember(tick, vaultRoot) { EvalCatalog.store(vaultRoot)?.all().orEmpty() }
+    val sizes = remember(tick, vaultRoot) { EvalCatalog.overview(vaultRoot).associate { it.name to it.cases.size } }
+    var page by remember { mutableIntStateOf(0) }
+    var suiteAt by remember { mutableIntStateOf(0) }
+    val output = remember { OutputState() }
+    val pages = EvalsPage.entries
+    val current = pages[page]
+    val suites = runs.map { it.suite }.distinct().sorted()
+    val suite = suites.getOrNull(suiteAt.coerceIn(0, (suites.size - 1).coerceAtLeast(0)))
+    val width = outputWidth()
+    val lines = remember(runs, sizes, page, suite, width) {
+        when (current) {
+            EvalsPage.Compare -> compareLines(runs, sizes, width)
+            EvalsPage.Cases -> casesLines(runs, suite, width)
+            EvalsPage.Failures -> failureLines(runs, width)
+            EvalsPage.History -> historyLines(runs, width)
+        }.map { rs -> Line(rs.joinToString("") { it.text }, runs = rs) }
+    }
+    Hints("←→  page", "↑↓  scroll", "s  next suite", "r  reload the runs")
+    KeyHandler { key ->
+        when {
+            output.handle(key, emptyList(), letters = false) -> true
+            key == Key.Right || key == Key.Tab -> { page = (page + 1).mod(pages.size); output.reset(); true }
+            key == Key.Left || key == Key.BackTab -> { page = (page - 1).mod(pages.size); output.reset(); true }
+            key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.reset(); true }
+            key.char == 'r' -> { tick++; true }
+            else -> false
+        }
+    }
+    Stack {
+        ScreenHeader("Evals", "${runs.size} saved run${if (runs.size == 1) "" else "s"} · ${EvalStats.models(runs).size} model${if (EvalStats.models(runs).size == 1) "" else "s"} · ${current.about}")
+        VGap()
+        TabBar(pages.map { it.title }, page)
+        VGap()
+        Panel(current.title) {
+            ScrollView(lines, outputRows(fixed = 8), output)
+        }
+    }
+}

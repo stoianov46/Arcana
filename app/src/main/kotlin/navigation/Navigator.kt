@@ -31,6 +31,7 @@ enum class Screen(val title: String, val icon: String, val group: ScreenGroup = 
     Compose("AI notes", "✦"),
     Prompts("Templates", "❯"),
     Usage("Usage", "▥", ScreenGroup.Account),
+    Evals("Evals", "◈", ScreenGroup.Account),
     Settings("Settings", "✱", ScreenGroup.Account),
     Guide("Guide", "¶", ScreenGroup.Account),
     Changelog("Changelog", "≡", ScreenGroup.Account),

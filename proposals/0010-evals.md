@@ -94,6 +94,10 @@ Findings for proposal 0006 (tool sets): this model picks `search_notes` or `sear
 
 A case can bring MCP servers (`mcp`: the same settings as Settings → Tools → MCP servers); they start once per case, their tools join the real toolbox as `mcp__server__tool`, `expect.approve` names the ones allowed to run, and they stop when the case ends. The `mcp-open` suite runs four cases against two open servers (DeepWiki `https://mcp.deepwiki.com/mcp`, Microsoft Learn `https://learn.microsoft.com/api/mcp`): with qwen3.5:9b all four passed 2/2 (about 5 minutes). That is also the first test of the MCP client (proposal 0009) against real third-party servers: both connect over streamable HTTP with no key.
 
+## The Evals screen (2026-12-01)
+
+A screen of its own (key 7) compares every saved run: models ranked by the share of cases passed with bars, mean score, time and seconds per case; the suite by model matrix (partial runs marked); every case across the models, hardest first; why cases fail by kind and model; and each suite's history. The numbers are `EvalStats` (pure, tested); the screen only draws them. This is where the results of running the suites on several models are read.
+
 ## Settings → Evals (2026-11-30)
 
 A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `Enter` shows a suite's cases with the exact prompt of each and what it checks in plain words (`EvalExplain`), `r` prepares a run and `e` opens the folder for your own suites. **A run is never started for the user and never goes on in the background**: the Ready screen says what will be asked of which model and how long the last run took, Enter starts it, a live view shows the case under way, each round, tool call and result (`EvalListener`), and the user can pause, skip the case, stop after it or cancel (`EvalControl`); leaving the page cancels it; the result is saved only when the user says so. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).

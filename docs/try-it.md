@@ -16,4 +16,4 @@ Models: chat `gemma4:e4b`, helpers `qwen3.5:9b`, judge `gemma4:12b`, code `qwen2
 7. **Memory:** `/memory check`. **Files:** ask `Create a note "Test" in my vault with three bullet points about sorting`, then `/artifacts`.
 8. **Library:** `3` opens on All; Settings → Library has the options.
 9. **Vault health:** ask `Check my vault with obsidian-doctor` (tools on): it runs `vault_health`, asks which problems to fix, saves `Research/Vault/Reports/Vault Health <date>.md` and fixes only what you picked (each change asks).
-10. **Usage:** `7` → Breakdown: Oracul, Analyst, Planner, Controller, Judge.
+10. **Usage:** `6` → Breakdown: Oracul, Analyst, Planner, Controller, Judge.

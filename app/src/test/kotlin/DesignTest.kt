@@ -276,14 +276,14 @@ class DesignTest {
         assertEquals(tabs, Screen.ordered(listOf("Session", "Inbox", "Gone")), "a saved order that names screens that no longer exist is repaired")
         val moved = Screen.ordered(listOf("Chat", "Home", "Settings", "Usage"))
         assertEquals(listOf(Screen.Chat, Screen.Home), moved.take(2))
-        assertEquals(listOf(Screen.Settings, Screen.Usage, Screen.Guide, Screen.Changelog), moved.filter { it.group == Screen.Settings.group }, "the Account section keeps its own order")
+        assertEquals(listOf(Screen.Settings, Screen.Usage, Screen.Evals, Screen.Guide, Screen.Changelog), moved.filter { it.group == Screen.Settings.group }, "the Account section keeps its own order; a screen the saved order does not know (Evals) is slotted in")
         assertEquals(tabs.toSet(), moved.toSet(), "screens the list leaves out are slotted back in")
         // a name from another version, or a repeated one, is ignored
         assertEquals(tabs.size, Screen.ordered(listOf("Gone", "Chat", "Chat")).size)
         // a section never splits, even from a hand-edited file: sections follow the order of their first tab
         val crossed = Screen.ordered(listOf("Settings", "Home", "Usage"))
-        assertEquals(listOf(Screen.Settings, Screen.Usage, Screen.Guide, Screen.Changelog), crossed.take(4))
-        assertEquals(Screen.Home, crossed[4])
+        assertEquals(listOf(Screen.Settings, Screen.Usage, Screen.Evals, Screen.Guide, Screen.Changelog), crossed.take(5))
+        assertEquals(Screen.Home, crossed[5])
     }
 
     @Test

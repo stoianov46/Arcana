@@ -10,6 +10,7 @@ import com.arcana.brain.app.navigation.Screen
 import com.arcana.brain.app.navigation.Shell
 import com.arcana.brain.app.screens.ChatScreen
 import com.arcana.brain.app.screens.ChangelogScreen
+import com.arcana.brain.app.screens.EvalsScreen
 import com.arcana.brain.app.screens.GuideScreen
 import com.arcana.brain.app.screens.HomeScreen
 import com.arcana.brain.app.screens.LibraryScreen
@@ -69,6 +70,7 @@ private fun ArcanaApp(onQuit: () -> Unit) {
             Screen.Compose -> NoteComposerScreen(app)
             Screen.Prompts -> PromptsScreen(app)
             Screen.Usage -> UsageScreen(app)
+            Screen.Evals -> EvalsScreen(app)
             Screen.Settings -> SettingsScreen(app)
             Screen.Guide -> GuideScreen(app)
             Screen.Changelog -> ChangelogScreen(app)
