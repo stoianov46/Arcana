@@ -1,6 +1,8 @@
 package com.arcana.brain.app.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -405,7 +407,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: r runs the highlighted suite on the chat model in the background, e opens your suites folder. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r prepares a run (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), e opens your suites folder. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),
@@ -605,6 +607,10 @@ private sealed interface Editing {
     data object McpJson : Editing
     /** The eval suites with their last runs; r runs one. */
     data object EvalList : Editing
+    /** The cases of one suite with the exact prompt and what each checks. */
+    data class EvalCases(val suite: String) : Editing
+    /** One eval run, ready to start, running in front of the user, or finished; [back] is where Esc returns. */
+    data class EvalRun(val session: com.arcana.brain.app.EvalSession, val back: Editing) : Editing
     data class McpTools(val server: String) : Editing
     data class Typing(val setting: Setting, val editor: Editor.Text) : Editing
     data class PickModel(val target: Editor.Model, val models: List<String>, val details: Map<String, String> = emptyMap(), val ticked: androidx.compose.runtime.snapshots.SnapshotStateList<String> = androidx.compose.runtime.mutableStateListOf(), val machine: String = "") : Editing
@@ -761,10 +767,20 @@ fun SettingsScreen(app: AppContext) {
     val mcpJson = remember { OutputState() }
     // the eval suites and their last runs are read from disk: this is bumped to read them again (a page opened, a run finished)
     var evalTick by remember { mutableIntStateOf(0) }
+
     var notice by remember { mutableStateOf<Notice?>(null) }
 
     val inGroup = settings.filter { it.group == group && it.visible(app.config) }
     val selected = inGroup.getOrNull(index.coerceIn(0, (inGroup.size - 1).coerceAtLeast(0)))
+
+    /** Makes a run ready on its page: the whole suite, or one case ([caseId]); nothing starts until the user presses Enter there. */
+    fun openEvalRun(suiteName: String, caseId: String?, level: String?, back: Editing) {
+        val root = vaultRoot(app.config)
+        val suite = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(suiteName, root) }.getOrElse { notice = Notice(it.message ?: "Cannot read the suite.", isError = true); return }
+        val chosen = if (caseId == null) suite else suite.copy(cases = suite.cases.filter { it.id == caseId })
+        if (chosen.cases.none { level == null || it.level == level }) { notice = Notice("${suiteName} has no case to run${level?.let { " at the $it level" } ?: ""}.", isError = true); return }
+        editing = Editing.EvalRun(com.arcana.brain.app.EvalSession(app, chosen, level, root, save = caseId == null && level == null), back)
+    }
 
     fun changed(newConfig: AppConfig, what: String) {
         app.update(newConfig)
@@ -926,12 +942,29 @@ fun SettingsScreen(app: AppContext) {
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
         Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "v  see mcp.json", "e  edit file", "r  reload", "c  connect", "t  tools", "x  remove", "Esc  done")
-        Editing.EvalList -> Hints("↑↓  choose a suite", "r  run it on the chat model", "e  open your suites folder", "Esc  back")
+        Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "e  open your suites folder", "Esc  back")
+        is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
+        is Editing.EvalRun -> when (mode.session.phase) {
+            com.arcana.brain.app.EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
+            com.arcana.brain.app.EvalSession.Phase.Running -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "Esc  cancel")
+            com.arcana.brain.app.EvalSession.Phase.Paused -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "Esc  cancel")
+            com.arcana.brain.app.EvalSession.Phase.Done -> Hints(if (mode.session.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
+            else -> Hints("Esc  back")
+        }
         Editing.McpJson -> Hints("↑↓  scroll", "e  edit in your editor", "r  reload", "Esc  back")
         is Editing.McpTools -> Hints("↑↓  move", "Space  asks / allowed / hidden", "Esc  back")
         Editing.ConfirmReset -> Hints("y  reset all", "any other key  keep")
         is Editing.ConfirmClear -> storageAreas(app.config).firstOrNull { it.id == mode.areaId }?.let { if (it.prunable) Hints("y  clear what is older than $PRUNE_DAYS days", "a  clear everything", "any other key  keep") else Hints("y  clear it", "any other key  keep") } ?: Hints("any other key  back")
     }
+
+    // an eval asked for from Chat (/eval): shown ready on its page; it only starts when the user presses Enter there
+    val evalAsked = app.evalRequest
+    LaunchedEffect(evalAsked) {
+        if (evalAsked != null) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); openEvalRun(evalAsked.suite, evalAsked.caseId, evalAsked.level, Editing.EvalList) }
+    }
+    // an eval run is in the foreground: closing its page, or leaving Settings, cancels it
+    val runningEval = (editing as? Editing.EvalRun)?.session
+    DisposableEffect(runningEval) { onDispose { runningEval?.takeIf { it.running }?.cancel() } }
 
     KeyHandler { key ->
         when (mode) {
@@ -1063,6 +1096,7 @@ fun SettingsScreen(app: AppContext) {
                 when {
                     picker.handle(key, infos) { it.name } -> true
                     key == Key.Escape -> { editing = null; true }
+                    key == Key.Enter && row != null -> { if (row.cases.isEmpty()) notice = Notice("${row.name} cannot be read: ${row.error ?: "it has no cases"}", isError = true) else { picker.reset(); editing = Editing.EvalCases(row.name) }; true }
                     key.char == 'e' -> {
                         val root = vaultRoot(app.config)
                         notice = if (root == null) Notice("Choose a vault first (Settings → Vault).", isError = true) else {
@@ -1071,24 +1105,48 @@ fun SettingsScreen(app: AppContext) {
                         }
                         true
                     }
-                    key.char == 'r' && row != null -> {
-                        val info = row
-                        val root = vaultRoot(app.config)
-                        when {
-                            app.evalProgress != null -> notice = Notice("An eval is already running: ${app.evalProgress}", isError = true)
-                            info.error != null || info.cases.isEmpty() -> notice = Notice("${info.name} cannot be run: ${info.error ?: "it has no cases"}", isError = true)
-                            else -> {
-                                notice = Notice("Running ${info.name}: it goes on in the background; Chat and the other screens stay usable.")
-                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                    val result = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(info.name, root).let { app.runEval(it, null, root) } }
-                                    evalTick++
-                                    notice = result.fold({ Notice(com.arcana.brain.core.eval.EvalCatalog.summary(it.run, it.before), isError = it.run.passed < it.run.results.size) }, { Notice("The run failed: ${it.message}", isError = true) })
-                                }
-                            }
-                        }
-                        true
-                    }
+                    key.char == 'r' && row != null -> { openEvalRun(row.name, null, null, Editing.EvalList); true }
                     else -> false
+                }
+            }
+            is Editing.EvalCases -> {
+                val info = com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)).firstOrNull { it.name == mode.suite }
+                val cases = info?.cases.orEmpty()
+                val row = picker.selected(cases) { it.id }
+                when {
+                    picker.handle(key, cases) { it.id } -> true
+                    key == Key.Escape -> { picker.reset(); editing = Editing.EvalList; true }
+                    key.char == 'r' && row != null -> { openEvalRun(mode.suite, row.id, null, mode); true }
+                    key.char == 'a' -> { openEvalRun(mode.suite, null, null, mode); true }
+                    else -> false
+                }
+            }
+            is Editing.EvalRun -> {
+                val ses = mode.session
+                when (ses.phase) {
+                    com.arcana.brain.app.EvalSession.Phase.Ready -> when {
+                        key == Key.Enter -> { ses.start(); true }
+                        key == Key.Escape -> { editing = mode.back; true }
+                        else -> false
+                    }
+                    com.arcana.brain.app.EvalSession.Phase.Running, com.arcana.brain.app.EvalSession.Phase.Paused -> when {
+                        ses.confirmCancel -> { if (key.char == 'y') { ses.cancel(); ses.confirmCancel = false } else ses.confirmCancel = false; true }
+                        key.char == 'p' -> { ses.togglePause(); true }
+                        key.char == 's' -> { ses.skipCase(); true }
+                        key.char == 'x' -> { ses.stopAfterCase(); true }
+                        key == Key.Escape -> { ses.confirmCancel = true; true }
+                        else -> false
+                    }
+                    com.arcana.brain.app.EvalSession.Phase.Done -> when {
+                        key == Key.Enter || key.char == 's' -> {
+                            val ok = ses.saveRun()
+                            notice = if (ok) Notice("Saved in .arcana/evals/runs: arcana --eval ${ses.suite.name} --compare compares it with the next run") else if (!ses.save) Notice("A single case is not saved as a run.") else Notice("Nothing was saved (no vault chosen).", isError = true)
+                            evalTick++; editing = mode.back; true
+                        }
+                        key.char == 'd' || key == Key.Escape -> { evalTick++; notice = Notice("Discarded: this run was not saved."); editing = mode.back; true }
+                        else -> false
+                    }
+                    else -> if (key == Key.Escape || key == Key.Enter) { evalTick++; editing = mode.back; true } else false
                 }
             }
             Editing.McpJson -> when {
@@ -1180,7 +1238,7 @@ fun SettingsScreen(app: AppContext) {
                     // under the rows of Evals, and under the MCP rows of Tools, an overview when the window has room for it
                     if (group == Group.Evals && roomFor(10, 14 + inGroup.size)) {
                         VGap()
-                        EvalOverview(remember(evalTick, app.evalProgress, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }, app.evalProgress)
+                        EvalOverview(remember(evalTick, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) })
                     }
                     if (group == Group.Tools && selected?.label?.startsWith("MCP") == true && roomFor(9, 36)) {
                         VGap()
@@ -1256,8 +1314,8 @@ fun SettingsScreen(app: AppContext) {
                 if (roomFor(11, 12 + rows.size)) McpDetails(app, picker.selected(rows) { it.label }?.server, all.sumOf { it.tokens })
             }
             Editing.EvalList -> {
-                val infos = remember(evalTick, app.evalProgress, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }
-                ScreenHeader("Settings › Eval suites and runs", app.evalProgress?.let { "⠴ running $it" } ?: "Fixed questions scored by code; ● every case passed, ◐ some failed, ○ not run yet. r runs the highlighted suite on ${app.config.model}.")
+                val infos = remember(evalTick, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }
+                ScreenHeader("Settings › Eval suites and runs", "Fixed questions scored by code; ● every case passed, ◐ some failed, ○ not run yet. Enter shows a suite's cases; r prepares a run on ${app.config.model} (nothing starts until you say so).")
                 VGap()
                 Panel("Suites") {
                     Picker(
@@ -1269,6 +1327,25 @@ fun SettingsScreen(app: AppContext) {
                 }
                 EvalDetails(picker.selected(infos) { it.name })
             }
+            is Editing.EvalCases -> {
+                val infos = remember(evalTick, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }
+                val info = infos.firstOrNull { it.name == mode.suite }
+                val cases = info?.cases.orEmpty()
+                ScreenHeader("Settings › Eval suites › ${mode.suite}", "${cases.size} cases, each asked of ${app.config.model} exactly as written below. ✓ passed, ✕ failed in the last run. r prepares this case alone, a the whole suite.")
+                VGap()
+                Panel("Cases") {
+                    Picker(
+                        cases, picker, label = { c -> "${cases.indexOf(c) + 1}. ${c.id}" }, rows = bodyRows(extra = 18),
+                        icon = { c -> val r = info?.last?.results?.firstOrNull { it.id == c.id }; if (r == null) "○" else if (r.passed) "✓" else "✕" },
+                        iconColor = { c -> val r = info?.last?.results?.firstOrNull { it.id == c.id }; if (r == null) Palette.Dim else if (r.passed) Palette.Green else Palette.Orange },
+                        meta = { c -> "${c.level}${if (c.repeat > 1) " ×${c.repeat}" else ""} · " + c.prompt.replace(Regex("\\s+"), " ").take(60) },
+                    )
+                    NoticeLine(notice)
+                }
+                val chosen = picker.selected(cases) { it.id }
+                EvalCaseDetails(chosen, info?.last?.results?.firstOrNull { it.id == chosen?.id })
+            }
+            is Editing.EvalRun -> EvalRunView(mode.session)
             Editing.McpJson -> {
                 @Suppress("UNUSED_VARIABLE") val redraw = mcpTick
                 ScreenHeader("Settings › MCP servers › mcp.json", tilde(app.mcpFile.toString()) + " · the one place of the servers; other tools use the same format")

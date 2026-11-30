@@ -64,7 +64,7 @@ expect: { notes: [...] }                              # retrieval: the note(s) t
 
 1. **Retrieval runner** *(shipped 2026-11-30, with differences below)*. Case format, `EvalRunner` for the retrieval level, the existing `Real*Check` tests moved onto it, run files with `--compare`. Tested offline on a crafted corpus with a known score, and a second run that proves the comparison.
 2. **Tool-use eval** *(shipped 2026-11-30; `tools-core` has 16 cases run 3 times each, `basic` 5 more; the first baseline, qwen3.5:9b, is below)*. The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
-3. **`/eval` command and pane** *(`/eval` shipped 2026-11-30: lists suites, runs one in the background on the current model, saves the run, tells how it went against the last; no pane, no table in the UI: `arcana --eval … --compare` shows every case)*. Table, compare, history; pty-harness snapshots.
+3. **`/eval` command and pane** *(`/eval` shipped 2026-11-30 and opens Settings → Evals with the run ready, where the user starts and watches it (the run view is the live pane); no Trace-dock pane: `arcana --eval … --compare` shows every case)*. Table, compare, history; pty-harness snapshots.
 4. **Answer level** *(shipped 2026-11-30: `--judge`, rubric, every accepted item needs a quote that Arcana finds in the answer or the sources; two cases in the `answers` suite)*. The judge with a rubric and quoted evidence; first for reports (seed a claim its source does not support, the judge must flag it).
 5. **Use it.** Run before and after each change to tool descriptions, tool sets (0006), retrieval tuning and MCP servers (0009 phase 4); the proposal that makes the change states what the eval showed.
 
@@ -96,7 +96,7 @@ A case can bring MCP servers (`mcp`: the same settings as Settings → Tools →
 
 ## Settings → Evals (2026-11-30)
 
-A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `r` runs the highlighted suite on the chat model in the background (`AppContext.runEval`, shared with `/eval`; one run at a time, progress shown) and `e` opens the folder for your own suites. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).
+A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `Enter` shows a suite's cases with the exact prompt of each and what it checks in plain words (`EvalExplain`), `r` prepares a run and `e` opens the folder for your own suites. **A run is never started for the user and never goes on in the background**: the Ready screen says what will be asked of which model and how long the last run took, Enter starts it, a live view shows the case under way, each round, tool call and result (`EvalListener`), and the user can pause, skip the case, stop after it or cancel (`EvalControl`); leaving the page cancels it; the result is saved only when the user says so. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).
 
 ## What shipped differs from the plan
 

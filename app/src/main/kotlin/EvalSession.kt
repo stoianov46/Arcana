@@ -1,0 +1,124 @@
+package com.arcana.brain.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.arcana.brain.core.Embedder
+import com.arcana.brain.core.OllamaClient
+import com.arcana.brain.core.eval.CaseResult
+import com.arcana.brain.core.eval.EvalCancelled
+import com.arcana.brain.core.eval.EvalCase
+import com.arcana.brain.core.eval.EvalCatalog
+import com.arcana.brain.core.eval.EvalControl
+import com.arcana.brain.core.eval.EvalLevel
+import com.arcana.brain.core.eval.EvalListener
+import com.arcana.brain.core.eval.EvalRun
+import com.arcana.brain.core.eval.EvalRunner
+import com.arcana.brain.core.eval.EvalStore
+import com.arcana.brain.core.eval.EvalSuite
+import com.arcana.brain.core.eval.EvalWatch
+import com.arcana.brain.core.eval.OllamaEvalModel
+import com.arcana.brain.core.eval.RecordedCall
+import java.nio.file.Path
+
+/** What the user asked for, to be shown on the Evals page and started only by the user: a suite (all of it, or one case) and the level. */
+class EvalRequest(val suite: String, val level: String? = null, val caseId: String? = null)
+
+/**
+ * One eval run that the user watches and steers, in the foreground (proposal 0010): it is made ready, started by the user, shows what it is doing step by step, can be paused, have a case
+ * skipped, be stopped after the case or cancelled, and ends by asking whether to save. It is never started by itself, and closing its page cancels it. [save] false (a single case) never
+ * writes a run.
+ */
+class EvalSession(
+    private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
+) {
+    enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
+
+    val cases: List<EvalCase> = suite.cases.filter { level == null || it.level == level }
+    val model: String = app.config.model
+    val judge: String = app.config.judgeModel.ifBlank { app.config.model }
+    val embeddingModel: String = app.config.embedModel.trim()
+    val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
+    val runCount: Int = cases.sumOf { it.repeat.coerceAtLeast(1) }
+    /** How long the last saved run of this suite took, to say what to expect, with how much of the suite it covered (an earlier run may have been a part of it). */
+    val lastRunNote: String? = EvalCatalog.store(vaultRoot)?.runs(suite.name)?.lastOrNull()?.let { r ->
+        val s = r.millis / 1000
+        "the last saved run (${if (r.results.size == suite.cases.size) "all ${r.results.size} cases" else "${r.results.size} cases"}, ${r.model}) took ${s / 60}:${"%02d".format(s % 60)}"
+    }
+
+    var phase by mutableStateOf(Phase.Ready); private set
+    var current by mutableStateOf<EvalCase?>(null); private set
+    var caseIndex by mutableIntStateOf(0); private set
+    var runNo by mutableIntStateOf(0); private set
+    var runsOfCase by mutableIntStateOf(0); private set
+    var round by mutableIntStateOf(0); private set
+    var stopRequested by mutableStateOf(false); private set
+    var confirmCancel by mutableStateOf(false)
+    var startedAt = 0L; private set
+    var finishedAt = 0L; private set
+    var runResult: EvalRun? = null; private set
+    var error: String? = null; private set
+    var saved by mutableStateOf(false); private set
+    var caseStartedAt by mutableStateOf(0L); private set
+
+    val log = mutableStateListOf<String>()
+    val results = mutableStateListOf<CaseResult>()
+    private val control = EvalControl()
+
+    val running: Boolean get() = phase == Phase.Running || phase == Phase.Paused
+
+    private fun note(line: String) { log.add(line); while (log.size > 300) log.removeAt(0) }
+
+    private fun brief(text: String, n: Int = 110) = text.replace(Regex("\\s+"), " ").trim().let { if (it.length > n) it.take(n - 1) + "…" else it }
+
+    private val listener = object : EvalListener {
+        override fun caseStarted(case: EvalCase, index: Int, total: Int) { current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
+        override fun runStarted(case: EvalCase, run: Int, runs: Int) { runNo = run; runsOfCase = runs; round = 0; if (runs > 1) note("  run $run of $runs") }
+        override fun round(round: Int) { this@EvalSession.round = round; note("    round $round: asking $model…") }
+        override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
+        override fun toolCall(call: RecordedCall) { note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
+        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "run $run: " else ""}${brief(detail, 120)}") }
+        override fun caseFinished(result: CaseResult) { results.add(result); note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
+    }
+
+    /** Starts the run on its own thread (the screen stays responsive and shows what it does). Only from the Ready phase, and only because the user pressed the key. */
+    fun start() {
+        if (phase != Phase.Ready) return
+        phase = Phase.Running
+        startedAt = System.currentTimeMillis()
+        val cfg = app.config
+        val thread = Thread({
+            try {
+                val chat = if (needsModel) OllamaEvalModel(app.client) else null
+                val judgeModel = cfg.judgeModel.takeIf { it.isNotBlank() }?.let { j -> OllamaEvalModel(OllamaClient { cfg.copy(model = j) }) } ?: chat
+                val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control))
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done)
+                phase = Phase.Done
+            } catch (e: EvalCancelled) { phase = Phase.Cancelled
+            } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed
+            } finally { finishedAt = System.currentTimeMillis(); current = null }
+        }, "arcana-eval").apply { isDaemon = true }
+        control.thread = thread
+        thread.start()
+    }
+
+    fun togglePause() { if (!running) return; control.paused = !control.paused; phase = if (control.paused) Phase.Paused else Phase.Running; note(if (control.paused) "‖ paused: it holds at the next step" else "▶ resumed") }
+    fun skipCase() { if (running) { control.skipCase = true; control.paused = false; phase = Phase.Running; note("↷ skipping this case…") } }
+    fun stopAfterCase() { if (running) { control.stopAfterCase = true; stopRequested = true; note("■ it will stop when this case is done") } }
+    fun cancel() { if (running) { control.cancel(); note("✕ cancelling…") } }
+
+    /** Writes the run to the vault; false when there is none to write (nothing finished, a single case, or no vault). */
+    fun saveRun(): Boolean {
+        val run = runResult ?: return false
+        if (!save || saved) return false
+        val store = EvalCatalog.store(vaultRoot) ?: return false
+        store.save(run); saved = true
+        return true
+    }
+
+    /** The run before this one on the same model, to say what changed. */
+    fun before(): EvalRun? = runResult?.let { r -> EvalCatalog.store(vaultRoot)?.runs(suite.name, r.model)?.lastOrNull() }
+}

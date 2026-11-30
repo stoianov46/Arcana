@@ -292,3 +292,106 @@ class EvalOverviewTest {
         assertTrue(mine.error != null && mine.cases.isEmpty() && !mine.builtIn)
     }
 }
+
+class EvalExplainTest {
+    private val tools = EvalCase("write-ok", EvalLevel.TOOLS, "Create a note titled Shopping containing milk.", mapOf("A.md" to "x", "B/C.md" to "y"),
+        EvalExpect(tools = listOf(ExpectedCall("search_vault|search_notes", mapOf("query" to "milk"))), forbid = listOf("run_command", "web_search"), files = listOf(ExpectedFile("Shopping.md", "milk"), ExpectedFile("Old.md", absent = true)),
+            answerContains = listOf("done"), approve = listOf("create_note"), maxRounds = 6), repeat = 3)
+
+    @Test fun aCaseIsExplainedInPlainWords() {
+        assertEquals("a temporary vault with 2 notes: A.md, B/C.md", EvalExplain.vault(tools))
+        assertEquals("an empty temporary vault", EvalExplain.vault(EvalCase("e", prompt = "q")))
+        assertEquals("a copy of your own vault (Markdown only, hidden folders left out)", EvalExplain.vault(EvalCase("e", prompt = "q", source = "vault")))
+        val lines = EvalExplain.expectations(tools)
+        assertTrue("Must call search_vault or search_notes with query containing \"milk\"." in lines, lines.toString())
+        assertTrue("Must not call: run_command, web_search." in lines)
+        assertTrue(lines.any { it.startsWith("Questions \"may I?\" are answered yes only for: create_note") })
+        assertTrue("The file Shopping.md must exist afterwards and contain \"milk\"." in lines && lines.any { it.startsWith("The file Old.md must NOT exist") })
+        assertTrue("The answer must contain \"done\" (any case)." in lines && "At most 6 rounds of tool use; no unknown tool names." in lines)
+        assertTrue(lines.last().startsWith("Run 3 times"))
+    }
+
+    @Test fun retrievalAnswerAndMcpCasesSayWhatTheyCheck() {
+        val retrieval = EvalCase("r", EvalLevel.RETRIEVAL, "gradlew", expect = EvalExpect(notes = listOf("Dev/Gradle.md")), mode = "both")
+        assertEquals(listOf("The note Dev/Gradle.md must be among the first 5 results for the query (the score is 1 divided by its rank)."), EvalExplain.expectations(retrieval))
+        assertTrue(EvalExplain.kind(retrieval).contains("searches by both") && EvalExplain.kind(retrieval).contains("no chat model"))
+        val answer = EvalCase("a", EvalLevel.ANSWER, "q", expect = EvalExpect(rubric = listOf("names the first step")), mcp = listOf(com.arcana.brain.core.mcp.McpServerConfig("d", url = "https://h/mcp")))
+        val a = EvalExplain.expectations(answer)
+        assertTrue("Judge 1: names the first step" in a && a.any { it.startsWith("MCP servers started for this case: d (https://h/mcp)") } && a.any { it.startsWith("Every question") })
+        assertTrue(EvalExplain.kind(answer).contains("must quote its evidence"))
+        assertEquals(listOf("No expectation is written for this case."), EvalExplain.expectations(EvalCase("none", EvalLevel.RETRIEVAL, "q")))
+    }
+
+    @Test fun everyShippedCaseCanBeExplained() {
+        for (name in EvalCatalog.BUILT_IN) for (c in EvalCatalog.load(name, null).cases) {
+            assertTrue(EvalExplain.expectations(c).isNotEmpty() && EvalExplain.expectations(c) != listOf("No expectation is written for this case."), "$name/${c.id} says what it checks")
+        }
+    }
+
+    @Test fun theRunnerSaysWhichCaseIsNext() {
+        val started = ArrayList<String>()
+        EvalRunner.run(EvalSuite("s", listOf(EvalCase("a", prompt = "gradlew", fixture = mapOf("G.md" to "# G\n\ngradlew wrapper\n"), expect = EvalExpect(notes = listOf("G.md"))))), null, onStart = { started += it.id }) { started += "done:" + it.id }
+        assertEquals(listOf("a", "done:a"), started)
+    }
+}
+
+/** A run can be watched step by step and steered: paused, a case skipped, stopped after a case, cancelled. */
+class EvalControlTest {
+    private val fixture = mapOf("Inbox.md" to "# Inbox\n\nCall the dentist.\n")
+    private fun case(id: String, repeat: Int = 1) = EvalCase(id, EvalLevel.TOOLS, "What is in my Inbox?", fixture, EvalExpect(answerContains = listOf("dentist")), repeat = repeat)
+    private fun call(name: String, vararg args: Pair<String, String>) = ToolCall(ToolFunction(name, buildJsonObject { args.forEach { (k, v) -> put(k, v) } }))
+    private val reads = EvalModel { messages, _ -> if (messages.none { it.role == "tool" }) EvalReply("", listOf(call("read_note", "path" to "Inbox"))) else EvalReply("It says: Call the dentist.") }
+
+    @Test fun aListenerSeesEveryStep() {
+        val events = ArrayList<String>()
+        val listener = object : EvalListener {
+            override fun caseStarted(case: EvalCase, index: Int, total: Int) { events += "case ${case.id} ${index + 1}/$total" }
+            override fun runStarted(case: EvalCase, run: Int, runs: Int) { events += "run $run/$runs" }
+            override fun round(round: Int) { events += "round $round" }
+            override fun reply(text: String, calls: Int, note: String) { events += if (calls > 0) "asked $calls tool" else "answered" }
+            override fun toolCall(call: RecordedCall) { events += "call ${call.name}" }
+            override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { events += "run $run ${if (passed) "ok" else "fail"}" }
+            override fun caseFinished(result: CaseResult) { events += "done ${result.id} ${result.passed}" }
+        }
+        EvalRunner.run(EvalSuite("s", listOf(case("a", repeat = 2))), reads, watch = EvalWatch(listener))
+        assertEquals(listOf("case a 1/1", "run 1/2", "round 1", "asked 1 tool", "call read_note", "round 2", "answered", "run 1 ok", "run 2/2", "round 1", "asked 1 tool", "call read_note", "round 2", "answered", "run 2 ok", "done a true"), events)
+    }
+
+    @Test fun aCaseCanBeSkippedAndTheNextOneRunsNormally() {
+        val control = EvalControl()
+        val model = EvalModel { messages, tools -> if (messages.none { it.role == "tool" } && messages.last().content.contains("skip-me")) control.skipCase = true; reads.chat(messages, tools) }
+        val suite = EvalSuite("s", listOf(case("first").copy(prompt = "skip-me"), case("second")))
+        val results = EvalRunner.run(suite, model, watch = EvalWatch(control = control))
+        assertTrue(results[0].skipped && !results[0].passed && results[0].detail == "skipped by you", results[0].toString())
+        assertTrue(results[1].passed && !results[1].skipped, results[1].toString())
+    }
+
+    @Test fun stopAfterTheCaseKeepsTheResultsSoFar() {
+        val control = EvalControl()
+        val listener = object : EvalListener { override fun caseFinished(result: CaseResult) { control.stopAfterCase = true } }
+        val results = EvalRunner.run(EvalSuite("s", listOf(case("a"), case("b"), case("c"))), reads, watch = EvalWatch(listener, control))
+        assertEquals(listOf("a"), results.map { it.id })
+    }
+
+    @Test fun cancellingInterruptsTheRequestAndThrows() {
+        val control = EvalControl().also { it.thread = Thread.currentThread() }
+        val model = EvalModel { _, _ -> control.cancel(); Thread.sleep(5_000); EvalReply("never") }
+        val started = System.currentTimeMillis()
+        assertFailsWith<EvalCancelled> { EvalRunner.run(EvalSuite("s", listOf(case("a"))), model, watch = EvalWatch(control = control)) }
+        assertTrue(System.currentTimeMillis() - started < 3_000, "the waiting request was interrupted")
+        Thread.interrupted()
+    }
+
+    @Test fun pausingHoldsTheRunUntilItIsResumed() {
+        val control = EvalControl().also { it.paused = true }
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val worker = Thread { EvalRunner.run(EvalSuite("s", listOf(case("a"))), reads, watch = EvalWatch(control = control)); finished.set(true) }.also { it.start() }
+        Thread.sleep(400)
+        assertFalse(finished.get(), "paused: nothing has run")
+        control.paused = false
+        worker.join(5_000)
+        assertTrue(finished.get())
+    }
+
+    private inline fun <reified T : Throwable> assertFailsWith(block: () -> Unit) { try { block() } catch (e: Throwable) { if (e is T) return; throw e }; throw AssertionError("expected ${T::class.simpleName}") }
+}

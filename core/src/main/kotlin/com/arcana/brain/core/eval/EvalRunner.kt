@@ -36,7 +36,46 @@ data class RecordedCall(val name: String, val arguments: String, val result: Str
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false)
+
+/** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
+interface EvalListener {
+    fun caseStarted(case: EvalCase, index: Int, total: Int) {}
+    fun runStarted(case: EvalCase, run: Int, runs: Int) {}
+    fun round(round: Int) {}
+    /** The model answered: [calls] tools asked for, or [text] as the answer when it asked for none; [note] says how much it thought and why it stopped. */
+    fun reply(text: String, calls: Int, note: String) {}
+    fun toolCall(call: RecordedCall) {}
+    fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) {}
+    fun caseFinished(result: CaseResult) {}
+}
+
+/** The run was cancelled by the user. */
+class EvalCancelled : RuntimeException("The run was cancelled.")
+
+/**
+ * The user's hands on a run: [paused] holds it at the next step, [skipCase] gives up the case under way, [stopAfterCase] ends the run when this case is done, and [cancel] stops it now
+ * (the request to the model is interrupted). The runner looks at them between requests, cases and runs, so nothing is torn in the middle of a tool call.
+ */
+class EvalControl {
+    @Volatile var paused = false
+    @Volatile var skipCase = false
+    @Volatile var stopAfterCase = false
+    @Volatile var cancelled = false
+    /** The thread that runs the work, so [cancel] can interrupt a request that is waiting for the model. */
+    @Volatile var thread: Thread? = null
+
+    fun cancel() { cancelled = true; thread?.interrupt() }
+
+    /** Waits while paused; throws [EvalCancelled] when the run was cancelled. */
+    fun checkpoint() {
+        try { while (paused && !cancelled) Thread.sleep(100) } catch (e: InterruptedException) { /* cancel() interrupts: handled below */ }
+        if (cancelled) throw EvalCancelled()
+    }
+}
+
+/** The listener and the control of a run, passed down together. */
+class EvalWatch(val listener: EvalListener? = null, val control: EvalControl? = null)
 
 /**
  * Runs eval cases (proposal 0010, phases 1 and 2). Every case gets a temporary vault built from its fixture, so a run never touches the user's notes. The retrieval level uses the same
@@ -48,18 +87,30 @@ object EvalRunner {
         suite: EvalSuite, model: EvalModel?, onlyLevel: String? = null, judge: EvalModel? = model,
         /** What meaning search needs: the embedder and the name of its model; null = meaning cases fail with a message. */ embedding: Pair<Embedder, String>? = null,
         /** The user's vault, for cases with `source: vault`. */ vaultRoot: Path? = null,
+        /** Called before each case starts (to show what is being asked now). */ onStart: (EvalCase) -> Unit = {},
+        /** Watching and steering the run: see [EvalListener] and [EvalControl]; a cancelled run throws [EvalCancelled]. */ watch: EvalWatch? = null,
         onCase: (CaseResult) -> Unit = {},
-    ): List<CaseResult> =
-        suite.cases.filter { onlyLevel == null || it.level == onlyLevel }.map { case ->
+    ): List<CaseResult> {
+        val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
+        val done = ArrayList<CaseResult>()
+        for ((index, case) in wanted.withIndex()) {
+            watch?.control?.checkpoint()
+            if (watch?.control?.stopAfterCase == true) break
+            watch?.control?.skipCase = false
+            onStart(case)
+            watch?.listener?.caseStarted(case, index, wanted.size)
             val started = System.currentTimeMillis()
             val result = when (case.level) {
                 EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot)
-                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge)
+                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge, watch)
                 else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
             }.let { it.copy(millis = System.currentTimeMillis() - started) }
             onCase(result)
-            result
+            watch?.listener?.caseFinished(result)
+            done += result
         }
+        return done
+    }
 
     /** A temporary vault with the fixture's files, or a copy of the user's vault for `source: vault`; the caller deletes the folder. */
     private fun build(case: EvalCase, vaultRoot: Path? = null): Pair<Path, Vault> {
@@ -95,7 +146,7 @@ object EvalRunner {
     }
 
     /** The case [case.repeat] times against [model]; passes when every run does. */
-    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model): CaseResult {
+    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null): CaseResult {
         val runs = case.repeat.coerceAtLeast(1)
         // the case's MCP servers start once for all its runs and stop when it ends
         val registry = if (case.mcp.isEmpty()) null else McpRegistry(startMillis = 30_000)
@@ -105,18 +156,27 @@ object EvalRunner {
                 return CaseResult(case.id, case.level, false, 0.0, "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0)
             }
             if (registry != null && outside.isEmpty()) return CaseResult(case.id, case.level, false, 0.0, "the case's MCP servers offer no tool", runs, 0)
-            return toolsRuns(case, model, judge, runs, outside)
+            return toolsRuns(case, model, judge, runs, outside, watch)
         } finally { registry?.stopAll() }
     }
 
-    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>): CaseResult {
-        val outcomes = (1..runs).map { toolsOnce(case, model, judge, outside) }
+    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?): CaseResult {
+        val outcomes = ArrayList<Pair<Pair<Boolean, String>, Double>>()
+        for (n in 1..runs) {
+            watch?.control?.checkpoint()
+            if (watch?.control?.skipCase == true) break
+            watch?.listener?.runStarted(case, n, runs)
+            val outcome = toolsOnce(case, model, judge, outside, watch)
+            outcomes += outcome
+            if (watch?.control?.skipCase != true) watch?.listener?.runFinished(case, n, runs, outcome.first.first, outcome.first.second)
+        }
+        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true)
         val passes = outcomes.count { it.first.first }
         val detail = outcomes.firstOrNull { !it.first.first }?.first?.second ?: outcomes.first().first.second
         return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes)
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList()): Pair<Pair<Boolean, String>, Double> {
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList(), watch: EvalWatch? = null): Pair<Pair<Boolean, String>, Double> {
         val (dir, vault) = build(case)
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
@@ -128,10 +188,14 @@ object EvalRunner {
             var lastNote = ""
             var rounds = 0
             while (true) {
+                watch?.control?.checkpoint()
+                if (watch?.control?.skipCase == true) return (false to "skipped by you") to 0.0
                 if (rounds >= case.expect.maxRounds) return (false to "more than ${case.expect.maxRounds} rounds") to 0.0
                 rounds++
-                val reply = model.chat(messages, box.definitions())
+                watch?.listener?.round(rounds)
+                val reply = ask(model, messages, box.definitions(), watch?.control)
                 lastNote = reply.note
+                watch?.listener?.reply(reply.content, reply.calls.size, reply.note)
                 if (reply.calls.isEmpty()) { answer = reply.content; break }
                 messages += ChatMessage.assistantCalls(reply.content, reply.calls, thinking = reply.thinking)
                 for (call in reply.calls) {
@@ -144,6 +208,7 @@ object EvalRunner {
                         result = if (approved) box.execute(call) else "The user declined."
                     } else result = box.execute(call)
                     calls += RecordedCall(call.name, call.arguments.toString(), result.take(400), approved, unknown = spec == null && call.name != ASK_USER, failed = result.startsWith("Error:"))
+                    watch?.listener?.toolCall(calls.last())
                     messages += ChatMessage.toolResult(call.name, result)
                 }
             }
@@ -154,6 +219,24 @@ object EvalRunner {
             val self = if (judge === model) " (the judge is the model that answered)" else ""
             return ((checked.first && verdict.score >= 1.0) to (listOf(checked.second.takeIf { !checked.first }, verdict.detail).filterNotNull().joinToString("; ") + self)) to verdict.score
         } finally { cleanup(dir); cleanup(backups) }
+    }
+
+    /**
+     * One request to the model. With a [control] it runs on a helper thread that the waiting thread can abandon: cancelling a run whose model does not answer (or whose client swallows an
+     * interrupt while it retries) ends the run at once instead of waiting for the request.
+     */
+    private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?): EvalReply {
+        if (control == null) return model.chat(messages, tools)
+        val task = java.util.concurrent.FutureTask<EvalReply> { model.chat(messages, tools) }
+        val worker = Thread(task, "arcana-eval-request").apply { isDaemon = true; start() }
+        try {
+            return task.get()
+        } catch (e: InterruptedException) {
+            task.cancel(true); worker.interrupt()
+            if (control.cancelled) throw EvalCancelled() else throw e
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        }
     }
 
     /** The pure scoring of a tool run: the problems found, or a pass. */

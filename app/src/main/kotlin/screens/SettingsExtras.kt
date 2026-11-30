@@ -1,6 +1,13 @@
 package com.arcana.brain.app.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.arcana.brain.app.EvalSession
+import kotlinx.coroutines.delay
 import com.arcana.brain.app.AppContext
 import com.arcana.brain.app.design.*
 import com.arcana.brain.core.UsageStats
@@ -121,13 +128,31 @@ internal fun suiteMark(info: EvalCatalog.SuiteInfo): String {
 
 /** Every suite with its last result, one row each (under the Evals settings when there is room). */
 @Composable
-internal fun EvalOverview(infos: List<EvalCatalog.SuiteInfo>, running: String?) {
+internal fun EvalOverview(infos: List<EvalCatalog.SuiteInfo>) {
     Panel("Eval suites") {
-        if (running != null) Label("⠴ running ${running}", color = Palette.Accent)
         infos.forEach { i ->
             Label("  ${suiteMark(i)} ${i.name.padEnd(12)} ${(if (i.error != null) "cannot be read" else "${i.cases.size} cases").padEnd(15)} ${when4(i)}${if (i.builtIn) "" else "  (yours)"}", color = suiteColor(i))
         }
-        Label("Open Eval suites and runs to run one (r), or type /eval in Chat. Runs are kept in the vault's .arcana/evals/runs.", color = Palette.Dim, wrap = true)
+        Label("Open Eval suites and runs to see every case and its exact prompt, and to start a run yourself (nothing runs by itself). Runs are kept in the vault's .arcana/evals/runs.", color = Palette.Dim, wrap = true)
+    }
+}
+
+/** One case in full: the exact prompt, the vault it runs in, what it checks in plain words, and how it went in the last run of its suite. */
+@Composable
+internal fun EvalCaseDetails(case: com.arcana.brain.core.eval.EvalCase?, last: com.arcana.brain.core.eval.CaseResult?) {
+    Panel(if (case == null) "Case" else "Case · ${case.id}") {
+        if (case == null) { Label("Pick a case.", color = Palette.Muted); return@Panel }
+        Fact("Kind", com.arcana.brain.core.eval.EvalExplain.kind(case), Palette.Muted)
+        Label("Prompt", color = Palette.Dim)
+        Label("  ${case.prompt}", color = Palette.Text, wrap = true)
+        Fact("Vault", com.arcana.brain.core.eval.EvalExplain.vault(case), Palette.Muted)
+        VGap()
+        Label("It passes when:", color = Palette.Dim)
+        com.arcana.brain.core.eval.EvalExplain.expectations(case).forEach { Label("  • $it", color = Palette.Text, wrap = true) }
+        VGap()
+        if (last == null) Label("Last result: not run yet (r prepares this case alone; a single case is not saved as a run)", color = Palette.Dim, wrap = true)
+        else Label("Last result: ${if (last.passed) "✓ passed" else "✕ failed"} · ${"%.2f".format(java.util.Locale.ROOT, last.score)}${if (last.runs > 1) " · ${last.passes}/${last.runs} runs" else ""} · ${last.detail}", color = if (last.passed) Palette.Green else Palette.Orange, wrap = true)
+        if (case.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) Label("The prompt goes to the model as the user's message, with Arcana's usual tool prompt and the tools of that vault.", color = Palette.Dim, wrap = true)
     }
 }
 
@@ -139,8 +164,10 @@ internal fun EvalDetails(info: EvalCatalog.SuiteInfo?) {
         if (info.error != null) { Label("⚠ ${info.error}", color = Palette.Orange, wrap = true); return@Panel }
         Fact("Cases", "${info.cases.size} (" + info.levels.entries.joinToString(", ") { "${it.value} ${it.key}" } + ") · ${info.repeats} runs with repeats")
         Fact("Needs", suiteNeeds(info))
+        info.cases.take(3).forEach { c -> Label("  • ${com.arcana.brain.core.eval.EvalExplain.title(c, LocalContentWidth.current - 10 - c.id.length)}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
+        if (info.cases.size > 3) Label("  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
-        if (last == null) { Fact("Last run", "never: press r to run it on the chat model", Palette.Dim); return@Panel }
+        if (last == null) { Fact("Last run", "never: r prepares a run on the chat model (it starts only when you press Enter)", Palette.Dim); return@Panel }
         Fact("Last run", "${last.passed}/${last.results.size} passed${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${last.model} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
         info.before?.let { b -> Fact("Since before", "${b.passed}/${b.results.size} → ${last.passed}/${last.results.size}; mean ${"%.2f".format(java.util.Locale.ROOT, b.score)} → ${"%.2f".format(java.util.Locale.ROOT, last.score)}", Palette.Dim) }
         val failing = last.results.filter { !it.passed }
@@ -149,5 +176,89 @@ internal fun EvalDetails(info: EvalCatalog.SuiteInfo?) {
             failing.take(5).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
             if (failing.size > 5) Label("  … and ${failing.size - 5} more (arcana --eval ${info.name} --compare shows every case)", color = Palette.Dim)
         } else Label("  every case passed", color = Palette.Green)
+    }
+}
+
+private fun clock(millis: Long): String = TraceClock.format(millis)
+
+private object TraceClock {
+    fun format(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+}
+
+/**
+ * An eval run in the foreground: ready (what will be asked, of which model, and nothing started), running (progress, the case being asked, what the model and the tools are doing step by
+ * step, the results so far; the keys to pause, skip, stop or cancel are in the hints), and finished (what happened, and the choice to save or discard). Closing the page cancels it.
+ */
+@Composable
+internal fun EvalRunView(session: EvalSession) {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(session.phase) { while (session.running) { delay(500); tick++ } }
+    @Suppress("UNUSED_VARIABLE") val redraw = tick
+    val name = session.suite.name + (if (session.suite.cases.size == 1 && session.cases.size == 1) " › ${session.cases.first().id}" else "")
+    val phase = session.phase
+    ScreenHeader("Settings › Eval suites › $name", when (phase) {
+        EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
+        EvalSession.Phase.Running -> "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size} · ${clock(System.currentTimeMillis() - session.startedAt)}"
+        EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
+        EvalSession.Phase.Done -> "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
+        EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: nothing was saved"
+        EvalSession.Phase.Failed -> "The run failed: ${session.error}"
+    })
+    VGap()
+    if (phase == EvalSession.Phase.Ready) {
+        Panel("Ready to run") {
+            Fact("Suite", name + (if (session.save) "" else "  (a part of a suite: the result is not saved as a run)"))
+            Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
+            if (session.needsModel) {
+                Fact("Chat model", "${session.model}: every run is 2 to 8 requests to it, and a small model takes seconds for each")
+                if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judge + (if (session.judge == session.model) "  (the same model: marked in the result)" else ""))
+            } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
+            if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && it.mode != "keywords" }) Fact("Embedding", session.embeddingModel.ifEmpty { "none set: meaning cases will fail with a message (Settings → Search)" })
+            Fact("Your notes", "never touched: every case runs in its own temporary vault", Palette.Muted)
+            session.lastRunNote?.let { Fact("Last time", it, Palette.Muted) }
+            VGap()
+            Label("Nothing has started. Enter starts the run; you will see every step and can pause it, skip a case, stop after the case, or cancel. Leaving this page cancels it.", color = Palette.Text, wrap = true)
+        }
+        Panel("What will be asked") {
+            session.cases.take(8).forEachIndexed { i, c -> Label("${(i + 1).toString().padStart(2)}. ${c.id}  ${c.prompt.replace(Regex("\\s+"), " ")}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
+            if (session.cases.size > 8) Label("    … and ${session.cases.size - 8} more", color = Palette.Dim)
+        }
+        return
+    }
+    val done = session.results.size
+    Panel("Progress") {
+        Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
+        if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
+    }
+    if (session.running) {
+        val c = session.current
+        Panel("Asking now") {
+            if (c == null) Label("starting…", color = Palette.Dim) else {
+                Label("${c.id} · ${c.level}${if (session.runsOfCase > 1) " · run ${session.runNo} of ${session.runsOfCase}" else ""}${if (session.round > 0) " · round ${session.round}" else ""} · ${clock(System.currentTimeMillis() - session.caseStartedAt)} on this case", color = Palette.Dim)
+                Label(c.prompt, color = Palette.Text, wrap = true)
+            }
+        }
+    }
+    val rows = (LocalContentHeight.current - 26).coerceIn(4, 16)
+    Panel("What is happening") {
+        val lines = session.log.toList().takeLast(rows)
+        lines.forEach { l ->
+            val color = when { l.startsWith("✓") || l.startsWith("  ✓") -> Palette.Green; l.startsWith("✕") || l.startsWith("  ✕") -> Palette.Orange; l.startsWith("■") -> Palette.Accent; l.contains("→") -> Palette.Muted; else -> Palette.Dim }
+            Label(l.take(LocalContentWidth.current - 6), color = color)
+        }
+        if (lines.isEmpty()) Label("waiting for the first request…", color = Palette.Dim)
+    }
+    if (session.confirmCancel) Warning("Cancel the run? The model request is interrupted and nothing is saved.   y cancel · any other key keep going")
+    if (phase == EvalSession.Phase.Done) {
+        val run = session.runResult
+        Panel("Result") {
+            if (run != null) {
+                Label("${run.passed} of ${run.results.size} cases passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)}${session.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", color = if (run.passed == run.results.size) Palette.Green else Palette.Orange)
+                session.before()?.let { b -> Label("The run before on ${b.model}: ${b.passed}/${b.results.size}, mean ${"%.2f".format(java.util.Locale.ROOT, b.score)}", color = Palette.Dim) }
+                run.results.filter { !it.passed && !it.skipped }.take(5).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
+            }
+            VGap()
+            Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d or Esc discards it." else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)
+        }
     }
 }
