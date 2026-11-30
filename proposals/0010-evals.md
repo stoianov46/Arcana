@@ -90,6 +90,10 @@ The first real runs (Ollama on the author's Mac, 16 cases x 3 runs, about 10 min
 
 Findings for proposal 0006 (tool sets): this model picks `search_notes` or `search_vault` about equally, wrote `Shopping.md.md` when told the note's name was `Shopping.md` (the tool adds the extension), and sometimes ends a turn with an empty reply. The number to beat is **13 to 14 of 16, mean about 0.9**, and any change to tool descriptions or tool sets should be judged by case, with more repeats (`repeat: 5`) when a case is flaky. Not yet run: the other installed models, the `answers` suite (needs a judge), and MCP tools in the loop.
 
+## MCP in evals and the first open servers (2026-11-30)
+
+A case can bring MCP servers (`mcp`: the same settings as Settings → Tools → MCP servers); they start once per case, their tools join the real toolbox as `mcp__server__tool`, `expect.approve` names the ones allowed to run, and they stop when the case ends. The `mcp-open` suite runs four cases against two open servers (DeepWiki `https://mcp.deepwiki.com/mcp`, Microsoft Learn `https://learn.microsoft.com/api/mcp`): with qwen3.5:9b all four passed 2/2 (about 5 minutes). That is also the first test of the MCP client (proposal 0009) against real third-party servers: both connect over streamable HTTP with no key.
+
 ## What shipped differs from the plan
 
 - The runner is `arcana --eval` (CLI) and `/eval` in Chat (a toast); there is no live pane.

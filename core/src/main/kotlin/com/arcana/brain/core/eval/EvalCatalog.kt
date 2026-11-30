@@ -4,11 +4,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Where eval suites come from: a file path, the user's own in `<vault>/.arcana/evals/<name>.json`, or the ones that ship with Arcana (`basic`, `tools-core`, `answers`, `retrieval`; resources of the
+ * Where eval suites come from: a file path, the user's own in `<vault>/.arcana/evals/<name>.json`, or the ones that ship with Arcana (`basic`, `tools-core`, `answers`, `retrieval`, `mcp-open`; resources of the
  * app). Also the saved runs (`<vault>/.arcana/evals/runs`) and the one-line summary of a run that `/eval` shows.
  */
 object EvalCatalog {
-    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval")
+    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open")
     private const val FOLDER = ".arcana/evals"
 
     fun userFolder(vaultRoot: Path): Path = vaultRoot.resolve(FOLDER)

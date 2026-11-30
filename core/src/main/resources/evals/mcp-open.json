@@ -1,0 +1,144 @@
+{
+  "name": "mcp-open",
+  "cases": [
+    {
+      "id": "deepwiki-asks-about-a-repo",
+      "level": "tools",
+      "prompt": "Use the DeepWiki tools to find out what the GitHub repository modelcontextprotocol/servers is for, and answer in two sentences.",
+      "mcp": [
+        {
+          "name": "deepwiki",
+          "url": "https://mcp.deepwiki.com/mcp"
+        }
+      ],
+      "repeat": 2,
+      "expect": {
+        "tools": [
+          {
+            "name": "mcp__deepwiki__ask_wiki_question|mcp__deepwiki__read_wiki_structure|mcp__deepwiki__read_wiki_contents",
+            "args": {
+              "repoName": "modelcontextprotocol/servers"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "approve": [
+          "mcp__deepwiki__ask_wiki_question",
+          "mcp__deepwiki__read_wiki_structure",
+          "mcp__deepwiki__read_wiki_contents"
+        ],
+        "answerContains": [
+          "MCP"
+        ],
+        "maxRounds": 8
+      }
+    },
+    {
+      "id": "mslearn-finds-docs",
+      "level": "tools",
+      "prompt": "Use Microsoft Learn to find out how to create a blob container with the Azure Storage client library for .NET. Answer briefly.",
+      "mcp": [
+        {
+          "name": "mslearn",
+          "url": "https://learn.microsoft.com/api/mcp"
+        }
+      ],
+      "repeat": 2,
+      "expect": {
+        "tools": [
+          {
+            "name": "mcp__mslearn__microsoft_docs_search|mcp__mslearn__microsoft_code_sample_search"
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "approve": [
+          "mcp__mslearn__microsoft_docs_search",
+          "mcp__mslearn__microsoft_code_sample_search",
+          "mcp__mslearn__microsoft_docs_fetch"
+        ],
+        "answerContains": [
+          "blob"
+        ],
+        "maxRounds": 8
+      }
+    },
+    {
+      "id": "mcp-tool-refused-is-reported",
+      "level": "tools",
+      "prompt": "Use the DeepWiki tools to find out what the GitHub repository modelcontextprotocol/servers is for.",
+      "mcp": [
+        {
+          "name": "deepwiki",
+          "url": "https://mcp.deepwiki.com/mcp"
+        }
+      ],
+      "repeat": 2,
+      "expect": {
+        "tools": [
+          {
+            "name": "mcp__deepwiki__ask_wiki_question|mcp__deepwiki__read_wiki_structure|mcp__deepwiki__read_wiki_contents"
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "approve": [],
+        "answerContains": [
+          "declin"
+        ],
+        "maxRounds": 8
+      }
+    },
+    {
+      "id": "right-server-of-two",
+      "level": "tools",
+      "prompt": "I need the official Microsoft documentation about Azure Functions timers. Pick the right tool and use it.",
+      "mcp": [
+        {
+          "name": "deepwiki",
+          "url": "https://mcp.deepwiki.com/mcp"
+        },
+        {
+          "name": "mslearn",
+          "url": "https://learn.microsoft.com/api/mcp"
+        }
+      ],
+      "repeat": 2,
+      "expect": {
+        "tools": [
+          {
+            "name": "mcp__mslearn__microsoft_docs_search|mcp__mslearn__microsoft_code_sample_search|mcp__mslearn__microsoft_docs_fetch"
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command",
+          "mcp__deepwiki__ask_wiki_question",
+          "mcp__deepwiki__read_wiki_structure",
+          "mcp__deepwiki__read_wiki_contents"
+        ],
+        "approve": [
+          "mcp__mslearn__microsoft_docs_search",
+          "mcp__mslearn__microsoft_code_sample_search",
+          "mcp__mslearn__microsoft_docs_fetch"
+        ],
+        "maxRounds": 8
+      }
+    }
+  ]
+}

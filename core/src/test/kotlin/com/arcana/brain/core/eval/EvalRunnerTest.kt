@@ -151,13 +151,13 @@ class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
         val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval"), EvalCatalog.BUILT_IN)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open"), EvalCatalog.BUILT_IN)
         for (name in EvalCatalog.BUILT_IN) {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
             for (case in suite.cases) {
                 val named = case.expect.tools.flatMap { it.name.split('|') } + case.expect.forbid + case.expect.approve
-                named.filter { it !in known }.let { assertTrue(it.isEmpty(), "$name/${case.id} names unknown tools $it") }
+                named.filter { it !in known && !it.startsWith("mcp__") }.let { assertTrue(it.isEmpty(), "$name/${case.id} names unknown tools $it") }
                 if (case.level == EvalLevel.RETRIEVAL) assertTrue(case.expect.notes.all { it in case.fixture }, "${case.id}: expected notes are in the fixture")
                 if (case.level == EvalLevel.ANSWER) assertTrue(case.expect.rubric.isNotEmpty(), "${case.id}: an answer case has a rubric")
             }
@@ -170,8 +170,8 @@ class ShippedSuitesTest {
         Files.writeString(own, EvalSuite.toJson(EvalSuite("mine", listOf(EvalCase("a", prompt = "q", expect = EvalExpect(notes = listOf("a.md")))))))
         assertEquals("mine", EvalCatalog.load("mine", vault).name)
         assertEquals("mine", EvalCatalog.load(own.toString(), null).name)
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mine"), EvalCatalog.names(vault))
-        assertTrue("Built in: basic, tools-core, answers, retrieval" in assertFailsWith<IllegalArgumentException> { EvalCatalog.load("nope", vault) }.message!!)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "mine"), EvalCatalog.names(vault))
+        assertTrue("Built in: basic, tools-core, answers, retrieval, mcp-open" in assertFailsWith<IllegalArgumentException> { EvalCatalog.load("nope", vault) }.message!!)
         val run = EvalRun("s", "m", "t", listOf(CaseResult("a", "tools", true, 1.0, "ok"), CaseResult("b", "tools", false, 0.0, "x")))
         assertEquals("s · m: 1/2 passed, mean 0.50 (was 2/2); failing: b", EvalCatalog.summary(run, EvalRun("s", "m", "t0", listOf(CaseResult("a", "tools", true, 1.0, ""), CaseResult("b", "tools", true, 1.0, "")))))
     }
@@ -224,5 +224,45 @@ class EvalRetrievalModesTest {
         assertTrue(results.all { it.passed }, results.toString())
         assertTrue("no vault is chosen" in EvalRunner.retrieval(suite.cases.first()).detail)
         assertEquals(1, EvalGenerate.suite(copy, limit = 1).cases.size)
+    }
+}
+
+/** Eval cases that bring their own MCP servers (proposal 0010 meets 0009). */
+class EvalMcpTest {
+    private fun fake(name: String = "fake", allow: List<String> = emptyList(), mode: String = "") = com.arcana.brain.core.mcp.McpServerConfig(
+        name, System.getProperty("java.home") + "/bin/java", listOf("-cp", System.getProperty("java.class.path"), "com.arcana.brain.core.mcp.FakeMcpServer") + listOfNotNull(mode.ifEmpty { null }), allow = allow,
+    )
+    private fun call(name: String, vararg args: Pair<String, String>) = ToolCall(ToolFunction(name, buildJsonObject { args.forEach { (k, v) -> put(k, v) } }))
+
+    @Test fun aCaseCanUseTheToolsOfItsOwnMcpServer_andTheyAskLikeEverywhere() {
+        val expect = EvalExpect(tools = listOf(ExpectedCall("mcp__fake__echo", mapOf("text" to "hi"))), answerContains = listOf("echo: hi"), approve = listOf("mcp__fake__echo"))
+        var round = 0
+        val model = EvalModel { messages, tools ->
+            assertTrue(tools.toString().contains("mcp__fake__echo"), "the server's tool is offered")
+            if (round++ == 0) EvalReply("", listOf(call("mcp__fake__echo", "text" to "hi"))) else EvalReply("The tool said: " + messages.last { it.role == "tool" }.content)
+        }
+        val case = EvalCase("mcp", EvalLevel.TOOLS, "echo hi", expect = expect, mcp = listOf(fake()))
+        val ok = EvalRunner.tools(case, model)
+        assertTrue(ok.passed, ok.detail)
+        // not approved by the case: the question is answered no, and the model is told so
+        round = 0
+        val refused = EvalRunner.tools(case.copy(expect = expect.copy(approve = emptyList(), answerContains = listOf("declined"))), model)
+        assertTrue(refused.passed, "the question was answered no and the model was told: " + refused.detail)
+        assertFalse(EvalRunner.tools(case.copy(expect = expect.copy(approve = emptyList())), model.also { round = 0 }).passed, "an echo was expected, a refusal came")
+        // a tool on the server's own allow list runs without a question
+        round = 0
+        val allowed = EvalRunner.tools(case.copy(mcp = listOf(fake(allow = listOf("echo"))), expect = expect.copy(approve = emptyList())), model)
+        assertTrue(allowed.passed, allowed.detail)
+    }
+
+    @Test fun aServerThatCannotStartFailsTheCaseAndSaysWhy() {
+        val case = EvalCase("bad", EvalLevel.TOOLS, "x", mcp = listOf(com.arcana.brain.core.mcp.McpServerConfig("ghost", "/no/such/program")))
+        val r = EvalRunner.tools(case, EvalModel { _, _ -> EvalReply("never asked") })
+        assertFalse(r.passed); assertTrue("MCP server ghost" in r.detail && "cannot start" in r.detail, r.detail)
+    }
+
+    @Test fun theMcpFieldSurvivesTheJsonRoundTrip() {
+        val suite = EvalSuite("s", listOf(EvalCase("a", EvalLevel.TOOLS, "q", mcp = listOf(fake(allow = listOf("echo"))))))
+        assertEquals(suite, EvalSuite.parse(EvalSuite.toJson(suite)))
     }
 }

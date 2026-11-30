@@ -48,6 +48,8 @@ data class EvalCase(
     val mode: String = "keywords",
     /** Retrieval: `vault` = search a copy of the user's own vault (the notes and the questions come from it) instead of [fixture]. */
     val source: String = "",
+    /** Tools and answer levels: MCP servers started for this case (the same settings as Settings → Tools → MCP servers) so their tools are offered to the model; they are stopped when the case ends. A case calls them by their model-facing names (`mcp__server__tool`) and lists the ones it lets run in `expect.approve`. */
+    val mcp: List<com.arcana.brain.core.mcp.McpServerConfig> = emptyList(),
 )
 
 @Serializable

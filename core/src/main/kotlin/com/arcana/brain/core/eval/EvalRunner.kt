@@ -14,6 +14,8 @@ import com.arcana.brain.core.TOOLS_PROMPT
 import com.arcana.brain.core.ToolBox
 import com.arcana.brain.core.ToolCall
 import com.arcana.brain.core.Vault
+import com.arcana.brain.core.mcp.McpRegistry
+import com.arcana.brain.core.mcp.McpTools
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.serialization.Serializable
@@ -95,18 +97,31 @@ object EvalRunner {
     /** The case [case.repeat] times against [model]; passes when every run does. */
     fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model): CaseResult {
         val runs = case.repeat.coerceAtLeast(1)
-        val outcomes = (1..runs).map { toolsOnce(case, model, judge) }
+        // the case's MCP servers start once for all its runs and stop when it ends
+        val registry = if (case.mcp.isEmpty()) null else McpRegistry(startMillis = 30_000)
+        try {
+            val outside = registry?.tools(case.mcp, web = true).orEmpty()
+            if (registry != null) registry.status(case.mcp).filter { it.enabled && it.error != null }.takeIf { it.isNotEmpty() }?.let { bad ->
+                return CaseResult(case.id, case.level, false, 0.0, "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0)
+            }
+            if (registry != null && outside.isEmpty()) return CaseResult(case.id, case.level, false, 0.0, "the case's MCP servers offer no tool", runs, 0)
+            return toolsRuns(case, model, judge, runs, outside)
+        } finally { registry?.stopAll() }
+    }
+
+    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>): CaseResult {
+        val outcomes = (1..runs).map { toolsOnce(case, model, judge, outside) }
         val passes = outcomes.count { it.first.first }
         val detail = outcomes.firstOrNull { !it.first.first }?.first?.second ?: outcomes.first().first.second
         return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes)
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?): Pair<Pair<Boolean, String>, Double> {
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList()): Pair<Pair<Boolean, String>, Double> {
         val (dir, vault) = build(case)
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
-            val box = ToolBox(vault, emptyList(), backups)
-            val approval = ApprovalSettings(mode = "ask", autoRead = true)
+            val box = ToolBox(vault, emptyList(), backups, outside = outside)
+            val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
             val messages = mutableListOf(ChatMessage.system("You are a research assistant." + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
             val calls = mutableListOf<RecordedCall>()
             var answer = ""

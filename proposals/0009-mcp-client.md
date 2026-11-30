@@ -1,6 +1,6 @@
 # 0009 · MCP client
 
-**Status:** accepted; all phases built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this), except OAuth for HTTP servers. Not yet judged against real third-party servers with the evals (phase 4).
+**Status:** accepted; all phases built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this), except OAuth for HTTP servers. Judged with the evals against two open servers on the internet (DeepWiki, Microsoft Learn) on 2026-11-30: connect, list, call, refusal and picking the right server all work (the `mcp-open` suite, qwen3.5:9b, 4/4). Not yet tried against a production server that needs OAuth.
 
 ## Problem
 
