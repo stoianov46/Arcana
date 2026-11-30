@@ -436,16 +436,26 @@ fun ChatScreen(app: AppContext) {
         }, error = found.any { it.problems.isNotEmpty() })
     }
 
-    /** `/mcp`: what each server says now (nothing is started by asking); `/mcp connect` starts the enabled ones and reports. */
+    /** `/mcp`: what each server says now and what the tools cost in context (nothing is started by asking); `/mcp on|off [server]` switches all of MCP or one server; `/mcp connect` starts the enabled ones and reports. */
     fun mcpCommand(args: String) {
         val servers = app.config.mcpServers
+        com.arcana.brain.core.mcp.McpSetup.control(servers, app.config.mcpEnabled, args)?.let { c ->
+            app.update(app.config.copy(mcpServers = c.servers, mcpEnabled = c.enabled))
+            return toast(c.message, error = c.message.startsWith("No MCP server") || c.message.startsWith("/mcp"))
+        }
         if (servers.isEmpty()) return toast("No MCP servers yet. Add one in Settings → Tools → MCP servers (a program or an address); its tools then join the chat, and every one asks before it runs.")
-        fun report(): String = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).joinToString("; ") { s ->
-            "${s.name}: " + (if (!s.enabled) "off" else s.error?.let { "⚠ $it" } ?: if (s.running) "${s.listed.size} tools" else "not connected (/mcp connect)")
+        fun report(): String {
+            val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers)
+            val head = if (app.config.mcpEnabled) "" else "MCP tools are OFF (/mcp on). "
+            val body = st.joinToString("; ") { s ->
+                "${s.name}: " + (if (!s.enabled) "off" else s.error?.let { "⚠ $it" } ?: if (s.running) "${s.tools.size} tools, ~${com.arcana.brain.core.UsageStats.compact((s.tokens).toLong())} tokens" else "not connected (/mcp connect)")
+            }
+            return head + body + (if (app.config.mcpEnabled) " · each tool offered costs context on every request: /mcp off [server] to save it" else "")
         }
         when (args.trim().lowercase()) {
-            "" -> toast(report() + ". Settings → Tools → MCP servers sets them up.", error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
+            "" -> toast(report(), error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
             "connect" -> {
+                if (!app.config.mcpEnabled) return toast("MCP tools are off: /mcp on first.", error = true)
                 toast("Connecting to ${servers.count { it.enabled }} server(s)…")
                 val web = app.config.toolWeb
                 app.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -453,7 +463,7 @@ fun ChatScreen(app: AppContext) {
                     toast(report(), error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
                 }
             }
-            else -> toast("/mcp shows the servers; /mcp connect starts them.", error = true)
+            else -> toast("/mcp shows the servers; /mcp on|off [server] switches all of MCP or one server; /mcp connect starts them.", error = true)
         }
     }
 
@@ -651,7 +661,7 @@ fun ChatScreen(app: AppContext) {
 
     fun runCommand(command: String, args: String = "") {
         // text after a command is only meaningful for these; anywhere else say so instead of guessing
-        if (args.isNotEmpty() && command !in setOf("/oracul", "/compare", "/revise", "/flow", "/goal", "/memory", "/effort", "/think", "/sampling", "/model", "/pane", "/context", "/mcp", "/eval")) return toast("$command takes no text after it. Type just $command.", error = true)
+        if (args.isNotEmpty() && !takesText(command)) return toast("$command takes no text after it. Type just $command.", error = true)
         when (command) {
             "/new" -> startNew()
             "/history" -> openHistory()

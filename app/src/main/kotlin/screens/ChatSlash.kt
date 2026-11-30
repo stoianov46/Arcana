@@ -113,43 +113,46 @@ internal fun toolUsage(name: String, required: List<String>): String = when {
 }
 
 internal val SlashCommands = listOf(
-    SlashItem("/new", "Start a new chat", false),
-    SlashItem("/history", "Reopen an earlier chat", false),
-    SlashItem("/save", "Save this chat to the vault as a note", false),
-    SlashItem("/note", "Attach a note to your next message", false),
-    SlashItem("/image", "Attach a file or picture", false),
-    SlashItem("/vault", "Answer from your vault notes (toggle)", false),
-    SlashItem("/tools", "Let the model use tools (toggle)", false),
+    SlashItem("/new", "Start a new chat (this one stays in /history)", false),
+    SlashItem("/history", "Reopen an earlier chat from the saved ones (pick from a list)", false),
+    SlashItem("/save", "Save this chat as a note in the vault (also Ctrl+S)", false),
+    SlashItem("/note", "Attach a vault note to your next message (or type @ in the field)", false),
+    SlashItem("/image", "Attach a picture or a text file to your next message (also Ctrl+O)", false),
+    SlashItem("/vault", "On/off: each question searches your notes and the answer cites them", false),
+    SlashItem("/tools", "On/off: let the model search, read and change notes and files (asks first)", false),
     SlashItem("/oracul", "Ask the Oracul model for a second opinion on the last answer", false, usage = "e.g. /oracul qwen3:30b   (ask that model just this once)"),
     SlashItem("/revise", "The main model revises its answer using the Oracul's opinion", false, usage = "e.g. /revise focus on the edge case   (your note is added)"),
-    SlashItem("/takeover", "The Oracul model finishes the turn the main model failed", false),
+    SlashItem("/takeover", "The Oracul model finishes the turn the main model failed (Esc cancels)", false),
     SlashItem("/compare", "The Oracul answers too and a judge compares the answers", false, usage = "e.g. /compare qwen3:30b   (answer with that model instead)"),
     SlashItem("/compact", "Summarize the older part of this chat to free the context window", false),
-    SlashItem("/mode", "Tools mode: ask, auto, plan (cycles)", false),
-    SlashItem("/autorun", "Run shell commands without asking (toggle)", false),
-    SlashItem("/model", "Switch the chat model: pick from the installed models, or name one (the conversation stays)", false, usage = "/model qwen3:30b   or /model qwen3:30b --retry  (and run your last message again)   or just /model to pick"),
+    SlashItem("/mode", "Cycle the tools mode: ask (each change asks), auto (runs at once), plan (read-only)", false),
+    SlashItem("/autorun", "On/off: run shell commands without asking (needs Settings → Tools → Shell commands)", false),
+    SlashItem("/model", "Switch the chat model: pick from the installed ones, or name one; the chat stays", false, usage = "/model qwen3:30b   or /model qwen3:30b --retry  (and run your last message again)   or just /model to pick"),
     SlashItem("/effort", "Reasoning effort for the next message: pick from the levels this model offers (Ctrl+G)", false, usage = "/effort xhigh   or just /effort to pick from the list", aliases = listOf("/think")),
     SlashItem("/sampling", "How the model picks its next word: temperature, top P, top K, min P, penalties (Ctrl+R)", false, usage = "/sampling   or /sampling model  (the model's own defaults)  or /sampling custom"),
-    SlashItem("/memory", "Open ARCANA.md, your standing instructions", false, usage = "e.g. /memory check   (finds repeated lines and dead note paths, asks before removing)"),
-    SlashItem("/skills", "Your skills: what each does and how to use it (/skills on, /skills off)", false),
-    SlashItem("/reindex", "Build or refresh the semantic search index of your vault (Settings → Search → Embedding model (for meaning))", false),
-    SlashItem("/mcp", "MCP servers: which are connected and how many tools each offers (/mcp connect starts them; Settings → Tools → MCP servers sets them up)", false, usage = "/mcp   or   /mcp connect"),
-    SlashItem("/eval", "Evals: run a fixed suite against the current model and compare with the last run (/eval lists the suites; /eval tools-core, /eval answers retrieval|tools|answer)", false, usage = "/eval   or   /eval tools-core   or   /eval answers answer"),
-    SlashItem("/helpers", "All helper models on or off: Oracul, judge, flow, specialists, router (toggle). Off = only the chat model works", false),
-    SlashItem("/roles", "Skill roles on or off: the worker, planner and reviewer a skill uses (toggle)", false),
+    SlashItem("/memory", "Open ARCANA.md (your standing instructions) in your editor; /memory check audits it", false, usage = "e.g. /memory check   (finds repeated lines and dead note paths, asks before removing)"),
+    SlashItem("/skills", "List your skills: what each does and how to run it; on / off switches skills", false, usage = "/skills   or   /skills off   or   /skills on   (to run one: type / and its name)"),
+    SlashItem("/reindex", "Build or refresh the meaning-search index of the vault (needs an embedding model)", false),
+    SlashItem("/mcp", "MCP servers: status and token cost; off / on for all or one server; connect", false, usage = "/mcp   or   /mcp off  (all)   or   /mcp off files  (one server)   or   /mcp on   or   /mcp connect"),
+    SlashItem("/eval", "Run a fixed eval suite on the current model and compare it with the last run", false, usage = "/eval  (lists the suites)   or   /eval tools-core   or   /eval answers answer  (one level)"),
+    SlashItem("/helpers", "On/off: all helper models (Oracul, judge, flow, specialists, router); off = only the chat model works", false),
+    SlashItem("/roles", "On/off: the worker, planner and reviewer roles a skill names; off = the chat model runs the skill alone", false),
     SlashItem("/flow", "Flow: every message goes analyst, planner, worker, reviewer, controller (toggle)", false, usage = "e.g. /flow careful   or   /flow off   (without a name it switches)"),
     SlashItem("/goal", "Set a goal: Arcana keeps working until a checker says it is met", false, usage = "e.g. /goal all notes in Inbox are tagged   (/goal alone shows it, /goal clear removes it)"),
-    SlashItem("/artifacts", "Files and notes the model wrote or changed in this chat", false),
-    SlashItem("/context", "Context inspector: what the model was sent with the last request, part by part (system prompt, memory, tools, excerpts, history); /context pane keeps it in a pane", false, usage = "/context   or   /context pane (a pane that follows every request)"),
-    SlashItem("/thinking", "Thoughts pane: watch the model's thoughts under the conversation (toggle; not the effort, see /effort)", false),
-    SlashItem("/status", "Status pane: model, sampling (editable) and context window in a column (toggle; its side resizes with { } on the right, ] [ on the left)", false),
-    SlashItem("/trace", "Trace pane: the turn under way as a tree of rounds, tool calls, waits and helpers with times and tokens (toggle; Ctrl+T switches tabs)", false),
-    SlashItem("/traces", "Every turn of this chat as a tree with times; copy or export one as Markdown", false),
+    SlashItem("/artifacts", "List the files and notes the model wrote or changed in this chat (also f in browse mode)", false),
+    SlashItem("/context", "What the model was sent with the last request, part by part; /context pane keeps it in a pane", false, usage = "/context   or   /context pane (a pane that follows every request)"),
+    SlashItem("/thinking", "On/off: pane with the model's live thoughts (the effort is /effort)", false),
+    SlashItem("/status", "On/off: pane with the model, sampling and context window ({ } resize its side)", false),
+    SlashItem("/trace", "On/off: pane showing the turn under way as a tree (rounds, tools, waits) with times and tokens", false),
+    SlashItem("/traces", "Browse every turn of this chat as a tree with times; copy or export one", false),
     SlashItem("/pane", "Move a pane (thinking, status, trace, context) to another slot, or to its next one; Ctrl+L moves the last used pane", false, usage = "e.g. /pane trace bottom   or   /pane status   (alone it lists the panes and slots)"),
-    SlashItem("/append", "Add the last answer to a note", false),
-    SlashItem("/replace", "Replace a note with the last answer", false),
-    SlashItem("/clear", "Erase this chat", false),
+    SlashItem("/append", "Add the last answer to the end of a note you pick", false),
+    SlashItem("/replace", "Replace a note you pick with the last answer (asks first)", false),
+    SlashItem("/clear", "Erase this chat (asks first)", false),
 )
+
+/** Whether the command [name] accepts text after it: exactly the menu entries that carry a usage example (so an example and the refusal of its text can never disagree). */
+internal fun takesText(name: String): Boolean = SlashCommands.any { (it.name == name || name in it.aliases) && it.usage.isNotEmpty() }
 
 /** The current state of a setting-like command, as the badge shown next to it: text and colour; null for a command that is not a setting. */
 internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean?): Pair<String, com.jakewharton.mosaic.ui.Color>? = when (name) {
@@ -171,7 +174,7 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/context" -> if (config.contextPane) "PANE" to Palette.Green else null
-    "/mcp" -> if (config.mcpServers.isEmpty()) null else "${config.mcpServers.count { it.enabled }} ON" to Palette.Green
+    "/mcp" -> if (config.mcpServers.isEmpty()) null else if (!config.mcpEnabled) "OFF" to Palette.Dim else "${config.mcpServers.count { it.enabled }} ON" to Palette.Green
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/roles" -> if (config.skillRolesEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/flow" -> if (config.flow == Flow.OFF) "OFF" to Palette.Dim else config.flow.uppercase() to Palette.Green
@@ -207,12 +210,12 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/sampling" to "temperature, top P, top K, min P and the penalties: model defaults or your values (Ctrl+R)",
         "/thinking" to "thoughts pane beside the conversation (its side resizes with its keys: ] [ left, { } right, ( ) bottom, < > top)",
         "/status" to "status pane: model, sampling options (Ctrl+R edits them in it) and context window in a column ({ } resize the right side, ] [ the left)",
-        "/mode" to "tools: ask, auto, plan",
-        "/tools" to "tools on or off",
-        "/autorun" to "shell commands without asking",
-        "/vault" to "answer from your vault notes",
-        "/compact" to "summarize old messages, free the context",
-        "/memory" to "ARCANA.md, your standing instructions",
+        "/mode" to "cycle the tools mode: ask, auto, plan (read-only)",
+        "/tools" to "tools on or off (search, read and change notes and files; changes ask first)",
+        "/autorun" to "shell commands without asking (needs Settings → Tools → Shell commands)",
+        "/vault" to "answer from your vault notes: each question searches them and cites them",
+        "/compact" to "summarize the older messages to free the context window",
+        "/memory" to "open ARCANA.md, your standing instructions (/memory check audits it)",
     )),
     com.arcana.brain.app.navigation.KeySection("More models: opinion, flow, goal", listOf(
         "/oracul [model]" to "second opinion on the last answer",
@@ -222,10 +225,10 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/flow [name]" to "analyst, planner, worker, reviewer, controller",
         "/goal [text]" to "keep working until a checker says done",
         "/helpers, /roles" to "helper models, skill roles on or off",
-        "/skills" to "list your skills (/skills on, /skills off)",
-        "/mcp" to "MCP servers: status, connect",
-        "/eval [suite]" to "run an eval suite on this model",
-        "/reindex" to "build or refresh the semantic search index",
+        "/skills" to "list your skills; /skills on and /skills off switch skills",
+        "/mcp" to "MCP servers: status and token cost; /mcp off or on (all), /mcp off files (one server), /mcp connect",
+        "/eval [suite] [level]" to "list the eval suites, or run one on this model and compare it with the last run",
+        "/reindex" to "build or refresh the meaning-search index (needs an embedding model)",
     )),
     com.arcana.brain.app.navigation.KeySection("The message field", listOf(
         "Enter" to "send",

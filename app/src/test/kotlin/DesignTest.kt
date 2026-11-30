@@ -545,6 +545,17 @@ class DesignTest {
     }
 
     @Test
+    fun everyCommandSaysWhatItDoesAndTheOnesWithTextSayHowToCallIt() {
+        for (c in SlashCommands) {
+            assertTrue(c.hint.length in 25..120, "${c.name}: a hint that says what it does (${c.hint.length} characters): ${c.hint}")
+            if (c.usage.isNotEmpty()) assertTrue(c.usage.contains(c.name) || c.usage.startsWith("e.g."), "${c.name}: the example shows how to type it: ${c.usage}")
+        }
+        // the refusal of text follows the examples: a command with an example takes text, one without does not
+        assertTrue(com.arcana.brain.app.screens.takesText("/skills") && com.arcana.brain.app.screens.takesText("/think") && com.arcana.brain.app.screens.takesText("/mcp"))
+        assertFalse(com.arcana.brain.app.screens.takesText("/new") || com.arcana.brain.app.screens.takesText("/tools") || com.arcana.brain.app.screens.takesText("/nope"))
+    }
+
+    @Test
     fun theSlashMenuGroupsCommandsThenSkillsThenTools() {
         val items = com.arcana.brain.app.screens.SlashCommands + listOf(
             SlashItem("create_note", "Create a note", true, kind = SlashKind.Write),
@@ -629,7 +640,7 @@ class DesignTest {
         assertEquals("usage: /some_new_tool <path> <content>", toolUsage("some_new_tool", listOf("path", "content")), "a tool without a curated example shows its required arguments")
         assertEquals("needs no text: just /another", toolUsage("another", emptyList()))
         val withText = SlashCommands.filter { it.usage.isNotEmpty() }.map { it.name }
-        assertEquals(listOf("/oracul", "/revise", "/compare", "/model", "/effort", "/sampling", "/memory", "/mcp", "/eval", "/flow", "/goal", "/context", "/pane"), withText, "exactly the commands that accept text carry an example")
+        assertEquals(listOf("/oracul", "/revise", "/compare", "/model", "/effort", "/sampling", "/memory", "/skills", "/mcp", "/eval", "/flow", "/goal", "/context", "/pane"), withText, "exactly the commands that accept text carry an example")
         assertTrue(SlashCommands.filter { it.usage.isEmpty() }.none { it.name in setOf("/oracul", "/revise", "/compare", "/flow", "/goal", "/memory") })
     }
 
