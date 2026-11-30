@@ -98,6 +98,19 @@ A case can bring MCP servers (`mcp`: the same settings as Settings → Tools →
 
 A screen of its own (key 7) compares every saved run: models ranked by the share of cases passed with bars, mean score, time and seconds per case; the suite by model matrix (partial runs marked); every case across the models, hardest first; why cases fail by kind and model; and each suite's history. The numbers are `EvalStats` (pure, tested); the screen only draws them. This is where the results of running the suites on several models are read.
 
+## Three-model run (2026-12-01)
+
+One run each, same Ollama host. Pass counts by suite (`basic` after fixing the write cases, which only accepted `write_file` while the models rightly used `create_note`):
+
+| Suite | qwen3.8:27b | inkling-2-mini:26b | qwen3.5:9b |
+|---|---|---|---|
+| basic | 8/8 (10 min) | 8/8 (4 min) | 6/8 (3 min) |
+| tools-core | 14/16 (45 min) | 15/16 (14 min) | 15/16 (7 min) |
+| mcp-open | 4/4 | 4/4 | 4/4 |
+| answers (self-judged) | 2/2 | 2/2 | 2/2 |
+
+`retrieval` with nomic-embed-text: 8/8. `asks-when-missing` fails on all three (loops past 6 rounds instead of asking). qwen3.5:9b is the cheapest and nearly as good; its misses are round-limit loops. Caveats: one run per case, `answers` has two cases and is judged by the answering model.
+
 ## Settings → Evals (2026-11-30)
 
 A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `Enter` shows a suite's cases with the exact prompt of each and what it checks in plain words (`EvalExplain`), `r` prepares a run and `e` opens the folder for your own suites. **A run is never started for the user and never goes on in the background**: the Ready screen says what will be asked of which model and how long the last run took, Enter starts it, a live view shows the case under way, each round, tool call and result (`EvalListener`), and the user can pause, skip the case, stop after it or cancel (`EvalControl`); leaving the page cancels it; the result is saved only when the user says so. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).
