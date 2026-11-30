@@ -20,6 +20,7 @@ Requirements on the target machine: a **Java 21 runtime** (the build uses `jvmTo
 arcana --init ~/Obsidian/Vault                  # vault + memory file + Skills + output folder
 arcana --init ~/Obsidian/Vault --skip skills    # leave parts out: memory, skills, output (comma separated)
 arcana --eval evals/basic.json --compare       # run an eval suite (see testing.md)
+arcana --mcp                                   # start the MCP servers of config.json, list their tools
 arcana --help
 ```
 `Cli.run` (app/Cli.kt) saves `vaultPath` and `setupDone=true` in the settings file, prints what it created and exits; exit codes: 0 ok, 1 bad folder or write error, 2 bad arguments. Tests: `SetupTest`.

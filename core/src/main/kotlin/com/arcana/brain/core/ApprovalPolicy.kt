@@ -4,9 +4,11 @@ package com.arcana.brain.core
 enum class Actor { Worker, Oracul }
 
 /** The settings that decide whether a call asks: the tool mode and the *without asking* switches of Settings → Tools. */
-data class ApprovalSettings(val mode: String = "ask", val autoRead: Boolean = true, val autoShell: Boolean = false, val autoSearch: Boolean = false) {
+data class ApprovalSettings(val mode: String = "ask", val autoRead: Boolean = true, val autoShell: Boolean = false, val autoSearch: Boolean = false, val outsideAllowed: Set<String> = emptySet()) {
     companion object {
-        fun of(config: AppConfig) = ApprovalSettings(config.toolMode, config.toolAutoRead, config.toolAutoShell, config.toolAutoSearch)
+        /** [outsideAllowed]: the outside tools (by the name the model sees) the user listed as running without asking, in each MCP server's allow list. */
+        fun of(config: AppConfig) = ApprovalSettings(config.toolMode, config.toolAutoRead, config.toolAutoShell, config.toolAutoSearch,
+            config.mcpServers.flatMap { s -> s.allow.map { com.arcana.brain.core.mcp.McpTools.specName(s.name, it) } }.toSet())
     }
 }
 
@@ -32,16 +34,18 @@ object ApprovalPolicy {
             ToolRisk.Read -> !settings.autoRead
             ToolRisk.Shell -> !settings.autoShell && !(settings.autoRead && ShellPolicy.isSafe(command)) // each command is looked at, unless auto-run is on
             ToolRisk.Web -> !(spec.name in AUTO_WEB && settings.autoSearch)
+            ToolRisk.Outside -> spec.name !in settings.outsideAllowed // an outside tool asks, unless the user put exactly this tool on its server's allow list
         }
     }
 
     /** The title of the question: a command, a web search, request or page, the tool's own (delete, move, remember), a read or a change. */
     fun heading(spec: ToolSpec): String = when (spec.risk) {
         ToolRisk.Shell -> "Run this command?"
+        ToolRisk.Outside -> "Use this outside tool?"
         ToolRisk.Web -> when (spec.name) { "web_search" -> "Search the web?"; "http_request" -> "Send this HTTP request?"; else -> "Fetch this web page?" }
         else -> spec.confirmHeading ?: if (spec.risk == ToolRisk.Read) "Allow this read?" else "Allow this change?"
     }
 
     /** Whether the question may offer "always this session": never for commands, the web, the tools that always ask, or a call made after a web page. */
-    fun offersAlways(spec: ToolSpec, tainted: Boolean): Boolean = spec.risk != ToolRisk.Shell && spec.risk != ToolRisk.Web && !spec.alwaysAsk && !tainted
+    fun offersAlways(spec: ToolSpec, tainted: Boolean): Boolean = spec.risk != ToolRisk.Shell && spec.risk != ToolRisk.Web && spec.risk != ToolRisk.Outside && !spec.alwaysAsk && !tainted
 }

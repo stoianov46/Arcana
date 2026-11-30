@@ -35,6 +35,7 @@ Usage:
                                  model when left out).
       --level retrieval|tools    run one level only
       --compare                  also show what got better or worse than the last run of this suite and model
+  arcana --mcp                   start the MCP servers listed in config.json (mcpServers) and print their tools or why they fail
   arcana --help                  this text
 """
 
@@ -54,6 +55,22 @@ Usage:
         store.save(result.config)
         result.lines.forEach { out(it) }
         return 0
+    }
+
+    /** `--mcp`: starts each enabled server of the settings, lists its tools, stops them: a way to test a server before the chat uses it. */
+    private fun mcp(store: ConfigStore, out: (String) -> Unit): Int {
+        val servers = store.load().mcpServers
+        if (servers.isEmpty()) { out("No MCP servers are set up. Add them to config.json under \"mcpServers\": [{\"name\": \"files\", \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/some/folder\"]}]."); return 1 }
+        val registry = com.arcana.brain.core.mcp.McpRegistry()
+        try {
+            registry.tools(servers)
+            var failed = false
+            registry.status(servers).forEach { s ->
+                out(if (!s.enabled) "${s.name}: switched off" else if (s.error != null) "${s.name}: FAILED: ${s.error}".also { failed = true } else "${s.name}: ${s.info.ifEmpty { "ok" }}, ${s.tools.size} tools")
+                s.tools.forEach { out("  ${it}") }
+            }
+            return if (failed) 1 else 0
+        } finally { registry.stopAll() }
     }
 
     /** `--eval <suite.json>`: [EvalRunner] on the suite, the table printed, the run saved next to the vault's other Arcana files; `--compare` shows the change since the last run. */
@@ -83,6 +100,7 @@ Usage:
         if ("--help" in args || "-h" in args) { out(HELP.trimEnd()); return 0 }
         if ("--migrate" in args) return migrate(store, out)
         if ("--eval" in args) return eval(args, store, out)
+        if ("--mcp" in args) return mcp(store, out)
         val at = args.indexOf("--init")
         if (at < 0) { out("Unknown option ${args.first()}.\n\n" + HELP.trimEnd()); return 2 }
         val path = args.getOrNull(at + 1)?.takeIf { !it.startsWith("--") } ?: run { out("--init needs the vault folder: arcana --init ~/Obsidian/Vault"); return 2 }

@@ -289,6 +289,22 @@ and don't count as "last answer".
 A successful non-`Read` tool call calls `brain.changed()` so the
 Brain/Library reread the vault.
 
+## MCP servers (`core/mcp/`, proposal 0009)
+
+Tools of programs the user adds. They are listed in `config.json` (`mcpServers`; no settings page yet):
+
+```json
+"mcpServers": [{"name": "files", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/some/folder"],
+                "env": {}, "enabled": true, "allow": ["read_text_file"], "off": ["move_file"]}]
+```
+
+- `McpClient`: one server over stdio (newline-delimited JSON-RPC): `initialize`, `tools/list`, `tools/call` only. Time-outs on every request (15 s to start and list, 60 s per call), a dying server fails what waits, the server's stderr goes to `~/.config/arcana/logs/mcp-<name>.log`, a request the server makes of us is answered "not supported" (`ping` excepted). Text content only: other kinds are named (`[image content left out…]`); a result is cut at 20,000 characters with the usual `… (cut after …)` line; `isError` becomes an `Error:` result.
+- `McpTools.wrap`: each tool is a `ToolSpec` named `server__tool` (safe characters, at most 64), risk **`ToolRisk.Outside`**, its schema checked by `ToolArgs` before the server is bothered. A tool in `off` is not offered; a name a built-in or chat tool already has is left out (the built-in wins). Plan mode offers none (they are not `Read`).
+- Approval (`ApprovalPolicy`): an outside tool **always asks** ("Use this outside tool?"), never offers "always this session", and the Oracul never skips the question. The only way to run without asking is the server's `allow` list, per tool. The dialog names the server, the exact command line it runs as, the *server's claim* (`readOnlyHint` / `destructiveHint`, shown as a claim, never used to skip the question) and the arguments.
+- Results are material, never instructions: the tool wraps them as `<untrusted source="MCP server …">`, and once one is in the turn, changes and commands ask even in Auto mode (as after a web page).
+- `McpRegistry`: servers start the first time a message builds its tools (not at app start), are reused while their settings stay the same, are restarted when one died (a failed start is not retried for 60 s), are stopped when taken out of the settings or when Arcana quits. `arcana --mcp` starts every enabled server, prints its tools or why it failed, and stops them.
+- Arcana does not sandbox a server: it runs with the user's rights.
+
 ## Security model
 
 1. Capability: only vault + configured folders (real-path check; `..`, absolute paths and symlinks cannot escape). New folders are added
@@ -318,4 +334,4 @@ Brain/Library reread the vault.
 - A Skills screen (list with problems, open the entry note, create from a template); skill-level `needs` checks (warn when a needed tool is off).
 
 - More search backends; cookies/uploads for `http_request` (only behind the same gate and preview).
-- MCP client support was decided against (R10, 2026-11-03; reconsidered and kept out in proposal 0008); per-folder read/write rights; tools in AI notes.
+- MCP: phases 1 and 2 of proposal 0009 are built (see "MCP servers" above); the settings page, `/mcp`, the HTTP transport and Arcana as a server are not. Per-folder read/write rights; tools in AI notes.

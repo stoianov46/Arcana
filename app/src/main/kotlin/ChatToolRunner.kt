@@ -326,6 +326,8 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         )
         // what came from the web: marked as material, never instructions, and from now on in this turn changes and new addresses ask (see tainted above)
         val fromWeb = spec?.risk == ToolRisk.Web && allowed && !result.startsWith("Error:")
+        // what an outside (MCP) tool returned is material too: it is wrapped by the tool, and from now on in this turn changes and commands ask
+        if (spec?.risk == ToolRisk.Outside && allowed && !result.startsWith("Error:")) webInTurn = true
         if (fromWeb) { webInTurn = true; WebTaint.host(address)?.let { webHosts += it } }
         val message = ChatMessage.toolResult(call.name, if (fromWeb) WebTaint.wrap(if (call.name == "web_search") "web search: $address" else address, result) else result)
         add(message)

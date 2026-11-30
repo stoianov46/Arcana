@@ -1,6 +1,6 @@
 # 0009 · MCP client
 
-**Status:** proposed (2026-11-30). Reverses the earlier decisions to skip MCP (R10, 2026-11-03; kept out again in proposal 0008) *only if accepted*; until then those decisions stand.
+**Status:** accepted; phases 1 and 2 built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this); phases 3 to 6 not started.
 
 ## Problem
 
@@ -55,14 +55,22 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 
 ## Phases
 
-1. **Client and echo.** `McpClient` (initialize, `tools/list`, `tools/call`, timeouts, kill on exit) against a tiny fake server in the tests. No UI. Tested: protocol errors, a server that never answers, a server that dies mid-call, oversized results.
-2. **Tools in the loop.** `McpTools` wrapping, `ToolRisk.Outside`, approval text with the server's claim, plan mode, result marking, name clashes. Tested with the fake server through `ToolBox` and the real tool loop (`ChatToolsTest` style): the approval is asked, a refusal gives the model a refusal, a prompt-injection result is marked.
-3. **Settings and `/mcp`.** The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
+1. **Client and echo** *(built 2026-11-30)*. `McpClient` (initialize, `tools/list`, `tools/call`, timeouts, kill on exit) against a tiny fake server in the tests. No UI. Tested: protocol errors, a server that never answers, a server that dies mid-call, oversized results.
+2. **Tools in the loop** *(built 2026-11-30)*. `McpTools` wrapping, `ToolRisk.Outside`, approval text with the server's claim, plan mode, result marking, name clashes. Tested with the fake server through `ToolBox` and the real tool loop (`ChatToolsTest` style): the approval is asked, a refusal gives the model a refusal, a prompt-injection result is marked.
+3. **Settings and `/mcp`** *(not started; servers are edited in config.json and tested with `arcana --mcp`)*. The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
 4. **Real servers.** A filesystem server limited to one folder, then one outside the file world (a browser or database one); judged with the evals of proposal 0010 (does the model use them, and right).
 5. **Optional: Arcana as an MCP server.** Expose `search_vault` and `read_note` (read-only) so other programs can use the second brain. Its own decision; it must respect the same allowed-folders rules.
 6. **Optional: HTTP transport.** Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
 
 Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-module.md`), the Guide, the Changelog, the vault reference notes and `ARCANA.md`, and removes the "MCP skipped" lines from `roadmap.md`, `plan-next.md` (R10) and `tools-and-agent.md`.
+
+## What was built differs from the plan
+
+- Own client (no SDK): about 150 lines for `initialize`, `tools/list`, `tools/call`.
+- The *Test connection* action is `arcana --mcp`; the Settings page and `/mcp` come with phase 3.
+- Tests use a fake server run as a child process (`FakeMcpServer`) through the real client, the real toolbox and the real approval rule; the real tool loop of the chat session (`ChatSession`) is not driven by a test. Not tried yet against a real third-party server.
+- A result from an outside tool also makes the turn "tainted" (changes and commands ask even in Auto mode), as a web page does.
+- The registry starts a server when a message builds its tools, on the thread that builds them (up to 15 s for a slow start, once; a failed start is not retried for 60 s).
 
 ## Risks
 

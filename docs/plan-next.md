@@ -230,10 +230,10 @@ Status 2026-11-03. R1 to R4 are built (see [roadmap.md](roadmap.md) Phase R; eac
 | 3 | R6 | Research backlog from Capture | S | low | the marker (`? `), where the backlog lives |
 | 4 | R9 | Reviewer pass on reports | S | medium | whether it may edit the report or only append a `## Review` section |
 | - | R5 | Headless runs and scheduling | M | medium | **skipped** (2026-11-03) |
-| - | R10 | MCP client | L | high | **skipped** (2026-11-03) |
+| - | R10 | MCP client | L | high | **skipped** (2026-11-03), then taken up as proposal 0009 (phases 1–2 built 2026-11-30) |
 
 ### R5. Headless runs and scheduling
-**Status: skipped (2026-11-03).** Kept here in case it comes back; nothing is built.
+**Status: skipped (2026-11-03); superseded by [proposal 0009](../proposals/0009-mcp-client.md), whose phases 1 and 2 are built.** The text below is the original write-up.
 
 **Problem.** Research that should happen on a schedule (a daily dev digest, a weekly landscape refresh) needs the terminal UI open and a person at the approvals.
 **Proposal.** `arcana run <skill> "<text>" [--vault P] [--yes-folders A,B]`: starts the same `ChatSession` and tool loop without Mosaic, prints progress to stdout, exits 0/1 with the report path. Unattended approvals follow an explicit allow-list: write only inside the skill's `output:` folder, `run_command` only for scripts inside the skill's own folder and the report kit; everything else is refused (never auto-approved). A plain `cron`/`launchd` line then runs it; Hermes or another agent can call it as a tool.

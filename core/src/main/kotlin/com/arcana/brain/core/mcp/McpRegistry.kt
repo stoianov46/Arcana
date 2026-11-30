@@ -1,0 +1,60 @@
+package com.arcana.brain.core.mcp
+
+import com.arcana.brain.core.ToolSpec
+import java.nio.file.Path
+
+/**
+ * The MCP servers of a session: started the first time their tools are wanted (not at app start), kept while their settings stay the same, restarted when one died (a server that
+ * failed to start is not tried again for [RETRY_MILLIS]), and stopped when Arcana quits. [tools] is what a toolbox adds to its own list.
+ */
+class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS) {
+    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long)
+
+    private val entries = LinkedHashMap<String, Entry>()
+
+    /** What each server said last: its tools, or why it is not working (for `arcana --mcp` and the settings page). */
+    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String)
+
+    @Synchronized fun tools(configs: List<McpServerConfig>, taken: Set<String> = emptySet()): List<ToolSpec> {
+        val names = configs.map { it.name }.toSet()
+        entries.keys.filter { it !in names }.toList().forEach { entries.remove(it)?.client?.close() }
+        return configs.filter { it.enabled && it.name.isNotBlank() && it.command.isNotBlank() }.flatMap { entryFor(it, taken).specs }
+    }
+
+    private fun entryFor(config: McpServerConfig, taken: Set<String>): Entry {
+        val old = entries[config.name]
+        if (old != null && old.config == config) {
+            if (old.client?.alive == true) return old
+            if (old.client == null && System.currentTimeMillis() - old.at < retryMillis) return old // failed a moment ago: not again yet
+        }
+        old?.client?.close()
+        val fresh = start(config, taken)
+        entries[config.name] = fresh
+        return fresh
+    }
+
+    private fun start(config: McpServerConfig, taken: Set<String>): Entry {
+        val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, callMillis)
+        return try {
+            client.start()
+            Entry(config, client, McpTools.wrap(client, client.listTools(), taken), null, System.currentTimeMillis())
+        } catch (e: Exception) {
+            client.close()
+            Entry(config, null, emptyList(), e.message ?: e.javaClass.simpleName, System.currentTimeMillis())
+        }
+    }
+
+    @Synchronized fun status(configs: List<McpServerConfig>): List<Status> = configs.map { c ->
+        val e = if (c.enabled) entries[c.name]?.takeIf { it.config == c } else null
+        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty())
+    }
+
+    @Synchronized fun stopAll() { entries.values.forEach { it.client?.close() }; entries.clear() }
+
+    companion object {
+        const val RETRY_MILLIS = 60_000L
+
+        /** The registry the app shares; its servers die with the app. */
+        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.Layout.globalDir().resolve("logs")).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
+    }
+}

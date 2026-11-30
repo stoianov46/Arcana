@@ -26,8 +26,8 @@ data class ToolCall(val function: ToolFunction) {
     val arguments: JsonObject get() = function.arguments
 }
 
-/** [Read] tools only look; [Write] tools change notes and files; [Shell] runs a command on the computer; [Web] reaches out to a web address. All but Read need approval. */
-enum class ToolRisk { Read, Write, Shell, Web }
+/** [Read] tools only look; [Write] tools change notes and files; [Shell] runs a command on the computer; [Web] reaches out to a web address; [Outside] is a tool of an MCP server (Arcana cannot know what it does). All but Read need approval. */
+enum class ToolRisk { Read, Write, Shell, Web, Outside }
 
 /** One tool the model may use: what it is called and takes, how it is shown, and what it does. */
 class ToolSpec(
@@ -113,12 +113,13 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** The search of the project's files (the working folder and the search folders): null = none, and the `search_files` tool is not offered. */ internal val projectSearch: ProjectSearch? = null,
     /** The notes of the vault are searched (Settings → Search → Search in has `vault`): without it `search_vault` is not offered. */ internal val notesSearch: Boolean = true,
     /** How a search is done when the model does not say (the user's Search by setting). */ internal val searchMode: RetrievalMode = RetrievalMode.Both,
-    /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null) {
+    /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null,
+    /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList()) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
-    constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null) : this(
+    constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
         settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
-        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance,
+        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside,
     )
 
     val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
@@ -145,6 +146,8 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
             add(httpTool())
             add(searchTool())
         }
+        val taken = map { it.name }.toSet() + ChatTools.names
+        addAll(outside.filter { it.name !in taken })
     }.filter { !readOnly || it.risk == ToolRisk.Read }
 
     /** What is switched off and could be asked for with [TURN_ON_TOOLS]: `shell`, `web`; empty in plan mode (nothing but reading there). */

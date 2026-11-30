@@ -89,3 +89,21 @@ class EvalCliTest {
         assertEquals(2, run("--eval", "--level", "nope", store = store).first)
     }
 }
+
+/** `arcana --mcp`: says what to do with no servers, and reports a server that cannot start. */
+class McpCliTest {
+    private fun run(store: ConfigStore): Pair<Int?, String> {
+        val out = StringBuilder()
+        return Cli.run(arrayOf("--mcp"), store) { out.appendLine(it) } to out.toString()
+    }
+
+    @Test
+    fun noServersAndABrokenServer() {
+        val store = ConfigStore(Files.createTempDirectory("arcana-mcp-cli").resolve("config.json"))
+        val (none, text) = run(store)
+        assertEquals(1, none); assertTrue("mcpServers" in text, text)
+        store.save(store.load().copy(mcpServers = listOf(com.arcana.brain.core.mcp.McpServerConfig("ghost", "/no/such/program"))))
+        val (code, broken) = run(store)
+        assertEquals(1, code); assertTrue("ghost: FAILED: cannot start" in broken, broken)
+    }
+}

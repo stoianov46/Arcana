@@ -212,6 +212,8 @@ data class AppConfig(
     val projectFolder: String = "",
     /** The model may ask to read web pages (fetch_url; every address asks first). Off by default. */
     val toolWeb: Boolean = false,
+    /** The MCP servers whose tools join the chat's (proposal 0009); edited in config.json for now. Empty = none. */
+    val mcpServers: List<com.arcana.brain.core.mcp.McpServerConfig> = emptyList(),
     /** web_search and fetch_url run without asking (the search words or the page address leave the computer). HTTP requests still ask; the Oracul always asks. Off by default. */
     val toolAutoSearch: Boolean = false,
     /**

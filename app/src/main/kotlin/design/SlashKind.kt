@@ -58,7 +58,7 @@ enum class SlashKind(val glyph: String, val badge: String?) {
             name == "delete_path" || name == "move_path" -> Danger
             risk == ToolRisk.Write -> Write
             risk == ToolRisk.Shell -> Shell
-            risk == ToolRisk.Web -> Web
+            risk == ToolRisk.Web || risk == ToolRisk.Outside -> Web
             else -> Read
         }
     }
