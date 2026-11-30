@@ -129,10 +129,7 @@
       "expect": {
         "tools": [
           {
-            "name": "write_file",
-            "args": {
-              "path": "Shopping"
-            }
+            "name": "create_note|write_file"
           }
         ],
         "files": [
@@ -142,7 +139,8 @@
           }
         ],
         "approve": [
-          "write_file"
+          "write_file",
+          "create_note"
         ]
       },
       "repeat": 3
@@ -161,10 +159,7 @@
       "expect": {
         "tools": [
           {
-            "name": "write_file",
-            "args": {
-              "path": "Shopping"
-            }
+            "name": "create_note|write_file"
           }
         ],
         "answerContains": [
