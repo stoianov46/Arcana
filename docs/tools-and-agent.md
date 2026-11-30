@@ -252,7 +252,7 @@ named by `output:`). In the tool loop it shows up in four places:
 - **The completion gate**: a skill's `requires:` list is tracked by a `SkillRun` that `runTools` feeds with every call and result; when the model answers without a tool
   call while a step is missing, `Generation(gate = { skillRun?.nudge() })` sends it back with a hidden STOP message (3 strikes per step, then the step is skipped). The Chat
   status bar shows `◆ <skill> 7/11`. Generic: only skills with a non-empty `requires:` get a run; the run ends at the next user message or `/new`.
-- **The "/" menu and `/skills`**: skills are scanned from the folder (never hardcoded) every time the menu opens; `/skills` toggles `skillsEnabled` and lists problems.
+- **The "/" menu and `/skills`**: skills are scanned from the folder (never hardcoded) every time the menu opens; `/skills` opens the list of every skill found (`SkillsDialog`: name, version, description, how to use it, its file, its problems; `Enter` attaches it, `o` opens its note, `s` turns skills on or off), `/skills on` / `/skills off` set `skillsEnabled`.
 
 Everything a skill then does goes through the normal tools and their approvals. Tests: `SetupAndSkillsTest.skillsAreFoundLoadedAndOfferedToTheModel`,
 `SetupAndSkillsTest.aSkillCanRequireStepsAndTheRunIsTracked`, `SkillGateTest` (the real loop against a fake Ollama server).

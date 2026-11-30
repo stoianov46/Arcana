@@ -52,14 +52,14 @@ Skills as a folder of Markdown instructions with reference files and scripts, re
 |---|---|---|
 | `name` | no | must equal the folder name if present (else a *problem*) |
 | `description` | **yes** | what it does **and when to use it**; the model picks a skill by it. Menu shows its first sentence cut at 80 characters, the model's catalog 240 |
-| `version` | no | shown in `use_skill` output and `/skills` |
+| `version` | no | shown in `use_skill` output and the `/skills` list |
 | `output` | no | vault folder for the skill's results; `use_skill` tells the model (`Results go to (outside the skill): …`) |
 | `requires` | no | the required steps (section 5); quoted list items |
 | `handles` | no | the kinds of work item this skill may run: `handles: [research, question]` (`research`, `question`, `todo`, `thought`). A skill that says so is offered for that kind in the picker that opens when you start an item from Brain (`WorkSkills.offered`); while no skill says so for a kind, the picker lists them all (`WorkSkills.pickable`); without it a skill is run with `/name` or by attaching it, as before |
 | `usage` | no | what the user types after `/name`, shown under the skill in the Chat menu (`/name <pair> [horizon]`); without it the `inputs:` list is shown as `<a> <b>` |
 | `type`, `tags`, `needs`, … | no | for people and Obsidian; Arcana ignores them |
 
-`Skills.discover` collects **problems** per skill (shown by `/skills`, the skill is still listed): `name` differs from the folder, folder name not
+`Skills.discover` collects **problems** per skill (shown in the `/skills` list with ⚠, the skill is still listed): `name` differs from the folder, folder name not
 lower-case-with-dashes, no `description`, an unreadable `requires:` line, entry note over `MAX_CHARS` (18,000 characters).
 
 ## 3. Life of a skill run (what happens, in order)
@@ -206,7 +206,7 @@ narrates instead of calling a tool; it rationalizes afterwards.
 | Injecting an attached skill into the message | `core/Prompts.kt` → `Prompts.chatMessages`; `app/ChatSession.kt` → `noteTexts` (`Skills.loadEntry`) |
 | Run state, starting/ending runs, feeding calls | `app/ChatSession.kt` → `skillRun`, `skillTick`, `startSkillRun`, `ask`, `runTools`, `startNew` |
 | The gate in the loop | `app/Generation.kt` → constructor parameter `gate` |
-| Menu entries, `/skills`, chip, status badge | `app/screens/Chat.kt` → `slashItems`, `useSlash`, `toggleSkills`, `chatStatus`; `design/SlashKind.kt`; `design/Attachments.kt` (`AttachmentLine`) |
+| Menu entries, `/skills`, chip, status badge | `app/screens/Chat.kt` → `slashItems`, `useSlash`, `openSkills`, `skillsCommand`, `toggleSkills`, `chatStatus`; `screens/ChatDialogs.kt` → `SkillsDialog`; `design/SlashKind.kt`; `design/Attachments.kt` (`AttachmentLine`) |
 | Settings | `AppConfig.skillsEnabled`, `skillsFolder` → `screens/Settings.kt` (Tools group) |
 | Tests | `SetupAndSkillsTest`: `skillsAreFoundLoadedAndOfferedToTheModel`, `aSkillCanRequireStepsAndTheRunIsTracked`; `SkillGateTest` (real loop against a fake Ollama server) |
 

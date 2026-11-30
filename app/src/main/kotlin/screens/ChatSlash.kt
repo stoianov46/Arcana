@@ -129,7 +129,7 @@ internal val SlashCommands = listOf(
     SlashItem("/effort", "Reasoning effort for the next message: pick from the levels this model offers (Ctrl+G)", false, usage = "/effort xhigh   or just /effort to pick from the list", aliases = listOf("/think")),
     SlashItem("/sampling", "How the model picks its next word: temperature, top P, top K, min P, penalties (Ctrl+R)", false, usage = "/sampling   or /sampling model  (the model's own defaults)  or /sampling custom"),
     SlashItem("/memory", "Open ARCANA.md, your standing instructions", false, usage = "e.g. /memory check   (finds repeated lines and dead note paths, asks before removing)"),
-    SlashItem("/skills", "Skills from your vault: list them, on/off (toggle)", false),
+    SlashItem("/skills", "Your skills: what each does and how to use it (/skills on, /skills off)", false),
     SlashItem("/reindex", "Build or refresh the semantic search index of your vault (Settings → Search → Embedding model (for meaning))", false),
     SlashItem("/helpers", "All helper models on or off: Oracul, judge, flow, specialists, router (toggle). Off = only the chat model works", false),
     SlashItem("/roles", "Skill roles on or off: the worker, planner and reviewer a skill uses (toggle)", false),
@@ -217,7 +217,7 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/flow [name]" to "analyst, planner, worker, reviewer, controller",
         "/goal [text]" to "keep working until a checker says done",
         "/helpers, /roles" to "helper models, skill roles on or off",
-        "/skills" to "skills from your vault on or off",
+        "/skills" to "list your skills (/skills on, /skills off)",
         "/reindex" to "build or refresh the semantic search index",
     )),
     com.arcana.brain.app.navigation.KeySection("The message field", listOf(

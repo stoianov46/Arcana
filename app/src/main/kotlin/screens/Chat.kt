@@ -64,6 +64,7 @@ import com.arcana.brain.core.TextFiles
 import com.arcana.brain.core.StoredChat
 import com.arcana.brain.core.ToolCall
 import com.arcana.brain.core.AppConfig
+import com.arcana.brain.core.Skill
 import com.arcana.brain.core.Skills
 import com.arcana.brain.core.UsageStats
 import com.arcana.brain.core.Vault
@@ -117,7 +118,7 @@ internal const val MaxNotes = 5
 /** How many queued messages are listed above the message field; the rest are counted. */
 internal const val QUEUE_SHOWN = 3
 
-internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model }
+internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model, Skills }
 
 /** What happens to the last answer when it is sent to an existing note. */
 internal enum class Target(val verb: String) { Append("Append"), Replace("Replace") }
@@ -153,6 +154,9 @@ fun ChatScreen(app: AppContext) {
     val input = chat.input
     var mode by remember { mutableStateOf(ChatMode.Chat) }
     val artifactsDialog = remember { ArtifactsState() }
+    // `/skills`: every skill found (also while skills are off), read when the list opens
+    val skillsDialog = remember { ArtifactsState() }
+    var skillsFound by remember { mutableStateOf<List<Skill>>(emptyList()) }
     // the context inspector: the part chosen, and the scroll of the part opened with Enter
     val inspector = remember { ContextInspectorState() }
     // /traces: every turn of the chat, and one turn's tree
@@ -412,6 +416,13 @@ fun ChatScreen(app: AppContext) {
         if (step.message.isNotEmpty()) toast(step.message)
     }
 
+    fun openSkills() {
+        val vault = app.openVault().getOrNull() ?: return toast("Choose a vault first (Settings → Vault).", error = true)
+        skillsFound = Skills.discoverAll(vault, app.skillsFolder())
+        skillsDialog.index = 0
+        mode = ChatMode.Skills
+    }
+
     fun toggleSkills() {
         val on = !app.config.skillsEnabled
         app.update(app.config.copy(skillsEnabled = on))
@@ -423,6 +434,13 @@ fun ChatScreen(app: AppContext) {
             !app.config.toolsEnabled -> "${found.size} skill(s): ${found.joinToString { it.name }}. Turn tools on (/tools) so the model can load them."
             else -> "${found.size} skill(s): ${found.joinToString { Skills.summary(it) }}. Type / and pick one."
         }, error = found.any { it.problems.isNotEmpty() })
+    }
+
+    fun skillsCommand(args: String) = when (args.trim().lowercase()) {
+        "" -> openSkills()
+        "on" -> if (app.config.skillsEnabled) toast("Skills are already on.") else toggleSkills()
+        "off" -> if (!app.config.skillsEnabled) toast("Skills are already off.") else toggleSkills()
+        else -> toast("/skills lists your skills; /skills on and /skills off turn them on or off.", error = true)
     }
 
     fun openMemory() {
@@ -601,7 +619,7 @@ fun ChatScreen(app: AppContext) {
             "/vault" -> toggleVault()
             "/tools" -> toggleTools()
             "/memory" -> when (args.lowercase()) { "" -> openMemory(); "check" -> openMemoryCheck(); else -> toast("/memory takes only “check” after it.", error = true) }
-            "/skills" -> toggleSkills()
+            "/skills" -> skillsCommand(args)
             "/reindex" -> chat.semantic.reindex { text, error -> toast(text, error = error) }
             "/thinking" -> toggleThinkingPane()
             "/status" -> toggleStatusPane()
@@ -676,7 +694,8 @@ fun ChatScreen(app: AppContext) {
             Command("Attach a note…", "Chat", "@") { openNotePick() },
             Command("Attach a file or picture…", "Chat", "Ctrl+O") { openAttach() },
             Command("Memory file (ARCANA.md): open and edit", "Chat", "/memory") { openMemory() },
-            Command(if (app.config.skillsEnabled) "Skills: turn off" else "Skills: turn on (list them)", "Chat", "/skills") { toggleSkills() },
+            Command("Skills: list them (what each does, how to use it)", "Chat", "/skills") { openSkills() },
+            Command(if (app.config.skillsEnabled) "Skills: turn off" else "Skills: turn on", "Chat", if (app.config.skillsEnabled) "/skills off" else "/skills on") { toggleSkills() },
             Command("Semantic search: build or refresh the index of the vault", "Chat", "/reindex") { chat.semantic.reindex { text, error -> toast(text, error = error) } },
             Command("Reasoning effort: choose for the next message (what the model offers)", "Chat", "Ctrl+G") { openThinkPicker() },
             Command("Chat model: switch to another installed model", "Chat", "/model") { modelCommand("") },
@@ -761,6 +780,7 @@ fun ChatScreen(app: AppContext) {
         ChatMode.Leave -> Hints("w  save to vault", "Esc  leave chat", "any other key  stay")
         ChatMode.ConfirmClear -> Hints("y  erase this chat", "any other key  keep")
         ChatMode.Artifacts -> Hints("↑↓  choose", "Enter  open the note in the Library", "1-9  open that one", "any other key  back")
+        ChatMode.Skills -> Hints("↑↓  choose", "Enter  use it", "o  open the skill note", "s  skills ${if (app.config.skillsEnabled) "off" else "on"}", "any other key  back")
         ChatMode.Traces -> if (tracesView.reading) Hints("↑↓  scroll", "c  copy as Markdown", "e  write to a file", "Esc  back to the turns") else Hints("↑↓  choose", "Enter  the turn's tree", "c  copy", "e  write to a file", "Esc  back")
         ChatMode.Context -> if (inspector.reading) Hints("↑↓  scroll", "PgUp/PgDn  page", "c  copy it", "Esc  back to the parts") else Hints("↑↓  choose", "Enter  read the part as sent", "c  copy it", "Esc  back")
         ChatMode.ConfirmMemory -> Hints("y  remove the repeated lines", "any other key  leave it as it is")
@@ -889,6 +909,27 @@ fun ChatScreen(app: AppContext) {
                     else toast(if (picked.action == "deleted") "${picked.path} is deleted." else "${picked.path} is not a note the Library can open (only Markdown notes in the vault).", error = picked.action == "deleted")
                 }
                 if (!artifactsDialog.handle(key, list.size, ::open)) mode = ChatMode.Chat
+                true
+            }
+            ChatMode.Skills -> {
+                val picked = skillsFound.getOrNull(skillsDialog.index)
+                when {
+                    key.char == 's' || key.char == 'S' -> toggleSkills()
+                    key.char == 'o' || key.char == 'O' -> {
+                        val root = app.openVault().getOrNull()?.root
+                        val inVault = picked != null && root != null && runCatching { java.nio.file.Files.isRegularFile(root.resolve(picked.path)) && !java.nio.file.Path.of(picked.path).isAbsolute }.getOrDefault(false)
+                        if (inVault) { mode = ChatMode.Chat; navigator.openLibrary(LibraryFilter.All, note = picked!!.path) }
+                        else if (picked != null) toast("${picked.name} is not in your vault (${picked.path}): open it in an editor.", error = true)
+                    }
+                    else -> if (!skillsDialog.handle(key, skillsFound.size) { i ->
+                        val skill = skillsFound.getOrNull(i) ?: return@handle
+                        when {
+                            !app.config.skillsEnabled -> toast("Skills are off: press s to turn them on, then Enter.", error = true)
+                            skill.problems.isNotEmpty() -> toast("${skill.name} needs attention: ${skill.problems.first()}", error = true)
+                            else -> { mode = ChatMode.Chat; useSlash(SlashItem("/" + skill.name, skill.description, false, skill = true)) }
+                        }
+                    }) mode = ChatMode.Chat
+                }
                 true
             }
             ChatMode.ConfirmMemory -> {
@@ -1044,6 +1085,7 @@ fun ChatScreen(app: AppContext) {
             ChatMode.Traces -> TracesView(chat, tracesView, app.config.plainGlyphs)
             ChatMode.Context -> if (inspector.reading) ContextPartView(inspector.part(chat.lastContext), inspector.output) else ContextInspectorView(chat.lastContext, inspector.index, app.config.plainGlyphs)
             ChatMode.Artifacts -> ArtifactsDialog(chat.artifacts.toList(), app.openVault().getOrNull()?.root, artifactsDialog.index, app.config.plainGlyphs)
+            ChatMode.Skills -> SkillsDialog(skillsFound, app.skillsFolder(), skillsDialog.index, app.config.skillsEnabled, app.config.toolsEnabled)
             ChatMode.ConfirmMemory -> ConfirmMemoryDialog(memoryAudit)
             ChatMode.ConfirmCancel -> ConfirmCancelDialog(chat.title, gen.state == GenState.Running)
             ChatMode.ConfirmReplace -> ConfirmReplaceDialog(replaceTarget, overwriting == null || overwriting?.lastAnswerOnly == true)
