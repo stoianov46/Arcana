@@ -208,4 +208,35 @@ class ResearchBacklogTest {
         val text = Files.readString(root.resolve("Research/Dev/Reports/R 2026-11-04.md"))
         assertTrue("backlog_id: ${ids[0]}" in text && "[[Research Backlog#^${ids[0]}]]" in text, text)
     }
+
+    @Test
+    fun aLineTickedOutsideArcanaWithAFreeNoteIsStillRead() {
+        val (root, vault) = vault()
+        note(root, ResearchBacklog.PATH, "# Research Backlog\n\n" +
+            "- [x] add splash screen (2026-11-05) → done 2026-11-24: start screen (Settings → Appearance → Start screen) ^q-0511-0005\n" +
+            "- [x] qwen embeddings (2026-11-08) -> done: measured, see [[Embedding Benchmark]] ^q-0811-1815\n" +
+            "- [ ] still open (2026-11-09) → waiting on the vendor\n")
+        val items = ResearchBacklog.items(vault)
+        assertEquals(listOf("add splash screen", "qwen embeddings", "still open"), items.map { it.question })
+        assertEquals(listOf(true, true, false), items.map { it.done })
+        assertEquals(listOf(null, "[[Embedding Benchmark]]", null), items.map { it.link })
+        assertEquals(listOf("q-0511-0005", "q-0811-1815", null), items.map { it.id })
+        // ticking without a report keeps the free note; with a report the link takes its place
+        assertTrue(ResearchBacklog.tick(vault, items[2]))
+        assertTrue("- [x] still open (2026-11-09) -> waiting on the vendor" in Files.readString(root.resolve(ResearchBacklog.PATH)))
+    }
+
+    @Test
+    fun aLineTickedOutsideArcanaClosesItsWorkItem() {
+        val (root, vault) = vault()
+        note(root, ResearchBacklog.PATH, "- [ ] add splash screen (2026-11-05) ^q-0511-0005\n")
+        val store = WorkStore(vault)
+        WorkMigration.sync(vault, store, now = 1_000)
+        assertEquals(WorkState.Open, store.items(WorkKind.Research).single().state())
+        // another agent ticks it in its own words, with no report link
+        note(root, ResearchBacklog.PATH, "- [x] add splash screen (2026-11-05) → done 2026-11-24: start screen ^q-0511-0005\n")
+        WorkMigration.sync(vault, store, now = 2_000)
+        assertEquals(WorkState.Answered, store.items(WorkKind.Research).single().state())
+        assertEquals(emptyList(), WorkMigration.discrepancies(vault, store))
+    }
 }

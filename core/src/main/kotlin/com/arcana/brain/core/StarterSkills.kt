@@ -11,13 +11,13 @@ object StarterSkills {
             """
 ---
 name: obsidian-doctor
-description: "Check the health of the Obsidian vault and fix what the user agrees to: notes without a type, emoji or generic names, duplicates, loose notes in the root, unfinished or stale reports, notes linked to nothing, and dead links. It writes a health report with a fix plan and fixes only what the user picks. Use it when the user asks to check, clean up, tidy, lint or doctor the vault, or asks what is wrong with their notes."
+description: "Check the health of the Obsidian vault and fix what the user agrees to: notes without a type, emoji or generic names, duplicates, loose notes in the root, unfinished or stale reports, notes linked to nothing, dead links, and work items (todos, questions, research) that look unfinished but were done outside Arcana. It writes a health report with a fix plan and fixes only what the user picks, asking about each item it cannot judge. Use it when the user asks to check, clean up, tidy, lint or doctor the vault, asks what is wrong with their notes, or says the Brain shows work as open that is already done."
 usage: "[a kind to focus on, for example dead links or islands]"
-version: 1
+version: 2
 type: skill
 output: Research/Vault/Reports
 tags: [skill, vault, hygiene, obsidian]
-needs: [vault_health, ask_user, search_notes, read_note, list_notes, grep_files, set_properties, add_tags, append_to_note, create_note, edit_file, move_path, delete_path]
+needs: [vault_health, list_work, update_work, ask_user, search_notes, read_note, list_notes, grep_files, set_properties, add_tags, append_to_note, create_note, edit_file, move_path, delete_path]
 requires:
   - "vault_health | step 1: check the vault with vault_health"
   - "ask_user | step 2: ask the user which kinds of problems to fix"
@@ -36,6 +36,7 @@ Finds what keeps the vault from being easy to navigate and fixes it with the use
 - Prefer the note tools: `set_properties` for a property, `add_tags` for tags, `append_to_note` to add a link. Use `edit_file` only to change a link inside a note's text, and `move_path` to rename or move (both ask).
 - A rename breaks `[[links]]` to the old name: before renaming, find them with `grep_files` (`[[Old Name`) and fix each one after the rename.
 - One fix at a time. If a tool fails, say which note and go on with the next.
+- Work items: never close or reopen one on a guess. When the check says the log and the notes disagree, the fix it names is safe. When it says Arcana cannot judge (in progress, or waiting a long time), look for evidence first (`read_note` its linked notes, `search_notes` its words), then `ask_user` about that one item, quoting it, with the options `Done`, `Given up`, `Still open`, `Same as another item`; act only on the answer.
 
 ## 1. Check
 Call `vault_health` with no arguments. If the user named a kind, call it again with that `kind` and `limit` 50.
@@ -71,6 +72,7 @@ Work through the picked kinds in this order, one note at a time:
 | symbolname, genericname | propose the new name in the chat, then `grep_files` the old links, `move_path` to the new name, fix the links |
 | looseroot | propose the folder of its subject, then `move_path` it there |
 | duplicatename | read both, say how they differ, and `ask_user` which to keep; merge only if told to |
+| work | for each item (its id comes first): a disagreement → do the fix it names with `update_work`; anything else → evidence, then `ask_user` (see Rules): Done → `update_work` `close` (with `note`, the report that answers it, if you found one); Given up → `close` reason `abandoned`; Same as another → `close` reason `merged`; Still open → nothing |
 
 ## 5. Check again
 Call `vault_health` again. `append_to_note` a section `## Result` to the report: each picked kind with its count before and after, and anything left undone with the reason.

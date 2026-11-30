@@ -143,13 +143,59 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         schema(), ToolRisk.Read, { "" },
     ) { _ -> vaultInfo(vault) },
     ToolSpec(
-        VAULT_HEALTH, "Check the health of the vault, the same checks as the Brain screen's Vault hygiene, plus dead links: notes without a type property, names that start with an emoji or symbol, generic names (Index, Untitled), duplicate names, loose notes in the vault root, reports not finished, stale reports, notes linked to nothing, and links to notes that do not exist. Each problem comes with the note's path and how to fix it. Read-only: it changes nothing.",
+        VAULT_HEALTH, "Check the health of the vault, the same checks as the Brain screen's Vault hygiene, plus dead links and the work log: notes without a type property, names that start with an emoji or symbol, generic names (Index, Untitled), duplicate names, loose notes in the vault root, reports not finished, stale reports, notes linked to nothing, links to notes that do not exist, and work items (todos, questions, research) whose state the log and the notes disagree on or that may have been finished outside Arcana. Each problem comes with the note's path (or the item's id) and how to fix it. Read-only: it changes nothing.",
         schema(
-            "kind" to ("string" to "Only one kind: ${HygieneKind.entries.joinToString { it.name.lowercase() }} or dead_links (default: all)"),
+            "kind" to ("string" to "Only one kind: ${HygieneKind.entries.joinToString { it.name.lowercase() }}, dead_links or work (default: all)"),
             "limit" to ("integer" to "How many notes to list per kind (default 10, at most 50)"),
         ),
         ToolRisk.Read, { it.str("kind").ifEmpty { "all checks" } },
     ) { a -> vaultHealth(vault, a.str("kind").trim().lowercase(), (a.int("limit") ?: 10).coerceIn(1, 50)) },
+    ToolSpec(
+        LIST_WORK, "List the user's work items (todos, questions, research questions) with their id, kind, state (open, inprogress, answered, abandoned), date, text and linked notes. Use the id with update_work. Read-only.",
+        schema(
+            "kind" to ("string" to "todo, question or research (default: all)"),
+            "state" to ("string" to "open, inprogress, answered or abandoned (default: all)"),
+        ),
+        ToolRisk.Read, { listOf(it.str("kind"), it.str("state")).filter(String::isNotBlank).joinToString(" ").ifEmpty { "all work" } },
+    ) { a ->
+        val kind = a.str("kind").trim().lowercase().takeIf { it.isNotEmpty() }?.let { k -> WorkKind.of(k)?.takeIf { it != WorkKind.Thought } ?: throw IllegalArgumentException("Unknown kind \"$k\". Use todo, question or research.") }
+        val state = a.str("state").trim().lowercase().replace(" ", "").replace("_", "").takeIf { it.isNotEmpty() }?.let { s -> WorkState.entries.firstOrNull { it.name.lowercase() == s } ?: throw IllegalArgumentException("Unknown state \"$s\". Use open, inprogress, answered or abandoned.") }
+        val items = WorkCheck.list(vault, WorkStore(vault), kind, state)
+        if (items.isEmpty()) "No work items${kind?.let { " of kind ${it.id}" } ?: ""}${state?.let { " in state ${it.name.lowercase()}" } ?: ""}."
+        else "${items.size} work item${if (items.size == 1) "" else "s"}:\n" + items.joinToString("\n") { (i, s) -> "- " + WorkCheck.describe(i, s) }
+    },
+    ToolSpec(
+        UPDATE_WORK, "Close or reopen one work item (a todo, a question or a research question) by its id from list_work or vault_health. close: reason answered (done), abandoned (given up) or merged (the same as another item); note: the title of the report or answer note that finished it, if there is one. reopen: it is open again. A research question's line in the Research Backlog note is ticked or unticked too. The user confirms each change; ask them first with ask_user when you are not sure the item was really finished.",
+        schema(
+            "id" to ("string" to "The item's id, such as q-0511-0005 or w-…"),
+            "action" to ("string" to "close or reopen"),
+            "reason" to ("string" to "For close: answered (default), abandoned or merged"),
+            "note" to ("string" to "For close: the title of the note that answers it (optional)"),
+            required = listOf("id", "action"),
+        ),
+        ToolRisk.Write, { "${it.str("action")} ${it.str("id")}" },
+        { a ->
+            val item = runCatching { WorkService(WorkStore(vault)).item(a.str("id").trim()) }.getOrNull()
+            val what = item?.let { "${it.kind.id} “${it.text.take(80)}”" } ?: a.str("id")
+            listOf(if (a.str("action").trim().lowercase() == "reopen") "Reopen $what" else "Close $what as ${a.str("reason").ifBlank { "answered" }}" + a.str("note").takeIf { it.isNotBlank() }?.let { " → [[${it.removePrefix("[[").removeSuffix("]]")}]]" }.orEmpty())
+        },
+        alwaysAsk = true, confirmHeading = "Change this work item?",
+    ) { a ->
+        val id = a.str("id").trim()
+        require(id.isNotEmpty()) { "Give the item's id (list_work shows them)." }
+        val store = WorkStore(vault)
+        val item = when (a.str("action").trim().lowercase()) {
+            "close" -> {
+                val reason = a.str("reason").trim().lowercase().ifEmpty { "answered" }.let { r -> WorkClosing.entries.firstOrNull { it.id == r } ?: throw IllegalArgumentException("Unknown reason \"$r\". Use answered, abandoned or merged.") }
+                WorkCheck.close(vault, store, id, reason, a.str("note"))
+            }
+            "reopen" -> WorkCheck.reopen(vault, store, id)
+            else -> throw IllegalArgumentException("action must be close or reopen.")
+        }
+        val state = item.state(WorkCheck.doneNotes(vault))
+        val stuck = a.str("action").trim().lowercase() == "reopen" && state == WorkState.Answered
+        "Now: " + WorkCheck.describe(item, state) + if (stuck) ". It stays answered because a finished report is linked to it: tell the user (they can set that report's status back if it is not really done)." else ""
+    },
     ToolSpec(
         "remember", "Add one line to the user's memory file (ARCANA.md): a lasting fact or preference that every future chat should know. Use it only when the user asks you to remember something. The user confirms each line. A line that names a note must use its exact path (find_files); an unknown path is refused, and a fact that is already there is not added twice.",
         schema("text" to ("string" to "One short sentence to remember"), required = listOf("text")),
@@ -206,12 +252,13 @@ internal fun ToolBox.vaultInfo(vault: Vault): String {
  */
 internal fun ToolBox.vaultHealth(vault: Vault, kind: String, limit: Int): String {
     val kinds = HygieneKind.entries.associateBy { it.name.lowercase() }
-    require(kind.isEmpty() || kind in kinds || kind == "dead_links") { "Unknown kind \"$kind\". Use one of: ${kinds.keys.joinToString()}, dead_links, or leave it empty for all." }
+    require(kind.isEmpty() || kind in kinds || kind == "dead_links" || kind == "work") { "Unknown kind \"$kind\". Use one of: ${kinds.keys.joinToString()}, dead_links, work, or leave it empty for all." }
     val index = VaultIndex.build(vault)
     val report = VaultHygiene.check(vault, index = index)
     val dead = index.notes.flatMap { n -> n.unresolved.sorted().map { n.path to it } }
+    val work = runCatching { WorkCheck.issues(vault, WorkStore(vault)) }.getOrDefault(emptyList())
     return buildString {
-        appendLine("Vault health: ${index.notes.size} notes, ${index.totalWords} words, ${index.totalLinks} links. Problems: ${report.total + dead.size}.")
+        appendLine("Vault health: ${index.notes.size} notes, ${index.totalWords} words, ${index.totalLinks} links. Problems: ${report.total + dead.size + work.size}.")
         for (k in HygieneKind.entries) {
             if (kind.isNotEmpty() && kind != k.name.lowercase()) continue
             val issues = report.byKind.getValue(k)
@@ -225,6 +272,13 @@ internal fun ToolBox.vaultHealth(vault: Vault, kind: String, limit: Int): String
             appendLine("✕ ${dead.size} dead link${if (dead.size == 1) "" else "s"} (kind: dead_links)")
             dead.take(limit).forEach { (from, to) -> appendLine("- $from links to [[$to]], which matches no note. Fix: link the right note (find it with search_notes) or remove the link") }
             if (dead.size > limit) appendLine("… and ${dead.size - limit} more")
+        }
+        if (kind.isEmpty() || kind == "work") {
+            val sure = work.count { it.certain }
+            appendLine()
+            appendLine("⚑ ${work.size} work item${if (work.size == 1) "" else "s"} to check (kind: work): $sure where the log and the notes disagree, ${work.size - sure} Arcana cannot judge alone (ask the user)")
+            work.take(limit).forEach { appendLine("- ${WorkCheck.describe(it.item, it.state)}: ${it.problem}. Fix: ${it.fix}") }
+            if (work.size > limit) appendLine("… and ${work.size - limit} more")
         }
     }.trimEnd()
 }

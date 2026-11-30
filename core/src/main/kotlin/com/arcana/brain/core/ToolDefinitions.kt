@@ -42,6 +42,10 @@ const val VAULT_INFO = "vault_info"
 /** The tool that runs the vault hygiene checks and lists dead links ([ToolBox.vaultHealth]); the obsidian-doctor skill is built on it. */
 const val VAULT_HEALTH = "vault_health"
 
+/** The tools that read and change the work log (todos, questions, research) for the obsidian-doctor skill ([WorkCheck]). */
+const val LIST_WORK = "list_work"
+const val UPDATE_WORK = "update_work"
+
 const val ASK_USER = "ask_user"
 
 private val OPTION_LABEL = Regex("""^\s*(\(\s*[A-Za-z0-9]{1,2}\s*\)|[A-Za-z0-9]{1,2}\s*[).:])\s+""")

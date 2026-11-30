@@ -150,12 +150,14 @@ class WorkTest {
         val first = WorkMigration.sync(vault, store, now = 1_000)
         assertTrue(first > 0)
         val items = store.items()
-        // the line with a free-text tail after its date is not a backlog line (the reader never saw it either): six lines, five read
-        assertEquals(listOf("test capture", "is logging a fix for the cache problem", "Investigate Android CLI usage", "add a splash screen", "research web browser tool"), items.map { it.text })
+        // every line is read, also the one ticked with a free note after its arrow (as another agent writes it); same day: in the order of their ids
+        assertEquals(listOf("create transparent theme", "test capture", "is logging a fix for the cache problem", "Investigate Android CLI usage", "add a splash screen", "research web browser tool"), items.map { it.text })
         assertEquals(listOf("q-0411-2336", "q-0511-0005", "q-0611-1650"), items.map { it.id }.filter { it.startsWith("q-") })
         assertTrue(items.first().id.startsWith("legacy-"), "a line without a marker gets an id made from its text and date")
 
         assertEquals(WorkState.Open, items.first { it.text == "test capture" }.state())
+        assertEquals(WorkState.Answered, items.first { it.text == "create transparent theme" }.state(), "ticked with a free note: answered, with no report linked")
+        assertEquals(emptyList(), items.first { it.text == "create transparent theme" }.artifacts)
         assertEquals(WorkState.Answered, items.first { it.id == "q-0611-1650" }.state())
         assertEquals(listOf(WorkArtifact("Web Search Tool 2026-11-06", WorkRole.Report)), items.first { it.id == "q-0611-1650" }.artifacts)
         assertEquals(WorkState.Open, items.first { it.id == "q-0511-0005" }.state())

@@ -20,12 +20,18 @@ data class BacklogItem(val line: Int, val question: String, val date: String, va
  * prefix is added here ([capturedQuestion], [add]); the Brain screen lists the open ones and starts the research; a finished report whose `question:` (or `backlog:`) property
  * is the same text ticks its line by itself ([reconcile]). The note is plain Markdown the user can edit; only lines of the form
  * `- [ ] question (YYYY-MM-DD)` and `- [x] question (YYYY-MM-DD) -> [[report]]` are read (`→`, which a note editor may turn `->` into, counts as the arrow).
+ * After the arrow any text is allowed (`→ done 2026-11-24: shipped as /context`, as another agent or the user may write it); its first `[[link]]`, if any, is the report.
  */
 object ResearchBacklog {
     const val PATH = "Research/Research Backlog.md"
     const val TITLE = "Research Backlog"
     private const val FOOTER = "Back to [[Home]]"
-    private val LINE = Regex("""^- \[([ xX])] (.*?) \((\d{4}-\d{2}-\d{2})\)(?: (?:->|→) (\[\[.+]]))?(?: \^([A-Za-z0-9-]+))?\s*$""")
+    // group 4 is whatever follows the arrow: a `[[report]]`, or a free note such as `done 2026-11-24: shipped as /context` (a line ticked outside Arcana)
+    private val LINE = Regex("""^- \[([ xX])] (.*?) \((\d{4}-\d{2}-\d{2})\)(?: (?:->|→) (.+?))?(?: \^([A-Za-z0-9-]+))?\s*$""")
+    private val LINK = Regex("""\[\[[^\]]+]]""")
+
+    /** The report a line links to: the first `[[link]]` after its arrow, or null when there is none (no arrow, or a free note only). */
+    private fun linkIn(tail: String?): String? = tail?.let { LINK.find(it)?.value }
     private val PREFIX = Regex("""^(\?|research:)\s+""", RegexOption.IGNORE_CASE)
 
     private fun header() = "---\ntype: backlog\ntags: [index, research]\n---\n\n# $TITLE\n\n" +
@@ -80,7 +86,7 @@ object ResearchBacklog {
         val file = vault.root.resolve(PATH)
         if (!Files.isRegularFile(file)) return emptyList()
         return Files.readAllLines(file).mapIndexedNotNull { i, l ->
-            LINE.find(l)?.let { m -> BacklogItem(i, m.groupValues[2], m.groupValues[3], m.groupValues[1] != " ", m.groups[4]?.value, m.groups[5]?.value) }
+            LINE.find(l)?.let { m -> BacklogItem(i, m.groupValues[2], m.groupValues[3], m.groupValues[1] != " ", linkIn(m.groups[4]?.value), m.groups[5]?.value) }
         }
     }
 
@@ -111,10 +117,10 @@ object ResearchBacklog {
     }
 
     /**
-     * Ticks [item]: `- [ ]` becomes `- [x]` and, with a [link] (a note title), ` -> [[link]]` is added. The line is found by its index, else by its question,
-     * so a note edited in between still works. Returns false when the line is gone or already ticked.
+     * Ticks [item]: `- [ ]` becomes `- [x]` and, with a [link] (a note title), ` -> [[link]]` is added; with a [remark] instead (`given up 2026-11-30`), ` -> remark`.
+     * The line is found by its index, else by its question, so a note edited in between still works. Returns false when the line is gone or already ticked.
      */
-    fun tick(vault: Vault, item: BacklogItem, link: String? = null): Boolean {
+    fun tick(vault: Vault, item: BacklogItem, link: String? = null, remark: String? = null): Boolean {
         val file = vault.root.resolve(PATH)
         if (!Files.isRegularFile(file)) return false
         val lines = Files.readAllLines(file).toMutableList()
@@ -122,7 +128,25 @@ object ResearchBacklog {
         val at = if (matches(item.line)) item.line else lines.indices.firstOrNull { matches(it) } ?: return false
         val m = LINE.find(lines[at])!!
         val clean = link?.trim()?.removePrefix("[[")?.removeSuffix("]]")?.takeIf { it.isNotEmpty() }
-        lines[at] = "- [x] ${m.groupValues[2]} (${m.groupValues[3]})" + (clean?.let { " -> [[$it]]" } ?: "") + (m.groups[5]?.value?.let { " ^$it" } ?: "")
+        // a free note after the arrow is kept when no report link replaces it
+        val tail = clean?.let { " -> [[$it]]" } ?: remark?.trim()?.takeIf { it.isNotEmpty() }?.let { " -> $it" } ?: m.groups[4]?.value?.let { " -> $it" } ?: ""
+        lines[at] = "- [x] ${m.groupValues[2]} (${m.groupValues[3]})" + tail + (m.groups[5]?.value?.let { " ^$it" } ?: "")
+        Files.writeString(file, lines.joinToString("\n", postfix = "\n"))
+        return true
+    }
+
+    /**
+     * Unticks [item]: `- [x] question (date) -> …` becomes `- [ ] question (date)`, keeping its marker (what followed the arrow said why it was done, which is no longer true).
+     * Found like [tick]. Returns false when the line is gone or not ticked.
+     */
+    fun untick(vault: Vault, item: BacklogItem): Boolean {
+        val file = vault.root.resolve(PATH)
+        if (!Files.isRegularFile(file)) return false
+        val lines = Files.readAllLines(file).toMutableList()
+        fun matches(i: Int) = i in lines.indices && LINE.find(lines[i])?.let { it.groupValues[1] != " " && normalize(it.groupValues[2]) == normalize(item.question) } == true
+        val at = if (matches(item.line)) item.line else lines.indices.firstOrNull { matches(it) } ?: return false
+        val m = LINE.find(lines[at])!!
+        lines[at] = "- [ ] ${m.groupValues[2]} (${m.groupValues[3]})" + (m.groups[5]?.value?.let { " ^$it" } ?: "")
         Files.writeString(file, lines.joinToString("\n", postfix = "\n"))
         return true
     }
