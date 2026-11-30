@@ -3,7 +3,7 @@ package com.arcana.brain.core.eval
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** The three levels of an eval (proposal 0010): [RETRIEVAL] needs no model, [TOOLS] runs a model with the real tools, [ANSWER] is the judge level (not built yet). */
+/** The three levels of an eval (proposal 0010): [RETRIEVAL] needs no model, [TOOLS] runs a model with the real tools, [ANSWER] runs the model like [TOOLS] and has a judge model score the answer against a rubric. */
 object EvalLevel {
     const val RETRIEVAL = "retrieval"
     const val TOOLS = "tools"

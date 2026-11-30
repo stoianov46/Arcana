@@ -33,7 +33,8 @@ Usage:
   arcana --eval <suite.json>     run an eval suite (proposal 0010) and print a table; the run is kept in the vault's
                                  .arcana/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
                                  model when left out).
-      --level retrieval|tools    run one level only
+      --level retrieval|tools|answer   run one level only
+      --judge <name>             the model that judges the answer level (the --model one when left out; the result says so)
       --compare                  also show what got better or worse than the last run of this suite and model
   arcana --mcp                   start the MCP servers listed in config.json (mcpServers) and print their tools or why they fail
   arcana --help                  this text
@@ -79,12 +80,13 @@ Usage:
         val path = option("--eval") ?: run { out("--eval needs a suite file: arcana --eval evals/tools-basic.json"); return 2 }
         val file = AppContext.expandHome(path)
         val suite = runCatching { EvalSuite.parse(Files.readString(file)) }.getOrElse { out("Cannot read the suite $file: ${it.message}"); return 1 }
-        val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS)) { out("--level knows retrieval and tools, not \"$it\"."); return 2 } }
+        val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
         val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }
-        val wantsModel = suite.cases.any { it.level == EvalLevel.TOOLS && (level == null || level == EvalLevel.TOOLS) }
+        val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
         val model = if (wantsModel) OllamaEvalModel(OllamaClient { config }) else null
         out("Running ${suite.name}${if (wantsModel) " with ${config.model}" else ""}…")
-        val results = runCatching { EvalRunner.run(suite, model, level) { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") } }.getOrElse { out("The run failed: ${it.message}"); return 1 }
+        val judge = option("--judge")?.let { OllamaEvalModel(OllamaClient { config.copy(model = it) }) } ?: model
+        val results = runCatching { EvalRunner.run(suite, model, level, judge) { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") } }.getOrElse { out("The run failed: ${it.message}"); return 1 }
         val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results)
         val vault = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
         val runs = vault?.let { EvalStore(it.resolve(".arcana/evals/runs")) }

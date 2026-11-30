@@ -1,6 +1,6 @@
 # 0010 · Evals
 
-**Status:** phases 1 (retrieval runner, keywords) and 2 (tool-use eval) shipped 2026-11-30; phases 3 to 5 not started
+**Status:** phases 1 (retrieval runner, keywords), 2 (tool-use eval) and 4 (answer level with a judge) shipped 2026-11-30; phase 3 (in-app `/eval` and pane) and the use of evals in phase 5 not started
 
 ## Problem
 
@@ -63,9 +63,9 @@ expect: { notes: [...] }                              # retrieval: the note(s) t
 ## Phases
 
 1. **Retrieval runner** *(shipped 2026-11-30, with differences below)*. Case format, `EvalRunner` for the retrieval level, the existing `Real*Check` tests moved onto it, run files with `--compare`. Tested offline on a crafted corpus with a known score, and a second run that proves the comparison.
-2. **Tool-use eval** *(shipped 2026-11-30; `evals/basic.json` has 5 cases, not yet 20–30, and no baseline per model has been run)*. The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
+2. **Tool-use eval** *(shipped 2026-11-30; `evals/tools-core.json` has 16 cases run 3 times each, `basic.json` 5 more; no baseline per model has been run yet)*. The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
 3. **`/eval` command and pane** *(not started; `arcana --eval` on the command line exists instead)*. Table, compare, history; pty-harness snapshots.
-4. **Answer level.** The judge with a rubric and quoted evidence; first for reports (seed a claim its source does not support, the judge must flag it).
+4. **Answer level** *(shipped 2026-11-30: `--judge`, rubric, every accepted item needs a quote that Arcana finds in the answer or the sources; two cases in `evals/answers.json`)*. The judge with a rubric and quoted evidence; first for reports (seed a claim its source does not support, the judge must flag it).
 5. **Use it.** Run before and after each change to tool descriptions, tool sets (0006), retrieval tuning and MCP servers (0009 phase 4); the proposal that makes the change states what the eval showed.
 
 Each phase updates `docs/testing.md`, `docs/development.md`, `docs/tools-and-agent.md`, the Guide, the Changelog, the vault reference notes and `proposals/0001` (the evaluation set item is ticked) and `0006`.

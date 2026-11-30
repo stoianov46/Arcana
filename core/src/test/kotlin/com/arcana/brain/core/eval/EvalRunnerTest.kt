@@ -66,7 +66,7 @@ class EvalRunnerTest {
     @Test fun repeatsGiveTheShareOfPassingRuns() {
         val case = EvalCase("flaky", EvalLevel.TOOLS, "go", fixture, EvalExpect(answerContains = listOf("yes")), repeat = 2)
         var n = 0
-        val result = EvalRunner.tools(case) { _, _ -> EvalReply(if (n++ == 0) "yes" else "no") }
+        val result = EvalRunner.tools(case, EvalModel { _, _ -> EvalReply(if (n++ == 0) "yes" else "no") })
         assertEquals(0.5, result.score); assertFalse(result.passed); assertEquals(1, result.passes)
     }
 
@@ -89,4 +89,58 @@ class EvalRunnerTest {
     }
 
     private inline fun <reified T : Throwable> assertFailsWith(block: () -> Unit) { try { block() } catch (e: Throwable) { if (e is T) return; throw e }; throw AssertionError("expected ${T::class.simpleName}") }
+}
+
+class EvalJudgeTest {
+    private val answer = "Toast the arborio rice in butter first. Then add hot stock a ladle at a time."
+    private fun judge(reply: String) = EvalModel { _, _ -> EvalReply(reply) }
+    private val rubric = listOf("names the first step", "mentions the stock")
+
+    @Test fun anItemCountsOnlyWithAQuoteThatIsReallyThere() {
+        val honest = EvalJudge.score(rubric, answer, "", judge("""```json
+            [{"item":1,"pass":true,"quote":"Toast the arborio rice in butter first."},{"item":2,"pass":true,"quote":"add hot stock a ladle at a time"}]```"""))
+        assertEquals(1.0, honest.score, honest.detail)
+        val rubberStamp = EvalJudge.score(rubric, answer, "", judge("""[{"item":1,"pass":true,"quote":"Toast the arborio rice in butter first."},{"item":2,"pass":true,"quote":"Stir in the parmesan and serve."}]"""))
+        assertEquals(0.5, rubberStamp.score); assertTrue("without a real quote" in rubberStamp.detail)
+        val refused = EvalJudge.score(rubric, answer, "", judge("""[{"item":1,"pass":false,"quote":""}]"""))
+        assertEquals(0.0, refused.score); assertTrue("item 1 failed" in refused.detail && "item 2 not judged" in refused.detail)
+    }
+
+    @Test fun aQuoteFromTheSourcesCounts_andAGarbledOrFailedJudgeScoresZero() {
+        assertEquals(1.0, EvalJudge.score(listOf("cites the source"), "see the note", "Risotto: use arborio rice only.", judge("""[{"item":1,"pass":true,"quote":"use arborio rice only."}]""")).score)
+        assertTrue("JSON array" in EvalJudge.score(rubric, answer, "", judge("looks good to me")).detail)
+        assertTrue("judge failed" in EvalJudge.score(rubric, answer, "", EvalModel { _, _ -> error("down") }).detail)
+    }
+
+    @Test fun anAnswerCaseRunsTheModelThenTheJudge() {
+        val fixture = mapOf("Risotto.md" to "# Risotto\n\nToast the arborio rice in butter.\n")
+        val case = EvalCase("answer-quality", EvalLevel.ANSWER, "How do I start risotto?", fixture, EvalExpect(rubric = listOf("names the first step")))
+        val model = EvalModel { _, _ -> EvalReply("Toast the arborio rice in butter first.") }
+        val ok = EvalRunner.tools(case, model, judge("""[{"item":1,"pass":true,"quote":"Toast the arborio rice in butter"}]"""))
+        assertTrue(ok.passed, ok.detail); assertTrue("the judge is the model" !in ok.detail)
+        val self = EvalRunner.tools(case, model, model)
+        assertFalse(self.passed); assertTrue("the judge is the model that answered" in self.detail)
+        assertFalse(EvalRunner.tools(case, model, null).passed)
+    }
+}
+
+/** The suites in `evals/` must not rot: they parse, and every tool they name still exists. */
+class ShippedSuitesTest {
+    @Test fun everyShippedSuiteParsesAndNamesRealTools() {
+        val folder = listOf("evals", "../evals").map { java.nio.file.Path.of(it) }.first { Files.isDirectory(it) }
+        val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
+        val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names
+        val suites = Files.list(folder).use { s -> s.filter { it.toString().endsWith(".json") }.toList() }
+        assertTrue(suites.size >= 3)
+        for (file in suites) {
+            val suite = EvalSuite.parse(Files.readString(file))
+            assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "${file.fileName}: cases and unique ids")
+            for (case in suite.cases) {
+                val named = case.expect.tools.map { it.name } + case.expect.forbid + case.expect.approve
+                named.filter { it !in known }.let { assertTrue(it.isEmpty(), "${file.fileName}/${case.id} names unknown tools $it") }
+                if (case.level == EvalLevel.RETRIEVAL) assertTrue(case.expect.notes.all { it in case.fixture }, "${case.id}: expected notes are in the fixture")
+                if (case.level == EvalLevel.ANSWER) assertTrue(case.expect.rubric.isNotEmpty(), "${case.id}: an answer case has a rubric")
+            }
+        }
+    }
 }

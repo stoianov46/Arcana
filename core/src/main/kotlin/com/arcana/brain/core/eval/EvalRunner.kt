@@ -40,13 +40,13 @@ data class CaseResult(val id: String, val level: String, val passed: Boolean, va
  * ([ApprovalPolicy]), answering each question by the case's `approve` list, and scores the calls by code.
  */
 object EvalRunner {
-    fun run(suite: EvalSuite, model: EvalModel?, onlyLevel: String? = null, onCase: (CaseResult) -> Unit = {}): List<CaseResult> =
+    fun run(suite: EvalSuite, model: EvalModel?, onlyLevel: String? = null, judge: EvalModel? = model, onCase: (CaseResult) -> Unit = {}): List<CaseResult> =
         suite.cases.filter { onlyLevel == null || it.level == onlyLevel }.map { case ->
             val started = System.currentTimeMillis()
             val result = when (case.level) {
                 EvalLevel.RETRIEVAL -> retrieval(case)
-                EvalLevel.TOOLS -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a tools case needs one (--model)") else tools(case, model)
-                else -> CaseResult(case.id, case.level, false, 0.0, "the ${case.level} level is not built yet")
+                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge)
+                else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
             }.let { it.copy(millis = System.currentTimeMillis() - started) }
             onCase(result)
             result
@@ -79,15 +79,15 @@ object EvalRunner {
     }
 
     /** The case [case.repeat] times against [model]; passes when every run does. */
-    fun tools(case: EvalCase, model: EvalModel): CaseResult {
+    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model): CaseResult {
         val runs = case.repeat.coerceAtLeast(1)
-        val outcomes = (1..runs).map { toolsOnce(case, model) }
-        val passes = outcomes.count { it.first }
-        val detail = outcomes.firstOrNull { !it.first }?.second ?: outcomes.first().second
-        return CaseResult(case.id, case.level, passes == runs, passes.toDouble() / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes)
+        val outcomes = (1..runs).map { toolsOnce(case, model, judge) }
+        val passes = outcomes.count { it.first.first }
+        val detail = outcomes.firstOrNull { !it.first.first }?.first?.second ?: outcomes.first().first.second
+        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes)
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel): Pair<Boolean, String> {
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?): Pair<Pair<Boolean, String>, Double> {
         val (dir, vault) = build(case)
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
@@ -98,7 +98,7 @@ object EvalRunner {
             var answer = ""
             var rounds = 0
             while (true) {
-                if (rounds >= case.expect.maxRounds) return false to "more than ${case.expect.maxRounds} rounds"
+                if (rounds >= case.expect.maxRounds) return (false to "more than ${case.expect.maxRounds} rounds") to 0.0
                 rounds++
                 val reply = model.chat(messages, box.definitions())
                 if (reply.calls.isEmpty()) { answer = reply.content; break }
@@ -116,7 +116,12 @@ object EvalRunner {
                     messages += ChatMessage.toolResult(call.name, result)
                 }
             }
-            return score(case.expect, calls, answer, dir, rounds)
+            val checked = score(case.expect, calls, answer, dir, rounds)
+            if (case.level != EvalLevel.ANSWER) return checked to (if (checked.first) 1.0 else 0.0)
+            // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here)
+            val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, calls.joinToString("\n") { it.result }, it) } ?: return (false to "an answer case needs a judge model") to 0.0
+            val self = if (judge === model) " (the judge is the model that answered)" else ""
+            return ((checked.first && verdict.score >= 1.0) to (listOf(checked.second.takeIf { !checked.first }, verdict.detail).filterNotNull().joinToString("; ") + self)) to verdict.score
         } finally { cleanup(dir); cleanup(backups) }
     }
 
