@@ -46,7 +46,47 @@ internal fun traceColor(status: String, kind: String): Color = when {
  * the chat, so a helper's round on another model stands out), the other kinds [TraceFormat.glyph] (⚙ tool call, ⧗ wait for you, ✧ helper, ◌ compaction, ⚠ guard).
  */
 internal fun traceLines(t: TurnTrace, width: Int, plain: Boolean): List<Line> =
-    TraceFormat.rows(t).map { r -> traceRuns(r, width, plain).let { runs -> Line(runs.joinToString("") { it.text }, runs = runs) } }
+    TraceFormat.rows(t).flatMap { r -> traceRowLines(r, width, plain) }.map { runs -> Line(runs.joinToString("") { it.text }, runs = runs) }
+
+/** The most lines a step's detail may take under its row: more for a step that failed (its error is what the reader needs), fewer for an ordinary one. */
+private const val DETAIL_LINES = 3
+private const val ERROR_DETAIL_LINES = 8
+
+/**
+ * A step as one line when all of it fits [width]; when it does not, the step without its detail on one line and the detail on its own lines under it (up to [DETAIL_LINES], [ERROR_DETAIL_LINES] for a failed step, wrapped
+ * to the width, indented under the step's name), so a narrow pane shows the important words, such as an error, without being widened.
+ */
+internal fun traceRowLines(r: TraceRow, width: Int, plain: Boolean): List<List<Run>> {
+    val whole = traceRuns(r, Int.MAX_VALUE, plain)
+    if (r.detail.isBlank() || whole.sumOf { it.text.length } <= width) return listOf(traceRuns(r, width, plain))
+    val indent = "  ".repeat(r.depth) + (if (r.depth == 0) "" else "  ") + "  "
+    val head = r.text.removeSuffix(r.detail).trimEnd()
+    val headRuns = traceRuns(r.copy(text = head), Int.MAX_VALUE, plain)
+    // the step itself may not fit either: then its name has a line of its own, and the times and the outcome the next
+    val first: List<List<Run>> = if (headRuns.sumOf { it.text.length } <= width) listOf(headRuns) else {
+        val parts = sanitizeForTerminal(head).replace('\n', ' ').split("  ")
+        val meta = parts.drop(1)
+        val accent = traceColor(r.status, r.kind)
+        listOf(traceRuns(r.copy(text = parts.first()), width, plain)) + (if (meta.isEmpty()) emptyList() else listOf(fitRuns(
+            listOf(Run(indent, Palette.Dim)) + meta.flatMap { p -> listOf(Run(p, if (p == r.status) accent else Palette.Dim), Run("  ", Palette.Dim)) }.dropLast(1), width)))
+    }
+    val room = (width - indent.length).coerceAtLeast(10)
+    val words = sanitizeForTerminal(r.detail).replace('\n', ' ').split(' ').filter { it.isNotEmpty() }
+    val wrapped = ArrayList<String>()
+    var current = StringBuilder()
+    for (w in words) {
+        val word = if (w.length > room) w.take(room) else w
+        if (current.isNotEmpty() && current.length + 1 + word.length > room) { wrapped += current.toString(); current = StringBuilder() }
+        if (current.isNotEmpty()) current.append(' ')
+        current.append(word)
+    }
+    if (current.isNotEmpty()) wrapped += current.toString()
+    val limit = if (r.status == TraceStatus.OK) DETAIL_LINES else ERROR_DETAIL_LINES
+    val shown = wrapped.take(limit).toMutableList()
+    if (wrapped.size > limit) shown[limit - 1] = shown.last().take((room - 1).coerceAtLeast(1)).trimEnd() + "…"
+    val color = if (r.status == TraceStatus.OK) Palette.Dim else traceColor(r.status, r.kind)
+    return first + shown.map { listOf(Run(indent, Palette.Dim), Run(it, color)) }
+}
 
 /**
  * One row in layers of emphasis, like an IDE's run tree: the branch faint, the mark in the step's colour ([traceColor]), the step's name plain, even when it failed (a round's a little

@@ -253,7 +253,7 @@ class TraceStore(val dir: Path = ChatStore.defaultDir().resolve(FOLDER)) {
 
 /** One row of a drawn trace: how deep it sits, its text, and its status (for the colour). */
 /** One row of the tree: its [text] without a mark (the screen and Markdown put [TraceFormat.glyph] or a model's icon in front), and the [model] that ran it (the turn's own when the span names none). */
-data class TraceRow(val depth: Int, val text: String, val status: String, val kind: String, val model: String = "")
+data class TraceRow(val depth: Int, val text: String, val status: String, val kind: String, val model: String = "", /** The step's detail, which is also the end of [text] (the screen puts it on its own lines when the row is too wide). */ val detail: String = "")
 
 /** A [TurnTrace] as text: the rows of the tree for the screen, and Markdown for a bug report. Pure, so it is tested. */
 object TraceFormat {
@@ -307,7 +307,7 @@ object TraceFormat {
         val out = ArrayList<TraceRow>()
         fun walk(parent: Int, depth: Int) {
             for (s in t.children(parent).sortedBy { it.start }) {
-                out += TraceRow(depth, line(s, t.model), s.status, s.kind, s.model.ifBlank { t.model })
+                out += TraceRow(depth, line(s, t.model), s.status, s.kind, s.model.ifBlank { t.model }, s.detail.trim())
                 walk(s.id, depth + 1)
             }
         }
