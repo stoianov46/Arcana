@@ -214,6 +214,8 @@ data class AppConfig(
     val toolWeb: Boolean = false,
     /** The MCP servers whose tools join the chat's (proposal 0009); edited in config.json for now. Empty = none. */
     val mcpServers: List<com.arcana.brain.core.mcp.McpServerConfig> = emptyList(),
+    /** The master switch of MCP tools: off = no outside tool is offered to the model and the servers are stopped (every offered tool costs context on every request), the servers keep their own on/off. */
+    val mcpEnabled: Boolean = true,
     /** web_search and fetch_url run without asking (the search words or the page address leave the computer). HTTP requests still ask; the Oracul always asks. Off by default. */
     val toolAutoSearch: Boolean = false,
     /**

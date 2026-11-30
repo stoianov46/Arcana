@@ -39,7 +39,7 @@ object McpTools {
         return tools.filter { it.name !in server.off }.map { it to specName(server.name, it.name) }.filter { it.second !in taken }.distinctBy { it.second }.map { (tool, name) ->
             val schema = if (tool.inputSchema["properties"] is JsonObject) tool.inputSchema else buildJsonObject { put("type", "object"); put("properties", JsonObject(emptyMap())) }
             ToolSpec(
-                name, "(Outside tool from the MCP server ${server.name}.) ${tool.description}".take(700), schema, ToolRisk.Outside,
+                name, describe(server, tool), schema, ToolRisk.Outside,
                 summary = { a -> a.entries.firstOrNull()?.let { (k, v) -> "$k: ${text(v).take(60)}" }.orEmpty() },
                 preview = { a -> preview(server, tool, a) },
             ) { a ->
@@ -48,6 +48,19 @@ object McpTools {
             }
         }
     }
+
+    /** What one outside tool costs in the context of every request: its definition as the model is sent it, in tokens (the estimate the context inspector uses). */
+    fun tokens(spec: ToolSpec): Int = definitionTokens(spec.name, spec.description, spec.parameters)
+
+    /** The same for a tool a server listed, before it is wrapped (what it would cost if it were offered). */
+    fun tokens(server: McpServerConfig, tool: McpTool): Int = definitionTokens(specName(server.name, tool.name), describe(server, tool), tool.inputSchema)
+
+    private fun definitionTokens(name: String, description: String, schema: JsonObject): Int = com.arcana.brain.core.Compaction.tokens(buildJsonObject {
+        put("type", "function")
+        put("function", buildJsonObject { put("name", name); put("description", description); put("parameters", schema) })
+    }.toString())
+
+    private fun describe(server: McpServerConfig, tool: McpTool) = "(Outside tool from the MCP server ${server.name}.) ${tool.description}".take(700)
 
     private fun text(v: kotlinx.serialization.json.JsonElement) = (v as? JsonPrimitive)?.content ?: v.toString()
 

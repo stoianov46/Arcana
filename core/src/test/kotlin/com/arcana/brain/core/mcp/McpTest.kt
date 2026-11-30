@@ -231,3 +231,66 @@ class McpServerTest {
         assertFalse(Files.exists(vault.root.resolve("x.md")))
     }
 }
+
+class McpControlTest {
+    private val a = McpServerConfig("files", "x")
+    private val b = McpServerConfig("docs", url = "https://h/mcp")
+
+    @Test fun onAndOffSwitchAllOfMcpOrOneServer() {
+        val off = McpSetup.control(listOf(a, b), true, "off")!!
+        assertFalse(off.enabled); assertEquals(listOf(a, b), off.servers, "the master switch keeps every server's own setting")
+        assertTrue("no outside tool is offered" in off.message && "no server runs" in off.message)
+        val on = McpSetup.control(off.servers, false, "on")!!
+        assertTrue(on.enabled); assertTrue("2 of 2 server" in on.message)
+        val one = McpSetup.control(listOf(a, b), true, "off FILES")!!
+        assertEquals(listOf(false, true), one.servers.map { it.enabled }); assertTrue(one.enabled); assertTrue("files is off" in one.message)
+        val back = McpSetup.control(one.servers, true, "on files")!!
+        assertEquals(listOf(true, true), back.servers.map { it.enabled })
+        assertEquals(listOf(true, true), McpSetup.control(listOf(a, b), true, "on all")!!.servers.map { it.enabled })
+    }
+
+    @Test fun mistakesAreAnsweredNotApplied() {
+        assertEquals(null, McpSetup.control(listOf(a), true, ""), "no on/off: the caller shows the status")
+        assertEquals(null, McpSetup.control(listOf(a), true, "connect"))
+        val unknown = McpSetup.control(listOf(a, b), true, "off nope")!!
+        assertEquals(listOf(a, b), unknown.servers); assertTrue("No MCP server called nope" in unknown.message && "files, docs" in unknown.message)
+        assertTrue("one server name" in McpSetup.control(listOf(a), true, "off a b")!!.message)
+        assertTrue("MCP tools are off as a whole" in McpSetup.control(listOf(a.copy(enabled = false)), false, "on files")!!.message)
+        assertTrue("no server is set up yet" in McpSetup.control(emptyList(), true, "on")!!.message)
+    }
+}
+
+class McpCostTest {
+    private val open = ArrayList<AutoCloseable>()
+    @AfterTest fun stop() { open.forEach { runCatching { it.close() } } }
+    private fun fake(name: String = "fake", off: List<String> = emptyList(), enabled: Boolean = true) = McpServerConfig(
+        name, System.getProperty("java.home") + "/bin/java", listOf("-cp", System.getProperty("java.class.path"), "com.arcana.brain.core.mcp.FakeMcpServer"), enabled = enabled, off = off,
+    )
+
+    @Test fun whatTheToolsCostInContextIsEstimatedAndHidingSavesIt() {
+        val registry = McpRegistry(null, 5_000, 5_000).also { open += AutoCloseable { it.stopAll() } }
+        val all = fake()
+        registry.tools(listOf(all))
+        val full = registry.status(listOf(all)).single()
+        assertTrue(full.tokens > 100 && full.tools.size == 7, "7 tools cost something: ${full.tokens}")
+        val one = McpTools.tokens(all, full.listed.first { it.name == "echo" })
+        assertTrue(one in 10..full.tokens, "one tool costs part of the total: $one")
+        val hidden = fake(off = listOf("huge", "die", "boom", "picture", "read_file", "wipe"))
+        registry.tools(listOf(hidden))
+        val saved = registry.status(listOf(hidden)).single()
+        assertEquals(1, saved.tools.size); assertTrue(saved.tokens < full.tokens / 3, "hiding six of seven tools cuts the cost: ${saved.tokens} against ${full.tokens}")
+    }
+
+    @Test fun aServerSwitchedOffIsStoppedAndCostsNothing() {
+        val registry = McpRegistry(null, 5_000, 5_000).also { open += AutoCloseable { it.stopAll() } }
+        assertEquals(7, registry.tools(listOf(fake())).size)
+        assertTrue(registry.status(listOf(fake())).single().running)
+        assertTrue(registry.tools(listOf(fake(enabled = false))).isEmpty())
+        val st = registry.status(listOf(fake(enabled = false))).single()
+        assertTrue(!st.running && st.tokens == 0)
+        // and the master switch: no configs at all stops everything
+        registry.tools(listOf(fake()))
+        registry.tools(emptyList())
+        assertTrue(!registry.status(listOf(fake())).single().running)
+    }
+}

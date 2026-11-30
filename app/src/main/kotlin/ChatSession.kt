@@ -465,7 +465,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
                 ProjectSearch(roots, { source -> semantic.projectIndexFor(config, source) }, SearchTuning.of(config), config.searchMaxFileKb.coerceIn(10, 5000) * 1000L, vaultRoot = vault?.root?.toAbsolutePath()?.normalize())
             },
             origin = run, provenance = vault?.let { provenanceFor(it) },
-            outside = if (config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(config.mcpServers, web = config.toolWeb),
+            // MCP tools cost context on every request: with the master switch off none is offered and every server is stopped
+            outside = if (config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
         )
     }
 

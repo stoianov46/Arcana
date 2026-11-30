@@ -73,6 +73,8 @@ Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-mod
 - A result from an outside tool also makes the turn "tainted" (changes and commands ask even in Auto mode), as a web page does.
 - The registry starts a server when a message builds its tools, on the thread that builds them (up to 15 s for a slow start, once; a failed start is not retried for 60 s).
 
+- Context cost is visible and controllable (added 2026-11-30): tokens per tool and per server are shown, a server that is off is stopped, and a master switch (`mcpEnabled`, `/mcp off`) turns all MCP tools off without losing the servers' settings.
+
 ## Risks
 
 - **Security** is the main one: a server runs as the user. Mitigation: nothing is started that the user did not add, every call asks by default, results are marked untrusted, and the dialog shows the real command line of the server. Arcana does not sandbox servers; the page says so.

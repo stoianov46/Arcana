@@ -68,6 +68,7 @@ The config directory is derived from `ConfigStore.defaultPath().parent`; tests a
 | `toolsEnabled` | false | tools in Chat |
 | `toolMode` | `ask` | `ask` / `auto` / `plan` |
 | `toolAutoShell` | false | shell commands run without asking (`/autorun`, Settings → Tools); `ShellPolicy.blockedReason` still refuses; Chat status bar shows red `▶ auto-run` |
+| `mcpEnabled` | `true` | the master switch of MCP tools (Settings → Tools → *MCP tools*, `/mcp on` / `/mcp off`): off = no outside tool is offered and no server runs; the servers keep their own settings |
 | `mcpServers` | `[]` | MCP servers (proposal 0009): `name`, `command`, `args`, `env` (a started program) or `url`, `headers` (HTTP), `enabled`, `allow` (tools that run without asking), `off` (tools not offered); edited in config.json, tested with `arcana --mcp`; see [tools-and-agent.md](tools-and-agent.md) |
 | `toolShell` / `toolWeb` | false / false | `run_command` / `fetch_url` and `web_search` may be used (each call still asks) |
 | `embedModel` | `""` | the Ollama embedding model of the semantic search (`semantic_search` tool, `/reindex`); blank = off. The index is the file `~/.config/arcana/embeddings/<hash of vault and model>/index.bin`; see [semantic-search.md](semantic-search.md) |

@@ -13,12 +13,14 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
     private val entries = LinkedHashMap<String, Entry>()
 
     /** What each server said last: its tools, or why it is not working (for `arcana --mcp` and the settings page). */
-    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String, val listed: List<McpTool> = emptyList())
+    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String, val listed: List<McpTool> = emptyList(), /** What the tools offered now cost in the context of every request (estimated tokens). */ val tokens: Int = 0)
 
     /** [web]: *Settings → Tools → Web pages* is on; a server on another computer is not used without it (a call to it sends data out). */
     @Synchronized fun tools(configs: List<McpServerConfig>, taken: Set<String> = emptySet(), web: Boolean = true): List<ToolSpec> {
         val names = configs.map { it.name }.toSet()
-        entries.keys.filter { it !in names }.toList().forEach { entries.remove(it)?.client?.close() }
+        // a server taken out of the settings, or switched off, is stopped: it costs nothing while it is off
+        val active = configs.filter { it.enabled }.map { it.name }.toSet()
+        entries.keys.filter { it !in names || it !in active }.toList().forEach { entries.remove(it)?.client?.close() }
         return configs.filter { it.enabled && it.name.isNotBlank() && (it.command.isNotBlank() || it.remote) }.flatMap { entryFor(it, taken, web).specs }
     }
 
@@ -57,7 +59,7 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
 
     @Synchronized fun status(configs: List<McpServerConfig>): List<Status> = configs.map { c ->
         val e = if (c.enabled) entries[c.name]?.takeIf { it.config.sameLaunch(c) } else null
-        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty())
+        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty(), e?.specs?.sumOf { McpTools.tokens(it) } ?: 0)
     }
 
     @Synchronized fun stopAll() { entries.values.forEach { it.client?.close() }; entries.clear() }

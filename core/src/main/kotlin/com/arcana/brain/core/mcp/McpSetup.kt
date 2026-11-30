@@ -47,6 +47,27 @@ object McpSetup {
         return McpServerConfig(name, command = second, args = parts.drop(2))
     }
 
+    /** The result of `/mcp on` / `/mcp off`: the new settings and what to tell the user. */
+    class Control(val servers: List<McpServerConfig>, val enabled: Boolean, val message: String)
+
+    /**
+     * `on` / `off` for all MCP (the master switch, [enabled]) or for one server by name (its own switch); the servers' settings are never lost by the master switch. Null when [args] is
+     * not an on/off request (the caller shows the status). Names match in any case; an unknown name says which exist.
+     */
+    fun control(servers: List<McpServerConfig>, enabled: Boolean, args: String): Control? {
+        val parts = words(args.trim())
+        val action = parts.firstOrNull()?.lowercase()?.takeIf { it == "on" || it == "off" } ?: return null
+        val on = action == "on"
+        val name = parts.getOrNull(1)
+        if (parts.size > 2) return Control(servers, enabled, "/mcp $action takes one server name, or nothing for all of MCP.")
+        if (name == null || name.equals("all", ignoreCase = true)) return Control(servers, on,
+            if (on) "MCP tools are on${if (servers.isEmpty()) " (no server is set up yet)" else ": ${servers.count { it.enabled }} of ${servers.size} server(s) are used"}." else "MCP tools are off: no outside tool is offered and no server runs, so they cost no context. /mcp on brings them back.")
+        val server = servers.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: return Control(servers, enabled, "No MCP server called $name. You have: ${servers.joinToString { it.name }.ifEmpty { "none" }}.")
+        val changed = servers.map { if (it === server) it.copy(enabled = on) else it }
+        return Control(changed, enabled, "${server.name} is ${if (on) "on" else "off"}" + (if (on && !enabled) ", but MCP tools are off as a whole: /mcp on turns them on" else if (!on) ": its tools are no longer offered and it is stopped" else "") + ".")
+    }
+
     fun stateOf(server: McpServerConfig, tool: String): McpToolState = when { tool in server.off -> McpToolState.Off; tool in server.allow -> McpToolState.Allow; else -> McpToolState.Ask }
 
     /** [server] with [tool] set to [state]: it is in exactly the list that state names (or in neither, for Ask). */

@@ -394,6 +394,7 @@ private val declared: List<Setting> = listOf(
         value = { it.toolFolders.ifBlank { "(none)" } },
         editor = Editor.Folders("Allowed folders", "Where the model may read and write besides the vault: add folders, remove them", { it.toolFolders }, { c, v -> c.copy(toolFolders = v.trim().trim(';')) }, check = { _, raw -> if (Files.isDirectory(AppContext.expandHome(raw))) "allowed" else "⚠ no such folder" }),
     ),
+    toggle(Group.Tools, "MCP tools", "The master switch of MCP: off = no outside tool is offered to the model and no server runs, so they cost no context (every tool offered adds its name, description and arguments to every request, see the token figures in the list below). The servers keep their settings. Also /mcp off and /mcp on in Chat.", { it.mcpEnabled }, { c, v -> c.copy(mcpEnabled = v) }),
     Setting(
         Group.Tools, "MCP servers",
         "Programs or web addresses that offer extra tools to the model (MCP). Each tool asks every time, with the server\'s exact command shown, unless you set it to allowed; hidden tools are not offered. What a tool returns is treated as untrusted text. A server on another computer needs Web pages on. Arcana does not sandbox a server: it runs with your rights. In the list: a adds (type name command arguments…  or  name https://address), c connects, t sets each tool, x removes.",
@@ -521,7 +522,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
     Group.Tools to listOf(
         "Steps" to listOf("Tools in Chat", "Mode", "Finish open todos", "At the step limit", "Steps per question"),
         "Files and shell" to listOf("Working folder", "Allowed folders", "Read without asking", "Shell commands", "Run commands without asking"),
-        "MCP" to listOf("MCP servers"),
+        "MCP" to listOf("MCP tools", "MCP servers"),
         "Web" to listOf("Search backend", "Search address", "Ollama API key", "Brave API key", "Web pages", "Search and fetch without asking", "Ask after web"),
         "Skills" to listOf("Skills", "Skills folder"),
         "Tool output" to listOf("Calls written as text", "Old tool output", "Remember repeated reads"),
@@ -567,7 +568,7 @@ internal fun placeRows(config: AppConfig, editor: Editor.Folders): List<PlaceRow
 }
 
 /** The value shown on the MCP servers row. */
-private fun mcpSummary(c: AppConfig): String = if (c.mcpServers.isEmpty()) "(none)" else "${c.mcpServers.size} server${if (c.mcpServers.size == 1) "" else "s"}, ${c.mcpServers.count { it.enabled }} on"
+private fun mcpSummary(c: AppConfig): String = if (c.mcpServers.isEmpty()) "(none)" else "${c.mcpServers.size} server${if (c.mcpServers.size == 1) "" else "s"}, ${c.mcpServers.count { it.enabled }} on" + (if (c.mcpEnabled) "" else " (MCP tools are off)")
 
 /** One row of the MCP list: a server, or "Add a server…" ([server] null). */
 internal class McpRow(val server: com.arcana.brain.core.mcp.McpServerConfig?, val label: String, val meta: String, val problem: Boolean = false)
@@ -581,7 +582,7 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
         val meta = when {
             !s.enabled -> "off"
             err != null -> "⚠ ${err.take(70)}"
-            st?.running == true -> "connected${if (st.info.isNotBlank()) " (${st.info})" else ""} · ${st.listed.size} tools · ${s.commandLine.take(40)}"
+            st?.running == true -> "~${com.arcana.brain.core.UsageStats.compact((st.tokens).toLong())} tokens · ${st.tools.size} of ${st.listed.size} tools · connected${if (st.info.isNotBlank()) " (${st.info})" else ""}"
             else -> "not connected yet (c) · ${s.commandLine.take(50)}"
         }
         McpRow(s, s.name, meta, st?.error != null && s.enabled)
@@ -742,6 +743,8 @@ fun SettingsScreen(app: AppContext) {
     var group by remember { mutableStateOf(Group.Ollama) }
     var index by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Editing?>(null) }
+    // the MCP registry is not Compose state: this counter is bumped when a connection finishes so the list is drawn again with what it found
+    var mcpTick by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<Notice?>(null) }
 
     val inGroup = settings.filter { it.group == group && it.visible(app.config) }
@@ -1016,6 +1019,7 @@ fun SettingsScreen(app: AppContext) {
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                             runCatching { com.arcana.brain.core.mcp.McpRegistry.shared.tools(servers, web = web) }
                             val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers)
+                            mcpTick++
                             notice = Notice(if (st.none { it.enabled }) "No server is on." else st.filter { it.enabled }.joinToString("; ") { "${it.name}: " + (it.error?.let { e -> "⚠ $e" } ?: "${it.listed.size} tools") }, isError = st.any { it.enabled && it.error != null })
                         }
                         true
@@ -1163,8 +1167,10 @@ fun SettingsScreen(app: AppContext) {
                 }
             }
             Editing.McpList -> {
+                @Suppress("UNUSED_VARIABLE") val redraw = mcpTick
                 val rows = mcpRows(app.config)
-                ScreenHeader("Settings › MCP servers", "Extra tools from programs or web addresses. Each tool asks every time unless you allow it.")
+                val all = com.arcana.brain.core.mcp.McpRegistry.shared.status(app.config.mcpServers)
+                ScreenHeader("Settings › MCP servers", "Offered tools cost ~${com.arcana.brain.core.UsageStats.compact((all.sumOf { it.tokens }).toLong())} tokens on every request; each asks first unless allowed" + (if (app.config.mcpEnabled) "." else " (MCP tools are off: none is offered)."))
                 VGap()
                 Panel("Servers") {
                     Picker(
@@ -1179,14 +1185,14 @@ fun SettingsScreen(app: AppContext) {
             is Editing.McpTools -> {
                 val server = app.config.mcpServers.firstOrNull { it.name == mode.server }
                 val tools = server?.let { com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(it)).single().listed }.orEmpty()
-                ScreenHeader("Settings › MCP servers › ${mode.server}", "Asks: every call waits for your y / n. Allowed: runs without asking. Hidden: not offered to the model.")
+                ScreenHeader("Settings › MCP servers › ${mode.server}", "Asks: every call waits for your y / n. Allowed: runs without asking. Hidden: not offered, so it costs no context.")
                 VGap()
                 Panel("Tools") {
                     Picker(
                         tools, picker, label = { it.name }, rows = bodyRows(extra = 8),
                         icon = { t -> when (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name) }) { com.arcana.brain.core.mcp.McpToolState.Allow -> "▶"; com.arcana.brain.core.mcp.McpToolState.Off -> "☐"; else -> "?" } },
                         iconColor = { t -> when (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name) }) { com.arcana.brain.core.mcp.McpToolState.Allow -> Palette.Orange; com.arcana.brain.core.mcp.McpToolState.Off -> Palette.Muted; else -> Palette.Green } },
-                        meta = { t -> (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name).about } ?: "") + (if (t.destructiveHint == true) " · server says: may destroy data" else if (t.readOnlyHint == true) " · server says: only reads" else "") },
+                        meta = { t -> (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name).about + " · ~${t.let { x -> com.arcana.brain.core.mcp.McpTools.tokens(s, x) }} tokens" } ?: "") + (if (t.destructiveHint == true) " · server says: may destroy data" else if (t.readOnlyHint == true) " · server says: only reads" else "") },
                     )
                     NoticeLine(notice)
                 }
