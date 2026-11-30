@@ -74,6 +74,7 @@ The Brain screen has four pages (Overview, Work, Health, Activity), described in
 With *Settings → Tools → Tools in Chat* on (or when a dialog offers it), the model may call the tools listed in
 [tools-and-agent.md](tools-and-agent.md): read-only ones run at once; changes, deletes, moves, commands and web fetches always ask.
 Modes: ask / auto / plan. Shell commands and web pages are separate switches, off by default.
+**MCP servers** (Settings → Tools → MCP servers, `/mcp`) add the tools of other programs as `mcp__server__tool`: each asks every time unless you set it to *allowed*, can be *hidden*, and what it returns is treated as untrusted text ([tools-and-agent.md](tools-and-agent.md)). `arcana --mcp-serve` offers your notes to other programs, read only. **Evals** (`arcana --eval`, `/eval`) score search, tool use and answers on a fixed set of questions ([testing.md](testing.md)).
 
 ## Memory file (ARCANA.md)
 

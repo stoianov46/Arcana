@@ -44,6 +44,8 @@ A test double for Ollama is a few lines (`/api/tags`, `/api/show`, `/api/ps`, a 
 | add a screen or a key | [conventions.md](conventions.md), [app-module.md](app-module.md) |
 | change what a fresh vault gets | `core/Bootstrap.kt`, `StarterSkills.kt` (+ a test in `SetupAndSkillsTest`) |
 | change the command line | `app/Cli.kt` (+ `SetupTest`) |
+| add or change an MCP feature | [tools-and-agent.md](tools-and-agent.md) "MCP servers"; `core/mcp/`, the Settings page in `screens/Settings.kt` (`Editor.McpServers`); tests in `core/.../mcp/McpTest.kt` (a fake server run as a child process) |
+| measure a change (retrieval, tool use, answers) | [testing.md](testing.md) "Evals"; suites in `core/src/main/resources/evals/`, `arcana --eval <suite> --compare`; judge a change to tool descriptions or tool sets with `tools-core` before and after |
 | touch the chat loop | `app/Generation.kt`, `app/ChatSession.kt`; read [oracul.md](oracul.md) first when it touches second opinions or other models |
 
 Layout rules that bite: a screen's top-level children go inside `Stack { }` (Mosaic draws siblings on top of each other); anything that can grow (a list, a stack of panels) goes in a `ScrollColumn` so nothing is ever hidden in a small window; only fixed chrome (header, action bar, a chat's message field) is counted by hand ([ui-internals.md](ui-internals.md)).
