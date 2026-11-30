@@ -233,19 +233,21 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
     val first = (sel - rows + 1).coerceAtLeast(0)
     val width = LocalContentWidth.current
     val titleWidth = (width - 34).coerceIn(16, 40)
-    Panel("${parts.size} parts · estimates (Ollama's own count is under each reply)", accent = Palette.Blue) {
+    Panel("${parts.size} parts · bars: share of this request · estimates (Ollama's own count is under each reply)", accent = Palette.Blue) {
         if (first > 0) Hint("… $first above")
         parts.drop(first).take(rows).forEachIndexed { j, p ->
             val i = first + j
             val indent = if (p.depth > 0) (if (plain) "  - " else "  └ ") else ""
             val title = (indent + p.title).let { if (it.length > titleWidth) it.take(titleWidth - 1) + "…" else it.padEnd(titleWidth) }
             val tokens = "~${compact(p.tokens.toLong())}".padStart(7)
-            val bar = com.arcana.brain.core.ContextInspector.bar(p.tokens, snap.total, 8, plain)
+            val (filled, track) = com.arcana.brain.core.ContextInspector.shareBar(snap, p.tokens, 16, plain)
             val mark = if (p.reused) (if (plain) " cached" else " ✓ cached") else ""
             val color = if (i == sel) Palette.Cta else if (p.depth > 0) Palette.Muted else Palette.Text
             Row {
                 Label("${if (i == sel) "›" else " "} $title $tokens ", color = color, textStyle = if (i == sel) TextStyle.Bold else TextStyle.Unspecified)
-                Label(bar, color = if (p.depth > 0) Palette.Dim else Palette.Blue)
+                // the part's share of the request: filled cells in colour, the rest faint
+                Label(filled, color = if (p.depth > 0) Palette.Muted else Palette.Blue)
+                Label(track, color = Palette.Dim)
                 Label(mark, color = Palette.Green)
             }
         }

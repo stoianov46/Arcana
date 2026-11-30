@@ -1,6 +1,6 @@
 # 0008 · Turn trace, argument check and docked panes
 
-**Status:** done (2026-11-29): phases 1 to 5 shipped. Arcana's code and Ink 0.5.0 are in the working trees of their `develop` branches, not committed.
+**Status:** done (2026-11-29): phases 1 to 6 shipped (1 to 5 committed on `develop`: Arcana e61d128, Ink e51bbf2).
 
 ## Problem
 
@@ -56,6 +56,11 @@ The panes around the Chat (thinking, status) allowed **one panel per side**; a t
    side)*), with its own keys (`]` `[` left, `{` `}` right, `(` `)` bottom, `<` `>` top, owner's choice); the smallest size folds the side away with its panes on (`dockHidden`), the
    larger key unfolds it; the keys step from the smallest size that still shows (a column's 24-column minimum). Ink's planner now raises a small share to the minimum instead of
    dropping the side. The side panes all have a quiet (muted) frame like the status pane, so only the conversation carries the accent colour; the footer names the keys of the sides that hold a pane (`paneHints`). Tests: `DocksTest`, Ink's `DockPlanTest`; checked in a pseudo-terminal (30 → 25 → folded → 25 → 30 %).
+
+6. **Context pane and calmer trace rows** — shipped 2026-11-29 at the owner's request ("icons for what this line is", "less visual mess", "context as a pane too").
+   Trace rows start with a mark per kind (a round shows its model's icon, `TraceFormat.glyph` for the rest) and only the mark and the outcome word are coloured; the rest is
+   dim and nothing is bold (`traceRuns`). The `/context` inspector became a fourth pane, `PaneId.Context` (`contextPane`, `contextPanePlacement`, `/context pane`), a tab of the
+   trace pane by default. Tests: `TraceTest` (row models, glyphs, Markdown marks), `DocksTest.theContextPaneIsATabOfTheTracePaneByDefault`; checked in a pseudo-terminal.
 
 ## Open questions (answered by the owner, 2026-11-28, and built)
 

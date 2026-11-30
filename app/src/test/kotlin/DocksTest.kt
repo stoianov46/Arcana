@@ -30,6 +30,16 @@ class DocksTest {
     }
 
     @Test
+    fun theContextPaneIsATabOfTheTracePaneByDefault() {
+        val plan = Docks.plan(all.copy(contextPane = true), 120, 34, 40, emptyMap())
+        assertEquals(listOf("trace", "context"), plan.at(Dock.Right)[1].tabs)
+        // it moves like the others, strips included
+        val moved = Docks.withPlacement(all.copy(contextPane = true), PaneId.Context, Slot.Bottom)
+        assertEquals(Slot.Bottom, Docks.placement(moved, PaneId.Context))
+        assertNull(Docks.refusal(PaneId.Context, Slot.Bottom))
+    }
+
+    @Test
     fun theStatusPaneIsAColumnOnlyAndTheOthersTakeAnySlot() {
         assertNotNull(Docks.refusal(PaneId.Status, Slot.Bottom))
         assertNull(Docks.refusal(PaneId.Status, Slot.LeftBottom))

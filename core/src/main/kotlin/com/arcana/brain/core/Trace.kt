@@ -252,7 +252,8 @@ class TraceStore(val dir: Path = ChatStore.defaultDir().resolve(FOLDER)) {
 }
 
 /** One row of a drawn trace: how deep it sits, its text, and its status (for the colour). */
-data class TraceRow(val depth: Int, val text: String, val status: String, val kind: String)
+/** One row of the tree: its [text] without a mark (the screen and Markdown put [TraceFormat.glyph] or a model's icon in front), and the [model] that ran it (the turn's own when the span names none). */
+data class TraceRow(val depth: Int, val text: String, val status: String, val kind: String, val model: String = "")
 
 /** A [TurnTrace] as text: the rows of the tree for the screen, and Markdown for a bug report. Pure, so it is tested. */
 object TraceFormat {
@@ -278,13 +279,7 @@ object TraceFormat {
 
     /** One span as a line: kind and name, model (left out when it is [turnModel], the turn's own), length, tokens, outcome and detail. */
     fun line(s: TraceSpan, turnModel: String = ""): String = buildString {
-        append(
-            when (s.kind) {
-                TraceKind.WAIT -> "⧗ ${s.name}"
-                TraceKind.GUARD -> "⚠ ${s.name}"
-                else -> s.name
-            },
-        )
+        append(s.name)
         if (s.model.isNotBlank() && s.model != turnModel) append("  ${s.model}")
         if (s.kind != TraceKind.GUARD) append("  ${duration(s.millis - s.waitMillis)}")
         if (s.waitMillis > 0) append(" (+${duration(s.waitMillis)} waiting for you)")
@@ -293,12 +288,26 @@ object TraceFormat {
         if (s.detail.isNotBlank()) append("  ${s.detail}")
     }
 
+    /**
+     * The mark of a kind of step, so a row says at a glance what it is: ◆ a model round, ⚙ a tool call (as in the chat), ⧗ a wait for you, ✧ a helper model, ◌ a compaction,
+     * ⚠ a guard. With [plain] glyphs, an ASCII letter-like stand-in.
+     */
+    fun glyph(kind: String, plain: Boolean = false): String = when (kind) {
+        TraceKind.ROUND -> if (plain) "*" else "◆"
+        TraceKind.TOOL -> if (plain) "#" else "⚙"
+        TraceKind.WAIT -> if (plain) "~" else "⧗"
+        TraceKind.HELPER -> if (plain) "+" else "✧"
+        TraceKind.COMPACT -> if (plain) "o" else "◌"
+        TraceKind.GUARD -> if (plain) "!" else "⚠"
+        else -> if (plain) "-" else "•"
+    }
+
     /** The tree, depth first, in the order things happened. */
     fun rows(t: TurnTrace): List<TraceRow> {
         val out = ArrayList<TraceRow>()
         fun walk(parent: Int, depth: Int) {
             for (s in t.children(parent).sortedBy { it.start }) {
-                out += TraceRow(depth, line(s, t.model), s.status, s.kind)
+                out += TraceRow(depth, line(s, t.model), s.status, s.kind, s.model.ifBlank { t.model })
                 walk(s.id, depth + 1)
             }
         }
@@ -315,6 +324,6 @@ object TraceFormat {
         append("- **Model:** ${t.model}\n")
         append("- **Started:** ${java.time.Instant.ofEpochMilli(t.start).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().withNano(0)}\n")
         append("- **Summary:** ${header(t)}\n\n")
-        for (r in rows(t)) append("  ".repeat(r.depth)).append("- ").append(r.text.replace("\n", " ")).append('\n')
+        for (r in rows(t)) append("  ".repeat(r.depth)).append("- ").append(glyph(r.kind)).append(' ').append(r.text.replace("\n", " ")).append('\n')
     }
 }

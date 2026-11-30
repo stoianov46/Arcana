@@ -248,6 +248,10 @@ data class AppConfig(
     val tracePane: Boolean = false,
     /** The slot the trace pane docks in (see [thinkingPanePlacement]); under the status pane by default, so turning both on splits the right side. */
     val tracePanePlacement: String = "right-bottom",
+    /** A pane that shows what the chat model was sent with its latest request, part by part (the `/context` inspector, kept up to date with every round); `/context pane` toggles it. Off by default. */
+    val contextPane: Boolean = false,
+    /** The slot the context pane docks in (see [thinkingPanePlacement]); with the trace pane by default, as its tab. */
+    val contextPanePlacement: String = "right-bottom",
     /**
      * How large each side of the Chat's dock is, in percent (10 to 90): the left and right columns of the window's width, the bottom and top strips of the conversation's
      * height. A side's size belongs to the side, whichever panes it holds (tabs or a split): `]` / `[` the left, `{` / `}` the right, `(` / `)` the bottom, `<` / `>` the top.

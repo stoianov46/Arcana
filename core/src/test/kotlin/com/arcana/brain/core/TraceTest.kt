@@ -41,8 +41,13 @@ class TraceTest {
         // the turn's own model is said once (in the header), not on every round; another model (the planner's) is named
         assertTrue(rows[1].text.startsWith("round 1  2.0s  3.4k→120"), rows[1].text)
         assertTrue(rows.any { it.text.startsWith("fetch_url  3.4s (+5.0s waiting for you)") }, rows.joinToString("\n") { it.text })
-        assertTrue(rows.any { it.text.startsWith("⚠ repeat answered from memory") && it.status == TraceStatus.REPEAT })
+        assertTrue(rows.any { it.text.startsWith("repeat answered from memory") && it.kind == TraceKind.GUARD && it.status == TraceStatus.REPEAT })
         assertTrue(TraceFormat.header(t).startsWith("Turn 1 · 12.8s (5.0s waiting for you) · 7.9k in / 620 out · 2 rounds, 2 tool calls · ok"), TraceFormat.header(t))
+        // each row knows its model, so the screen can show the planner's round apart from the turn's own
+        assertEquals("qwen", rows[0].model)
+        assertEquals("gemma", rows[1].model)
+        assertEquals("⧗", TraceFormat.glyph(TraceKind.WAIT))
+        assertEquals("#", TraceFormat.glyph(TraceKind.TOOL, plain = true))
         assertNull(recorder.snapshot())
     }
 
@@ -94,7 +99,7 @@ class TraceTest {
         val md = TraceFormat.markdown(recorder.finish(TraceStatus.OK)!!, "My chat")
         assertTrue(md.startsWith("# Arcana trace: turn 3 of “My chat”"))
         assertTrue("- **Asked:** why" in md)
-        assertTrue("  - run_command  10ms  denied  rm -r x" in md, md)
+        assertTrue("  - ⚙ run_command  10ms  denied  rm -r x" in md, md)
     }
 
     @Test

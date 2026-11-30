@@ -27,7 +27,10 @@ import kotlinx.coroutines.delay
 
 // The turn trace on screen (see core/Trace.kt): the Trace pane that follows the turn under way, and the list of turns with their trees (`/traces` in Chat, Usage → Traces).
 
-/** The colour of a trace row: problems red or orange, guards orange, waits blue, repeats and what is still running quiet or blue. */
+/**
+ * The colour of a step's mark and of its outcome word: problems red (error, denied) or orange (blocked, guards), blue for what is under way and for waits on you,
+ * quiet for the rest. Only the mark and the outcome carry it; the rest of the row stays quiet (see [traceRuns]), so a long tree does not turn into a wall of colour.
+ */
 internal fun traceColor(status: String, kind: String): Color = when {
     status == TraceStatus.ERROR -> Palette.Red
     status == TraceStatus.DENIED -> Palette.Red
@@ -35,18 +38,53 @@ internal fun traceColor(status: String, kind: String): Color = when {
     status == TraceStatus.RUNNING -> Palette.Blue
     kind == TraceKind.GUARD -> Palette.Warn
     kind == TraceKind.WAIT -> Palette.Blue
-    status == TraceStatus.REPEAT || status == TraceStatus.CANCELLED -> Palette.Muted
-    kind == TraceKind.ROUND -> Palette.Text
     else -> Palette.Muted
 }
 
-/** The tree as indented lines cut to [width]: `├ ` under the turn, two more columns per level (`- ` with plain glyphs). */
+/**
+ * The tree as indented lines cut to [width]: two columns per level, `└ ` before a step that hangs under another, then the step's mark: a round shows its model's icon (as in
+ * the chat, so a helper's round on another model stands out), the other kinds [TraceFormat.glyph] (⚙ tool call, ⧗ wait for you, ✧ helper, ◌ compaction, ⚠ guard).
+ */
 internal fun traceLines(t: TurnTrace, width: Int, plain: Boolean): List<Line> =
-    TraceFormat.rows(t).map { r -> Line(fitRow(r, width, plain), traceColor(r.status, r.kind), bold = r.kind == TraceKind.ROUND && r.depth == 0) }
+    TraceFormat.rows(t).map { r -> traceRuns(r, width, plain).let { runs -> Line(runs.joinToString("") { it.text }, runs = runs) } }
 
-private fun fitRow(r: TraceRow, width: Int, plain: Boolean): String {
-    val text = "  ".repeat(r.depth) + (if (plain) "- " else if (r.depth == 0) "● " else "└ ") + sanitizeForTerminal(r.text).replace('\n', ' ')
-    return if (text.length > width) text.take((width - 1).coerceAtLeast(1)) + "…" else text
+/**
+ * One row in layers of emphasis, like an IDE's run tree: the branch faint, the mark in the step's colour ([traceColor]), the step's name plain, even when it failed (a round's a little
+ * brighter than a call's), the numbers and arguments dim, and the outcome word (`error`, `denied`, `running`…) in the step's colour again. Cut to [width] with `…`.
+ */
+internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
+    val accent = traceColor(r.status, r.kind)
+    val mark = if (r.kind == TraceKind.ROUND) com.arcana.brain.app.design.ModelIcon.of(r.model, plain) else TraceFormat.glyph(r.kind, plain)
+    val branch = if (r.depth == 0) "" else if (plain) "- " else "└ "
+    // TraceFormat.line separates its parts with two spaces: the name first, then model, length, tokens, outcome, detail
+    val parts = sanitizeForTerminal(r.text).replace('\n', ' ').split("  ")
+    val name = parts.first()
+    val nameColor = if (r.kind == TraceKind.ROUND) Palette.Text else Palette.Muted
+    val runs = ArrayList<Run>()
+    runs += Run("  ".repeat(r.depth) + branch, Palette.Dim)
+    runs += Run("$mark ", accent)
+    runs += Run(name, if (r.kind == TraceKind.GUARD) accent else nameColor)
+    for (p in parts.drop(1)) {
+        runs += Run("  ", Palette.Dim)
+        runs += Run(p, if (p == r.status) accent else Palette.Dim)
+    }
+    return fitRuns(runs, width)
+}
+
+/** [runs] cut to [width] cells, the last kept run ending in `…` when something was left out. */
+private fun fitRuns(runs: List<Run>, width: Int): List<Run> {
+    if (runs.sumOf { it.text.length } <= width) return runs
+    val room = (width - 1).coerceAtLeast(1)
+    val out = ArrayList<Run>()
+    var used = 0
+    for (r in runs) {
+        if (used >= room) break
+        val piece = r.text.take(room - used)
+        out += Run(piece, r.color)
+        used += piece.length
+    }
+    out += Run("…", out.lastOrNull()?.color ?: Palette.Dim)
+    return out
 }
 
 /** `12.3s · 3 rounds, 5 calls · ok`: one turn in a list row. */
@@ -91,8 +129,8 @@ internal fun TracePane(app: AppContext, chat: ChatSession, height: Int) {
         val body = lines.takeLast((rows - 1).coerceAtLeast(0))
         Label(head, color = Palette.Muted)
         for (i in 0 until rows - 1) {
-            val l = body.getOrNull(i)
-            Label(l?.text?.ifEmpty { " " } ?: " ", color = l?.color ?: Palette.Dim, textStyle = if (l?.bold == true) TextStyle.Bold else TextStyle.Unspecified)
+            val runs = body.getOrNull(i)?.runs
+            if (runs.isNullOrEmpty()) Label(" ") else Row { runs.forEach { Label(it.text, color = it.color) } }
         }
         // read so the pane redraws with each step and each half second
         if (tick < 0 || clock < 0) Label("")

@@ -136,12 +136,12 @@ internal val SlashCommands = listOf(
     SlashItem("/flow", "Flow: every message goes analyst, planner, worker, reviewer, controller (toggle)", false, usage = "e.g. /flow careful   or   /flow off   (without a name it switches)"),
     SlashItem("/goal", "Set a goal: Arcana keeps working until a checker says it is met", false, usage = "e.g. /goal all notes in Inbox are tagged   (/goal alone shows it, /goal clear removes it)"),
     SlashItem("/artifacts", "Files and notes the model wrote or changed in this chat", false),
-    SlashItem("/context", "Context inspector: what the model was sent with the last request, part by part (system prompt, memory, tools, excerpts, history)", false),
+    SlashItem("/context", "Context inspector: what the model was sent with the last request, part by part (system prompt, memory, tools, excerpts, history); /context pane keeps it in a pane", false, usage = "/context   or   /context pane (a pane that follows every request)"),
     SlashItem("/thinking", "Thoughts pane: watch the model's thoughts under the conversation (toggle; not the effort, see /effort)", false),
     SlashItem("/status", "Status pane: model, sampling (editable) and context window in a column (toggle; its side resizes with { } on the right, ] [ on the left)", false),
     SlashItem("/trace", "Trace pane: the turn under way as a tree of rounds, tool calls, waits and helpers with times and tokens (toggle; Ctrl+T switches tabs)", false),
     SlashItem("/traces", "Every turn of this chat as a tree with times; copy or export one as Markdown", false),
-    SlashItem("/pane", "Move a pane (thinking, status, trace) to another slot, or to its next one; Ctrl+L moves the last used pane", false, usage = "e.g. /pane trace bottom   or   /pane status   (alone it lists the panes and slots)"),
+    SlashItem("/pane", "Move a pane (thinking, status, trace, context) to another slot, or to its next one; Ctrl+L moves the last used pane", false, usage = "e.g. /pane trace bottom   or   /pane status   (alone it lists the panes and slots)"),
     SlashItem("/append", "Add the last answer to a note", false),
     SlashItem("/replace", "Replace a note with the last answer", false),
     SlashItem("/clear", "Erase this chat", false),
@@ -166,6 +166,7 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/thinking" -> if (config.thinkingPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/context" -> if (config.contextPane) "PANE" to Palette.Green else null
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/roles" -> if (config.skillRolesEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/flow" -> if (config.flow == Flow.OFF) "OFF" to Palette.Dim else config.flow.uppercase() to Palette.Green

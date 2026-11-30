@@ -145,4 +145,14 @@ object ContextInspector {
         val filled = (tokens.toDouble() / of * cells).toInt().coerceIn(0, cells).let { if (it == 0 && tokens > 0) 1 else it }
         return if (plain) "#".repeat(filled) + ".".repeat(cells - filled) else "▰".repeat(filled) + "▱".repeat(cells - filled)
     }
+
+    /**
+     * [tokens] as a share of the whole request (the parts add up to 100 %; the header gives the request's share of the window) in [cells] cells, rounded, with at least one
+     * filled cell for anything above zero. Returns (filled, empty), `▰▰▰` and `▱▱▱▱▱`, so the two can be drawn in different colours; [plain]: `#` and `.`.
+     */
+    fun shareBar(snap: ContextSnapshot, tokens: Int, cells: Int, plain: Boolean = false): Pair<String, String> {
+        if (snap.total <= 0 || cells <= 0) return "" to ""
+        val filled = Math.round(tokens.toDouble() / snap.total * cells).toInt().let { if (it == 0 && tokens > 0) 1 else it }.coerceIn(0, cells)
+        return if (plain) "#".repeat(filled) to ".".repeat(cells - filled) else "▰".repeat(filled) to "▱".repeat(cells - filled)
+    }
 }

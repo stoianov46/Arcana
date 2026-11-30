@@ -14,7 +14,8 @@ import com.idea.ink.layout.planPanes
 internal enum class PaneId(val id: String, val title: String, val tab: String, val strip: Boolean) {
     Thinking("thinking", "thinking pane", "Thinking", true),
     Status("status", "status pane", "Status", false),
-    Trace("trace", "trace pane", "Trace", true);
+    Trace("trace", "trace pane", "Trace", true),
+    Context("context", "context pane", "Context", true);
 
     companion object {
         fun of(id: String): PaneId? = entries.firstOrNull { it.id == id }
@@ -36,12 +37,14 @@ internal object Docks {
         PaneId.Thinking -> Slot.of(c.thinkingPanePlacement, Slot.Bottom)
         PaneId.Status -> Slot.of(c.statusPanePlacement, Slot.Right).takeIf { it.dock.isColumn } ?: Slot.Right
         PaneId.Trace -> Slot.of(c.tracePanePlacement, Slot.RightBottom)
+        PaneId.Context -> Slot.of(c.contextPanePlacement, Slot.RightBottom)
     }
 
     fun enabled(c: AppConfig, id: PaneId): Boolean = when (id) {
         PaneId.Thinking -> c.thinkingPane
         PaneId.Status -> c.statusPane
         PaneId.Trace -> c.tracePane
+        PaneId.Context -> c.contextPane
     }
 
     /** How large [dock] is, in percent: of the width for a column, of the conversation's height for a strip. */
@@ -111,12 +114,14 @@ internal object Docks {
         PaneId.Thinking -> c.copy(thinkingPane = on)
         PaneId.Status -> c.copy(statusPane = on)
         PaneId.Trace -> c.copy(tracePane = on)
+        PaneId.Context -> c.copy(contextPane = on)
     }
 
     fun withPlacement(c: AppConfig, id: PaneId, slot: Slot): AppConfig = when (id) {
         PaneId.Thinking -> c.copy(thinkingPanePlacement = slot.id)
         PaneId.Status -> c.copy(statusPanePlacement = slot.id)
         PaneId.Trace -> c.copy(tracePanePlacement = slot.id)
+        PaneId.Context -> c.copy(contextPanePlacement = slot.id)
     }
 
     /** Why [id] may not go to [slot], or null when it may: only the status pane refuses a strip. Panes sharing a slot are tabs, so a slot is never "taken". */

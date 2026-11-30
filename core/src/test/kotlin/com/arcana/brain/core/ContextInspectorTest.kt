@@ -68,5 +68,12 @@ class ContextInspectorTest {
         assertEquals("▰▱▱▱▱▱▱▱", ContextInspector.bar(1, 1000, 8))
         assertEquals("##......", ContextInspector.bar(25, 100, 8, plain = true))
         assertEquals("", ContextInspector.bar(5, 0, 8))
+        // a part's share of the request: the parts add up to the whole, a tiny one still shows
+        val snap = ContextSnapshot("m", 0, emptyList(), total = 50_100, window = 128_000, cachedTokens = 0, toolCount = 0)
+        assertEquals("▰".repeat(13) to "▱▱▱", ContextInspector.shareBar(snap, 40_500, 16))
+        assertEquals("▰▰" to "▱".repeat(14), ContextInspector.shareBar(snap, 6_200, 16))
+        assertEquals("▰" to "▱".repeat(15), ContextInspector.shareBar(snap, 3, 16))
+        assertEquals("" to "▱".repeat(16), ContextInspector.shareBar(snap, 0, 16))
+        assertEquals("#" to "...", ContextInspector.shareBar(snap, 3_400, 4, plain = true))
     }
 }
