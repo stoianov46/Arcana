@@ -38,6 +38,32 @@ object EvalCatalog {
         return BUILT_IN + own.filter { it !in BUILT_IN }
     }
 
+    /** What a suite is, for a screen: its cases by level, what running it needs, and how it went last time (any model) and the time before on the same model. [error] is set when the file cannot be read. */
+    class SuiteInfo(
+        val name: String, val builtIn: Boolean, val error: String?, val cases: List<EvalCase>,
+        val last: EvalRun?, val before: EvalRun?,
+    ) {
+        val levels: Map<String, Int> get() = cases.groupingBy { it.level }.eachCount()
+        /** Cases of the tools or answer level need a chat model; retrieval cases do not (meaning and both need an embedding model). */
+        val needsModel: Boolean get() = cases.any { it.level != EvalLevel.RETRIEVAL }
+        val needsEmbedding: Boolean get() = cases.any { it.level == EvalLevel.RETRIEVAL && it.mode != "keywords" }
+        /** A case brings a server on the internet. */
+        val needsInternet: Boolean get() = cases.any { c -> c.mcp.any { it.remote && !it.local } }
+        val repeats: Int get() = cases.sumOf { it.repeat.coerceAtLeast(1) }
+    }
+
+    /** Every suite ([names]) with what the screens show of it; a suite that cannot be read is listed with its [SuiteInfo.error]. */
+    fun overview(vaultRoot: Path?): List<SuiteInfo> {
+        val store = store(vaultRoot)
+        return names(vaultRoot).map { name ->
+            val runs = store?.runs(name).orEmpty()
+            val last = runs.lastOrNull()
+            val before = last?.let { l -> runs.dropLast(1).lastOrNull { it.model == l.model } }
+            try { SuiteInfo(name, name in BUILT_IN, null, load(name, vaultRoot).cases, last, before) }
+            catch (e: Exception) { SuiteInfo(name, name in BUILT_IN, e.message, emptyList(), last, before) }
+        }
+    }
+
     /** `tools-core · qwen3:14b: 14/16 passed, mean 0.91 (was 13/16); failing: no-invented-tool, write-refused`. */
     fun summary(run: EvalRun, before: EvalRun?): String {
         val failing = run.results.filter { !it.passed }.map { it.id }

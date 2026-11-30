@@ -262,6 +262,59 @@ class AppContext(
         ScreenOrder.use(config.tabOrder)
     }
 
+    /** What an eval run in the background is doing now (`tools-core on qwen3.5:9b: 5/16 cases`), or null: the Evals page and `/eval` share it, and only one run goes at a time. */
+    var evalProgress by mutableStateOf<String?>(null)
+        private set
+
+    /** The result of [runEval]: the run, the earlier run of the same suite and model (to compare with), and whether it was saved (it is when a vault is chosen). */
+    class EvalOutcome(val run: com.arcana.brain.core.eval.EvalRun, val before: com.arcana.brain.core.eval.EvalRun?, val saved: Boolean)
+
+    /**
+     * Runs [suite] on the chat model (the judge model of Settings → Helpers judges answers; the embedding model of Settings → Search serves meaning cases), blocking: call it off the UI thread.
+     * Saves the run in the vault's `.arcana/evals/runs` and returns it with the run before it. Throws when a run is already going.
+     */
+    fun runEval(suite: com.arcana.brain.core.eval.EvalSuite, level: String?, vaultRoot: java.nio.file.Path?): EvalOutcome {
+        check(evalProgress == null) { "An eval is already running: ${evalProgress}" }
+        val cfg = config
+        val wanted = suite.cases.filter { level == null || it.level == level }
+        val wantsModel = wanted.any { it.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }
+        var done = 0
+        evalProgress = "${suite.name}${if (wantsModel) " on ${cfg.model}" else ""}: 0/${wanted.size} cases"
+        try {
+            val model = if (wantsModel) com.arcana.brain.core.eval.OllamaEvalModel(client) else null
+            val judge = cfg.judgeModel.takeIf { it.isNotBlank() }?.let { j -> com.arcana.brain.core.eval.OllamaEvalModel(com.arcana.brain.core.OllamaClient { cfg.copy(model = j) }) } ?: model
+            val embedding = cfg.embedModel.trim().takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { t -> client.embedBlocking(n, t) } to n }
+            val results = com.arcana.brain.core.eval.EvalRunner.run(suite, model, level, judge, embedding, vaultRoot) { done++; evalProgress = "${suite.name}${if (wantsModel) " on ${cfg.model}" else ""}: $done/${wanted.size} cases" }
+            val run = com.arcana.brain.core.eval.EvalRun(suite.name, if (wantsModel) cfg.model else "none", com.arcana.brain.core.eval.EvalStore.now(), results)
+            val store = com.arcana.brain.core.eval.EvalCatalog.store(vaultRoot)
+            val before = store?.runs(suite.name, run.model)?.lastOrNull()
+            store?.save(run)
+            return EvalOutcome(run, before, store != null)
+        } finally { evalProgress = null }
+    }
+
+    /** `mcp.json`, where the MCP servers are kept (beside the settings). */
+    val mcpFile: java.nio.file.Path get() = store.mcpPath
+
+    /** What is wrong with `mcp.json` as last read (broken JSON, a server without a command), or null. */
+    val mcpProblem: String? get() = store.mcpProblem
+
+    /** Reads `mcp.json` again, after a hand edit: the servers become what the file says; a file with a problem changes nothing. Returns the problem, or null. */
+    fun reloadMcp(): String? {
+        val servers = store.loadMcp(config.mcpServers)
+        if (store.mcpProblem == null && servers != config.mcpServers) update(config.copy(mcpServers = servers))
+        return store.mcpProblem
+    }
+
+    /** The file as it is on disk (or as it would be written now, when it does not exist yet). */
+    fun mcpFileText(): String = runCatching { java.nio.file.Files.readString(mcpFile) }.getOrElse { com.arcana.brain.core.mcp.McpFile.toJson(config.mcpServers) }
+
+    /** Makes sure `mcp.json` exists (an editor needs a file) and opens it with the system's editor; false when nothing could be started. */
+    fun openMcpFile(): Boolean {
+        if (!java.nio.file.Files.exists(mcpFile)) com.arcana.brain.core.mcp.McpFile.write(mcpFile, config.mcpServers)
+        return SystemOpen.open(mcpFile.toString())
+    }
+
     fun update(new: AppConfig) {
         config = new
         store.save(new)

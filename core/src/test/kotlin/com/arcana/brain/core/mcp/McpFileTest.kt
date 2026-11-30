@@ -1,0 +1,107 @@
+package com.arcana.brain.core.mcp
+
+import com.arcana.brain.core.AppConfig
+import com.arcana.brain.core.ConfigStore
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class McpFileTest {
+    private val files = McpServerConfig("files", "npx", listOf("-y", "@modelcontextprotocol/server-filesystem", "/p"), env = mapOf("K" to "v"), allow = listOf("read_text_file"), off = listOf("move_file"))
+    private val docs = McpServerConfig("docs", url = "https://x.example/mcp", headers = mapOf("Authorization" to "Bearer k"), enabled = false)
+
+    @Test fun theFileUsesTheFormatOtherToolsUse_andRoundTrips() {
+        val text = McpFile.toJson(listOf(files, docs))
+        assertTrue(text.startsWith("{\n  \"mcpServers\": {\n    \"files\": {\n      \"command\": \"npx\""), text)
+        assertFalse("\"url\": \"\"" in text || "\"headers\": {}" in text || "\"command\": \"\"" in text, "defaults are not written: $text")
+        assertEquals(listOf(files, docs), McpFile.parse(text))
+        assertEquals(emptyList(), McpFile.parse("")); assertEquals(emptyList(), McpFile.parse("{}"))
+    }
+
+    @Test fun anEntryCopiedFromAnotherToolWorks() {
+        val other = """{"mcpServers": {"fs": {"command": "npx", "args": ["-y", "srv"], "env": {"A": "b"}},
+            "remote": {"url": "https://h/mcp", "headers": {"X-Key": "1"}, "type": "http"}, "later": {"command": "x", "disabled": true}}}"""
+        val s = McpFile.parse(other)
+        assertEquals(listOf("fs", "remote", "later"), s.map { it.name })
+        assertEquals(listOf("-y", "srv"), s[0].args); assertTrue(s[1].remote && s[1].headers == mapOf("X-Key" to "1")); assertFalse(s[2].enabled)
+    }
+
+    @Test fun aMistakeIsNamedSoTheEditCanBeCorrected() {
+        fun why(text: String) = assertFailsWith<IllegalArgumentException> { McpFile.parse(text) }.message!!
+        assertTrue("not valid JSON" in why("{\"mcpServers\": {"))
+        assertTrue("must be an object" in why("[1]"))
+        assertTrue("object of servers" in why("""{"mcpServers": []}"""))
+        assertTrue("bad name!" in why("""{"mcpServers": {"bad name!": {"command": "x"}}}"""))
+        assertTrue("needs a \"command\"" in why("""{"mcpServers": {"a": {"args": []}}}"""))
+        assertTrue("http:// or https://" in why("""{"mcpServers": {"a": {"url": "ftp://h"}}}"""))
+        assertTrue("args must be a list" in why("""{"mcpServers": {"a": {"command": "x", "args": "no"}}}"""))
+        assertTrue("env must be texts" in why("""{"mcpServers": {"a": {"command": "x", "env": {"K": {"nested": 1}}}}}"""))
+    }
+
+    @Test fun theFileIsWrittenAtomicallyAndPrivately() {
+        val dir = Files.createTempDirectory("mcpfile"); val file = dir.resolve("mcp.json")
+        McpFile.write(file, listOf(files))
+        assertEquals(listOf(files), McpFile.parse(Files.readString(file)))
+        assertFalse(Files.exists(dir.resolve("mcp.json.tmp")))
+        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+    }
+}
+
+class McpStoreTest {
+    private val s = McpServerConfig("files", "npx", listOf("-y", "srv"))
+
+    @Test fun anOlderSettingsFileMigratesItsServersIntoMcpJson() {
+        val dir = Files.createTempDirectory("cfg"); val store = ConfigStore(dir.resolve("config.json"))
+        // what the version before mcp.json wrote: the servers inside config.json
+        Files.writeString(store.path, """{"model": "m1", "mcpServers": [{"name": "files", "command": "npx", "args": ["-y", "srv"]}]}""")
+        val loaded = store.load()
+        assertEquals(listOf(s), loaded.mcpServers); assertEquals("m1", loaded.model)
+        assertTrue(Files.exists(store.mcpPath) && "\"files\"" in Files.readString(store.mcpPath))
+        // from now on config.json no longer holds them
+        store.save(loaded)
+        assertFalse("\"files\"" in Files.readString(store.path) && "npx" in Files.readString(store.path), Files.readString(store.path))
+        assertEquals(listOf(s), ConfigStore(store.path).load().mcpServers)
+    }
+
+    @Test fun aHandEditOfMcpJsonIsNotOverwrittenBySettingsSaves_andIsReadOnReload() {
+        val dir = Files.createTempDirectory("cfg"); val store = ConfigStore(dir.resolve("config.json"))
+        val inMemory = AppConfig(mcpServers = listOf(s))
+        store.save(inMemory)
+        // the user edits the file by hand while Arcana runs (it still holds its own copy of the servers)
+        Files.writeString(store.mcpPath, McpFile.toJson(listOf(s, McpServerConfig("docs", url = "https://h/mcp"))))
+        // an unrelated settings change saves the config again: the edit must survive
+        store.save(inMemory.copy(model = "other"))
+        assertEquals(listOf("files", "docs"), McpFile.parse(Files.readString(store.mcpPath)).map { it.name })
+        // and a reload (the Settings page's `r`) brings it in
+        assertEquals(listOf("files", "docs"), store.loadMcp().map { it.name })
+        assertEquals(null, store.mcpProblem)
+    }
+
+    @Test fun aBrokenFileKeepsTheServersExplainsItselfAndIsKeptWhenReplaced() {
+        val dir = Files.createTempDirectory("cfg"); val store = ConfigStore(dir.resolve("config.json"))
+        store.save(AppConfig(mcpServers = listOf(s)))
+        Files.writeString(store.mcpPath, "{\"mcpServers\": {\"a\": {\"args\": []}}}")
+        val fresh = ConfigStore(store.path)
+        val loaded = fresh.load()
+        assertTrue(fresh.mcpProblem!!.contains("needs a \"command\""), fresh.mcpProblem)
+        assertEquals(emptyList(), loaded.mcpServers, "nothing in config.json to fall back on")
+        // saving unrelated settings leaves the broken file as it is
+        fresh.save(loaded.copy(model = "x"))
+        assertTrue("\"a\"" in Files.readString(fresh.mcpPath))
+        // a change of the servers replaces it, and the broken text is kept beside it
+        fresh.save(loaded.copy(mcpServers = listOf(s)))
+        assertTrue(Files.exists(fresh.mcpPath.resolveSibling("mcp.json.broken")) && "\"a\"" in Files.readString(fresh.mcpPath.resolveSibling("mcp.json.broken")))
+        assertEquals(listOf(s), McpFile.parse(Files.readString(fresh.mcpPath)))
+    }
+
+    @Test fun removingEveryServerWritesAnEmptyFile() {
+        val dir = Files.createTempDirectory("cfg"); val store = ConfigStore(dir.resolve("config.json"))
+        store.save(AppConfig(mcpServers = listOf(s)))
+        store.save(AppConfig(mcpServers = emptyList()))
+        assertEquals(emptyList(), McpFile.parse(Files.readString(store.mcpPath)))
+        assertEquals(emptyList(), ConfigStore(store.path).load().mcpServers)
+    }
+}

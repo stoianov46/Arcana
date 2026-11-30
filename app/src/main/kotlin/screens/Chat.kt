@@ -443,7 +443,11 @@ fun ChatScreen(app: AppContext) {
             app.update(app.config.copy(mcpServers = c.servers, mcpEnabled = c.enabled))
             return toast(c.message, error = c.message.startsWith("No MCP server") || c.message.startsWith("/mcp"))
         }
-        if (servers.isEmpty()) return toast("No MCP servers yet. Add one in Settings → Tools → MCP servers (a program or an address); its tools then join the chat, and every one asks before it runs.")
+        when (args.trim().lowercase()) {
+            "edit" -> return toast(if (app.openMcpFile()) "mcp.json is open in your editor. Save it, then /mcp reload." else "Could not start an editor. Open ${app.mcpFile} yourself, then /mcp reload.", error = !java.nio.file.Files.exists(app.mcpFile))
+            "reload" -> return toast(app.reloadMcp()?.let { "mcp.json: $it. The servers are unchanged." } ?: "Loaded ${app.config.mcpServers.size} server(s) from mcp.json.", error = app.mcpProblem != null)
+        }
+        if (servers.isEmpty()) return toast("No MCP servers yet. Add one in Settings → Tools → MCP servers, or /mcp edit to write mcp.json by hand; its tools then join the chat, and every one asks before it runs.")
         fun report(): String {
             val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers)
             val head = if (app.config.mcpEnabled) "" else "MCP tools are OFF (/mcp on). "
@@ -463,7 +467,7 @@ fun ChatScreen(app: AppContext) {
                     toast(report(), error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
                 }
             }
-            else -> toast("/mcp shows the servers; /mcp on|off [server] switches all of MCP or one server; /mcp connect starts them.", error = true)
+            else -> toast("/mcp shows the servers; /mcp on|off [server] switches all of MCP or one server; /mcp connect starts them; /mcp edit opens mcp.json, /mcp reload reads it again.", error = true)
         }
     }
 
@@ -477,15 +481,10 @@ fun ChatScreen(app: AppContext) {
         val config = app.config
         val wantsModel = suite.cases.any { it.level != "retrieval" && (level == null || level == it.level) }
         toast("Running ${suite.name}${if (wantsModel) " on ${config.model}" else ""}: ${suite.cases.count { level == null || it.level == level }} case(s), this can take a while…")
+        if (app.evalProgress != null) return toast("An eval is already running: ${app.evalProgress}", error = true)
         app.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val model = if (wantsModel) com.arcana.brain.core.eval.OllamaEvalModel(app.client) else null
-            val judge = config.judgeModel.takeIf { it.isNotBlank() }?.let { j -> com.arcana.brain.core.eval.OllamaEvalModel(com.arcana.brain.core.OllamaClient { config.copy(model = j) }) } ?: model
-            val results = runCatching { com.arcana.brain.core.eval.EvalRunner.run(suite, model, level, judge, config.embedModel.trim().takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { t -> app.client.embedBlocking(n, t) } to n }, vaultRoot) }.getOrElse { return@launch toast("The run failed: ${it.message}", error = true) }
-            val run = com.arcana.brain.core.eval.EvalRun(suite.name, if (wantsModel) config.model else "none", com.arcana.brain.core.eval.EvalStore.now(), results)
-            val store = com.arcana.brain.core.eval.EvalCatalog.store(vaultRoot)
-            val before = store?.runs(suite.name, run.model)?.lastOrNull()
-            store?.save(run)
-            toast(com.arcana.brain.core.eval.EvalCatalog.summary(run, before) + (if (store == null) "" else ". Saved in .arcana/evals/runs (arcana --eval ${suite.name} --compare in a terminal shows every case)."), error = run.passed < run.results.size)
+            val out = runCatching { app.runEval(suite, level, vaultRoot) }.getOrElse { return@launch toast("The run failed: ${it.message}", error = true) }
+            toast(com.arcana.brain.core.eval.EvalCatalog.summary(out.run, out.before) + (if (!out.saved) "" else ". Saved in .arcana/evals/runs (Settings → Evals shows every case)."), error = out.run.passed < out.run.results.size)
         }
     }
 

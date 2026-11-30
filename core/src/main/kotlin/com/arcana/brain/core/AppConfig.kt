@@ -322,11 +322,35 @@ class ConfigStore(val path: Path = defaultPath()) {
         encodeDefaults = true
     }
 
+    /** `mcp.json` beside the settings: the one place of the MCP servers (see [com.arcana.brain.core.mcp.McpFile]). */
+    val mcpPath: Path get() = com.arcana.brain.core.mcp.McpFile.fileFor(path)
+
+    /** What the last [load], [loadMcp] or [save] knew of the servers, so a save that changes no server does not overwrite a hand edit of the file. */
+    private var knownServers: List<com.arcana.brain.core.mcp.McpServerConfig>? = null
+
+    /** What is wrong with `mcp.json` after the last load (broken JSON, a server without a command): the servers of the settings stay as they were, and the screen can say why. */
+    var mcpProblem: String? = null
+        private set
+
     fun load(): AppConfig {
-        if (!Files.exists(path)) return AppConfig()
-        return runCatching { json.decodeFromString<AppConfig>(Files.readString(path)) }
-            .map(::migrated)
-            .getOrElse { AppConfig() }
+        val base = if (!Files.exists(path)) AppConfig() else runCatching { json.decodeFromString<AppConfig>(Files.readString(path)) }.map(::migrated).getOrElse { AppConfig() }
+        return base.copy(mcpServers = loadMcp(base.mcpServers))
+    }
+
+    /**
+     * The servers: from `mcp.json` when it exists and is valid; a file that is broken leaves [fallback] and sets [mcpProblem]; with no file, the servers an older settings file still holds
+     * (`mcpServers` inside `config.json`) are moved into a new `mcp.json`, which is how every earlier setup migrates.
+     */
+    fun loadMcp(fallback: List<com.arcana.brain.core.mcp.McpServerConfig> = emptyList()): List<com.arcana.brain.core.mcp.McpServerConfig> {
+        mcpProblem = null
+        if (Files.exists(mcpPath)) {
+            return try {
+                com.arcana.brain.core.mcp.McpFile.parse(Files.readString(mcpPath)).also { knownServers = it }
+            } catch (e: Exception) { mcpProblem = e.message; knownServers = fallback; fallback }
+        }
+        if (fallback.isNotEmpty()) runCatching { com.arcana.brain.core.mcp.McpFile.write(mcpPath, fallback) }
+        knownServers = fallback
+        return fallback
     }
 
     /** A config saved before thought files got their prefix still holds the old default format: it is moved to the new one, so every next file follows the scheme. */
@@ -340,7 +364,15 @@ class ConfigStore(val path: Path = defaultPath()) {
 
     fun save(config: AppConfig) {
         Files.createDirectories(path.parent)
-        Files.writeString(path, json.encodeToString(AppConfig.serializer(), config))
+        // the servers live in mcp.json, not here; the file is written only when the servers changed since it was read
+        Files.writeString(path, json.encodeToString(AppConfig.serializer(), config.copy(mcpServers = emptyList())))
+        if (config.mcpServers != knownServers) {
+            // a hand-edited file that could not be read is kept beside the new one, never silently replaced
+            if (mcpProblem != null && Files.exists(mcpPath)) runCatching { Files.copy(mcpPath, mcpPath.resolveSibling("mcp.json.broken"), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+            com.arcana.brain.core.mcp.McpFile.write(mcpPath, config.mcpServers)
+            knownServers = config.mcpServers
+            mcpProblem = null
+        }
     }
 
     companion object {

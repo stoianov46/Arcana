@@ -266,3 +266,29 @@ class EvalMcpTest {
         assertEquals(suite, EvalSuite.parse(EvalSuite.toJson(suite)))
     }
 }
+
+class EvalOverviewTest {
+    @Test fun everySuiteIsDescribedForAScreen() {
+        val vault = Files.createTempDirectory("vault")
+        val info = EvalCatalog.overview(vault).associateBy { it.name }
+        assertEquals(EvalCatalog.BUILT_IN, EvalCatalog.overview(vault).map { it.name })
+        val tools = info.getValue("tools-core")
+        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 16 && tools.levels == mapOf("tools" to 16) && tools.needsModel && !tools.needsInternet && tools.repeats >= 48, tools.levels.toString())
+        assertTrue(info.getValue("retrieval").needsEmbedding && !info.getValue("retrieval").needsModel)
+        assertTrue(info.getValue("mcp-open").needsInternet)
+        assertTrue(info.getValue("basic").levels.keys == setOf("retrieval", "tools"))
+        assertEquals(null, tools.last)
+    }
+
+    @Test fun theLastRunAndTheOneBeforeOnTheSameModelComeWithIt_aBrokenSuiteIsListedWithItsError() {
+        val vault = Files.createTempDirectory("vault")
+        val store = EvalCatalog.store(vault)!!
+        fun run(at: String, model: String, passed: Boolean) = EvalRun("basic", model, at, listOf(CaseResult("a", "tools", passed, if (passed) 1.0 else 0.0, "x")))
+        store.save(run("2026-11-30T10-00-00", "m1", false)); store.save(run("2026-11-30T11-00-00", "m2", true)); store.save(run("2026-11-30T12-00-00", "m1", true))
+        val basic = EvalCatalog.overview(vault).first { it.name == "basic" }
+        assertEquals("2026-11-30T12-00-00", basic.last!!.at); assertEquals("2026-11-30T10-00-00", basic.before!!.at, "compared with the earlier run of the same model")
+        Files.createDirectories(EvalCatalog.userFolder(vault)); Files.writeString(EvalCatalog.userFolder(vault).resolve("mine.json"), "{ not json")
+        val mine = EvalCatalog.overview(vault).first { it.name == "mine" }
+        assertTrue(mine.error != null && mine.cases.isEmpty() && !mine.builtIn)
+    }
+}

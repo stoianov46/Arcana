@@ -94,6 +94,10 @@ Findings for proposal 0006 (tool sets): this model picks `search_notes` or `sear
 
 A case can bring MCP servers (`mcp`: the same settings as Settings → Tools → MCP servers); they start once per case, their tools join the real toolbox as `mcp__server__tool`, `expect.approve` names the ones allowed to run, and they stop when the case ends. The `mcp-open` suite runs four cases against two open servers (DeepWiki `https://mcp.deepwiki.com/mcp`, Microsoft Learn `https://learn.microsoft.com/api/mcp`): with qwen3.5:9b all four passed 2/2 (about 5 minutes). That is also the first test of the MCP client (proposal 0009) against real third-party servers: both connect over streamable HTTP with no key.
 
+## Settings → Evals (2026-11-30)
+
+A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `r` runs the highlighted suite on the chat model in the background (`AppContext.runEval`, shared with `/eval`; one run at a time, progress shown) and `e` opens the folder for your own suites. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).
+
 ## What shipped differs from the plan
 
 - The runner is `arcana --eval` (CLI) and `/eval` in Chat (a toast); there is no live pane.

@@ -62,6 +62,9 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty(), e?.specs?.sumOf { McpTools.tokens(it) } ?: 0)
     }
 
+    /** Where a started server's own messages (its stderr) are kept, for the screens that say where to look when it fails. */
+    fun logFileFor(name: String): Path? = logDir?.resolve("mcp-${name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log")
+
     @Synchronized fun stopAll() { entries.values.forEach { it.client?.close() }; entries.clear() }
 
     companion object {

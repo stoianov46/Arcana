@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 private const val PRUNE_DAYS = 30
 
 private enum class Group(val title: String, val about: String = "") {
-    Ollama("Ollama"), Vault("Vault"), Search("Search", "Where the model searches and how: your NOTES, CODE and DOCUMENTS (PDF, Word, HTML), by words, by meaning, or both. Three rows are all you need: Search in (the places), Search by (words, meaning, both) and the Embedding model (what makes meaning work). Where the model may work stays in Settings → Tools."), Library("Library"), Appearance("Appearance"), Console("Console"), Tools("Tools"), Prompts("Prompts"), Helpers("Helpers", "Models other than the chat model, and the master switch that turns them all off. The Oracul gives second opinions; the router sends images and code to their own models."), Opinions("Opinions", "When the Oracul speaks up by itself, the judge's verdict on it, and when it steps in because the chat model keeps failing; the loop guard against a model that repeats itself needs no helper model."), Flow("Flow", "Every message through analyst, planner, worker, reviewer and controller, each its own model; specialists as tools; /goal."), Skills("Skills", "The worker, planner and reviewer a skill run uses (its own properties win), with their own on/off switch."), Sounds("Sounds"), Storage("Storage"), Accessibility("Accessibility"), Tabs("Tabs"),
+    Ollama("Ollama"), Vault("Vault"), Search("Search", "Where the model searches and how: your NOTES, CODE and DOCUMENTS (PDF, Word, HTML), by words, by meaning, or both. Three rows are all you need: Search in (the places), Search by (words, meaning, both) and the Embedding model (what makes meaning work). Where the model may work stays in Settings → Tools."), Library("Library"), Appearance("Appearance"), Console("Console"), Tools("Tools"), Evals("Evals", "Fixed questions scored by code, to see whether a change made Arcana better or worse: search, how a model uses the tools (and MCP servers), and answers graded by a judge model. The judge is Settings → Helpers → Judge model, the embedding model is Settings → Search."), Prompts("Prompts"), Helpers("Helpers", "Models other than the chat model, and the master switch that turns them all off. The Oracul gives second opinions; the router sends images and code to their own models."), Opinions("Opinions", "When the Oracul speaks up by itself, the judge's verdict on it, and when it steps in because the chat model keeps failing; the loop guard against a model that repeats itself needs no helper model."), Flow("Flow", "Every message through analyst, planner, worker, reviewer and controller, each its own model; specialists as tools; /goal."), Skills("Skills", "The worker, planner and reviewer a skill run uses (its own properties win), with their own on/off switch."), Sounds("Sounds"), Storage("Storage"), Accessibility("Accessibility"), Tabs("Tabs"),
 }
 
 /** How Enter edits a setting that is not simply stepped with ←/→. */
@@ -66,6 +66,8 @@ internal sealed interface Editor {
     class Clear(val area: String) : Editor
     /** The list of MCP servers: switch on or off, add, remove, connect, and set each tool (asks / allowed / hidden). */
     data object McpServers : Editor
+    /** The eval suites with their last runs, and a key to run one. */
+    data object Evals : Editor
 }
 
 private class Setting(
@@ -397,9 +399,15 @@ private val declared: List<Setting> = listOf(
     toggle(Group.Tools, "MCP tools", "The master switch of MCP: off = no outside tool is offered to the model and no server runs, so they cost no context (every tool offered adds its name, description and arguments to every request, see the token figures in the list below). The servers keep their settings. Also /mcp off and /mcp on in Chat.", { it.mcpEnabled }, { c, v -> c.copy(mcpEnabled = v) }),
     Setting(
         Group.Tools, "MCP servers",
-        "Programs or web addresses that offer extra tools to the model (MCP). Each tool asks every time, with the server\'s exact command shown, unless you set it to allowed; hidden tools are not offered. What a tool returns is treated as untrusted text. A server on another computer needs Web pages on. Arcana does not sandbox a server: it runs with your rights. In the list: a adds (type name command arguments…  or  name https://address), c connects, t sets each tool, x removes.",
+        "Programs or web addresses that offer extra tools to the model (MCP). Each tool asks every time, with the server\'s exact command shown, unless you set it to allowed; hidden tools are not offered. What a tool returns is treated as untrusted text. A server on another computer needs Web pages on. Arcana does not sandbox a server: it runs with your rights. The servers are kept in mcp.json (the format other tools use); in the list: a adds (type name command arguments…  or  name https://address), v shows the file, e opens it in your editor, r reloads it, c connects, t sets each tool, x removes.",
         value = { mcpSummary(it) },
         editor = Editor.McpServers,
+    ),
+    Setting(
+        Group.Evals, "Eval suites and runs",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: r runs the highlighted suite on the chat model in the background, e opens your suites folder. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
+        editor = Editor.Evals,
     ),
     toggle(Group.Tools, "Shell commands", "Lets the model ask to run commands on this computer (build, test, git…). Every command still waits for your y / n, except harmless ones like git status; Plan mode never offers it. Commands run with your own rights and are NOT limited to the folders above, so read each one before you press y. Off by default.", { it.toolShell }, { c, v -> c.copy(toolShell = v) }),
     toggle(Group.Tools, "Run commands without asking", "On: shell commands run at once, without your y / n (the Chat status bar shows a red ▶ auto-run). Commands Arcana never runs (sudo, rm -rf /, formatting a disk…) are still refused. Needs Shell commands on. Use it for a trusted project and turn it off again.", { it.toolAutoShell }, { c, v -> c.copy(toolAutoShell = v) }),
@@ -519,6 +527,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
         "Pane sizes (by side)" to listOf("Left side width", "Right side width", "Bottom side height", "Top side height"),
         "History and compacting" to listOf("Auto-compact", "Keep after compacting", "Chat history", "Keep chats", "Chats kept"),
     ),
+    Group.Evals to listOf("Suites" to listOf("Eval suites and runs")),
     Group.Tools to listOf(
         "Steps" to listOf("Tools in Chat", "Mode", "Finish open todos", "At the step limit", "Steps per question"),
         "Files and shell" to listOf("Working folder", "Allowed folders", "Read without asking", "Shell commands", "Run commands without asking"),
@@ -592,6 +601,10 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
 /** What the screen is doing with the highlighted setting. */
 private sealed interface Editing {
     data object McpList : Editing
+    /** `mcp.json` as the file reads, to look at and to open in an editor. */
+    data object McpJson : Editing
+    /** The eval suites with their last runs; r runs one. */
+    data object EvalList : Editing
     data class McpTools(val server: String) : Editing
     data class Typing(val setting: Setting, val editor: Editor.Text) : Editing
     data class PickModel(val target: Editor.Model, val models: List<String>, val details: Map<String, String> = emptyMap(), val ticked: androidx.compose.runtime.snapshots.SnapshotStateList<String> = androidx.compose.runtime.mutableStateListOf(), val machine: String = "") : Editing
@@ -745,6 +758,9 @@ fun SettingsScreen(app: AppContext) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     // the MCP registry is not Compose state: this counter is bumped when a connection finishes so the list is drawn again with what it found
     var mcpTick by remember { mutableIntStateOf(0) }
+    val mcpJson = remember { OutputState() }
+    // the eval suites and their last runs are read from disk: this is bumped to read them again (a page opened, a run finished)
+    var evalTick by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<Notice?>(null) }
 
     val inGroup = settings.filter { it.group == group && it.visible(app.config) }
@@ -795,7 +811,8 @@ fun SettingsScreen(app: AppContext) {
                 ), editor.title, editor.subtitle)
             }
             is Editor.Folders -> { picker.reset(); editing = Editing.EditList(setting, editor) }
-            Editor.McpServers -> { picker.reset(); editing = Editing.McpList }
+            Editor.Evals -> { picker.reset(); evalTick++; editing = Editing.EvalList }
+            Editor.McpServers -> { picker.reset(); editing = Editing.McpList; app.reloadMcp()?.let { notice = Notice("mcp.json: $it", isError = true) } }
             Editor.Theme -> {
                 picker.reset()
                 picker.index = Themes.all.indexOfFirst { it.id == app.config.theme }.coerceAtLeast(0)
@@ -908,7 +925,9 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EditList -> Hints("↑↓  move", "Enter / Space  switch on or off · remove · add", "x  remove a folder", "e  edit as text", "Esc  done")
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
-        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "c  connect", "t  tools", "x  remove", "Esc  done")
+        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "v  see mcp.json", "e  edit file", "r  reload", "c  connect", "t  tools", "x  remove", "Esc  done")
+        Editing.EvalList -> Hints("↑↓  choose a suite", "r  run it on the chat model", "e  open your suites folder", "Esc  back")
+        Editing.McpJson -> Hints("↑↓  scroll", "e  edit in your editor", "r  reload", "Esc  back")
         is Editing.McpTools -> Hints("↑↓  move", "Space  asks / allowed / hidden", "Esc  back")
         Editing.ConfirmReset -> Hints("y  reset all", "any other key  keep")
         is Editing.ConfirmClear -> storageAreas(app.config).firstOrNull { it.id == mode.areaId }?.let { if (it.prunable) Hints("y  clear what is older than $PRUNE_DAYS days", "a  clear everything", "any other key  keep") else Hints("y  clear it", "any other key  keep") } ?: Hints("any other key  back")
@@ -1008,11 +1027,14 @@ fun SettingsScreen(app: AppContext) {
                 val rows = mcpRows(app.config)
                 val row = picker.selected(rows) { it.label }
                 fun save(servers: List<com.arcana.brain.core.mcp.McpServerConfig>, what: String) { changed(app.config.copy(mcpServers = servers), what) }
-                fun add() { field.set(""); editing = Editing.Typing(settings.first { it.editor === Editor.McpServers }, Editor.Text { c, v -> c.copy(mcpServers = c.mcpServers + com.arcana.brain.core.mcp.McpSetup.parse(v, c.mcpServers)) }) }
+                fun add() { field.set(""); editing = Editing.Typing(Setting(Group.Tools, "Add an MCP server", "Type one line, then Enter:\n  name command arguments…      a program to start, for example:  files npx -y @modelcontextprotocol/server-filesystem ~/Projects\n  name https://address         a server on the web, for example:  deepwiki https://mcp.deepwiki.com/mcp\nKeys (headers), environment variables and the allow lists are written in mcp.json: press v to see it, e to edit it.", { "" }), Editor.Text { c, v -> c.copy(mcpServers = c.mcpServers + com.arcana.brain.core.mcp.McpSetup.parse(v, c.mcpServers)) }) }
                 when {
                     picker.handle(key, rows) { it.label } -> true
                     key == Key.Escape -> { editing = null; true }
                     key.char == 'a' -> { add(); true }
+                    key.char == 'v' -> { app.reloadMcp(); mcpJson.showTop(); editing = Editing.McpJson; true }
+                    key.char == 'e' -> { notice = if (app.openMcpFile()) Notice("mcp.json is open in your editor. Save it, then press r here to load it.") else Notice("Could not start an editor. Open ${tilde(app.mcpFile.toString())} yourself, then press r.", isError = true); true }
+                    key.char == 'r' -> { val p = app.reloadMcp(); mcpTick++; notice = if (p == null) Notice("Loaded ${app.config.mcpServers.size} server(s) from mcp.json") else Notice("mcp.json: $p. The servers are unchanged.", isError = true); true }
                     key.char == 'c' -> {
                         val servers = app.config.mcpServers; val web = app.config.toolWeb
                         notice = Notice("Connecting to ${servers.count { it.enabled }} server(s)…")
@@ -1034,6 +1056,46 @@ fun SettingsScreen(app: AppContext) {
                     row?.server != null && (key.char == 'x' || key == Key.Delete || key == Key.Backspace) -> { save(app.config.mcpServers.filter { it.name != row.server.name }, "MCP servers"); notice = Notice("Removed ${row.server.name}"); true }
                     else -> false
                 }
+            }
+            Editing.EvalList -> {
+                val infos = com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config))
+                val row = picker.selected(infos) { it.name }
+                when {
+                    picker.handle(key, infos) { it.name } -> true
+                    key == Key.Escape -> { editing = null; true }
+                    key.char == 'e' -> {
+                        val root = vaultRoot(app.config)
+                        notice = if (root == null) Notice("Choose a vault first (Settings → Vault).", isError = true) else {
+                            val dir = com.arcana.brain.core.eval.EvalCatalog.userFolder(root); runCatching { Files.createDirectories(dir) }
+                            if (com.arcana.brain.app.SystemOpen.open(dir.toString())) Notice("Your suites go in ${tilde(dir.toString())} as <name>.json") else Notice("Put your suites in ${tilde(dir.toString())} as <name>.json", isError = true)
+                        }
+                        true
+                    }
+                    key.char == 'r' && row != null -> {
+                        val info = row
+                        val root = vaultRoot(app.config)
+                        when {
+                            app.evalProgress != null -> notice = Notice("An eval is already running: ${app.evalProgress}", isError = true)
+                            info.error != null || info.cases.isEmpty() -> notice = Notice("${info.name} cannot be run: ${info.error ?: "it has no cases"}", isError = true)
+                            else -> {
+                                notice = Notice("Running ${info.name}: it goes on in the background; Chat and the other screens stay usable.")
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    val result = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(info.name, root).let { app.runEval(it, null, root) } }
+                                    evalTick++
+                                    notice = result.fold({ Notice(com.arcana.brain.core.eval.EvalCatalog.summary(it.run, it.before), isError = it.run.passed < it.run.results.size) }, { Notice("The run failed: ${it.message}", isError = true) })
+                                }
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            Editing.McpJson -> when {
+                key == Key.Escape -> { editing = Editing.McpList; true }
+                key.char == 'e' -> { notice = if (app.openMcpFile()) Notice("mcp.json is open in your editor. Save it, then press r to load it.") else Notice("Could not start an editor. Open ${tilde(app.mcpFile.toString())} yourself, then press r.", isError = true); true }
+                key.char == 'r' -> { val p = app.reloadMcp(); mcpTick++; notice = if (p == null) Notice("Loaded ${app.config.mcpServers.size} server(s) from mcp.json") else Notice("mcp.json: $p. The servers are unchanged.", isError = true); true }
+                else -> mcpJson.handle(key, letters = false)
             }
             is Editing.McpTools -> {
                 val server = app.config.mcpServers.firstOrNull { it.name == mode.server }
@@ -1115,6 +1177,15 @@ fun SettingsScreen(app: AppContext) {
                         VGap()
                         ThemeSwatches(Themes.byId(app.config.theme))
                     }
+                    // under the rows of Evals, and under the MCP rows of Tools, an overview when the window has room for it
+                    if (group == Group.Evals && roomFor(10, 14 + inGroup.size)) {
+                        VGap()
+                        EvalOverview(remember(evalTick, app.evalProgress, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }, app.evalProgress)
+                    }
+                    if (group == Group.Tools && selected?.label?.startsWith("MCP") == true && roomFor(9, 36)) {
+                        VGap()
+                        McpOverview(app)
+                    }
                     NoticeLine(notice)
                 }
                 if (group == Group.Tabs) {
@@ -1179,6 +1250,32 @@ fun SettingsScreen(app: AppContext) {
                         iconColor = { r -> if (r.server == null) Palette.Cta else if (r.problem) Palette.Orange else if (r.server.enabled) Palette.Green else Palette.Muted },
                         meta = { it.meta },
                     )
+                    NoticeLine(notice)
+                }
+                // what is known of the highlighted server, when the window has room for it
+                if (roomFor(11, 12 + rows.size)) McpDetails(app, picker.selected(rows) { it.label }?.server, all.sumOf { it.tokens })
+            }
+            Editing.EvalList -> {
+                val infos = remember(evalTick, app.evalProgress, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }
+                ScreenHeader("Settings › Eval suites and runs", app.evalProgress?.let { "⠴ running $it" } ?: "Fixed questions scored by code; ● every case passed, ◐ some failed, ○ not run yet. r runs the highlighted suite on ${app.config.model}.")
+                VGap()
+                Panel("Suites") {
+                    Picker(
+                        infos, picker, label = { it.name }, rows = bodyRows(extra = 14),
+                        icon = { suiteMark(it) }, iconColor = { suiteColor(it) },
+                        meta = { i -> (if (i.error != null) "cannot be read" else "${i.cases.size} cases · ${suiteNeeds(i)}") + " · " + (i.last?.let { r -> "${r.passed}/${r.results.size} · ${"%.2f".format(java.util.Locale.ROOT, r.score)}" } ?: "never run") },
+                    )
+                    NoticeLine(notice)
+                }
+                EvalDetails(picker.selected(infos) { it.name })
+            }
+            Editing.McpJson -> {
+                @Suppress("UNUSED_VARIABLE") val redraw = mcpTick
+                ScreenHeader("Settings › MCP servers › mcp.json", tilde(app.mcpFile.toString()) + " · the one place of the servers; other tools use the same format")
+                VGap()
+                Panel("mcp.json") {
+                    val lines = app.mcpFileText().trimEnd().lines().map { Line(it, Palette.Text) }
+                    ScrollView(lines, outputRows(fixed = 4, notice = notice), mcpJson)
                     NoticeLine(notice)
                 }
             }

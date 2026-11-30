@@ -39,7 +39,7 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 
 ## Design
 
-**Config.** `mcpServers` in `config.json`: a list of `{name, command, args, env, enabled, allow}`. Settings → Tools gets one *MCP servers* page (essentials only: name, command, on/off; the allow list and environment under *advanced*, as in the settings rules). A server's `env` values that look like secrets are kept like the search key is today.
+**Config.** *(built as `mcp.json` on 2026-11-30: a file beside `config.json` in the format other tools use, the single place of the servers, edited in Settings or by hand.)* Originally: `mcpServers` in `config.json`, a list of `{name, command, args, env, enabled, allow}`. Settings → Tools gets one *MCP servers* page (essentials only: name, command, on/off; the allow list and environment under *advanced*, as in the settings rules). A server's `env` values that look like secrets are kept like the search key is today.
 
 **Tool names.** `mcp__server__tool` (changed from `server__tool` on 2026-11-30 so a tool is recognisable as MCP everywhere; shown as `server › tool (MCP)` on screens), cut to the length the models accept; clashes with built-in names are refused (the built-in wins and the clash is shown in the page).
 

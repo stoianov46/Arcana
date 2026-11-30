@@ -79,7 +79,7 @@ Usage:
     /** `--mcp`: starts each enabled server of the settings, lists its tools, stops them: a way to test a server before the chat uses it. */
     private fun mcp(store: ConfigStore, out: (String) -> Unit): Int {
         val servers = store.load().mcpServers
-        if (servers.isEmpty()) { out("No MCP servers are set up. Add them to config.json under \"mcpServers\": [{\"name\": \"files\", \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/some/folder\"]}]."); return 1 }
+        if (servers.isEmpty()) { out("No MCP servers are set up. Add them in Settings → Tools → MCP servers, or in mcp.json beside config.json: {\"mcpServers\": {\"files\": {\"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/some/folder\"]}}}."); return 1 }
         val registry = com.arcana.brain.core.mcp.McpRegistry()
         try {
             registry.tools(servers, web = store.load().toolWeb)

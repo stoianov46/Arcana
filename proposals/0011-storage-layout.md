@@ -47,6 +47,7 @@ A first (phases 0 to 3, each safe on its own), then B (phase 4), with C as the o
 ```
 ~/.config/arcana/                config: small, safe to sync
   config.json                    settings, "version": N, no secrets
+  mcp.json                0600   the MCP servers (built 2026-11-30, see proposal 0009; may hold keys until `${secret:…}` exists)
   secrets.json            0600   search keys, Ollama key, MCP headers and env values
   ARCANA.md  skills/             the user's own memory and skills for every vault
 ~/.local/share/arcana/           data: the user's history, worth backing up
