@@ -1,6 +1,6 @@
 # 0009 · MCP client
 
-**Status:** accepted; phases 1 and 2 built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this); phases 3 to 6 not started.
+**Status:** accepted; phases 1, 2 and 6 (HTTP) built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this); phases 3 to 5 not started.
 
 ## Problem
 
@@ -60,7 +60,7 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 3. **Settings and `/mcp`** *(not started; servers are edited in config.json and tested with `arcana --mcp`)*. The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
 4. **Real servers.** A filesystem server limited to one folder, then one outside the file world (a browser or database one); judged with the evals of proposal 0010 (does the model use them, and right).
 5. **Optional: Arcana as an MCP server.** Expose `search_vault` and `read_note` (read-only) so other programs can use the second brain. Its own decision; it must respect the same allowed-folders rules.
-6. **Optional: HTTP transport.** Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
+6. **HTTP transport** *(built 2026-11-30; a server on another computer needs the web switch, a local one does not; no OAuth, only fixed `headers`)*. Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
 
 Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-module.md`), the Guide, the Changelog, the vault reference notes and `ARCANA.md`, and removes the "MCP skipped" lines from `roadmap.md`, `plan-next.md` (R10) and `tools-and-agent.md`.
 

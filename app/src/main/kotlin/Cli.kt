@@ -64,7 +64,7 @@ Usage:
         if (servers.isEmpty()) { out("No MCP servers are set up. Add them to config.json under \"mcpServers\": [{\"name\": \"files\", \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/some/folder\"]}]."); return 1 }
         val registry = com.arcana.brain.core.mcp.McpRegistry()
         try {
-            registry.tools(servers)
+            registry.tools(servers, web = store.load().toolWeb)
             var failed = false
             registry.status(servers).forEach { s ->
                 out(if (!s.enabled) "${s.name}: switched off" else if (s.error != null) "${s.name}: FAILED: ${s.error}".also { failed = true } else "${s.name}: ${s.info.ifEmpty { "ok" }}, ${s.tools.size} tools")

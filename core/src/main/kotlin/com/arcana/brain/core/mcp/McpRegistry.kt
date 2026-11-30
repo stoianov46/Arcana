@@ -15,14 +15,19 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
     /** What each server said last: its tools, or why it is not working (for `arcana --mcp` and the settings page). */
     data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String)
 
-    @Synchronized fun tools(configs: List<McpServerConfig>, taken: Set<String> = emptySet()): List<ToolSpec> {
+    /** [web]: *Settings → Tools → Web pages* is on; a server on another computer is not used without it (a call to it sends data out). */
+    @Synchronized fun tools(configs: List<McpServerConfig>, taken: Set<String> = emptySet(), web: Boolean = true): List<ToolSpec> {
         val names = configs.map { it.name }.toSet()
         entries.keys.filter { it !in names }.toList().forEach { entries.remove(it)?.client?.close() }
-        return configs.filter { it.enabled && it.name.isNotBlank() && it.command.isNotBlank() }.flatMap { entryFor(it, taken).specs }
+        return configs.filter { it.enabled && it.name.isNotBlank() && (it.command.isNotBlank() || it.remote) }.flatMap { entryFor(it, taken, web).specs }
     }
 
-    private fun entryFor(config: McpServerConfig, taken: Set<String>): Entry {
+    private fun entryFor(config: McpServerConfig, taken: Set<String>, web: Boolean): Entry {
         val old = entries[config.name]
+        if (config.remote && !config.local && !web) { // not started, and not remembered as a failure: turning the web on makes it work at once
+            old?.client?.close(); entries[config.name] = Entry(config, null, emptyList(), "${config.url} is on another computer: turn on Settings → Tools → Web pages to use it", 0L)
+            return entries.getValue(config.name)
+        }
         if (old != null && old.config == config) {
             if (old.client?.alive == true) return old
             if (old.client == null && System.currentTimeMillis() - old.at < retryMillis) return old // failed a moment ago: not again yet

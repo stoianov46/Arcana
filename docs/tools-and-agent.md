@@ -295,8 +295,11 @@ Tools of programs the user adds. They are listed in `config.json` (`mcpServers`;
 
 ```json
 "mcpServers": [{"name": "files", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/some/folder"],
-                "env": {}, "enabled": true, "allow": ["read_text_file"], "off": ["move_file"]}]
+                "env": {}, "enabled": true, "allow": ["read_text_file"], "off": ["move_file"]},
+               {"name": "docs", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer …"}}]
 ```
+
+A server is either started (`command`, `args`, `env`) or reached over HTTP (`url`, `headers` for a key; "streamable HTTP": each message is a POST, the answer is JSON or an event stream, the session id is kept and ended on close). A server on another computer is used only while *Settings → Tools → Web pages* is on (a call sends data out; the Status says so); one on this computer (`localhost`, `127.0.0.1`) needs no switch. Approval, untrusted results and the allow list are the same for both.
 
 - `McpClient`: one server over stdio (newline-delimited JSON-RPC): `initialize`, `tools/list`, `tools/call` only. Time-outs on every request (15 s to start and list, 60 s per call), a dying server fails what waits, the server's stderr goes to `~/.config/arcana/logs/mcp-<name>.log`, a request the server makes of us is answered "not supported" (`ping` excepted). Text content only: other kinds are named (`[image content left out…]`); a result is cut at 20,000 characters with the usual `… (cut after …)` line; `isError` becomes an `Error:` result.
 - `McpTools.wrap`: each tool is a `ToolSpec` named `server__tool` (safe characters, at most 64), risk **`ToolRisk.Outside`**, its schema checked by `ToolArgs` before the server is bothered. A tool in `off` is not offered; a name a built-in or chat tool already has is left out (the built-in wins). Plan mode offers none (they are not `Read`).
@@ -334,4 +337,4 @@ Tools of programs the user adds. They are listed in `config.json` (`mcpServers`;
 - A Skills screen (list with problems, open the entry note, create from a template); skill-level `needs` checks (warn when a needed tool is off).
 
 - More search backends; cookies/uploads for `http_request` (only behind the same gate and preview).
-- MCP: phases 1 and 2 of proposal 0009 are built (see "MCP servers" above); the settings page, `/mcp`, the HTTP transport and Arcana as a server are not. Per-folder read/write rights; tools in AI notes.
+- MCP: phases 1, 2 and 6 (HTTP) of proposal 0009 are built (see "MCP servers" above); the settings page, `/mcp` and Arcana as a server are not. Per-folder read/write rights; tools in AI notes.
