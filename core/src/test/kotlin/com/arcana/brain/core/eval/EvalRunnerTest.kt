@@ -57,6 +57,16 @@ class EvalRunnerTest {
         assertTrue(allowed.passed, allowed.detail)
     }
 
+    @Test fun aReasoningModelGetsItsThoughtsBackWithItsToolCalls_andAnEmptyAnswerSaysWhy() {
+        val seen = ArrayList<List<com.arcana.brain.core.ChatMessage>>()
+        var round = 0
+        val model = EvalModel { messages, _ -> seen += messages.toList(); if (round++ == 0) EvalReply("", listOf(call("list_notes")), "thought 9 characters", "my plan: list") else EvalReply("", note = "thought 0 characters and stopped: stop") }
+        val result = EvalRunner.tools(EvalCase("think", EvalLevel.TOOLS, "list", fixture, EvalExpect(answerContains = listOf("Kotlin"))), model)
+        assertEquals("my plan: list", seen[1].last { it.toolCalls.isNotEmpty() }.thinking, "the second request carries the thoughts of the first round")
+        assertFalse(result.passed)
+        assertTrue("answer: \"\"" in result.detail && "calls: list_notes" in result.detail && "the model thought 0 characters and stopped: stop" in result.detail, result.detail)
+    }
+
     @Test fun aModelThatNeverStopsFailsOnTheRoundLimit() {
         val case = EvalCase("loop", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 3))
         val result = EvalRunner.tools(case, scripted(EvalReply("", listOf(call("search_vault", "query" to "a")))))

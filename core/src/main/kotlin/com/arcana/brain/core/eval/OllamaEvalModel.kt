@@ -12,7 +12,8 @@ class OllamaEvalModel(private val client: OllamaClient) : EvalModel {
     override fun chat(messages: List<ChatMessage>, tools: JsonArray): EvalReply = runBlocking {
         val text = StringBuilder()
         val calls = mutableListOf<ToolCall>()
-        client.chat(messages, tools = tools).collect { chunk -> text.append(chunk.content); calls += chunk.toolCalls }
-        EvalReply(text.toString(), calls)
+        val thoughts = StringBuilder(); var reason = ""
+        client.chat(messages, tools = tools).collect { chunk -> text.append(chunk.content); thoughts.append(chunk.thinking); calls += chunk.toolCalls; if (chunk.doneReason.isNotEmpty()) reason = chunk.doneReason }
+        EvalReply(text.toString(), calls, "thought ${thoughts.length} characters and stopped: ${reason.ifEmpty { "(no reason)" }}", thoughts.toString())
     }
 }

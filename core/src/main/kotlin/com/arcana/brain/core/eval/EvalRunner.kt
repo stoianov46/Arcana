@@ -21,7 +21,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /** What the model said in one round: its text and the tools it asked for. */
-data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList())
+data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "")
 
 /** The model an eval talks to; a test gives a scripted one, the app gives Ollama ([OllamaEvalModel]). */
 fun interface EvalModel {
@@ -110,13 +110,15 @@ object EvalRunner {
             val messages = mutableListOf(ChatMessage.system("You are a research assistant." + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
             val calls = mutableListOf<RecordedCall>()
             var answer = ""
+            var lastNote = ""
             var rounds = 0
             while (true) {
                 if (rounds >= case.expect.maxRounds) return (false to "more than ${case.expect.maxRounds} rounds") to 0.0
                 rounds++
                 val reply = model.chat(messages, box.definitions())
+                lastNote = reply.note
                 if (reply.calls.isEmpty()) { answer = reply.content; break }
-                messages += ChatMessage.assistantCalls(reply.content, reply.calls)
+                messages += ChatMessage.assistantCalls(reply.content, reply.calls, thinking = reply.thinking)
                 for (call in reply.calls) {
                     val spec = box.find(call.name)
                     val result: String
@@ -130,7 +132,7 @@ object EvalRunner {
                     messages += ChatMessage.toolResult(call.name, result)
                 }
             }
-            val checked = score(case.expect, calls, answer, dir, rounds)
+            val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank() && lastNote.isNotEmpty()) r.first to "${r.second} (the model ${lastNote})" else r }
             if (case.level != EvalLevel.ANSWER) return checked to (if (checked.first) 1.0 else 0.0)
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here)
             val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, calls.joinToString("\n") { it.result }, it) } ?: return (false to "an answer case needs a judge model") to 0.0
@@ -154,6 +156,7 @@ object EvalRunner {
             else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
         }
         expect.answerContains.filter { !answer.contains(it, ignoreCase = true) }.forEach { problems += "answer lacks \"$it\"" }
+        if (problems.isNotEmpty()) problems += "calls: ${calls.joinToString { it.name + if (it.failed) "(failed)" else if (it.approved == false) "(declined)" else "" }.ifEmpty { "none" }}; answer: \"${answer.replace(Regex("\\s+"), " ").take(120)}\""
         return if (problems.isEmpty()) true to "ok in $rounds round${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}" else false to problems.joinToString("; ")
     }
 
