@@ -1,6 +1,6 @@
 # 0009 · MCP client
 
-**Status:** accepted; phases 1, 2 and 6 (HTTP) built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this); phases 3 to 5 not started.
+**Status:** accepted; all phases built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this), except OAuth for HTTP servers. Not yet judged against real third-party servers with the evals (phase 4).
 
 ## Problem
 
@@ -57,9 +57,9 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 
 1. **Client and echo** *(built 2026-11-30)*. `McpClient` (initialize, `tools/list`, `tools/call`, timeouts, kill on exit) against a tiny fake server in the tests. No UI. Tested: protocol errors, a server that never answers, a server that dies mid-call, oversized results.
 2. **Tools in the loop** *(built 2026-11-30)*. `McpTools` wrapping, `ToolRisk.Outside`, approval text with the server's claim, plan mode, result marking, name clashes. Tested with the fake server through `ToolBox` and the real tool loop (`ChatToolsTest` style): the approval is asked, a refusal gives the model a refusal, a prompt-injection result is marked.
-3. **Settings and `/mcp`** *(not started; servers are edited in config.json and tested with `arcana --mcp`)*. The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
+3. **Settings and `/mcp`** *(built 2026-11-30: *Settings → Tools → MCP servers* with add, on/off, remove, connect and per-tool asks / allowed / hidden; `/mcp` and `/mcp connect` in Chat; `arcana --mcp`)*. The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
 4. **Real servers.** A filesystem server limited to one folder, then one outside the file world (a browser or database one); judged with the evals of proposal 0010 (does the model use them, and right).
-5. **Optional: Arcana as an MCP server.** Expose `search_vault` and `read_note` (read-only) so other programs can use the second brain. Its own decision; it must respect the same allowed-folders rules.
+5. **Arcana as an MCP server** *(built 2026-11-30: `arcana --mcp-serve`, read-only, four tools, the vault only)*. Expose `search_vault` and `read_note` (read-only) so other programs can use the second brain. Its own decision; it must respect the same allowed-folders rules.
 6. **HTTP transport** *(built 2026-11-30; a server on another computer needs the web switch, a local one does not; no OAuth, only fixed `headers`)*. Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
 
 Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-module.md`), the Guide, the Changelog, the vault reference notes and `ARCANA.md`, and removes the "MCP skipped" lines from `roadmap.md`, `plan-next.md` (R10) and `tools-and-agent.md`.
@@ -67,7 +67,8 @@ Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-mod
 ## What was built differs from the plan
 
 - Own client (no SDK): about 150 lines for `initialize`, `tools/list`, `tools/call`.
-- The *Test connection* action is `arcana --mcp`; the Settings page and `/mcp` come with phase 3.
+- The *Test connection* action is `c` on the Settings page, `/mcp connect` and `arcana --mcp`.
+- HTTP servers take a fixed `headers` map (a bearer key); there is no OAuth flow (browser sign-in, token storage and refresh): a server that needs it cannot be used yet.
 - Tests use a fake server run as a child process (`FakeMcpServer`) through the real client, the real toolbox and the real approval rule; the real tool loop of the chat session (`ChatSession`) is not driven by a test. Not tried yet against a real third-party server.
 - A result from an outside tool also makes the turn "tainted" (changes and commands ask even in Auto mode), as a web page does.
 - The registry starts a server when a message builds its tools, on the thread that builds them (up to 15 s for a slow start, once; a failed start is not retried for 60 s).

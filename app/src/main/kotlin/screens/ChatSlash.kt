@@ -131,6 +131,8 @@ internal val SlashCommands = listOf(
     SlashItem("/memory", "Open ARCANA.md, your standing instructions", false, usage = "e.g. /memory check   (finds repeated lines and dead note paths, asks before removing)"),
     SlashItem("/skills", "Your skills: what each does and how to use it (/skills on, /skills off)", false),
     SlashItem("/reindex", "Build or refresh the semantic search index of your vault (Settings → Search → Embedding model (for meaning))", false),
+    SlashItem("/mcp", "MCP servers: which are connected and how many tools each offers (/mcp connect starts them; Settings → Tools → MCP servers sets them up)", false, usage = "/mcp   or   /mcp connect"),
+    SlashItem("/eval", "Evals: run a fixed suite against the current model and compare with the last run (/eval lists the suites; /eval tools-core, /eval answers retrieval|tools|answer)", false, usage = "/eval   or   /eval tools-core   or   /eval answers answer"),
     SlashItem("/helpers", "All helper models on or off: Oracul, judge, flow, specialists, router (toggle). Off = only the chat model works", false),
     SlashItem("/roles", "Skill roles on or off: the worker, planner and reviewer a skill uses (toggle)", false),
     SlashItem("/flow", "Flow: every message goes analyst, planner, worker, reviewer, controller (toggle)", false, usage = "e.g. /flow careful   or   /flow off   (without a name it switches)"),
@@ -167,6 +169,7 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/context" -> if (config.contextPane) "PANE" to Palette.Green else null
+    "/mcp" -> if (config.mcpServers.isEmpty()) null else "${config.mcpServers.count { it.enabled }} ON" to Palette.Green
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/roles" -> if (config.skillRolesEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/flow" -> if (config.flow == Flow.OFF) "OFF" to Palette.Dim else config.flow.uppercase() to Palette.Green
@@ -218,6 +221,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/goal [text]" to "keep working until a checker says done",
         "/helpers, /roles" to "helper models, skill roles on or off",
         "/skills" to "list your skills (/skills on, /skills off)",
+        "/mcp" to "MCP servers: status, connect",
+        "/eval [suite]" to "run an eval suite on this model",
         "/reindex" to "build or refresh the semantic search index",
     )),
     com.arcana.brain.app.navigation.KeySection("The message field", listOf(

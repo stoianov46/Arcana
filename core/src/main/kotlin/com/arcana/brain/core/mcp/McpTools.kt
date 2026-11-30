@@ -17,8 +17,7 @@ object McpTools {
     fun specName(server: String, tool: String): String = "${clean(server)}__${clean(tool)}".take(64)
 
     /** The tools of [client] that are not switched off ([McpServerConfig.off]) and whose names are free ([taken] are the built-in names; the built-in wins). */
-    fun wrap(client: McpClient, tools: List<McpTool>, taken: Set<String> = emptySet()): List<ToolSpec> {
-        val server = client.config
+    fun wrap(client: McpClient, tools: List<McpTool>, taken: Set<String> = emptySet(), server: McpServerConfig = client.config): List<ToolSpec> {
         return tools.filter { it.name !in server.off }.map { it to specName(server.name, it.name) }.filter { it.second !in taken }.map { (tool, name) ->
             val schema = if (tool.inputSchema["properties"] is JsonObject) tool.inputSchema else buildJsonObject { put("type", "object"); put("properties", JsonObject(emptyMap())) }
             ToolSpec(

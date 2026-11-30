@@ -8,12 +8,12 @@ import java.nio.file.Path
  * failed to start is not tried again for [RETRY_MILLIS]), and stopped when Arcana quits. [tools] is what a toolbox adds to its own list.
  */
 class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS) {
-    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long)
+    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long, val listed: List<McpTool> = emptyList())
 
     private val entries = LinkedHashMap<String, Entry>()
 
     /** What each server said last: its tools, or why it is not working (for `arcana --mcp` and the settings page). */
-    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String)
+    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String, val listed: List<McpTool> = emptyList())
 
     /** [web]: *Settings → Tools → Web pages* is on; a server on another computer is not used without it (a call to it sends data out). */
     @Synchronized fun tools(configs: List<McpServerConfig>, taken: Set<String> = emptySet(), web: Boolean = true): List<ToolSpec> {
@@ -24,6 +24,11 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
 
     private fun entryFor(config: McpServerConfig, taken: Set<String>, web: Boolean): Entry {
         val old = entries[config.name]
+        // only the allow / off lists changed: the server stays, its tools are wrapped again
+        if (old != null && old.config != config && old.config.sameLaunch(config) && old.client?.alive == true) {
+            entries[config.name] = Entry(config, old.client, McpTools.wrap(old.client, old.listed, taken, config), null, old.at, old.listed)
+            return entries.getValue(config.name)
+        }
         if (config.remote && !config.local && !web) { // not started, and not remembered as a failure: turning the web on makes it work at once
             old?.client?.close(); entries[config.name] = Entry(config, null, emptyList(), "${config.url} is on another computer: turn on Settings → Tools → Web pages to use it", 0L)
             return entries.getValue(config.name)
@@ -42,7 +47,8 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, callMillis)
         return try {
             client.start()
-            Entry(config, client, McpTools.wrap(client, client.listTools(), taken), null, System.currentTimeMillis())
+            val listed = client.listTools()
+            Entry(config, client, McpTools.wrap(client, listed, taken), null, System.currentTimeMillis(), listed)
         } catch (e: Exception) {
             client.close()
             Entry(config, null, emptyList(), e.message ?: e.javaClass.simpleName, System.currentTimeMillis())
@@ -50,8 +56,8 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
     }
 
     @Synchronized fun status(configs: List<McpServerConfig>): List<Status> = configs.map { c ->
-        val e = if (c.enabled) entries[c.name]?.takeIf { it.config == c } else null
-        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty())
+        val e = if (c.enabled) entries[c.name]?.takeIf { it.config.sameLaunch(c) } else null
+        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty())
     }
 
     @Synchronized fun stopAll() { entries.values.forEach { it.client?.close() }; entries.clear() }

@@ -48,6 +48,9 @@ data class McpServerConfig(
     /** Tools switched off: not offered to the model at all (a long list hurts small models). */
     val off: List<String> = emptyList(),
 ) {
+    /** The same program or address started the same way: what [allow], [off] and [enabled] change does not need the server restarted. */
+    fun sameLaunch(other: McpServerConfig): Boolean = command == other.command && args == other.args && env == other.env && url == other.url && headers == other.headers
+
     /** What runs or answers, as the approval dialog shows it: the command line, or the address. */
     val commandLine: String get() = if (url.isNotBlank()) url else (listOf(command) + args).joinToString(" ")
 
@@ -166,7 +169,7 @@ internal class StdioTransport(private val config: McpServerConfig, private val l
         val builder = ProcessBuilder(listOf(config.command) + config.args)
         builder.environment().putAll(config.env)
         if (logFile != null) { logFile.toAbsolutePath().parent?.let { runCatching { Files.createDirectories(it) } }; builder.redirectError(ProcessBuilder.Redirect.appendTo(logFile.toFile())) } else builder.redirectError(ProcessBuilder.Redirect.DISCARD)
-        val p = try { builder.start() } catch (e: Exception) { throw McpException("cannot start ${config.command}: ${e.message}") }
+        val p = try { builder.start() } catch (e: Exception) { throw McpException("cannot start ${config.command}: ${(e.message ?: "").substringAfterLast(", ").lineSequence().first()}") }
         process = p
         writer = BufferedWriter(OutputStreamWriter(p.outputStream, Charsets.UTF_8))
         Thread({ read(BufferedReader(InputStreamReader(p.inputStream, Charsets.UTF_8))) }, "mcp-${config.name}").apply { isDaemon = true }.start()

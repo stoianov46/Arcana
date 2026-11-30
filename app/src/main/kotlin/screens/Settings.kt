@@ -64,6 +64,8 @@ internal sealed interface Editor {
     data object Theme : Editor
     /** Enter asks to clear the files of one [com.arcana.brain.core.Storage] area. */
     class Clear(val area: String) : Editor
+    /** The list of MCP servers: switch on or off, add, remove, connect, and set each tool (asks / allowed / hidden). */
+    data object McpServers : Editor
 }
 
 private class Setting(
@@ -392,6 +394,12 @@ private val declared: List<Setting> = listOf(
         value = { it.toolFolders.ifBlank { "(none)" } },
         editor = Editor.Folders("Allowed folders", "Where the model may read and write besides the vault: add folders, remove them", { it.toolFolders }, { c, v -> c.copy(toolFolders = v.trim().trim(';')) }, check = { _, raw -> if (Files.isDirectory(AppContext.expandHome(raw))) "allowed" else "⚠ no such folder" }),
     ),
+    Setting(
+        Group.Tools, "MCP servers",
+        "Programs or web addresses that offer extra tools to the model (MCP). Each tool asks every time, with the server\'s exact command shown, unless you set it to allowed; hidden tools are not offered. What a tool returns is treated as untrusted text. A server on another computer needs Web pages on. Arcana does not sandbox a server: it runs with your rights. In the list: a adds (type name command arguments…  or  name https://address), c connects, t sets each tool, x removes.",
+        value = { mcpSummary(it) },
+        editor = Editor.McpServers,
+    ),
     toggle(Group.Tools, "Shell commands", "Lets the model ask to run commands on this computer (build, test, git…). Every command still waits for your y / n, except harmless ones like git status; Plan mode never offers it. Commands run with your own rights and are NOT limited to the folders above, so read each one before you press y. Off by default.", { it.toolShell }, { c, v -> c.copy(toolShell = v) }),
     toggle(Group.Tools, "Run commands without asking", "On: shell commands run at once, without your y / n (the Chat status bar shows a red ▶ auto-run). Commands Arcana never runs (sudo, rm -rf /, formatting a disk…) are still refused. Needs Shell commands on. Use it for a trusted project and turn it off again.", { it.toolAutoShell }, { c, v -> c.copy(toolAutoShell = v) }),
     choice(Group.Tools, "Calls written as text", "Small models sometimes write a tool call as text (fetch_url(url=\"…\")) instead of making it, and then nothing happens. Auto runs such a call as a real one (it still asks first when it is a change, a command or a web address). Ask shows the call and waits for your y. Off leaves it as text.", listOf("auto" to "Auto", "ask" to "Ask", "off" to "Off"), { it.textCalls }, { c, v -> c.copy(textCalls = v) }),
@@ -513,6 +521,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
     Group.Tools to listOf(
         "Steps" to listOf("Tools in Chat", "Mode", "Finish open todos", "At the step limit", "Steps per question"),
         "Files and shell" to listOf("Working folder", "Allowed folders", "Read without asking", "Shell commands", "Run commands without asking"),
+        "MCP" to listOf("MCP servers"),
         "Web" to listOf("Search backend", "Search address", "Ollama API key", "Brave API key", "Web pages", "Search and fetch without asking", "Ask after web"),
         "Skills" to listOf("Skills", "Skills folder"),
         "Tool output" to listOf("Calls written as text", "Old tool output", "Remember repeated reads"),
@@ -557,8 +566,32 @@ internal fun placeRows(config: AppConfig, editor: Editor.Folders): List<PlaceRow
     return specials + folders + PlaceRow("", "Add a folder…", PlaceKind.Add, true, "opens the folder browser")
 }
 
+/** The value shown on the MCP servers row. */
+private fun mcpSummary(c: AppConfig): String = if (c.mcpServers.isEmpty()) "(none)" else "${c.mcpServers.size} server${if (c.mcpServers.size == 1) "" else "s"}, ${c.mcpServers.count { it.enabled }} on"
+
+/** One row of the MCP list: a server, or "Add a server…" ([server] null). */
+internal class McpRow(val server: com.arcana.brain.core.mcp.McpServerConfig?, val label: String, val meta: String, val problem: Boolean = false)
+
+/** The rows of the MCP list: each server with what is known of it (the registry does not start anything by being asked), then "Add a server…". */
+internal fun mcpRows(config: AppConfig): List<McpRow> {
+    val status = com.arcana.brain.core.mcp.McpRegistry.shared.status(config.mcpServers).associateBy { it.name }
+    return config.mcpServers.map { s ->
+        val st = status[s.name]
+        val err = st?.error
+        val meta = when {
+            !s.enabled -> "off"
+            err != null -> "⚠ ${err.take(70)}"
+            st?.running == true -> "connected${if (st.info.isNotBlank()) " (${st.info})" else ""} · ${st.listed.size} tools · ${s.commandLine.take(40)}"
+            else -> "not connected yet (c) · ${s.commandLine.take(50)}"
+        }
+        McpRow(s, s.name, meta, st?.error != null && s.enabled)
+    } + McpRow(null, "Add a server…", "name command arguments…   or   name https://address")
+}
+
 /** What the screen is doing with the highlighted setting. */
 private sealed interface Editing {
+    data object McpList : Editing
+    data class McpTools(val server: String) : Editing
     data class Typing(val setting: Setting, val editor: Editor.Text) : Editing
     data class PickModel(val target: Editor.Model, val models: List<String>, val details: Map<String, String> = emptyMap(), val ticked: androidx.compose.runtime.snapshots.SnapshotStateList<String> = androidx.compose.runtime.mutableStateListOf(), val machine: String = "") : Editing
     data object PickTheme : Editing
@@ -759,6 +792,7 @@ fun SettingsScreen(app: AppContext) {
                 ), editor.title, editor.subtitle)
             }
             is Editor.Folders -> { picker.reset(); editing = Editing.EditList(setting, editor) }
+            Editor.McpServers -> { picker.reset(); editing = Editing.McpList }
             Editor.Theme -> {
                 picker.reset()
                 picker.index = Themes.all.indexOfFirst { it.id == app.config.theme }.coerceAtLeast(0)
@@ -871,6 +905,8 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EditList -> Hints("↑↓  move", "Enter / Space  switch on or off · remove · add", "x  remove a folder", "e  edit as text", "Esc  done")
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
+        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "c  connect", "t  tools", "x  remove", "Esc  done")
+        is Editing.McpTools -> Hints("↑↓  move", "Space  asks / allowed / hidden", "Esc  back")
         Editing.ConfirmReset -> Hints("y  reset all", "any other key  keep")
         is Editing.ConfirmClear -> storageAreas(app.config).firstOrNull { it.id == mode.areaId }?.let { if (it.prunable) Hints("y  clear what is older than $PRUNE_DAYS days", "a  clear everything", "any other key  keep") else Hints("y  clear it", "any other key  keep") } ?: Hints("any other key  back")
     }
@@ -962,6 +998,51 @@ fun SettingsScreen(app: AppContext) {
                         true
                     }
                     row != null && row.kind == PlaceKind.Folder && !picker.filtering && (key == Key.Backspace || key == Key.Delete || key.char == 'x') -> { save(withoutEntry(row.token)); true }
+                    else -> false
+                }
+            }
+            Editing.McpList -> {
+                val rows = mcpRows(app.config)
+                val row = picker.selected(rows) { it.label }
+                fun save(servers: List<com.arcana.brain.core.mcp.McpServerConfig>, what: String) { changed(app.config.copy(mcpServers = servers), what) }
+                fun add() { field.set(""); editing = Editing.Typing(settings.first { it.editor === Editor.McpServers }, Editor.Text { c, v -> c.copy(mcpServers = c.mcpServers + com.arcana.brain.core.mcp.McpSetup.parse(v, c.mcpServers)) }) }
+                when {
+                    picker.handle(key, rows) { it.label } -> true
+                    key == Key.Escape -> { editing = null; true }
+                    key.char == 'a' -> { add(); true }
+                    key.char == 'c' -> {
+                        val servers = app.config.mcpServers; val web = app.config.toolWeb
+                        notice = Notice("Connecting to ${servers.count { it.enabled }} server(s)…")
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { com.arcana.brain.core.mcp.McpRegistry.shared.tools(servers, web = web) }
+                            val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers)
+                            notice = Notice(if (st.none { it.enabled }) "No server is on." else st.filter { it.enabled }.joinToString("; ") { "${it.name}: " + (it.error?.let { e -> "⚠ $e" } ?: "${it.listed.size} tools") }, isError = st.any { it.enabled && it.error != null })
+                        }
+                        true
+                    }
+                    row != null && row.server == null && (key == Key.Enter || key.char == ' ') -> { add(); true }
+                    row?.server != null && (key == Key.Enter || key.char == ' ') -> { save(app.config.mcpServers.map { if (it.name == row.server.name) it.copy(enabled = !it.enabled) else it }, "MCP server ${row.server.name}"); true }
+                    row?.server != null && key.char == 't' -> {
+                        if (com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(row.server)).single().listed.isEmpty()) notice = Notice("${row.server.name} is not connected: press c first", isError = true)
+                        else { picker.reset(); editing = Editing.McpTools(row.server.name) }
+                        true
+                    }
+                    row?.server != null && (key.char == 'x' || key == Key.Delete || key == Key.Backspace) -> { save(app.config.mcpServers.filter { it.name != row.server.name }, "MCP servers"); notice = Notice("Removed ${row.server.name}"); true }
+                    else -> false
+                }
+            }
+            is Editing.McpTools -> {
+                val server = app.config.mcpServers.firstOrNull { it.name == mode.server }
+                val tools = server?.let { com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(it)).single().listed }.orEmpty()
+                val row = picker.selected(tools) { it.name }
+                when {
+                    picker.handle(key, tools) { it.name } -> true
+                    key == Key.Escape -> { picker.reset(); editing = Editing.McpList; true }
+                    server != null && row != null && (key == Key.Enter || key.char == ' ') -> {
+                        val next = com.arcana.brain.core.mcp.McpSetup.stateOf(server, row.name).next()
+                        changed(app.config.copy(mcpServers = app.config.mcpServers.map { if (it.name == server.name) com.arcana.brain.core.mcp.McpSetup.withState(it, row.name, next) else it }), "${server.name}: ${row.name}")
+                        true
+                    }
                     else -> false
                 }
             }
@@ -1077,6 +1158,35 @@ fun SettingsScreen(app: AppContext) {
                         icon = { when (it.kind) { PlaceKind.Special -> if (it.on) "☑" else "☐"; PlaceKind.Folder -> "▤"; PlaceKind.Add -> "＋" } },
                         iconColor = { if (it.meta.startsWith("⚠")) Palette.Orange else if (it.kind == PlaceKind.Special && !it.on) Palette.Muted else if (it.kind == PlaceKind.Add) Palette.Cta else Palette.Green },
                         meta = { it.meta },
+                    )
+                    NoticeLine(notice)
+                }
+            }
+            Editing.McpList -> {
+                val rows = mcpRows(app.config)
+                ScreenHeader("Settings › MCP servers", "Extra tools from programs or web addresses. Each tool asks every time unless you allow it.")
+                VGap()
+                Panel("Servers") {
+                    Picker(
+                        rows, picker, label = { it.label }, rows = bodyRows(extra = 8),
+                        icon = { r -> if (r.server == null) "＋" else if (r.server.enabled) "☑" else "☐" },
+                        iconColor = { r -> if (r.server == null) Palette.Cta else if (r.problem) Palette.Orange else if (r.server.enabled) Palette.Green else Palette.Muted },
+                        meta = { it.meta },
+                    )
+                    NoticeLine(notice)
+                }
+            }
+            is Editing.McpTools -> {
+                val server = app.config.mcpServers.firstOrNull { it.name == mode.server }
+                val tools = server?.let { com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(it)).single().listed }.orEmpty()
+                ScreenHeader("Settings › MCP servers › ${mode.server}", "Asks: every call waits for your y / n. Allowed: runs without asking. Hidden: not offered to the model.")
+                VGap()
+                Panel("Tools") {
+                    Picker(
+                        tools, picker, label = { it.name }, rows = bodyRows(extra = 8),
+                        icon = { t -> when (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name) }) { com.arcana.brain.core.mcp.McpToolState.Allow -> "▶"; com.arcana.brain.core.mcp.McpToolState.Off -> "☐"; else -> "?" } },
+                        iconColor = { t -> when (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name) }) { com.arcana.brain.core.mcp.McpToolState.Allow -> Palette.Orange; com.arcana.brain.core.mcp.McpToolState.Off -> Palette.Muted; else -> Palette.Green } },
+                        meta = { t -> (server?.let { s -> com.arcana.brain.core.mcp.McpSetup.stateOf(s, t.name).about } ?: "") + (if (t.destructiveHint == true) " · server says: may destroy data" else if (t.readOnlyHint == true) " · server says: only reads" else "") },
                     )
                     NoticeLine(notice)
                 }

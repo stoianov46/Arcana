@@ -436,6 +436,49 @@ fun ChatScreen(app: AppContext) {
         }, error = found.any { it.problems.isNotEmpty() })
     }
 
+    /** `/mcp`: what each server says now (nothing is started by asking); `/mcp connect` starts the enabled ones and reports. */
+    fun mcpCommand(args: String) {
+        val servers = app.config.mcpServers
+        if (servers.isEmpty()) return toast("No MCP servers yet. Add one in Settings → Tools → MCP servers (a program or an address); its tools then join the chat, and every one asks before it runs.")
+        fun report(): String = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).joinToString("; ") { s ->
+            "${s.name}: " + (if (!s.enabled) "off" else s.error?.let { "⚠ $it" } ?: if (s.running) "${s.listed.size} tools" else "not connected (/mcp connect)")
+        }
+        when (args.trim().lowercase()) {
+            "" -> toast(report() + ". Settings → Tools → MCP servers sets them up.", error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
+            "connect" -> {
+                toast("Connecting to ${servers.count { it.enabled }} server(s)…")
+                val web = app.config.toolWeb
+                app.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.arcana.brain.core.mcp.McpRegistry.shared.tools(servers, web = web) }
+                    toast(report(), error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
+                }
+            }
+            else -> toast("/mcp shows the servers; /mcp connect starts them.", error = true)
+        }
+    }
+
+    /** `/eval`: lists the suites; `/eval <suite> [level]` runs one on the current model in the background, saves the run and says how it went against the last one (proposal 0010). */
+    fun evalCommand(args: String) {
+        val vaultRoot = app.openVault().getOrNull()?.root
+        val parts = args.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return toast("Suites: ${com.arcana.brain.core.eval.EvalCatalog.names(vaultRoot).joinToString()}. Run one with /eval <suite> [retrieval|tools|answer]; it uses ${app.config.model} (the judge model of Settings → Helpers judges answers).")
+        val level = parts.getOrNull(1)?.also { if (it !in listOf("retrieval", "tools", "answer")) return toast("The level is retrieval, tools or answer, not \"$it\".", error = true) }
+        val suite = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(parts[0], vaultRoot) }.getOrElse { return toast(it.message ?: "Cannot read the suite.", error = true) }
+        val config = app.config
+        val wantsModel = suite.cases.any { it.level != "retrieval" && (level == null || level == it.level) }
+        toast("Running ${suite.name}${if (wantsModel) " on ${config.model}" else ""}: ${suite.cases.count { level == null || it.level == level }} case(s), this can take a while…")
+        app.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val model = if (wantsModel) com.arcana.brain.core.eval.OllamaEvalModel(app.client) else null
+            val judge = config.judgeModel.takeIf { it.isNotBlank() }?.let { j -> com.arcana.brain.core.eval.OllamaEvalModel(com.arcana.brain.core.OllamaClient { config.copy(model = j) }) } ?: model
+            val results = runCatching { com.arcana.brain.core.eval.EvalRunner.run(suite, model, level, judge, config.embedModel.trim().takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { t -> app.client.embedBlocking(n, t) } to n }, vaultRoot) }.getOrElse { return@launch toast("The run failed: ${it.message}", error = true) }
+            val run = com.arcana.brain.core.eval.EvalRun(suite.name, if (wantsModel) config.model else "none", com.arcana.brain.core.eval.EvalStore.now(), results)
+            val store = com.arcana.brain.core.eval.EvalCatalog.store(vaultRoot)
+            val before = store?.runs(suite.name, run.model)?.lastOrNull()
+            store?.save(run)
+            toast(com.arcana.brain.core.eval.EvalCatalog.summary(run, before) + (if (store == null) "" else ". Saved in .arcana/evals/runs (arcana --eval ${suite.name} --compare in a terminal shows every case)."), error = run.passed < run.results.size)
+        }
+    }
+
     fun skillsCommand(args: String) = when (args.trim().lowercase()) {
         "" -> openSkills()
         "on" -> if (app.config.skillsEnabled) toast("Skills are already on.") else toggleSkills()
@@ -608,7 +651,7 @@ fun ChatScreen(app: AppContext) {
 
     fun runCommand(command: String, args: String = "") {
         // text after a command is only meaningful for these; anywhere else say so instead of guessing
-        if (args.isNotEmpty() && command !in setOf("/oracul", "/compare", "/revise", "/flow", "/goal", "/memory", "/effort", "/think", "/sampling", "/model", "/pane", "/context")) return toast("$command takes no text after it. Type just $command.", error = true)
+        if (args.isNotEmpty() && command !in setOf("/oracul", "/compare", "/revise", "/flow", "/goal", "/memory", "/effort", "/think", "/sampling", "/model", "/pane", "/context", "/mcp", "/eval")) return toast("$command takes no text after it. Type just $command.", error = true)
         when (command) {
             "/new" -> startNew()
             "/history" -> openHistory()
@@ -620,6 +663,8 @@ fun ChatScreen(app: AppContext) {
             "/tools" -> toggleTools()
             "/memory" -> when (args.lowercase()) { "" -> openMemory(); "check" -> openMemoryCheck(); else -> toast("/memory takes only “check” after it.", error = true) }
             "/skills" -> skillsCommand(args)
+            "/mcp" -> mcpCommand(args)
+            "/eval" -> evalCommand(args)
             "/reindex" -> chat.semantic.reindex { text, error -> toast(text, error = error) }
             "/thinking" -> toggleThinkingPane()
             "/status" -> toggleStatusPane()

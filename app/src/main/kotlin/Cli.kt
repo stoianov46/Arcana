@@ -39,6 +39,10 @@ Usage:
       --judge <name>             the model that judges the answer level (the --model one when left out; the result says so)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --compare                  also show what got better or worse than the last run of this suite and model
+  arcana --eval-generate [name]  write retrieval questions made from your vault's notes to <vault>/.arcana/evals/<name>.json
+                                 (--limit 100, --mode keywords|meaning|both)
+  arcana --mcp-serve             run Arcana as an MCP server on stdin/stdout: other programs can search and read your notes
+                                 (read only; add it to their MCP settings as the command "arcana" with the argument --mcp-serve)
   arcana --mcp                   start the MCP servers listed in config.json (mcpServers) and print their tools or why they fail
   arcana --help                  this text
 """
@@ -58,6 +62,16 @@ Usage:
         val result = runCatching { Layout.migrate(dir.toAbsolutePath().normalize(), config) }.getOrElse { out("Could not move: ${it.message}"); return 1 }
         store.save(result.config)
         result.lines.forEach { out(it) }
+        return 0
+    }
+
+    /** `--mcp-serve`: Arcana as an MCP server on stdin/stdout, read-only over the vault ([com.arcana.brain.core.mcp.McpServer]); [out] is only used for a failure, which goes to stderr. */
+    private fun mcpServe(store: ConfigStore, out: (String) -> Unit): Int {
+        val config = store.load()
+        val root = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { System.err.println("No vault is chosen yet: run arcana --init <vault> first."); return 1 }
+        val vault = Vault(root, config.memoryPath)
+        val box = com.arcana.brain.core.ToolBox(vault, emptyList(), Files.createTempDirectory("arcana-mcp"), readOnly = true, searchMode = com.arcana.brain.core.RetrievalMode.of(config.searchBy), searchTuning = com.arcana.brain.core.SearchTuning.of(config))
+        com.arcana.brain.core.mcp.McpServer(box).serve(System.`in`.bufferedReader(), System.out.let { java.io.PrintStream(it, true, "UTF-8") })
         return 0
     }
 
@@ -124,7 +138,9 @@ Usage:
         if (args.isEmpty()) return null
         if ("--help" in args || "-h" in args) { out(HELP.trimEnd()); return 0 }
         if ("--migrate" in args) return migrate(store, out)
+        if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval" in args) return eval(args, store, out)
+        if ("--mcp-serve" in args) return mcpServe(store, out)
         if ("--mcp" in args) return mcp(store, out)
         val at = args.indexOf("--init")
         if (at < 0) { out("Unknown option ${args.first()}.\n\n" + HELP.trimEnd()); return 2 }
@@ -138,7 +154,6 @@ Usage:
         val wanted = groups.filterKeys { it !in skipped }.values.flatten().toSet()
         val made = runCatching { Bootstrap.create(vault, config, wanted) }.getOrElse { out("Could not set the vault up: ${it.message}"); return 1 }
         store.save(config)
-        if ("--eval-generate" in args) return generate(args, store, out)
         out("Vault: ${config.vaultPath}")
         out(if (made.isEmpty()) "Nothing to create: everything was already there." else "Created:\n" + made.joinToString("\n") { "  $it" })
         out("Start Arcana with: arcana")

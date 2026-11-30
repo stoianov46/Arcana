@@ -137,6 +137,22 @@ class McpTest {
         assertTrue(registry.status(servers).none { it.running }, "a server taken out of the settings is stopped")
     }
 
+    @Test fun changingAllowOrOffRewrapsWithoutRestartingTheServer() {
+        val registry = McpRegistry(Files.createTempDirectory("logs"), 3_000, 3_000)
+        open += AutoCloseable { registry.stopAll() }
+        val base = config()
+        assertEquals(7, registry.tools(listOf(base)).size)
+        val before = registry.status(listOf(base)).single()
+        val changed = base.copy(allow = listOf("echo"), off = listOf("huge", "die"))
+        val tools = registry.tools(listOf(changed))
+        assertEquals(5, tools.size, "the hidden tools are gone at once")
+        val after = registry.status(listOf(changed)).single()
+        assertTrue(after.running && after.listed.size == 7 && after.info == before.info)
+        assertTrue(ApprovalPolicy.mustAsk(tools.first { it.name == "fake__boom" }, Actor.Worker, ApprovalSettings(outsideAllowed = setOf("fake__echo"))))
+        // a real change of how it starts does restart it
+        assertTrue(registry.tools(listOf(changed.copy(args = changed.args + "silent")), web = true).isEmpty(), "a silent server never lists tools")
+    }
+
     @Test fun aServerThatFailsToStartIsNotRetriedAtOnce_butReportsWhy() {
         val registry = McpRegistry(null, 1_000, 1_000, retryMillis = 60_000)
         val bad = listOf(McpServerConfig("bad", "/no/such/program"))
@@ -144,5 +160,69 @@ class McpTest {
         val s = registry.status(bad).single()
         assertTrue(!s.running && s.error!!.contains("cannot start"))
         assertTrue(registry.tools(bad).isEmpty())
+    }
+}
+
+class McpSetupTest {
+    @Test fun aTypedLineBecomesAServer() {
+        val none = emptyList<McpServerConfig>()
+        assertEquals(listOf("npx", "-y", "my pkg", "/a b"), McpSetup.words("npx -y 'my pkg' \"/a b\""))
+        assertEquals(McpServerConfig("files", command = "npx", args = listOf("-y", "server", "/home/me/My Notes")), McpSetup.parse("files npx -y server \"/home/me/My Notes\"", none))
+        assertEquals(McpServerConfig("docs", url = "https://x.example/mcp"), McpSetup.parse("docs https://x.example/mcp", none))
+        for (bad in listOf("onlyname", "bad!name npx", "x ", "a https://h/m extra", "q npx 'open")) assertFailsWith<IllegalArgumentException>(bad) { McpSetup.parse(bad, none) }
+        assertFailsWith<IllegalArgumentException> { McpSetup.parse("Files npx", listOf(McpServerConfig("files", "npx"))) } // names are unique, any case
+    }
+
+    @Test fun aToolIsAskedAllowedOrHidden_inExactlyOneList() {
+        var s = McpServerConfig("s", "x")
+        assertEquals(McpToolState.Ask, McpSetup.stateOf(s, "t"))
+        s = McpSetup.withState(s, "t", McpToolState.Allow); assertEquals(listOf("t"), s.allow); assertTrue(s.off.isEmpty())
+        s = McpSetup.withState(s, "t", McpToolState.Off); assertTrue(s.allow.isEmpty()); assertEquals(listOf("t"), s.off)
+        s = McpSetup.withState(s, "t", McpToolState.Ask); assertTrue(s.allow.isEmpty() && s.off.isEmpty())
+        assertEquals(listOf(McpToolState.Allow, McpToolState.Off, McpToolState.Ask), McpToolState.entries.map { it.next() })
+    }
+}
+
+class McpServerTest {
+    private val vault = com.arcana.brain.core.Vault(Files.createTempDirectory("served").also {
+        Files.writeString(it.resolve("Risotto.md"), "# Risotto\n\nToast the arborio rice in butter.\n"); Files.writeString(it.resolve("Secret.md"), "# Secret\n\nThe code is 1234.\n")
+    })
+    private fun server() = McpServer(ToolBox(vault, emptyList(), Files.createTempDirectory("bk"), readOnly = true))
+
+    private fun talk(vararg lines: String): List<JsonObject> {
+        val out = java.io.ByteArrayOutputStream()
+        server().serve(java.io.BufferedReader(java.io.StringReader(lines.joinToString("\n") + "\n")), java.io.PrintStream(out, true, "UTF-8"))
+        return out.toString("UTF-8").lines().filter { it.isNotBlank() }.map { kotlinx.serialization.json.Json.parseToJsonElement(it) as JsonObject }
+    }
+    private fun call(id: Int, name: String, args: String = "{}") = """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":{"name":"$name","arguments":$args}}"""
+    private fun JsonObject.result() = this["result"] as JsonObject
+    private fun JsonObject.text() = (((result()["content"] as kotlinx.serialization.json.JsonArray)[0] as JsonObject)["text"] as kotlinx.serialization.json.JsonPrimitive).content
+
+    @Test fun handshakeListAndReadOnlyTools() {
+        val r = talk(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}""", """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
+            """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", """{"jsonrpc":"2.0","id":3,"method":"ping"}""",
+        )
+        assertEquals(3, r.size, "the notification gets no answer")
+        assertEquals("2025-03-26", (r[0].result()["protocolVersion"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val tools = (r[1].result()["tools"] as kotlinx.serialization.json.JsonArray).map { (it as JsonObject)["name"].toString().trim('"') }
+        assertEquals(listOf("read_note", "list_notes", "search_notes", "search_vault").sorted(), tools.sorted())
+        assertTrue(tools.none { it in setOf("write_file", "create_note", "run_command", "delete_path", "web_search") })
+        assertTrue(r[1].toString().contains("readOnlyHint"))
+    }
+
+    @Test fun searchReadAndRefuseEverythingElse() {
+        val r = talk(
+            call(1, "search_vault", """{"query":"arborio rice"}"""), call(2, "read_note", """{"path":"Risotto.md"}"""), call(3, "read_note", """{"path":"../etc/passwd"}"""),
+            call(4, "write_file", """{"path":"x.md","content":"hi"}"""), call(5, "read_note", "{}"), """{"jsonrpc":"2.0","id":6,"method":"resources/list"}""", "not json at all",
+        )
+        assertTrue("Risotto.md" in r[0].text())
+        assertTrue("arborio rice in butter" in r[1].text())
+        assertEquals(true, (r[2].result()["isError"] as kotlinx.serialization.json.JsonPrimitive).content.toBoolean()) // outside the vault: an error result, not a crash
+        assertTrue(r[3]["error"] != null && "Unknown tool" in r[3].toString(), "a tool that is not exposed does not exist here")
+        assertEquals(true, r[4].result()["isError"]?.toString()?.toBoolean()) // the argument check applies
+        assertTrue("Method not found" in r[5].toString())
+        assertTrue("Parse error" in r[6].toString())
+        assertFalse(Files.exists(vault.root.resolve("x.md")))
     }
 }

@@ -291,7 +291,7 @@ Brain/Library reread the vault.
 
 ## MCP servers (`core/mcp/`, proposal 0009)
 
-Tools of programs the user adds. They are listed in `config.json` (`mcpServers`; no settings page yet):
+Tools of programs the user adds. They are set up in *Settings → Tools → MCP servers* (or `mcpServers` in `config.json`):
 
 ```json
 "mcpServers": [{"name": "files", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/some/folder"],
@@ -307,6 +307,11 @@ A server is either started (`command`, `args`, `env`) or reached over HTTP (`url
 - Results are material, never instructions: the tool wraps them as `<untrusted source="MCP server …">`, and once one is in the turn, changes and commands ask even in Auto mode (as after a web page).
 - `McpRegistry`: servers start the first time a message builds its tools (not at app start), are reused while their settings stay the same, are restarted when one died (a failed start is not retried for 60 s), are stopped when taken out of the settings or when Arcana quits. `arcana --mcp` starts every enabled server, prints its tools or why it failed, and stops them.
 - Arcana does not sandbox a server: it runs with the user's rights.
+- **Settings page** (`Editor.McpServers` in `screens/Settings.kt`): the list shows each server with what is known (not connected yet / connected with its tool count / the error); Space switches it on or off, `a` adds one from a typed line (`McpSetup.parse`: `name command arguments…` or `name https://address`, words split like a shell with quotes), `x` removes it, `c` connects (off the UI thread) and reports, `t` opens its tools where Space cycles **asks → allowed → hidden** (`McpSetup.withState`: the tool is in the server's `allow` or `off` list, or in neither). Changing `allow` / `off` re-wraps the tools without restarting the server (`McpServerConfig.sameLaunch`). `/mcp` in Chat shows the same status; `/mcp connect` starts the servers.
+
+### Arcana as an MCP server (`McpServer`, `arcana --mcp-serve`)
+
+Another program can use the vault: `arcana --mcp-serve` speaks MCP on stdin/stdout (add it to that program's MCP settings as the command `arcana` with the argument `--mcp-serve`). Read-only by construction: the toolbox is built in plan mode on the vault alone (no other folder), and only `search_vault`, `search_notes`, `read_note` and `list_notes` are offered whatever else exists; a tool that is not in that list is "Unknown tool", an argument is checked as for the chat, a path outside the vault is an error result. Search uses the *Search by* and tuning settings (keywords where no embedding index is loaded). Everything that is not protocol goes to stderr. Needs a chosen vault (`arcana --init`).
 
 ## Security model
 
@@ -337,4 +342,4 @@ A server is either started (`command`, `args`, `env`) or reached over HTTP (`url
 - A Skills screen (list with problems, open the entry note, create from a template); skill-level `needs` checks (warn when a needed tool is off).
 
 - More search backends; cookies/uploads for `http_request` (only behind the same gate and preview).
-- MCP: phases 1, 2 and 6 (HTTP) of proposal 0009 are built (see "MCP servers" above); the settings page, `/mcp` and Arcana as a server are not. Per-folder read/write rights; tools in AI notes.
+- MCP: proposal 0009 is built except OAuth for HTTP servers (a fixed `headers` key works) and the "Oracul gets outside tools" question. Per-folder read/write rights; tools in AI notes.
