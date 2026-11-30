@@ -44,7 +44,7 @@ Usage:
                                  (--limit 100, --mode keywords|meaning|both)
   arcana --mcp-serve             run Arcana as an MCP server on stdin/stdout: other programs can search and read your notes
                                  (read only; add it to their MCP settings as the command "arcana" with the argument --mcp-serve)
-  arcana --mcp                   start the MCP servers listed in config.json (mcpServers) and print their tools or why they fail
+  arcana --mcp                   start the MCP servers of the settings (Settings → Tools → MCP servers) and print their tools or why they fail
   arcana --help                  this text
 """
 
