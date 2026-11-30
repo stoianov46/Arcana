@@ -1,0 +1,86 @@
+# 0010 · Evals
+
+**Status:** proposed (2026-11-30)
+
+## Problem
+
+Nothing says whether a change made Arcana better or worse, except for retrieval. Facts checked in the code:
+
+- Retrieval has a bench: `RealVaultBench` builds questions from a copy of a real vault (title, heading, a sentence) and scores top 1, top 5 and MRR; `RealModelCheck`, `RealPrefixCheck`, `RealProjectCheck` use it. They are opt-in tests with environment variables and a text file as output: not part of any normal run, no history, no way to compare two runs.
+- Tool use has numbers only after the fact: Usage → Tools → *By model* counts working, unknown and malformed calls from real chats. That cannot tell whether a change to descriptions, tool sets (0006) or MCP (0009) helped, because the chats differ.
+- Reports and answers have the checks of `rpt.py` (shape, links) and the `reviewer:` role, but nothing scores whether an answer was right.
+- Proposals 0006 (task-based tool sets) and 0009 (MCP) both say "judged by a tool-call eval" and no such eval exists.
+
+## Goals and non-goals
+
+Goals:
+
+1. One way to run a fixed set of cases against a chosen model and settings, and get a score that can be compared with the last run.
+2. Three levels, cheapest first: **retrieval** (no model), **tool use** (a model, a temporary vault, the real tool loop), **answers** (a judge reads the result).
+3. Deterministic where it can be: retrieval and tool use are scored by code; only the answer level uses a model as a judge, and says so.
+4. Runs never touch the user's real vault, chats or config (a copy and a temporary home, as the existing checks already do).
+5. Results are kept (a file per run) so a change can be compared with what came before.
+
+Non-goals: a public benchmark or leaderboard; training or fine-tuning; judging by a model what code can check; running evals automatically in the normal test suite when they need Ollama; CI cost.
+
+## Options
+
+| Option | Trade-off |
+|---|---|
+| A. **Cases as files, one runner in `core`, a `/eval` command in the app** | One format for the three levels; runs from the terminal and from tests; history is files. Chosen. |
+| B. Keep adding `Real*Check` tests | No UI and no history; each one reinvents a runner and an output file. Rejected for new work (the old ones move onto the runner). |
+| C. An outside tool (promptfoo, a Python harness) | Good features, but a second runtime and no access to Arcana's real tool loop and traces. Rejected. |
+| D. A judge model for everything | Cheap to write, noisy to read; a small local judge rubber-stamps. Only for the answer level, with a rubric and quoted evidence. |
+
+## Decision
+
+Option A. The runner uses the same code paths as the chat (the tool loop, the approval policy with auto-answers, the turn trace), so an eval measures Arcana and not a copy of it.
+
+## Design
+
+**Case files.** `evals/` in the repo for the fixed cases, and `<vault>/.arcana/evals/` for the user's own. One JSON or Markdown-with-properties file per suite. A case has:
+
+```
+id, level (retrieval | tools | answer), prompt or query,
+fixture (a small vault folder the case runs in, or "copy of my vault" for retrieval),
+expect: { notes: [...] }                              # retrieval: the note(s) that should come first
+        { tools: [{name, args matches...}], forbid: [...], files: [{path, contains}] }   # tools
+        { rubric: ["claims have a source", ...] }     # answer, scored by the judge
+```
+
+**Retrieval level.** Wraps `RealVaultBench` (its questions become cases of kind `generated`) and adds hand-written cases with paraphrases. Scores top 1, top 5, MRR per mode (`keywords`, `meaning`, `both`) and per tuning. Needs no chat model; needs the embedding model only for `meaning`.
+
+**Tool-use level.** The case's fixture is copied to a temporary vault and the chat runs its prompt with tools on and the approval policy answering *yes* to what the case lists and *no* to the rest. The turn trace (0008) is the record: which tools were called, in what order, with which arguments, whether any argument check failed, rounds, tokens, time. Scoring is by code: right tool called, arguments match, forbidden tool not called, the file or note ends up with the expected text, no unknown tool names, within a round limit. Pass rate and the failure kinds are reported. About 20–30 cases to begin (the baseline that 0006 asks for): search before read, no guessing paths, `ask_user` when something is missing, plan mode makes no write, delete asks, no web when web is off.
+
+**Answer level.** The produced text (a chat answer or a report note) goes to the judge role with a rubric and the sources it was given; the judge must quote the sentence that supports each item it accepts (the rule already written for the reviewer in `plan-next.md`). The score is *per rubric item*, not one number, and runs that use the same model as judge and subject are marked as such. This level is the last to be built and is never a gate.
+
+**Runs.** `/eval [suite] [--model m] [--compare last]`: runs, shows a table (suite, cases, pass, score, time, tokens), and writes `.arcana/evals/runs/<date>-<model>-<suite>.json` with every case's result and its trace id. `--compare` prints what got better or worse by case. A pane on the Trace dock shows the live run. Evals need no approval dialogs, but they do show the list of folders they will touch before the first run.
+
+**Safety.** A run uses a temporary vault and `-Duser.home`-style isolation for config and chats, never the user's; web and shell tools are off unless the case names them, and then they run against a local fake. The retrieval level with "copy of my vault" copies only Markdown and skips hidden folders, as `RealVaultBench.copy` does.
+
+**Where it lives.** `core/.../eval/` (`EvalCase`, `EvalSuite`, `EvalRunner`, scorers, `EvalStore`); the command and pane in `app`. The fake Ollama of the UI harness serves the unit tests of the runner, so the normal suite stays offline.
+
+## Phases
+
+1. **Retrieval runner.** Case format, `EvalRunner` for the retrieval level, the existing `Real*Check` tests moved onto it, run files with `--compare`. Tested offline on a crafted corpus with a known score, and a second run that proves the comparison.
+2. **Tool-use eval.** The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
+3. **`/eval` command and pane.** Table, compare, history; pty-harness snapshots.
+4. **Answer level.** The judge with a rubric and quoted evidence; first for reports (seed a claim its source does not support, the judge must flag it).
+5. **Use it.** Run before and after each change to tool descriptions, tool sets (0006), retrieval tuning and MCP servers (0009 phase 4); the proposal that makes the change states what the eval showed.
+
+Each phase updates `docs/testing.md`, `docs/development.md`, `docs/tools-and-agent.md`, the Guide, the Changelog, the vault reference notes and `proposals/0001` (the evaluation set item is ticked) and `0006`.
+
+## Risks
+
+- **Flaky model runs.** Small models vary. Each tool-use case runs a few times (default 3) and reports pass counts, not a single pass or fail.
+- **Overfitting the cases.** Keep a held-out part of the cases that are not looked at while tuning.
+- **Cases that rot** when tools are renamed. Cases name tools through the same constants the code uses, and a case naming an unknown tool fails loudly.
+- **Time on a 32 GB Mac.** Big models make a full run slow; suites are small and runnable one at a time, and `--model` picks one.
+- **Judge trust.** The answer level is advisory and shows the judge's quotes so a human can check.
+
+## Open questions
+
+- Whether the user's own cases may live in the vault as notes (readable and editable like skills) or only as files.
+- How many repeats are enough per case before a model's result is trusted.
+- Whether the Oracul's tool agent is evaluated by the same suites.
+- Whether results should also be written as a vault note (an *Eval Results* report) so they show up in Obsidian.

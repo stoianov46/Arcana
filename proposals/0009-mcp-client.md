@@ -1,0 +1,79 @@
+# 0009 · MCP client
+
+**Status:** proposed (2026-11-30). Reverses the earlier decisions to skip MCP (R10, 2026-11-03; kept out again in proposal 0008) *only if accepted*; until then those decisions stand.
+
+## Problem
+
+Every outside capability (a browser, a database, a calendar, another agent) needs hand-written glue in `core`. Arcana's tools are a closed set: `ToolBox` builds a list of `ToolSpec`s and nothing from outside can join it. MCP (Model Context Protocol) is the common way tools are published by other programs; most such servers exist already and would work with Arcana unchanged.
+
+Facts checked in the code:
+
+- A `ToolSpec` (name, JSON-schema `parameters`, `risk`, `summary`, `preview`, `run`) is already what an MCP tool is: name, `inputSchema`, description, a call that returns text. The mapping is almost one to one.
+- Arguments are checked against the schema before anything runs or asks (proposal 0008), so a wrongly-shaped call to an outside tool is stopped by Arcana, not by the server.
+- Every call goes through one approval policy and one tool loop (proposal 0007), and every call is traced (proposal 0008). An MCP tool gets both for free if it is a `ToolSpec`.
+- `ToolRisk` has `Read`, `Write`, `Shell`, `Web`. An outside tool is none of these: Arcana cannot know what it does.
+
+## Goals and non-goals
+
+Goals:
+
+1. The user can connect an MCP server (a command to start, or a web address) in Settings and its tools appear in the same tool loop, with the same approval dialog and the same trace.
+2. Nothing from a server runs without the user's say: unknown means *ask*.
+3. A server that is broken, slow or hostile cannot hang or crash the chat.
+4. Small local models are not made worse by a long tool list (see proposal 0006).
+
+Non-goals (for now): an MCP *server* that exposes the vault (phase 5, optional); MCP prompts, sampling and resources beyond reading a tool's text result; installing or updating servers; a catalogue of servers; running servers in a sandbox of Arcana's own.
+
+## Options
+
+| Option | Trade-off |
+|---|---|
+| A. **Client in `core`, stdio first**, tools wrapped as `ToolSpec` | Fits the existing loop, approvals and trace; no new UI concept. Needs a JSON-RPC client over a child process. Chosen. |
+| B. A bridge: tell the user to run an MCP-to-OpenAPI proxy | No code, but the user does the setup, and approvals and trace do not see inside. Rejected. |
+| C. Use a ready MCP Kotlin SDK | Less protocol code, but a new dependency that follows a changing spec; the client we need (initialize, `tools/list`, `tools/call`) is small. Decide in phase 1 after reading the SDK's size; default is our own. |
+| D. Streamable HTTP first | Needed for remote servers, but stdio covers most local servers and has no auth. Second step. |
+
+## Decision
+
+Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 shows the SDK is clearly better.
+
+## Design
+
+**Config.** `mcpServers` in `config.json`: a list of `{name, command, args, env, enabled, allow}`. Settings → Tools gets one *MCP servers* page (essentials only: name, command, on/off; the allow list and environment under *advanced*, as in the settings rules). A server's `env` values that look like secrets are kept like the search key is today.
+
+**Tool names.** `server__tool`, cut to the length the models accept; clashes with built-in names are refused (the built-in wins and the clash is shown in the page).
+
+**Risk and approval.** A new `ToolRisk.Outside`. Always asks, the same as `Write`, unless the user marks the tool *allowed* in the server's allow list (per tool, never per server by default). `readOnlyHint` and `destructiveHint` from the server are shown in the approval dialog as the *server's claim*, never used to skip the question. In plan mode (read-only) no outside tool runs.
+
+**Results are untrusted.** The text of a result is wrapped like web text is (marked as data, cut by the same size cut as other tools, `ToolCuts`), because a server, or a page it fetched, may try to give the model orders. Images and other content types are not passed to the model (skills never read images).
+
+**Lifecycle.** A server starts when first needed in a session (not at app start), is asked for `tools/list` with a timeout, is restarted once if it dies, and is stopped when Arcana quits (child process killed, no orphans). Every request has a timeout and counts as a normal tool call in the trace (wait for approval time is `waitMillis`, as in 0008). A server's stderr goes to a log file under `.arcana/`, not to the screen.
+
+**Tool count.** Outside tools are off by default per chat until the server is enabled; they join the tool set the same way the shell and web tools do (`turn_on_tools` offers them). When proposal 0006 lands, a skill's `tools:` may name `server__tool`. Until then the user can switch off single tools of a server, so a 40-tool server does not flood a 9B model.
+
+**Where it lives.** `core/.../mcp/` (`McpClient` JSON-RPC over a process, `McpServers` registry, `McpTools` wrapping into `ToolSpec`); the Settings page and the `/mcp` list in `app`.
+
+## Phases
+
+1. **Client and echo.** `McpClient` (initialize, `tools/list`, `tools/call`, timeouts, kill on exit) against a tiny fake server in the tests. No UI. Tested: protocol errors, a server that never answers, a server that dies mid-call, oversized results.
+2. **Tools in the loop.** `McpTools` wrapping, `ToolRisk.Outside`, approval text with the server's claim, plan mode, result marking, name clashes. Tested with the fake server through `ToolBox` and the real tool loop (`ChatToolsTest` style): the approval is asked, a refusal gives the model a refusal, a prompt-injection result is marked.
+3. **Settings and `/mcp`.** The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
+4. **Real servers.** A filesystem server limited to one folder, then one outside the file world (a browser or database one); judged with the evals of proposal 0010 (does the model use them, and right).
+5. **Optional: Arcana as an MCP server.** Expose `search_vault` and `read_note` (read-only) so other programs can use the second brain. Its own decision; it must respect the same allowed-folders rules.
+6. **Optional: HTTP transport.** Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
+
+Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-module.md`), the Guide, the Changelog, the vault reference notes and `ARCANA.md`, and removes the "MCP skipped" lines from `roadmap.md`, `plan-next.md` (R10) and `tools-and-agent.md`.
+
+## Risks
+
+- **Security** is the main one: a server runs as the user. Mitigation: nothing is started that the user did not add, every call asks by default, results are marked untrusted, and the dialog shows the real command line of the server. Arcana does not sandbox servers; the page says so.
+- **Protocol churn.** Keep to `tools/list` and `tools/call`; ignore what we do not use.
+- **Small models** get worse with long tool lists; measured with 0010 before phase 4 is called done.
+- **Cost of maintenance** against a closed, local-first product. If the evals show no gain with real servers, the proposal is dropped and this file says why.
+
+## Open questions
+
+- Own client or an SDK (phase 1 decides).
+- Whether *allowed* is per tool or also per argument pattern (a filesystem server's allowed folder).
+- Whether the Oracul's tool agent gets outside tools.
+- Whether a skill may bring its own server (a skill folder with `mcp.json`); safer not to.
