@@ -18,6 +18,8 @@
 | `core/.../OllamaStreamTest.kt` (`EmbedPrefixTest`) | embedding prefixes go in front of passages and questions, are recorded in the index file (a change rebuilds), and are off for every model |
 | `core/.../RealPrefixCheck.kt` | opt-in A/B against the real Ollama and a copy of a real vault: nomic-embed-text with and without its task prefixes (top 1, top 5, MRR by title, heading and sentence questions); see semantic-search.md |
 | `core/.../RealModelCheck.kt` | opt-in (`ARCANA_REAL_OLLAMA=1 ARCANA_REAL_VAULT=<folder> ARCANA_CHECK_OUT=<file> ARCANA_EMBED_MODELS="nomic-embed-text,qwen3-embedding:0.6b,qwen3-embedding:0.6b+q"`): embedding models side by side on the same notes and questions (passages, index time, top 1, top 5, MRR per kind of question); `+q` = with Qwen3's query instruction (`EmbedPrefixes.QWEN3`); see semantic-search.md, "Which embedding model" results of 2026-11-24 in semantic-search.md (nomic-embed-text stays: top 5 77.7% against 67.2% / 74.5% for qwen3-embedding:0.6b without / with its instruction) |
+| `core/.../eval/EvalRunnerTest.kt` | the eval runner (proposal 0010): retrieval scored by the rank of the expected note; a tool case passes when the expected calls (name + argument text) are made, fails on a forbidden or unknown tool, a missing file, a missing answer text or too many rounds; a write asks and is refused unless the case `approve`s it; repeats give the share of passing runs; a suite round-trips as JSON and a fixture cannot leave its vault; runs are stored and compared by case |
+| `app/.../SetupTest.kt` (`EvalCliTest`) | `arcana --eval`: a retrieval suite runs without a model, the run is kept in the vault's `.arcana/evals/runs`, `--compare` shows the change since the last run, a bad `--level` is refused |
 | `core/.../RealVaultBench.kt` | not a test: the helper `RealPrefixCheck` and `RealModelCheck` share (a temporary copy of the vault, the title / heading / sentence questions, `score`) |
 | `core/.../ToolSettingsTest.kt` | `ToolSettings.of` maps the settings (folders with `~`, plan = read-only, skills off, a missing project folder); a toolbox from settings offers the same tools as one built by hand |
 | `core/.../ApprovalPolicyTest.kt` | whether a call asks: the worker by risk, mode, "always", a web page in the turn and a safe command; the Oracul only reads without asking; the headings and when "always" is offered |
@@ -114,3 +116,19 @@ Always remove test artifacts you created in the test vault (notes, attachments, 
 - `./gradlew test installDist` passes.
 - The affected screen was driven in a pty at about 120×40 **and** 80×24 (no overflow, borders intact, row accounting exact).
 - Docs updated: [functionality.md](functionality.md), the Guide page, and the module doc if structure changed.
+
+## Evals (`arcana --eval`)
+
+Fixed cases that measure Arcana, not just check it (proposal [0010](../proposals/0010-evals.md)). A suite is a JSON file (`evals/basic.json` is the first); a case has a `fixture` (the files of a temporary vault: a run never touches your notes), a `prompt`, and what is `expect`ed.
+
+```bash
+arcana --eval evals/basic.json --level retrieval            # no model
+arcana --eval evals/basic.json --model qwen3:14b --compare   # tools level; then what changed since the last run of this suite and model
+```
+
+- **retrieval**: the same search as the chat (keywords; meaning is not in the runner yet); score = reciprocal rank of the expected note, passes in the top 5.
+- **tools**: the model works with the real `ToolBox` (real tools, real argument check, real approval rule); each question to the user is answered *yes* only for the tools in the case's `approve`. Scored by code from the calls: expected calls (name and argument text), `forbid`den tools, unknown tool names, files that must exist, text the answer must contain, a round limit. A case with `repeat: 3` reports the share of passing runs and passes only if all do.
+- **answer** (a judge model with a rubric): not built yet.
+- A run is saved to `<vault>/.arcana/evals/runs/` as JSON (no vault chosen: it is printed, not saved). Exit code 0 when every case passed.
+
+Code: `core/.../eval/` (`EvalCase`, `EvalRunner`, `EvalStore`, `OllamaEvalModel`), the command in `app/.../Cli.kt`. The tool level drives the toolbox with its own small loop (one Ollama request per round), not the chat session's loop (which holds Compose state), so it measures the tools and the model, not the chat screen.

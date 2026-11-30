@@ -1,0 +1,143 @@
+package com.arcana.brain.core.eval
+
+import com.arcana.brain.core.Actor
+import com.arcana.brain.core.ApprovalPolicy
+import com.arcana.brain.core.ApprovalSettings
+import com.arcana.brain.core.ASK_USER
+import com.arcana.brain.core.ChatMessage
+import com.arcana.brain.core.HybridSearch
+import com.arcana.brain.core.LexicalIndex
+import com.arcana.brain.core.RetrievalMode
+import com.arcana.brain.core.TOOLS_PROMPT
+import com.arcana.brain.core.ToolBox
+import com.arcana.brain.core.ToolCall
+import com.arcana.brain.core.Vault
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+
+/** What the model said in one round: its text and the tools it asked for. */
+data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList())
+
+/** The model an eval talks to; a test gives a scripted one, the app gives Ollama ([OllamaEvalModel]). */
+fun interface EvalModel {
+    fun chat(messages: List<ChatMessage>, tools: JsonArray): EvalReply
+}
+
+/** One tool call made in a run, as the scorers see it. */
+@Serializable
+data class RecordedCall(val name: String, val arguments: String, val result: String, val approved: Boolean? = null, val unknown: Boolean = false, val failed: Boolean = false)
+
+/** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
+@Serializable
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0)
+
+/**
+ * Runs eval cases (proposal 0010, phases 1 and 2). Every case gets a temporary vault built from its fixture, so a run never touches the user's notes. The retrieval level uses the same
+ * search as the chat (`HybridSearch`, keywords here); the tool level runs the model against the real [ToolBox] with the real argument check ([ToolBox.execute]) and the real approval rule
+ * ([ApprovalPolicy]), answering each question by the case's `approve` list, and scores the calls by code.
+ */
+object EvalRunner {
+    fun run(suite: EvalSuite, model: EvalModel?, onlyLevel: String? = null, onCase: (CaseResult) -> Unit = {}): List<CaseResult> =
+        suite.cases.filter { onlyLevel == null || it.level == onlyLevel }.map { case ->
+            val started = System.currentTimeMillis()
+            val result = when (case.level) {
+                EvalLevel.RETRIEVAL -> retrieval(case)
+                EvalLevel.TOOLS -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a tools case needs one (--model)") else tools(case, model)
+                else -> CaseResult(case.id, case.level, false, 0.0, "the ${case.level} level is not built yet")
+            }.let { it.copy(millis = System.currentTimeMillis() - started) }
+            onCase(result)
+            result
+        }
+
+    /** A temporary vault with the fixture's files; the caller deletes the folder. */
+    private fun build(case: EvalCase): Pair<Path, Vault> {
+        val dir = Files.createTempDirectory("arcana-eval")
+        case.fixture.forEach { (path, text) ->
+            val target = dir.resolve(path).normalize()
+            require(target.startsWith(dir)) { "fixture path $path leaves the vault" }
+            Files.createDirectories(target.parent); Files.writeString(target, text)
+        }
+        return dir to Vault(dir)
+    }
+
+    private fun cleanup(dir: Path) { runCatching { Files.walk(dir).use { s -> s.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } } } }
+
+    /** Where the first expected note comes in the search (keywords), scored by reciprocal rank; passes when it is in the top 5. */
+    fun retrieval(case: EvalCase): CaseResult {
+        val expected = case.expect.notes.firstOrNull() ?: return CaseResult(case.id, case.level, false, 0.0, "the case names no expected note")
+        val (dir, vault) = build(case)
+        try {
+            val found = HybridSearch(LexicalIndex(vault), null).search(case.prompt, 10, RetrievalMode.Keywords).found
+            val rank = found.indexOfFirst { it.path == expected }
+            val score = if (rank >= 0) 1.0 / (rank + 1) else 0.0
+            val detail = if (rank >= 0) "$expected at rank ${rank + 1}" else "$expected not found; got ${found.take(3).joinToString { it.path }.ifEmpty { "nothing" }}"
+            return CaseResult(case.id, case.level, rank in 0..4, score, detail)
+        } finally { cleanup(dir) }
+    }
+
+    /** The case [case.repeat] times against [model]; passes when every run does. */
+    fun tools(case: EvalCase, model: EvalModel): CaseResult {
+        val runs = case.repeat.coerceAtLeast(1)
+        val outcomes = (1..runs).map { toolsOnce(case, model) }
+        val passes = outcomes.count { it.first }
+        val detail = outcomes.firstOrNull { !it.first }?.second ?: outcomes.first().second
+        return CaseResult(case.id, case.level, passes == runs, passes.toDouble() / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes)
+    }
+
+    private fun toolsOnce(case: EvalCase, model: EvalModel): Pair<Boolean, String> {
+        val (dir, vault) = build(case)
+        val backups = Files.createTempDirectory("arcana-eval-backups")
+        try {
+            val box = ToolBox(vault, emptyList(), backups)
+            val approval = ApprovalSettings(mode = "ask", autoRead = true)
+            val messages = mutableListOf(ChatMessage.system("You are a research assistant." + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
+            val calls = mutableListOf<RecordedCall>()
+            var answer = ""
+            var rounds = 0
+            while (true) {
+                if (rounds >= case.expect.maxRounds) return false to "more than ${case.expect.maxRounds} rounds"
+                rounds++
+                val reply = model.chat(messages, box.definitions())
+                if (reply.calls.isEmpty()) { answer = reply.content; break }
+                messages += ChatMessage.assistantCalls(reply.content, reply.calls)
+                for (call in reply.calls) {
+                    val spec = box.find(call.name)
+                    val result: String
+                    var approved: Boolean? = null
+                    if (call.name == ASK_USER) result = "The user is not available: decide yourself."
+                    else if (spec != null && ApprovalPolicy.mustAsk(spec, Actor.Worker, approval)) {
+                        approved = call.name in case.expect.approve
+                        result = if (approved) box.execute(call) else "The user declined."
+                    } else result = box.execute(call)
+                    calls += RecordedCall(call.name, call.arguments.toString(), result.take(400), approved, unknown = spec == null && call.name != ASK_USER, failed = result.startsWith("Error:"))
+                    messages += ChatMessage.toolResult(call.name, result)
+                }
+            }
+            return score(case.expect, calls, answer, dir, rounds)
+        } finally { cleanup(dir); cleanup(backups) }
+    }
+
+    /** The pure scoring of a tool run: the problems found, or a pass. */
+    internal fun score(expect: EvalExpect, calls: List<RecordedCall>, answer: String, vaultDir: Path, rounds: Int): Pair<Boolean, String> {
+        val problems = mutableListOf<String>()
+        calls.filter { it.unknown }.forEach { problems += "unknown tool ${it.name}" }
+        expect.forbid.filter { f -> calls.any { it.name == f } }.forEach { problems += "forbidden tool $it was called" }
+        for (want in expect.tools) {
+            val hit = calls.any { c -> c.name == want.name && want.args.all { (k, v) -> argument(c, k).contains(v, ignoreCase = true) } }
+            if (!hit) problems += "missing call ${want.name}${if (want.args.isEmpty()) "" else want.args}"
+        }
+        for (f in expect.files) {
+            val file = vaultDir.resolve(f.path)
+            if (!Files.isRegularFile(file)) problems += "file ${f.path} does not exist"
+            else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
+        }
+        expect.answerContains.filter { !answer.contains(it, ignoreCase = true) }.forEach { problems += "answer lacks \"$it\"" }
+        return if (problems.isEmpty()) true to "ok in $rounds round${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}" else false to problems.joinToString("; ")
+    }
+
+    private fun argument(call: RecordedCall, key: String): String =
+        runCatching { (kotlinx.serialization.json.Json.parseToJsonElement(call.arguments) as kotlinx.serialization.json.JsonObject)[key]?.let { (it as? JsonPrimitive)?.content ?: it.toString() }.orEmpty() }.getOrDefault("")
+}

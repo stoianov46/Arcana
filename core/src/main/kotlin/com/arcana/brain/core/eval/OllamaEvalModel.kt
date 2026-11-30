@@ -1,0 +1,18 @@
+package com.arcana.brain.core.eval
+
+import com.arcana.brain.core.ChatMessage
+import com.arcana.brain.core.OllamaClient
+import com.arcana.brain.core.ToolCall
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+
+/** The real model for a tools eval: one Ollama request per round, the streamed reply gathered into text and tool calls. */
+class OllamaEvalModel(private val client: OllamaClient) : EvalModel {
+    override fun chat(messages: List<ChatMessage>, tools: JsonArray): EvalReply = runBlocking {
+        val text = StringBuilder()
+        val calls = mutableListOf<ToolCall>()
+        client.chat(messages, tools = tools).collect { chunk -> text.append(chunk.content); calls += chunk.toolCalls }
+        EvalReply(text.toString(), calls)
+    }
+}

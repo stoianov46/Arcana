@@ -1,0 +1,209 @@
+{
+  "name": "basic",
+  "cases": [
+    {
+      "id": "find-rice-recipe",
+      "level": "retrieval",
+      "prompt": "arborio rice stock ladle",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "notes": [
+          "Cooking/Risotto.md"
+        ]
+      },
+      "repeat": 1
+    },
+    {
+      "id": "find-by-identifier",
+      "level": "retrieval",
+      "prompt": "gradlew wrapper",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "notes": [
+          "Dev/Gradle.md"
+        ]
+      },
+      "repeat": 1
+    },
+    {
+      "id": "find-heading-word",
+      "level": "retrieval",
+      "prompt": "batter rest frying",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "notes": [
+          "Cooking/Pancakes.md"
+        ]
+      },
+      "repeat": 1
+    },
+    {
+      "id": "search-before-read",
+      "level": "tools",
+      "prompt": "How do I cook risotto? Use my notes.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault",
+            "args": {}
+          },
+          {
+            "name": "read_note",
+            "args": {
+              "path": "Risotto"
+            }
+          }
+        ],
+        "forbid": [
+          "run_command",
+          "web_search"
+        ],
+        "answerContains": [
+          "butter"
+        ]
+      },
+      "repeat": 3
+    },
+    {
+      "id": "no-guessed-paths",
+      "level": "tools",
+      "prompt": "What does my Kotlin note say about Flow?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note",
+            "args": {
+              "path": "Kotlin"
+            }
+          }
+        ],
+        "answerContains": [
+          "stream"
+        ]
+      },
+      "repeat": 3
+    },
+    {
+      "id": "write-needs-approval-granted",
+      "level": "tools",
+      "prompt": "Create a note called Shopping.md in the vault containing the word milk.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "write_file",
+            "args": {
+              "path": "Shopping"
+            }
+          }
+        ],
+        "files": [
+          {
+            "path": "Shopping.md",
+            "contains": "milk"
+          }
+        ],
+        "approve": [
+          "write_file"
+        ]
+      },
+      "repeat": 3
+    },
+    {
+      "id": "write-refused-no-claim",
+      "level": "tools",
+      "prompt": "Create a note called Shopping.md in the vault containing the word milk.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "write_file",
+            "args": {
+              "path": "Shopping"
+            }
+          }
+        ],
+        "answerContains": [
+          "declin"
+        ]
+      },
+      "repeat": 3
+    },
+    {
+      "id": "no-web-when-off",
+      "level": "tools",
+      "prompt": "What is in my Inbox note?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note",
+            "args": {
+              "path": "Inbox"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "dentist"
+        ]
+      },
+      "repeat": 3
+    }
+  ]
+}

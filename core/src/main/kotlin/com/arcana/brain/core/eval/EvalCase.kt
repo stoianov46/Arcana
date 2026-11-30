@@ -1,0 +1,57 @@
+package com.arcana.brain.core.eval
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** The three levels of an eval (proposal 0010): [RETRIEVAL] needs no model, [TOOLS] runs a model with the real tools, [ANSWER] is the judge level (not built yet). */
+object EvalLevel {
+    const val RETRIEVAL = "retrieval"
+    const val TOOLS = "tools"
+    const val ANSWER = "answer"
+}
+
+/** A tool call the case expects: the tool's [name] and, for each of [args], a text its argument must contain (any case). */
+@Serializable
+data class ExpectedCall(val name: String, val args: Map<String, String> = emptyMap())
+
+/** A file (path relative to the case's vault) that must exist after the run and contain [contains]. */
+@Serializable
+data class ExpectedFile(val path: String, val contains: String = "")
+
+/**
+ * What a case expects. Retrieval: [notes] (the first is the one that should come first). Tools: [tools] that must be called, [forbid]den tools, [files] that must exist, [answerContains],
+ * and [maxRounds]. [approve] names the tools whose approval question is answered *yes*; every other question is answered *no*, as a user who allowed only that would.
+ */
+@Serializable
+data class EvalExpect(
+    val notes: List<String> = emptyList(),
+    val tools: List<ExpectedCall> = emptyList(),
+    val forbid: List<String> = emptyList(),
+    val files: List<ExpectedFile> = emptyList(),
+    val answerContains: List<String> = emptyList(),
+    val approve: List<String> = emptyList(),
+    val maxRounds: Int = 8,
+    /** The answer level's rubric: one line per thing the answer must do. */
+    val rubric: List<String> = emptyList(),
+)
+
+/** One case: a [prompt] (or search query) asked in a vault made of [fixture] (path → text), and what is [expect]ed; model runs are repeated [repeat] times. */
+@Serializable
+data class EvalCase(
+    val id: String,
+    val level: String = EvalLevel.RETRIEVAL,
+    val prompt: String,
+    val fixture: Map<String, String> = emptyMap(),
+    val expect: EvalExpect = EvalExpect(),
+    val repeat: Int = 1,
+)
+
+@Serializable
+data class EvalSuite(val name: String, val cases: List<EvalCase>) {
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+
+        fun parse(text: String): EvalSuite = json.decodeFromString(serializer(), text)
+        fun toJson(suite: EvalSuite): String = json.encodeToString(serializer(), suite)
+    }
+}

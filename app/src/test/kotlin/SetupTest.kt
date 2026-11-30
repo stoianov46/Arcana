@@ -66,3 +66,26 @@ class SetupTest {
         assertEquals(1, run("--init", root.resolve("missing").toString(), store = store).first)
     }
 }
+
+/** `arcana --eval`: a retrieval suite runs without a model, is kept in the vault, and the next run can be compared with it. */
+class EvalCliTest {
+    private fun run(vararg args: String, store: ConfigStore): Pair<Int?, String> {
+        val out = StringBuilder()
+        return Cli.run(arrayOf(*args), store) { out.appendLine(it) } to out.toString()
+    }
+
+    @Test
+    fun aRetrievalSuiteRunsIsSavedAndCompared() {
+        val dir = Files.createTempDirectory("arcana-eval-cli")
+        val vault = Files.createDirectories(dir.resolve("vault"))
+        val store = ConfigStore(dir.resolve("config.json"))
+        store.save(store.load().copy(vaultPath = vault.toString()))
+        val suite = dir.resolve("s.json")
+        Files.writeString(suite, """{"name":"s","cases":[{"id":"rice","prompt":"arborio rice","fixture":{"R.md":"# Risotto\n\nToast the arborio rice.\n","K.md":"# Kotlin\n\nCoroutines.\n"},"expect":{"notes":["R.md"]}}]}""")
+        val (code, text) = run("--eval", suite.toString(), "--level", "retrieval", store = store)
+        assertEquals(0, code); assertTrue("pass" in text && "1/1 passed" in text && "Saved:" in text, text)
+        val (_, again) = run("--eval", suite.toString(), "--level", "retrieval", "--compare", store = store)
+        assertTrue("Compared with" in again && "passed 1/1 → 1/1" in again, again)
+        assertEquals(2, run("--eval", "--level", "nope", store = store).first)
+    }
+}

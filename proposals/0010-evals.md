@@ -1,6 +1,6 @@
 # 0010 · Evals
 
-**Status:** proposed (2026-11-30)
+**Status:** phases 1 (retrieval runner, keywords) and 2 (tool-use eval) shipped 2026-11-30; phases 3 to 5 not started
 
 ## Problem
 
@@ -62,9 +62,9 @@ expect: { notes: [...] }                              # retrieval: the note(s) t
 
 ## Phases
 
-1. **Retrieval runner.** Case format, `EvalRunner` for the retrieval level, the existing `Real*Check` tests moved onto it, run files with `--compare`. Tested offline on a crafted corpus with a known score, and a second run that proves the comparison.
-2. **Tool-use eval.** The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
-3. **`/eval` command and pane.** Table, compare, history; pty-harness snapshots.
+1. **Retrieval runner** *(shipped 2026-11-30, with differences below)*. Case format, `EvalRunner` for the retrieval level, the existing `Real*Check` tests moved onto it, run files with `--compare`. Tested offline on a crafted corpus with a known score, and a second run that proves the comparison.
+2. **Tool-use eval** *(shipped 2026-11-30; `evals/basic.json` has 5 cases, not yet 20–30, and no baseline per model has been run)*. The fixtures, the auto-approval policy, trace-based scorers, the first 20–30 cases, a run per installed model. This is the baseline proposal 0006 needs; its result goes into that proposal.
+3. **`/eval` command and pane** *(not started; `arcana --eval` on the command line exists instead)*. Table, compare, history; pty-harness snapshots.
 4. **Answer level.** The judge with a rubric and quoted evidence; first for reports (seed a claim its source does not support, the judge must flag it).
 5. **Use it.** Run before and after each change to tool descriptions, tool sets (0006), retrieval tuning and MCP servers (0009 phase 4); the proposal that makes the change states what the eval showed.
 
@@ -77,6 +77,13 @@ Each phase updates `docs/testing.md`, `docs/development.md`, `docs/tools-and-age
 - **Cases that rot** when tools are renamed. Cases name tools through the same constants the code uses, and a case naming an unknown tool fails loudly.
 - **Time on a 32 GB Mac.** Big models make a full run slow; suites are small and runnable one at a time, and `--model` picks one.
 - **Judge trust.** The answer level is advisory and shows the judge's quotes so a human can check.
+
+## What shipped differs from the plan
+
+- The runner is `arcana --eval` (CLI); the in-app `/eval` command and pane are phase 3.
+- The tool level uses the real `ToolBox`, argument check and `ApprovalPolicy`, but its own small loop, not `ChatSession`'s (which is tied to Compose state); the trace is not used, the runner records the calls itself.
+- Retrieval runs keywords only (no embedding model in the runner yet); the `Real*Check` tests were not moved onto it, and generated cases from a real vault are not built.
+- Case files are JSON with the fixture inline; the vault-note format and `<vault>/.arcana/evals/` for the user's own cases are not read yet (runs are saved there).
 
 ## Open questions
 
