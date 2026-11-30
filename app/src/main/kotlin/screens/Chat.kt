@@ -779,7 +779,7 @@ fun ChatScreen(app: AppContext) {
     }
     val slashItems = remember(app.config.vaultPath, skillList) {
         SlashCommands + skillList.map { SlashItem("/" + it.name, it.description.ifEmpty { "(no description)" }.substringBefore(". ").take(80).trimEnd('.'), false, skill = true, usage = if (it.usage.isEmpty()) "e.g. /${it.name} <what you want>   (attaches the skill and sends your request)" else "/${it.name} ${it.usage}   (attaches the skill; type the arguments and press Enter)") } + (chat.toolboxFor(app.config.copy(toolsEnabled = true, toolMode = "ask"))?.specs.orEmpty())
-            .map { SlashItem(it.name, it.description.substringBefore(". ").substringBefore("\n").take(80).trimEnd('.'), true, kind = SlashKind.forTool(it.name, it.risk), usage = toolUsage(it.name, (it.parameters["required"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { r -> (r as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty())) }
+            .map { SlashItem(it.name, it.description.substringBefore(". ").substringBefore("\n").take(80).trimEnd('.'), true, kind = SlashKind.forTool(it.name, it.risk), label = com.arcana.brain.core.mcp.McpTools.display(it.name)?.removeSuffix(" (MCP)"), usage = toolUsage(it.name, (it.parameters["required"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { r -> (r as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty())) }
     }
     slashItemsNow = slashItems
     val slashMatches = if (slashQuery == null) emptyList() else slashMatches(slashItems, slashQuery).take(8)
@@ -1275,7 +1275,7 @@ fun ChatScreen(app: AppContext) {
                         val bg = if (selected) Palette.SurfaceHigh else com.jakewharton.mosaic.ui.Color.Unspecified
                         Row {
                             Label(if (selected) "▸ " else "  ", color = Palette.Cta, background = bg)
-                            Label(fit(item.kind.glyph + item.name, 24), color = item.kind.color, background = bg, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
+                            Label(fit(item.kind.glyph + (item.label ?: item.name), 24), color = item.kind.color, background = bg, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
                             val state = if (item.tool || item.skill) null else slashState(item.name, app.config, app.tools)
                             Label(" " + fit(item.hint, (LocalContentWidth.current - 30 - 12 - SlashCategory.WIDTH - 3).coerceAtLeast(10)), color = if (selected) Palette.Text else Palette.Muted, background = bg)
                             // what the entry IS, in its own column so the kinds line up: COMMAND, SKILL or TOOL

@@ -519,6 +519,8 @@ class DesignTest {
         assertEquals(SlashKind.Web, SlashKind.forTool("fetch_url", ToolRisk.Web))
         assertEquals(SlashKind.Web, SlashKind.forTool("web_search", ToolRisk.Web))
         assertEquals(SlashKind.Ask, SlashKind.forTool("ask_user", ToolRisk.Read))
+        assertEquals(SlashKind.Mcp, SlashKind.forTool("mcp__files__read_file", ToolRisk.Outside), "an MCP tool has its own kind, not Web")
+        assertEquals("files › read_file", SlashItem("mcp__files__read_file", "", true, label = "files › read_file").label)
         // the defaults of a menu entry: a command, a skill, a plain tool
         assertEquals(SlashKind.Command, SlashItem("/new", "", false).kind)
         assertEquals(SlashKind.Skill, SlashItem("/demo", "", false, skill = true).kind)
@@ -531,7 +533,7 @@ class DesignTest {
         // the group of every entry, named on its row: command, skill or tool
         assertEquals(com.arcana.brain.app.design.SlashCategory.Command, SlashKind.Command.category)
         assertEquals(com.arcana.brain.app.design.SlashCategory.Skill, SlashKind.Skill.category)
-        assertEquals(setOf(com.arcana.brain.app.design.SlashCategory.Tool), listOf(SlashKind.Read, SlashKind.Write, SlashKind.Shell, SlashKind.Danger, SlashKind.Web, SlashKind.Ask).map { it.category }.toSet())
+        assertEquals(setOf(com.arcana.brain.app.design.SlashCategory.Tool), listOf(SlashKind.Read, SlashKind.Write, SlashKind.Shell, SlashKind.Danger, SlashKind.Web, SlashKind.Ask, SlashKind.Mcp).map { it.category }.toSet())
         // the three badges are the same width, so the column lines up, and differ in colour
         val cats = com.arcana.brain.app.design.SlashCategory.entries
         assertEquals(1, cats.map { it.badge.length }.toSet().size)

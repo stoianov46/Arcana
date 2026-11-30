@@ -87,6 +87,8 @@ internal class SlashItem(
     val usage: String = "",
     /** Other names that find it in the menu and run it (`/think` for `/effort`: the old name keeps working). */
     val aliases: List<String> = emptyList(),
+    /** What the menu shows instead of [name] when that is not readable (`files › read_file` for `mcp__files__read_file`); [name] is still what is typed and matched. */
+    val label: String? = null,
 )
 
 /** What a request for each tool might look like when typed after its name (`/read_note Trip Planner`); blank = it needs nothing. */

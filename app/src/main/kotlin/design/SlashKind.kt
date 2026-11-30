@@ -21,6 +21,7 @@ import com.jakewharton.mosaic.ui.Color
  * | Danger | red | deletes or moves (`delete_path`, `move_path`: ask every time, even in Auto mode) |
  * | Web | blue | reaches the internet (asks every time) |
  * | Ask | muted | talks to you (a question, a request) |
+ * | Mcp | chart blue-green | a tool of an MCP server (asks every time unless you allowed it) |
  */
 enum class SlashKind(val glyph: String, val badge: String?) {
     Command("", null),
@@ -30,7 +31,8 @@ enum class SlashKind(val glyph: String, val badge: String?) {
     Shell("▶ ", "SHELL"),
     Danger("✕ ", "DELETE/MOVE"),
     Web("↗ ", "WEB"),
-    Ask("? ", "ASK");
+    Ask("? ", "ASK"),
+    Mcp("⧉ ", "MCP");
 
     /** The group the entry belongs to in the menu: a command of Arcana, a skill from the vault, or a tool the model uses. */
     val category: SlashCategory
@@ -49,6 +51,7 @@ enum class SlashKind(val glyph: String, val badge: String?) {
             Shell, Danger -> Palette.Red
             Web -> Palette.Blue
             Ask -> Palette.Muted
+            Mcp -> Palette.ChartB
         }
 
     companion object {
@@ -58,7 +61,8 @@ enum class SlashKind(val glyph: String, val badge: String?) {
             name == "delete_path" || name == "move_path" -> Danger
             risk == ToolRisk.Write -> Write
             risk == ToolRisk.Shell -> Shell
-            risk == ToolRisk.Web || risk == ToolRisk.Outside -> Web
+            risk == ToolRisk.Outside -> Mcp
+            risk == ToolRisk.Web -> Web
             else -> Read
         }
     }
