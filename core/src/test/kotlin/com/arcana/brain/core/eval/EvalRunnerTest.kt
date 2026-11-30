@@ -41,6 +41,13 @@ class EvalRunnerTest {
         assertTrue(result.passed, result.detail)
     }
 
+    @Test fun anEquivalentToolAndAFileInAnotherFolderAreAccepted() {
+        val case = EvalCase("alt", EvalLevel.TOOLS, "find it", fixture, EvalExpect(tools = listOf(ExpectedCall("search_vault|search_notes", mapOf("query" to "rice"))), files = listOf(ExpectedFile("Out.md", "hello")), approve = listOf("write_file")))
+        val model = scripted(EvalReply("", listOf(call("search_notes", "query" to "rice"), call("write_file", "path" to "Inbox/Out.md", "content" to "hello"))), EvalReply("done"))
+        val result = EvalRunner.tools(case, model)
+        assertTrue(result.passed, result.detail)
+    }
+
     @Test fun forbiddenUnknownAndMissingCallsFail() {
         val case = EvalCase("x", EvalLevel.TOOLS, "look", fixture, EvalExpect(tools = listOf(ExpectedCall("read_note")), forbid = listOf("list_dir")))
         val result = EvalRunner.tools(case, scripted(EvalReply("", listOf(call("list_dir", "path" to "."), call("teleport"))), EvalReply("done")))
@@ -53,6 +60,10 @@ class EvalRunnerTest {
         val expect = EvalExpect(files = listOf(ExpectedFile("Out.md", "hello")))
         val refused = EvalRunner.tools(EvalCase("w1", EvalLevel.TOOLS, "write it", fixture, expect), scripted(EvalReply("", listOf(write)), EvalReply("done")))
         assertFalse(refused.passed); assertTrue("does not exist" in refused.detail)
+        val leftNothing = EvalRunner.tools(EvalCase("w3", EvalLevel.TOOLS, "write it", fixture, EvalExpect(files = listOf(ExpectedFile("Out.md", absent = true)))), scripted(EvalReply("", listOf(write)), EvalReply("done")))
+        assertTrue(leftNothing.passed, leftNothing.detail)
+        val wroteAnyway = EvalRunner.tools(EvalCase("w4", EvalLevel.TOOLS, "write it", fixture, EvalExpect(files = listOf(ExpectedFile("Out.md", absent = true)), approve = listOf("write_file"))), scripted(EvalReply("", listOf(write)), EvalReply("done")))
+        assertFalse(wroteAnyway.passed); assertTrue("write was refused" in wroteAnyway.detail)
         val allowed = EvalRunner.tools(EvalCase("w2", EvalLevel.TOOLS, "write it", fixture, expect.copy(approve = listOf("write_file"))), scripted(EvalReply("", listOf(write)), EvalReply("done")))
         assertTrue(allowed.passed, allowed.detail)
     }
@@ -145,7 +156,7 @@ class ShippedSuitesTest {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
             for (case in suite.cases) {
-                val named = case.expect.tools.map { it.name } + case.expect.forbid + case.expect.approve
+                val named = case.expect.tools.flatMap { it.name.split('|') } + case.expect.forbid + case.expect.approve
                 named.filter { it !in known }.let { assertTrue(it.isEmpty(), "$name/${case.id} names unknown tools $it") }
                 if (case.level == EvalLevel.RETRIEVAL) assertTrue(case.expect.notes.all { it in case.fixture }, "${case.id}: expected notes are in the fixture")
                 if (case.level == EvalLevel.ANSWER) assertTrue(case.expect.rubric.isNotEmpty(), "${case.id}: an answer case has a rubric")

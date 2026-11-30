@@ -78,6 +78,18 @@ Each phase updates `docs/testing.md`, `docs/development.md`, `docs/tools-and-age
 - **Time on a 32 GB Mac.** Big models make a full run slow; suites are small and runnable one at a time, and `--model` picks one.
 - **Judge trust.** The answer level is advisory and shows the judge's quotes so a human can check.
 
+## Baseline: qwen3.5:9b, `tools-core` (2026-11-30)
+
+The first real runs (Ollama on the author's Mac, 16 cases x 3 runs, about 10 minutes each). They are also what proved the runner: the first run scored 0 on everything because the model was not given its own thoughts back after a tool call (fixed, see testing.md).
+
+| Run | Passed | Mean score | What it showed |
+|---|---|---|---|
+| 1 | 11/16 | 0.71 | 4 of the 5 failures were my cases being too strict (`ten minutes` against "10 minutes", a named tool where an equivalent one was fine, the answer asked in words instead of with `ask_user`) |
+| 2, after loosening those | 13/16 | 0.88 | `search-then-read-cooking` went from 1/3 to 3/3 with nothing changed: **3 repeats are noisy for a 9B model**, compare runs by case and not by one number |
+| targeted reruns, after two more fixes (`a|b` tool alternatives, a file found by name in any folder, a clearer prompt) | `find-port-by-search` 3/3, `write-refused-leaves-nothing` 3/3, `write-approved` 2/3, `asks-when-missing` 2/3 | | the two that still fail are the model: an empty answer after a short thought and no tool call, and wandering past 6 rounds instead of asking |
+
+Findings for proposal 0006 (tool sets): this model picks `search_notes` or `search_vault` about equally, wrote `Shopping.md.md` when told the note's name was `Shopping.md` (the tool adds the extension), and sometimes ends a turn with an empty reply. The number to beat is **13 to 14 of 16, mean about 0.9**, and any change to tool descriptions or tool sets should be judged by case, with more repeats (`repeat: 5`) when a case is flaky. Not yet run: the other installed models, the `answers` suite (needs a judge), and MCP tools in the loop.
+
 ## What shipped differs from the plan
 
 - The runner is `arcana --eval` (CLI) and `/eval` in Chat (a toast); there is no live pane.

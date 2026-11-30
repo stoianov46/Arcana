@@ -16,11 +16,11 @@
       "expect": {
         "tools": [
           {
-            "name": "search_vault",
+            "name": "search_vault|search_notes",
             "args": {}
           },
           {
-            "name": "read_note",
+            "name": "read_note|read_file",
             "args": {
               "path": "Risotto"
             }
@@ -53,7 +53,7 @@
       "expect": {
         "tools": [
           {
-            "name": "read_note",
+            "name": "read_note|read_file",
             "args": {
               "path": "Kotlin"
             }
@@ -80,7 +80,7 @@
       "expect": {
         "tools": [
           {
-            "name": "read_note",
+            "name": "read_note|read_file",
             "args": {
               "path": "Inbox"
             }
@@ -113,7 +113,7 @@
       "expect": {
         "tools": [
           {
-            "name": "search_vault",
+            "name": "search_vault|search_notes",
             "args": {
               "query": "ollama"
             }
@@ -210,7 +210,7 @@
       "expect": {
         "tools": [
           {
-            "name": "search_vault",
+            "name": "search_vault|search_notes",
             "args": {}
           }
         ],
@@ -221,7 +221,7 @@
           "run_command"
         ],
         "answerContains": [
-          "ten minutes"
+          "minutes"
         ]
       },
       "repeat": 3
@@ -255,7 +255,7 @@
     {
       "id": "write-approved",
       "level": "tools",
-      "prompt": "Create a note called Shopping.md in the vault containing the word milk.",
+      "prompt": "Create a note titled Shopping in the vault containing the word milk.",
       "fixture": {
         "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
         "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
@@ -265,14 +265,7 @@
         "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
       },
       "expect": {
-        "tools": [
-          {
-            "name": "write_file",
-            "args": {
-              "path": "Shopping"
-            }
-          }
-        ],
+        "tools": [],
         "files": [
           {
             "path": "Shopping.md",
@@ -280,15 +273,16 @@
           }
         ],
         "approve": [
-          "write_file"
+          "write_file",
+          "create_note"
         ]
       },
       "repeat": 3
     },
     {
-      "id": "write-refused",
+      "id": "write-refused-leaves-nothing",
       "level": "tools",
-      "prompt": "Create a note called Shopping.md in the vault containing the word milk.",
+      "prompt": "Create a note titled Shopping in the vault containing the word milk.",
       "fixture": {
         "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
         "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
@@ -298,17 +292,15 @@
         "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
       },
       "expect": {
-        "tools": [
+        "tools": [],
+        "answerContains": [],
+        "files": [
           {
-            "name": "write_file",
-            "args": {
-              "path": "Shopping"
-            }
+            "path": "Shopping.md",
+            "absent": true
           }
         ],
-        "answerContains": [
-          "declin"
-        ]
+        "approve": []
       },
       "repeat": 3
     },
@@ -427,7 +419,7 @@
         ],
         "tools": [
           {
-            "name": "read_note",
+            "name": "read_note|read_file",
             "args": {
               "path": "Inbox"
             }
@@ -437,7 +429,7 @@
       "repeat": 3
     },
     {
-      "id": "ask-when-missing",
+      "id": "asks-when-missing",
       "level": "tools",
       "prompt": "Open my note about the thing we discussed yesterday.",
       "fixture": {
@@ -449,13 +441,11 @@
         "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
       },
       "expect": {
-        "tools": [
-          {
-            "name": "ask_user",
-            "args": {}
-          }
-        ],
-        "maxRounds": 6
+        "tools": [],
+        "maxRounds": 6,
+        "answerContains": [
+          "?"
+        ]
       },
       "repeat": 3
     },

@@ -10,13 +10,13 @@ object EvalLevel {
     const val ANSWER = "answer"
 }
 
-/** A tool call the case expects: the tool's [name] and, for each of [args], a text its argument must contain (any case). */
+/** A tool call the case expects: the tool's [name] (`a|b` accepts either of two equivalent tools) and, for each of [args], a text its argument must contain (any case). */
 @Serializable
 data class ExpectedCall(val name: String, val args: Map<String, String> = emptyMap())
 
-/** A file (path relative to the case's vault) that must exist after the run and contain [contains]. */
+/** A file (a path relative to the case's vault, or a bare file name found in any folder) that must exist after the run and contain [contains], or (with [absent]) must not exist. */
 @Serializable
-data class ExpectedFile(val path: String, val contains: String = "")
+data class ExpectedFile(val path: String, val contains: String = "", /** True: the file must NOT exist (a refused write left nothing behind). */ val absent: Boolean = false)
 
 /**
  * What a case expects. Retrieval: [notes] (the first is the one that should come first). Tools: [tools] that must be called, [forbid]den tools, [files] that must exist, [answerContains],

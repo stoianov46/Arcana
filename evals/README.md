@@ -15,7 +15,7 @@ In Chat: `/eval` lists the suites, `/eval tools-core` runs one on the current mo
 |---|---|---|
 | `basic` | retrieval and tools | 3 retrieval cases and 5 tool cases (a small first baseline) |
 | `retrieval` | retrieval | 8 cases over six notes: exact words, paraphrases (meaning) and both |
-| `tools-core` | tools | 16 cases, each run 3 times: search before read, read by name, no web or shell for plain reading, a write the user allows and one it refuses, delete asks, asking when information is missing, a tag change |
+| `tools-core` | tools | 16 cases, each run 3 times: search before read, read by name, no web or shell for plain reading, a write the user allows and one that is refused and leaves nothing, delete asks, asking when information is missing (in words or with ask_user), a tag change |
 | `answers` | answer | 2 cases: a judge model checks the answer against a rubric and must quote the sentence for every item it accepts (Arcana checks the quote is really there) |
 
 Use a different `--judge` than `--model` when you can: a model grading its own answer is marked as such in the result.

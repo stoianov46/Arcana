@@ -38,6 +38,7 @@ Usage:
       --level retrieval|tools|answer   run one level only
       --judge <name>             the model that judges the answer level (the --model one when left out; the result says so)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
+      --case <id,id>             run only these cases
       --compare                  also show what got better or worse than the last run of this suite and model
   arcana --eval-generate [name]  write retrieval questions made from your vault's notes to <vault>/.arcana/evals/<name>.json
                                  (--limit 100, --mode keywords|meaning|both)
@@ -115,7 +116,9 @@ Usage:
         val path = option("--eval") ?: run { out("--eval needs a suite: a built-in name (${EvalCatalog.BUILT_IN.joinToString()}), one of yours in <vault>/.arcana/evals, or a file: arcana --eval tools-core"); return 2 }
         val config0 = store.load()
         val vaultRoot = config0.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
-        val suite = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
+        val suite0 = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
+        val only = option("--case")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+        val suite = if (only == null) suite0 else suite0.copy(cases = suite0.cases.filter { it.id in only }).also { if (it.cases.isEmpty()) { out("No case of ${suite0.name} is called ${only.joinToString()}."); return 1 } }
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
         val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }

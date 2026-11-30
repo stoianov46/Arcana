@@ -147,17 +147,25 @@ object EvalRunner {
         calls.filter { it.unknown }.forEach { problems += "unknown tool ${it.name}" }
         expect.forbid.filter { f -> calls.any { it.name == f } }.forEach { problems += "forbidden tool $it was called" }
         for (want in expect.tools) {
-            val hit = calls.any { c -> c.name == want.name && want.args.all { (k, v) -> argument(c, k).contains(v, ignoreCase = true) } }
+            val hit = calls.any { c -> c.name in want.name.split('|') && want.args.all { (k, v) -> argument(c, k).contains(v, ignoreCase = true) } }
             if (!hit) problems += "missing call ${want.name}${if (want.args.isEmpty()) "" else want.args}"
         }
         for (f in expect.files) {
-            val file = vaultDir.resolve(f.path)
-            if (!Files.isRegularFile(file)) problems += "file ${f.path} does not exist"
+            val file = locate(vaultDir, f.path)
+            if (f.absent) { if (Files.exists(file)) problems += "file ${f.path} exists but the write was refused" }
+            else if (!Files.isRegularFile(file)) problems += "file ${f.path} does not exist"
             else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
         }
         expect.answerContains.filter { !answer.contains(it, ignoreCase = true) }.forEach { problems += "answer lacks \"$it\"" }
         if (problems.isNotEmpty()) problems += "calls: ${calls.joinToString { it.name + if (it.failed) "(failed)" else if (it.approved == false) "(declined)" else "" }.ifEmpty { "none" }}; answer: \"${answer.replace(Regex("\\s+"), " ").take(120)}\""
         return if (problems.isEmpty()) true to "ok in $rounds round${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}" else false to problems.joinToString("; ")
+    }
+
+    /** The file at [path] in the vault; a bare file name (`Shopping.md`) is also found in any folder, because a model may put a new note where it thinks best. */
+    private fun locate(vaultDir: Path, path: String): Path {
+        val exact = vaultDir.resolve(path)
+        if (Files.exists(exact) || path.contains('/')) return exact
+        return Files.walk(vaultDir).use { s -> s.filter { Files.isRegularFile(it) && it.fileName.toString() == path }.findFirst().orElse(exact) }
     }
 
     private fun argument(call: RecordedCall, key: String): String =
