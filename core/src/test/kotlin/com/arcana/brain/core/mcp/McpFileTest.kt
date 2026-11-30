@@ -41,6 +41,16 @@ class McpFileTest {
         assertTrue("env must be texts" in why("""{"mcpServers": {"a": {"command": "x", "env": {"K": {"nested": 1}}}}}"""))
     }
 
+    @Test fun aProblemIsLocatedForAnEditor() {
+        val text = "{\n  \"mcpServers\": {\n    \"good\": {\"command\": \"x\"},\n    \"bad\": {\"args\": []}\n  }\n}"
+        val p = McpFile.check(text)!!
+        assertTrue("bad needs a" in p.message, p.message); assertEquals(3, p.line, "the line of the server that is wrong")
+        val broken = McpFile.check("{\n  \"mcpServers\": {\n    \"a\": {\"command\": \"x\",,}\n  }\n}")!!
+        assertTrue("not valid JSON" in broken.message && broken.line != null, "${broken.message} ${broken.line}")
+        assertEquals(null, McpFile.check(text.replace("\"args\": []", "\"command\": \"y\"")))
+        assertEquals("{\n  \"mcpServers\": {}\n}\n", run { val f = Files.createTempDirectory("m").resolve("mcp.json"); McpFile.writeText(f, "{\n  \"mcpServers\": {}\n}\n"); Files.readString(f) }, "the text is written as typed")
+    }
+
     @Test fun theFileIsWrittenAtomicallyAndPrivately() {
         val dir = Files.createTempDirectory("mcpfile"); val file = dir.resolve("mcp.json")
         McpFile.write(file, listOf(files))

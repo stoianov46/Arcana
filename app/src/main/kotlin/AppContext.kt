@@ -268,6 +268,16 @@ class AppContext(
     /** `mcp.json`, where the MCP servers are kept (beside the settings). */
     val mcpFile: java.nio.file.Path get() = store.mcpPath
 
+    /** A page of Settings another screen asks for (`/mcp edit` asks for `mcp-edit`); Settings picks it up when it is shown. */
+    var settingsRequest by mutableStateOf<String?>(null)
+
+    /** Writes [text], the file as the user edited it, to `mcp.json` (formatting and extra keys kept) and loads the servers from it. Throws [IllegalArgumentException] saying what is wrong when it is not a valid file; nothing is written then. */
+    fun saveMcpText(text: String) {
+        com.arcana.brain.core.mcp.McpFile.parse(text)
+        com.arcana.brain.core.mcp.McpFile.writeText(mcpFile, text)
+        reloadMcp()
+    }
+
     /** What is wrong with `mcp.json` as last read (broken JSON, a server without a command), or null. */
     val mcpProblem: String? get() = store.mcpProblem
 

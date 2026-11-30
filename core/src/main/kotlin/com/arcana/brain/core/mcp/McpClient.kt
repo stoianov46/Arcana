@@ -39,6 +39,8 @@ data class McpServerConfig(
     val args: List<String> = emptyList(),
     /** The address of a server that speaks MCP over HTTP ("streamable HTTP"); a server on another computer needs *Settings → Tools → Web pages* to be on. Blank = start [command] instead. */
     val url: String = "",
+    /** How [url] speaks: `sse` (the older HTTP+SSE transport: a stream to read, a message address to post to; what `"type": "sse"` means in `.mcp.json`) or `http` / blank (streamable HTTP). A blank value with an address ending in `/sse` is read as `sse`. */
+    val transport: String = "",
     /** Headers sent with every request to [url], for a key (`Authorization: Bearer …`). Kept like the search keys are. */
     val headers: Map<String, String> = emptyMap(),
     val env: Map<String, String> = emptyMap(),
@@ -48,8 +50,11 @@ data class McpServerConfig(
     /** Tools switched off: not offered to the model at all (a long list hurts small models). */
     val off: List<String> = emptyList(),
 ) {
+    /** The server is reached with the older HTTP+SSE transport. */
+    val sse: Boolean get() = remote && (transport.equals("sse", ignoreCase = true) || (transport.isBlank() && runCatching { java.net.URI(url).path.trimEnd('/').endsWith("/sse") }.getOrDefault(false)))
+
     /** The same program or address started the same way: what [allow], [off] and [enabled] change does not need the server restarted. */
-    fun sameLaunch(other: McpServerConfig): Boolean = command == other.command && args == other.args && env == other.env && url == other.url && headers == other.headers
+    fun sameLaunch(other: McpServerConfig): Boolean = command == other.command && args == other.args && env == other.env && url == other.url && headers == other.headers && transport == other.transport
 
     /** What runs or answers, as the approval dialog shows it: the command line, or the address. */
     val commandLine: String get() = if (url.isNotBlank()) url else (listOf(command) + args).joinToString(" ")
@@ -89,7 +94,7 @@ internal fun answerTo(id: Long, message: JsonObject): JsonElement? {
  * waiting, and a request the server makes of us (roots, sampling…) is answered "not supported".
  */
 class McpClient(val config: McpServerConfig, private val logFile: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000) : AutoCloseable {
-    private val transport: McpTransport = if (config.remote) HttpTransport(config) else StdioTransport(config, logFile)
+    private val transport: McpTransport = if (!config.remote) StdioTransport(config, logFile) else if (config.sse) SseTransport(config) else HttpTransport(config)
 
     /** The server's own name and version, once started. */
     var serverInfo: String = ""
@@ -297,4 +302,95 @@ internal class HttpTransport(private val config: McpServerConfig) : McpTransport
         session?.let { id -> runCatching { http.send(HttpRequest.newBuilder(URI(config.url.trim())).timeout(Duration.ofSeconds(3)).header("Mcp-Session-Id", id).apply { config.headers.forEach { (k, v) -> header(k, v) } }.DELETE().build(), HttpResponse.BodyHandlers.discarding()) } }
         session = null
     }
+}
+
+/**
+ * A server on the older HTTP+SSE transport (what `"type": "sse"` means in `.mcp.json`): a stream is opened with a GET and kept (the server's answers and requests arrive on it as events); its
+ * first event, `endpoint`, names the address that each message is POSTed to; an answer to a POST comes back on the stream, matched by its id.
+ */
+internal class SseTransport(private val config: McpServerConfig) : McpTransport {
+    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    private val pending = ConcurrentHashMap<Long, CompletableFuture<JsonElement>>()
+    private val ids = AtomicLong(1)
+    private val endpoint = CompletableFuture<URI>()
+    @Volatile private var stream: java.io.InputStream? = null
+    @Volatile private var open = false
+
+    override val alive: Boolean get() = open
+
+    override fun open() {
+        val uri = runCatching { URI(config.url.trim()) }.getOrNull()
+        if (uri == null || uri.scheme !in setOf("http", "https") || uri.host == null) throw McpException("${config.url} is not an http(s) address")
+        val b = HttpRequest.newBuilder(uri).header("Accept", "text/event-stream").GET()
+        config.headers.forEach { (k, v) -> b.header(k, v) }
+        val response = try { http.send(b.build(), HttpResponse.BodyHandlers.ofInputStream()) } catch (e: Exception) { throw McpException("cannot reach ${config.url}: ${e.message}") }
+        if (response.statusCode() !in 200..299) throw McpException("HTTP ${response.statusCode()} from the server")
+        stream = response.body()
+        open = true
+        Thread({ read(BufferedReader(InputStreamReader(response.body(), Charsets.UTF_8)), uri) }, "mcp-sse-${config.name}").apply { isDaemon = true }.start()
+        try { endpoint.get(10, TimeUnit.SECONDS) } catch (e: Exception) { close(); throw McpException("the server did not name an address to post to (no endpoint event): is ${config.url} an SSE server?") }
+    }
+
+    /** Reads events: `endpoint` names where to post; a message is an answer for a waiting request, or a request of the server's own. */
+    private fun read(reader: BufferedReader, base: URI) {
+        var event = "message"; val data = StringBuilder()
+        try {
+            while (true) {
+                val line = reader.readLine() ?: break
+                when {
+                    line.isEmpty() -> {
+                        if (data.isNotEmpty()) dispatch(event, data.toString(), base)
+                        event = "message"; data.clear()
+                    }
+                    line.startsWith("event:") -> event = line.removePrefix("event:").trim()
+                    line.startsWith("data:") -> { if (data.isNotEmpty()) data.append('\n'); data.append(line.removePrefix("data:").trimStart()) }
+                }
+            }
+        } catch (_: Exception) { }
+        open = false
+        endpoint.completeExceptionally(McpException("the server closed the stream"))
+        pending.values.forEach { it.completeExceptionally(McpException("the server closed the stream")) }
+    }
+
+    private fun dispatch(event: String, data: String, base: URI) {
+        if (event == "endpoint") { runCatching { endpoint.complete(base.resolve(data.trim())) }; return }
+        val message = runCatching { rpc.parseToJsonElement(data) as? JsonObject }.getOrNull() ?: return
+        val id = (message["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        val method = (message["method"] as? JsonPrimitive)?.contentOrNull
+        when {
+            method != null && message["id"] != null && message["id"] !is JsonNull -> runCatching {
+                post(buildJsonObject { put("jsonrpc", "2.0"); put("id", message["id"]!!); if (method == "ping") putJsonObject("result") {} else putJsonObject("error") { put("code", -32601); put("message", "Method not found: $method") } }, 10_000).body().close()
+            }
+            method != null -> Unit
+            id != null -> pending[id]?.let { f -> runCatching { answerTo(id, message) }.fold({ f.complete(it ?: JsonNull) }, { f.completeExceptionally(it) }) }
+        }
+    }
+
+    private fun post(body: JsonObject, millis: Long): HttpResponse<java.io.InputStream> {
+        val target = runCatching { endpoint.getNow(null) }.getOrNull() ?: throw McpException("the server has not named an address to post to")
+        val b = HttpRequest.newBuilder(target).timeout(Duration.ofMillis(millis)).header("Content-Type", "application/json")
+        config.headers.forEach { (k, v) -> b.header(k, v) }
+        return try { http.send(b.POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(), HttpResponse.BodyHandlers.ofInputStream()) }
+        catch (e: java.net.http.HttpTimeoutException) { throw McpException("no answer in ${millis / 1000}s") }
+        catch (e: Exception) { throw McpException("cannot post to the server: ${e.message}") }
+    }
+
+    override fun request(method: String, params: JsonObject, millis: Long): JsonElement {
+        if (!open) throw McpException("the server is not connected")
+        val id = ids.getAndIncrement()
+        val future = CompletableFuture<JsonElement>()
+        pending[id] = future
+        try {
+            val response = post(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params) }, millis)
+            if (response.statusCode() !in 200..299) { val text = response.body().use { it.readNBytes(300).toString(Charsets.UTF_8) }; throw McpException("HTTP ${response.statusCode()} from the server${if (text.isBlank()) "" else ": ${text.trim().take(160)}"}") }
+            response.body().close()
+            return future.get(millis, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) { throw McpException("no answer to $method in ${millis / 1000}s")
+        } catch (e: ExecutionException) { throw (e.cause as? McpException) ?: McpException(e.cause?.message ?: "failed")
+        } finally { pending.remove(id) }
+    }
+
+    override fun notify(method: String) { runCatching { post(buildJsonObject { put("jsonrpc", "2.0"); put("method", method) }, 10_000).body().close() } }
+
+    override fun close() { open = false; runCatching { stream?.close() } }
 }

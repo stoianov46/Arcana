@@ -453,8 +453,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         }
     }
 
-    /** The tools for the current settings, or null when tools are off. */
-    fun toolboxFor(config: AppConfig): ToolBox? {
+    /** The tools for the current settings, or null when tools are off. [startMcp] false leaves the MCP servers alone (the start screen only counts what is there; a server starts when a message needs it). */
+    fun toolboxFor(config: AppConfig, startMcp: Boolean = true): ToolBox? {
         if (!config.toolsEnabled) return null
         val vault = app.openVault().getOrNull()
         val settings = com.arcana.brain.core.ToolSettings.of(config, ConfigStore.defaultPath().resolveSibling("backups"), app.skillsFolder(config), semantic.notesSearched(config))
@@ -466,7 +466,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             },
             origin = run, provenance = vault?.let { provenanceFor(it) },
             // MCP tools cost context on every request: with the master switch off none is offered and every server is stopped
-            outside = if (config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
+            outside = if (!startMcp || config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
         )
     }
 

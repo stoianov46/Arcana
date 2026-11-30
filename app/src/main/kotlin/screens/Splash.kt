@@ -51,13 +51,14 @@ fun SplashScreen(app: AppContext) {
         val config = app.config
         checks = withContext(Dispatchers.IO) {
             val vault = app.openVault().getOrNull()
-            val box = runCatching { app.chat.toolboxFor(config) }.getOrNull()
+            val box = runCatching { app.chat.toolboxFor(config, startMcp = false) }.getOrNull()
             val skills = if (config.skillsEnabled) (box?.skills ?: vault?.let { com.arcana.brain.core.Skills.discoverAll(it, app.skillsFolder(config)) }).orEmpty().map { it.name } else emptyList()
             listOf(
                 Startup.vault(config.vaultPath, vault?.let { runCatching { it.notes().size }.getOrNull() }),
                 Startup.memory(config.memoryEnabled, vault?.memoryName() ?: "ARCANA.md", vault?.memoryLength() ?: 0, Vault.MEMORY_LIMIT),
                 Startup.skills(config.skillsEnabled, skills),
                 Startup.tools(box?.specs, box?.switchedOff.orEmpty(), config.toolMode),
+                Startup.mcp(config.mcpServers, config.mcpEnabled, app.mcpProblem),
             )
         }
     }

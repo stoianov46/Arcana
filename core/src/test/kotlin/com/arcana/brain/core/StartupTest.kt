@@ -22,6 +22,19 @@ class StartupTest {
     }
 
     @Test
+    fun theMcpLineSaysWhatIsSetUpWithoutStartingAnything() {
+        val a = com.arcana.brain.core.mcp.McpServerConfig("files", "npx"); val b = com.arcana.brain.core.mcp.McpServerConfig("docs", url = "https://h/mcp"); val c = com.arcana.brain.core.mcp.McpServerConfig("x", "y", enabled = false)
+        assertEquals(CheckState.Off, Startup.mcp(emptyList(), true, null).state); assertTrue("no servers" in Startup.mcp(emptyList(), true, null).value)
+        assertEquals("2 · files, docs · connect when first used (/mcp connect)", Startup.mcp(listOf(a, b), true, null).value)
+        assertEquals("2 · files, docs (1 off) · connect when first used (/mcp connect)", Startup.mcp(listOf(a, b, c), true, null).value)
+        assertTrue(Startup.mcp((1..5).map { com.arcana.brain.core.mcp.McpServerConfig("s$it", "x") }, true, null).value.startsWith("5 · s1, s2, s3, + 2 more"))
+        assertEquals(CheckState.Off, Startup.mcp(listOf(a), false, null).state); assertTrue("none offered (/mcp on)" in Startup.mcp(listOf(a), false, null).value)
+        assertTrue("all switched off" in Startup.mcp(listOf(c), true, null).value)
+        val broken = Startup.mcp(listOf(a), true, "x needs a \"command\"")
+        assertEquals(CheckState.Warn, broken.state); assertTrue(broken.value.startsWith("mcp.json has a problem: x needs"))
+    }
+
+    @Test
     fun theToolsLineCountsWhatReadsAndWhatChanges() {
         val root = Files.createTempDirectory("arcana-startup")
         val box = ToolBox(Vault(Files.createDirectories(root.resolve("v"))), emptyList(), root.resolve("b"))

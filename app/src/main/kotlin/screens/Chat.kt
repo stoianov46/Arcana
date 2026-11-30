@@ -444,7 +444,7 @@ fun ChatScreen(app: AppContext) {
             return toast(c.message, error = c.message.startsWith("No MCP server") || c.message.startsWith("/mcp"))
         }
         when (args.trim().lowercase()) {
-            "edit" -> return toast(if (app.openMcpFile()) "mcp.json is open in your editor. Save it, then /mcp reload." else "Could not start an editor. Open ${app.mcpFile} yourself, then /mcp reload.", error = !java.nio.file.Files.exists(app.mcpFile))
+            "edit" -> { app.settingsRequest = "mcp-edit"; navigator.navigate(com.arcana.brain.app.navigation.Screen.Settings); return toast("mcp.json is open in the editor in Settings: Ctrl+S saves it, Esc closes.") }
             "reload" -> return toast(app.reloadMcp()?.let { "mcp.json: $it. The servers are unchanged." } ?: "Loaded ${app.config.mcpServers.size} server(s) from mcp.json.", error = app.mcpProblem != null)
         }
         if (servers.isEmpty()) return toast("No MCP servers yet. Add one in Settings → Tools → MCP servers, or /mcp edit to write mcp.json by hand; its tools then join the chat, and every one asks before it runs.")

@@ -40,6 +40,21 @@ object Startup {
         return StartupCheck("Tools", "${specs.size} · $read read, $change change · $off · mode $mode", CheckState.Ok)
     }
 
+    /**
+     * MCP servers: how many are set up and which, without starting any (a server connects when first used, so the start screen never waits for one or reaches the internet); [problem] is what is
+     * wrong with `mcp.json`, when something is.
+     */
+    fun mcp(servers: List<com.arcana.brain.core.mcp.McpServerConfig>, enabled: Boolean, problem: String?): StartupCheck {
+        if (problem != null) return StartupCheck("MCP", "mcp.json has a problem: $problem (Settings → Tools → MCP servers)", CheckState.Warn)
+        if (servers.isEmpty()) return StartupCheck("MCP", "no servers (Settings → Tools → MCP servers)", CheckState.Off)
+        if (!enabled) return StartupCheck("MCP", "off: ${servers.size} server${if (servers.size == 1) "" else "s"} set up, none offered (/mcp on)", CheckState.Off)
+        val on = servers.filter { it.enabled }
+        if (on.isEmpty()) return StartupCheck("MCP", "${servers.size} server${if (servers.size == 1) "" else "s"}, all switched off (Settings → Tools → MCP servers)", CheckState.Off)
+        val names = on.take(SKILL_NAMES).joinToString(", ") { it.name } + if (on.size > SKILL_NAMES) ", + ${on.size - SKILL_NAMES} more" else ""
+        val off = servers.size - on.size
+        return StartupCheck("MCP", "${on.size} · $names${if (off > 0) " ($off off)" else ""} · connect when first used (/mcp connect)", CheckState.Ok)
+    }
+
     /** Semantic search: the embedding model, or words only; [installed] null = not known yet (Ollama not asked). */
     fun search(embedModel: String, installed: Boolean?): StartupCheck = when {
         embedModel.isBlank() -> StartupCheck("Search", "by words (no embedding model: Settings → Search)", CheckState.Off)

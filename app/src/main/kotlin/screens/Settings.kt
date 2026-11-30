@@ -603,8 +603,8 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
 /** What the screen is doing with the highlighted setting. */
 private sealed interface Editing {
     data object McpList : Editing
-    /** `mcp.json` as the file reads, to look at and to open in an editor. */
-    data object McpJson : Editing
+    /** `mcp.json` in an editor of its own: the text, the scroll, and what it was when opened (to tell whether it changed). */
+    class McpEdit(val field: TextFieldState, val state: CodeEditorState, val original: String) : Editing { var confirmClose by mutableStateOf(false) }
     /** The eval suites with their last runs; r runs one. */
     data object EvalList : Editing
     /** The cases of one suite with the exact prompt and what each checks. */
@@ -764,7 +764,6 @@ fun SettingsScreen(app: AppContext) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     // the MCP registry is not Compose state: this counter is bumped when a connection finishes so the list is drawn again with what it found
     var mcpTick by remember { mutableIntStateOf(0) }
-    val mcpJson = remember { OutputState() }
     // the eval suites and their last runs are read from disk: this is bumped to read them again (a page opened, a run finished)
     var evalTick by remember { mutableIntStateOf(0) }
 
@@ -780,6 +779,14 @@ fun SettingsScreen(app: AppContext) {
         val chosen = if (caseId == null) suite else suite.copy(cases = suite.cases.filter { it.id == caseId })
         if (chosen.cases.none { level == null || it.level == level }) { notice = Notice("${suiteName} has no case to run${level?.let { " at the $it level" } ?: ""}.", isError = true); return }
         editing = Editing.EvalRun(com.arcana.brain.app.EvalSession(app, chosen, level, root, save = caseId == null && level == null), back)
+    }
+
+    /** Opens `mcp.json` in the editor inside Arcana, with the file as it is on disk. */
+    fun openMcpEditor() {
+        app.reloadMcp()
+        val text = app.mcpFileText()
+        val field = TextFieldState(text, multiline = true, max = 200_000).also { it.onKey(com.idea.ink.input.Key.TextStart) }
+        editing = Editing.McpEdit(field, CodeEditorState(), text)
     }
 
     fun changed(newConfig: AppConfig, what: String) {
@@ -922,6 +929,7 @@ fun SettingsScreen(app: AppContext) {
     FocusMode(
         when (mode) {
             is Editing.Typing -> true
+            is Editing.McpEdit -> true
             is Editing.PickModel -> picker.filtering
             Editing.PickTheme -> picker.filtering
             is Editing.PickFolder -> mode.browser.filtering
@@ -941,7 +949,7 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EditList -> Hints("↑↓  move", "Enter / Space  switch on or off · remove · add", "x  remove a folder", "e  edit as text", "Esc  done")
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
-        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "v  see mcp.json", "e  edit file", "r  reload", "c  connect", "t  tools", "x  remove", "Esc  done")
+        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "t  tools", "x  remove", "Esc  done")
         Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "e  open your suites folder", "Esc  back")
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
@@ -951,7 +959,7 @@ fun SettingsScreen(app: AppContext) {
             com.arcana.brain.app.EvalSession.Phase.Done -> Hints(if (mode.session.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
             else -> Hints("Esc  back")
         }
-        Editing.McpJson -> Hints("↑↓  scroll", "e  edit in your editor", "r  reload", "Esc  back")
+        is Editing.McpEdit -> if (mode.confirmClose) Hints("y  discard the changes", "any other key  keep editing") else Hints("Ctrl+S  save", "Esc  close", "Tab  indent", "↑↓←→  move", "PgUp PgDn  page")
         is Editing.McpTools -> Hints("↑↓  move", "Space  asks / allowed / hidden", "Esc  back")
         Editing.ConfirmReset -> Hints("y  reset all", "any other key  keep")
         is Editing.ConfirmClear -> storageAreas(app.config).firstOrNull { it.id == mode.areaId }?.let { if (it.prunable) Hints("y  clear what is older than $PRUNE_DAYS days", "a  clear everything", "any other key  keep") else Hints("y  clear it", "any other key  keep") } ?: Hints("any other key  back")
@@ -961,6 +969,11 @@ fun SettingsScreen(app: AppContext) {
     val evalAsked = app.evalRequest
     LaunchedEffect(evalAsked) {
         if (evalAsked != null) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); openEvalRun(evalAsked.suite, evalAsked.caseId, evalAsked.level, Editing.EvalList) }
+    }
+    // a page another screen asked for (/mcp edit): opened here
+    val settingsAsked = app.settingsRequest
+    LaunchedEffect(settingsAsked) {
+        if (settingsAsked == "mcp-edit") { app.settingsRequest = null; group = Group.Tools; picker.reset(); openMcpEditor() }
     }
     // an eval run is in the foreground: closing its page, or leaving Settings, cancels it
     val runningEval = (editing as? Editing.EvalRun)?.session
@@ -1065,8 +1078,8 @@ fun SettingsScreen(app: AppContext) {
                     picker.handle(key, rows) { it.label } -> true
                     key == Key.Escape -> { editing = null; true }
                     key.char == 'a' -> { add(); true }
-                    key.char == 'v' -> { app.reloadMcp(); mcpJson.showTop(); editing = Editing.McpJson; true }
-                    key.char == 'e' -> { notice = if (app.openMcpFile()) Notice("mcp.json is open in your editor. Save it, then press r here to load it.") else Notice("Could not start an editor. Open ${tilde(app.mcpFile.toString())} yourself, then press r.", isError = true); true }
+                    key.char == 'e' || key.char == 'v' -> { openMcpEditor(); true }
+                    key.char == 'o' -> { notice = if (app.openMcpFile()) Notice("mcp.json is open in your editor. Save it, then press r here to load it.") else Notice("Could not start an editor. Open ${tilde(app.mcpFile.toString())} yourself, then press r.", isError = true); true }
                     key.char == 'r' -> { val p = app.reloadMcp(); mcpTick++; notice = if (p == null) Notice("Loaded ${app.config.mcpServers.size} server(s) from mcp.json") else Notice("mcp.json: $p. The servers are unchanged.", isError = true); true }
                     key.char == 'c' -> {
                         val servers = app.config.mcpServers; val web = app.config.toolWeb
@@ -1149,11 +1162,19 @@ fun SettingsScreen(app: AppContext) {
                     else -> if (key == Key.Escape || key == Key.Enter) { evalTick++; editing = mode.back; true } else false
                 }
             }
-            Editing.McpJson -> when {
-                key == Key.Escape -> { editing = Editing.McpList; true }
-                key.char == 'e' -> { notice = if (app.openMcpFile()) Notice("mcp.json is open in your editor. Save it, then press r to load it.") else Notice("Could not start an editor. Open ${tilde(app.mcpFile.toString())} yourself, then press r.", isError = true); true }
-                key.char == 'r' -> { val p = app.reloadMcp(); mcpTick++; notice = if (p == null) Notice("Loaded ${app.config.mcpServers.size} server(s) from mcp.json") else Notice("mcp.json: $p. The servers are unchanged.", isError = true); true }
-                else -> mcpJson.handle(key, letters = false)
+            is Editing.McpEdit -> {
+                val field = mode.field
+                when {
+                    mode.confirmClose -> { if (key.char == 'y') editing = Editing.McpList; mode.confirmClose = false; true }
+                    key == Key.Save -> {
+                        val problem = com.arcana.brain.core.mcp.McpFile.check(field.text)
+                        if (problem != null) notice = Notice("Not saved: ${problem.message}${problem.line?.let { " (line ${it + 1})" } ?: ""}", isError = true)
+                        else { app.saveMcpText(field.text); mcpTick++; notice = Notice("Saved: ${app.config.mcpServers.size} server(s) in mcp.json"); editing = Editing.McpList }
+                        true
+                    }
+                    key == Key.Escape -> { if (field.text == mode.original) { editing = Editing.McpList; notice = null } else mode.confirmClose = true; true }
+                    else -> CodeEditorKeys.handle(field, key, pageRows = 10)
+                }
             }
             is Editing.McpTools -> {
                 val server = app.config.mcpServers.firstOrNull { it.name == mode.server }
@@ -1308,7 +1329,13 @@ fun SettingsScreen(app: AppContext) {
                         iconColor = { r -> if (r.server == null) Palette.Cta else if (r.problem) Palette.Orange else if (r.server.enabled) Palette.Green else Palette.Muted },
                         meta = { it.meta },
                     )
+                    Label("a add · e edit mcp.json here · o open it in another editor · r reload · c connect · t tools · Space on/off · x remove", color = Palette.Dim, wrap = true)
                     NoticeLine(notice)
+                }
+                // the file itself, highlighted, when the window has room (e edits it)
+                if (roomFor(30, 14 + rows.size)) {
+                    val preview = remember(app.mcpFileText(), mcpTick) { TextFieldState(app.mcpFileText().trimEnd(), multiline = true, max = 200_000) }
+                    Panel("mcp.json  ·  e edits it") { CodeEditor(preview, rows = (LocalContentHeight.current - 28 - rows.size).coerceIn(4, 14), highlighter = Highlighters.json, focused = false) }
                 }
                 // what is known of the highlighted server, when the window has room for it
                 if (roomFor(11, 12 + rows.size)) McpDetails(app, picker.selected(rows) { it.label }?.server, all.sumOf { it.tokens })
@@ -1346,13 +1373,19 @@ fun SettingsScreen(app: AppContext) {
                 EvalCaseDetails(chosen, info?.last?.results?.firstOrNull { it.id == chosen?.id })
             }
             is Editing.EvalRun -> EvalRunView(mode.session)
-            Editing.McpJson -> {
-                @Suppress("UNUSED_VARIABLE") val redraw = mcpTick
-                ScreenHeader("Settings › MCP servers › mcp.json", tilde(app.mcpFile.toString()) + " · the one place of the servers; other tools use the same format")
+            is Editing.McpEdit -> {
+                val field = mode.field
+                val problem = remember(field.text) { com.arcana.brain.core.mcp.McpFile.check(field.text) }
+                val changedText = field.text != mode.original
+                ScreenHeader("Settings › MCP servers › mcp.json", tilde(app.mcpFile.toString()) + " · the one place of the servers; the format other tools use (`type`, `url`, `command`, `args`, `env`, `headers`)")
                 VGap()
-                Panel("mcp.json") {
-                    val lines = app.mcpFileText().trimEnd().lines().map { Line(it, Palette.Text) }
-                    ScrollView(lines, outputRows(fixed = 4, notice = notice), mcpJson)
+                Panel("mcp.json" + if (changedText) "  · edited" else "") {
+                    CodeEditor(field, rows = (LocalContentHeight.current - 13).coerceAtLeast(5), state = mode.state, highlighter = Highlighters.json, markers = problem?.line?.let { mapOf(it to problem.message) } ?: emptyMap())
+                    VGap()
+                    if (mode.confirmClose) Label("Discard what you changed? y discards, any other key keeps editing.", color = Palette.Orange)
+                    else if (problem != null) Label("✕ ${problem.message}${problem.line?.let { " (line ${it + 1})" } ?: ""}", color = Palette.Orange, wrap = true)
+                    else Label("✓ valid: ${runCatching { com.arcana.brain.core.mcp.McpFile.parse(field.text).size }.getOrDefault(0)} server(s). Ctrl+S saves and applies it.", color = Palette.Green)
+                    Label(codeEditorStatus(field), color = Palette.Dim)
                     NoticeLine(notice)
                 }
             }
