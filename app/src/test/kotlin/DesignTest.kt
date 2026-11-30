@@ -545,6 +545,27 @@ class DesignTest {
     }
 
     @Test
+    fun aTypedSlashLineIsRoutedAndNeverLosesWhatWasTyped() {
+        val tool = SlashItem("read_note", "Read a note", true)
+        val mcp = SlashItem("mcp__deepwiki__ask_wiki_question", "Ask", true, kind = SlashKind.Mcp)
+        val skill = SlashItem("/forecast", "Forecast", false, skill = true)
+        val items = SlashCommands + listOf(tool, mcp, skill)
+        fun route(line: String) = com.arcana.brain.app.screens.routeSlash(line, items)
+        // a tool typed with its slash and a request: it was refused as "takes no text" and the message vanished
+        (route("/read_note Inbox") as com.arcana.brain.app.screens.SlashRoute.Use).let { assertEquals("read_note", it.item.name); assertEquals("Inbox", it.args) }
+        (route("/mcp__deepwiki__ask_wiki_question modelcontextprotocol/servers what is it") as com.arcana.brain.app.screens.SlashRoute.Use).let { assertEquals("modelcontextprotocol/servers what is it", it.args) }
+        assertEquals("", (route("/READ_NOTE") as com.arcana.brain.app.screens.SlashRoute.Use).args)
+        assertEquals("ETH", (route("/forecast ETH") as com.arcana.brain.app.screens.SlashRoute.Use).args)
+        // commands: with text only where an example says so, aliases work
+        (route("/mcp off files") as com.arcana.brain.app.screens.SlashRoute.Command).let { assertEquals("/mcp", it.name); assertEquals("off files", it.args) }
+        assertEquals("/think", (route("/think high") as com.arcana.brain.app.screens.SlashRoute.Command).name)
+        assertEquals("/new", (route("/new") as com.arcana.brain.app.screens.SlashRoute.Command).name)
+        // refusals say why (the caller keeps the text)
+        assertTrue((route("/new please") as com.arcana.brain.app.screens.SlashRoute.Refused).message.contains("takes no text"))
+        assertTrue((route("/Users/me/file.txt explain it") as com.arcana.brain.app.screens.SlashRoute.Refused).message.startsWith("Unknown command"))
+    }
+
+    @Test
     fun everyCommandSaysWhatItDoesAndTheOnesWithTextSayHowToCallIt() {
         for (c in SlashCommands) {
             assertTrue(c.hint.length in 25..120, "${c.name}: a hint that says what it does (${c.hint.length} characters): ${c.hint}")

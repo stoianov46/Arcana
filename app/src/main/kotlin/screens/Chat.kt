@@ -719,14 +719,19 @@ fun ChatScreen(app: AppContext) {
             return
         }
         if (text.startsWith("/") && chat.attachments.isEmpty) {
-            val (word, args) = splitSlash(text)
-            val known = slashItemsNow.firstOrNull { it.name.equals(word, ignoreCase = true) }
-            input.clear()
-            if (known == null || !(known.skill || known.tool)) return runCommand(word.lowercase(), args)
-            // a skill or a tool typed out with its request after it (`/forecast ETH`, `/read_note Plan`) does what the menu would have done, then the request is sent
-            if (known.skill) useSlashNow(known)
-            if (args.isEmpty()) { if (known.tool) input.set("Use the ${known.name} tool to "); return }
-            text = if (known.tool) "Use the ${known.name} tool to $args" else args
+            when (val route = routeSlash(text, slashItemsNow)) {
+                // not understood: say why and keep what was typed, so nothing is lost
+                is SlashRoute.Refused -> return toast(route.message, error = true)
+                is SlashRoute.Command -> { input.clear(); return runCommand(route.name, route.args) }
+                is SlashRoute.Use -> {
+                    val known = route.item
+                    input.clear()
+                    // a skill or a tool typed out with its request after it (`/forecast ETH`, `/read_note Plan`) does what the menu would have done, then the request is sent
+                    if (known.skill) useSlashNow(known)
+                    if (route.args.isEmpty()) { if (known.tool) input.set("Use the ${known.name} tool to "); return }
+                    text = if (known.tool) "Use the ${known.name} tool to ${route.args}" else route.args
+                }
+            }
         }
         input.clear()
         output.reset()

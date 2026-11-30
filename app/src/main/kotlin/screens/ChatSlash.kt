@@ -188,6 +188,30 @@ internal fun splitSlash(text: String): Pair<String, String> {
     return word to line.removePrefix(line.substringBefore(' ').substringBefore('\n')).trim()
 }
 
+/** What typing a line that starts with "/" and pressing Enter means. */
+internal sealed interface SlashRoute {
+    /** A skill or a tool named in the line, with the request after it (maybe empty). */
+    class Use(val item: SlashItem, val args: String) : SlashRoute
+    /** An Arcana command, [name] as typed (lower case), with its text. */
+    class Command(val name: String, val args: String) : SlashRoute
+    /** Not understood: [message] says why, and the typed text must stay in the field so nothing is lost. */
+    class Refused(val message: String) : SlashRoute
+}
+
+/**
+ * Decides what a typed "/" line does. A tool is typed with or without its slash in the menu's list (its entry is named `read_note`, the line says `/read_note`), a skill
+ * with it; a command takes text only when its menu entry has an example; anything else is refused with the reason, and the caller keeps the text.
+ */
+internal fun routeSlash(text: String, items: List<SlashItem>): SlashRoute {
+    val (word, args) = splitSlash(text)
+    val named = items.firstOrNull { it.name.equals(word, ignoreCase = true) || (it.tool && "/${it.name}".equals(word, ignoreCase = true)) }
+    if (named != null && (named.skill || named.tool)) return SlashRoute.Use(named, args)
+    val command = word.lowercase()
+    val entry = SlashCommands.firstOrNull { it.name == command || command in it.aliases } ?: return SlashRoute.Refused(unknownCommand(word, items))
+    if (args.isNotEmpty() && entry.usage.isEmpty()) return SlashRoute.Refused("$command takes no text after it. Type just $command.")
+    return SlashRoute.Command(command, args)
+}
+
 /** The message for a slash word that is no command, skill or tool: says what was typed and offers the closest names. */
 internal fun unknownCommand(word: String, items: List<SlashItem>): String {
     val close = slashMatches(items, word).take(3).map { it.name }
