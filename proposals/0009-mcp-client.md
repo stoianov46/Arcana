@@ -41,7 +41,7 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 
 **Config.** `mcpServers` in `config.json`: a list of `{name, command, args, env, enabled, allow}`. Settings → Tools gets one *MCP servers* page (essentials only: name, command, on/off; the allow list and environment under *advanced*, as in the settings rules). A server's `env` values that look like secrets are kept like the search key is today.
 
-**Tool names.** `server__tool`, cut to the length the models accept; clashes with built-in names are refused (the built-in wins and the clash is shown in the page).
+**Tool names.** `mcp__server__tool` (changed from `server__tool` on 2026-11-30 so a tool is recognisable as MCP everywhere; shown as `server › tool (MCP)` on screens), cut to the length the models accept; clashes with built-in names are refused (the built-in wins and the clash is shown in the page).
 
 **Risk and approval.** A new `ToolRisk.Outside`. Always asks, the same as `Write`, unless the user marks the tool *allowed* in the server's allow list (per tool, never per server by default). `readOnlyHint` and `destructiveHint` from the server are shown in the approval dialog as the *server's claim*, never used to skip the question. In plan mode (read-only) no outside tool runs.
 

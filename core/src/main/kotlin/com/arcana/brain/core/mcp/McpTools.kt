@@ -13,12 +13,30 @@ import kotlinx.serialization.json.put
 object McpTools {
     private fun clean(text: String) = text.replace(Regex("[^A-Za-z0-9_-]+"), "_").trim('_')
 
-    /** The name the model sees: `server__tool`, in the characters models accept and at most 64 long. */
-    fun specName(server: String, tool: String): String = "${clean(server)}__${clean(tool)}".take(64)
+    /** The prefix that marks a tool as coming from MCP, as in other agents (`mcp__server__tool`). */
+    const val PREFIX = "mcp__"
+    private const val MAX_NAME = 64
+
+    /** The name the model sees: `mcp__server__tool`, in the characters models accept and at most 64 long (a long server name is cut first, so the tool's name stays recognisable). */
+    fun specName(server: String, tool: String): String {
+        val s = clean(server); val t = clean(tool)
+        val full = "$PREFIX$s" + "__" + t
+        if (full.length <= MAX_NAME) return full
+        val shortServer = s.take(20)
+        return ("$PREFIX$shortServer" + "__" + t).take(MAX_NAME)
+    }
+
+    /** How the screens show an outside tool's name: `server › tool (MCP)`; null for a name that is not one (a built-in tool keeps its own). */
+    fun display(name: String): String? {
+        if (!name.startsWith(PREFIX)) return null
+        val rest = name.removePrefix(PREFIX)
+        val at = rest.indexOf("__")
+        return if (at > 0 && at + 2 < rest.length) "${rest.take(at)} › ${rest.drop(at + 2)} (MCP)" else null
+    }
 
     /** The tools of [client] that are not switched off ([McpServerConfig.off]) and whose names are free ([taken] are the built-in names; the built-in wins). */
     fun wrap(client: McpClient, tools: List<McpTool>, taken: Set<String> = emptySet(), server: McpServerConfig = client.config): List<ToolSpec> {
-        return tools.filter { it.name !in server.off }.map { it to specName(server.name, it.name) }.filter { it.second !in taken }.map { (tool, name) ->
+        return tools.filter { it.name !in server.off }.map { it to specName(server.name, it.name) }.filter { it.second !in taken }.distinctBy { it.second }.map { (tool, name) ->
             val schema = if (tool.inputSchema["properties"] is JsonObject) tool.inputSchema else buildJsonObject { put("type", "object"); put("properties", JsonObject(emptyMap())) }
             ToolSpec(
                 name, "(Outside tool from the MCP server ${server.name}.) ${tool.description}".take(700), schema, ToolRisk.Outside,

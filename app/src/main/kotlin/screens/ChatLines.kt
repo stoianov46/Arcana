@@ -138,7 +138,7 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             addAll(thinkingLines(message.thinking, config.thinkingView, config.plainGlyphs, width))
             addAll(renderMarkdown(parseMarkdown(message.content), width, entry = { entry + it }, rich = config.renderMarkdown, plainGlyphs = config.plainGlyphs))
             // the tools it asked for, one line and one select entry each
-            message.toolCalls.forEachIndexed { i, call -> add(Line("${if (config.plainGlyphs) "[tool]" else "⚙"} ${call.name}  ${sanitizeForTerminal(callSummary(call, config))}".take(width), if (call.name == com.arcana.brain.core.TODO) Palette.Todo else Palette.ConsoleTool, bold = true, entry = entry + blocks + i)) }
+            message.toolCalls.forEachIndexed { i, call -> add(Line("${if (config.plainGlyphs) "[tool]" else "⚙"} ${com.arcana.brain.core.mcp.McpTools.display(call.name) ?: call.name}  ${sanitizeForTerminal(callSummary(call, config))}".take(width), if (call.name == com.arcana.brain.core.TODO) Palette.Todo else Palette.ConsoleTool, bold = true, entry = entry + blocks + i)) }
             // the notes the answer was built from, when the vault was searched
             if (message.sources.isNotEmpty()) {
                 addAll(sourceLines(message, config.plainGlyphs, width))

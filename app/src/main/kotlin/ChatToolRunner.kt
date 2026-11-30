@@ -164,7 +164,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
     var loopStep = LoopGuard.Step.None
     for (asked in calls) {
         // each call is a span of the turn's trace, under the round that asked for it; an approval's wait is recorded under it (awaitApproval)
-        val span = trace.open(com.arcana.brain.core.TraceKind.TOOL, asked.name, toolbox?.find(asked.name)?.let { runCatching { it.summary(asked.arguments) }.getOrNull() }.orEmpty().replace(Regex("\\s+"), " "))
+        val span = trace.open(com.arcana.brain.core.TraceKind.TOOL, com.arcana.brain.core.mcp.McpTools.display(asked.name) ?: asked.name, toolbox?.find(asked.name)?.let { runCatching { it.summary(asked.arguments) }.getOrNull() }.orEmpty().replace(Regex("\\s+"), " "))
         traceSpan = span
         // the arguments against the tool's schema before anything runs or asks: harmless slips are fixed, the rest goes back to the model (see ToolArgs)
         val schema = if (asked.name in chatToolHandlers) com.arcana.brain.core.ChatTools.parameters(asked.name) else toolbox?.find(asked.name)?.parameters
@@ -284,7 +284,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = false)
             else if (spec.risk == ToolRisk.Web) Approval(call.name, call.name, preview, heading = ApprovalPolicy.heading(spec), icon = "↗", yes = if (call.name == "web_search") "Search" else if (call.name == "http_request") "Send" else "Fetch", always = false)
             else Approval(
-                call.name, "${call.name}  ${spec.summary(call.arguments)}", preview,
+                call.name, "${com.arcana.brain.core.mcp.McpTools.display(call.name) ?: call.name}  ${spec.summary(call.arguments)}", preview,
                 heading = ApprovalPolicy.heading(spec), icon = if (spec.alwaysAsk || tainted) "!" else "⚙", always = ApprovalPolicy.offersAlways(spec, tainted),
             )
             val choice = awaitApproval(pending)

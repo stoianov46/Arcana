@@ -76,7 +76,7 @@ class McpHttpTest {
             assertTrue("Web pages" in registry.status(listOf(remote)).single().error!!)
             val local = McpServerConfig("near", url = url)
             assertTrue(local.local && !remote.local)
-            assertEquals(listOf("near__ping"), registry.tools(listOf(local), web = false).map { it.name })
+            assertEquals(listOf("mcp__near__ping"), registry.tools(listOf(local), web = false).map { it.name })
             assertEquals(url, local.commandLine)
         } finally { registry.stopAll() }
     }
