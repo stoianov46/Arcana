@@ -6,7 +6,7 @@
 
 An outside review ("PRD & ADR: industry standards for agent systems", 2026-11-28) proposed guardrails, OpenTelemetry-style tracing and an MCP client. Checked against the code,
 most of its guardrails already exist (step limit with ask / auto / stop, auto-compact, `LoopGuard` for repeated text and calls, the turn's call memory, `ToolRisk` +
-`ApprovalPolicy` + `WebTaint`, real-path checks for files), and MCP was decided against on 2026-11-03 (R10 in `docs/plan-next.md`; it also works against proposal 0006,
+`ApprovalPolicy` + `WebTaint`, real-path checks for files), and MCP was decided against on 2026-11-03 (R10 in `docs/plan-next.md`; reversed later by proposal 0009; it also works against proposal 0006,
 fewer tools for small models). Two real gaps remained:
 
 1. **No timeline of a turn.** `events.jsonl`, the usage records and Usage → Tools say how much was spent, not *where a turn's time went*: which round, which tool, how long the

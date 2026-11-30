@@ -51,7 +51,7 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 
 **Tool count.** Outside tools are off by default per chat until the server is enabled; they join the tool set the same way the shell and web tools do (`turn_on_tools` offers them). When proposal 0006 lands, a skill's `tools:` may name `server__tool`. Until then the user can switch off single tools of a server, so a 40-tool server does not flood a 9B model.
 
-**Where it lives.** `core/.../mcp/` (`McpClient` JSON-RPC over a process, `McpServers` registry, `McpTools` wrapping into `ToolSpec`); the Settings page and the `/mcp` list in `app`.
+**Where it lives.** `core/.../mcp/` (`McpClient` JSON-RPC over a process, `McpRegistry`, `McpTools` wrapping into `ToolSpec`); the Settings page and the `/mcp` list in `app`.
 
 ## Phases
 
