@@ -636,6 +636,15 @@ class EvalJudgeAndStatsTest {
         assertTrue("# bad" in text && "answer lacks \"no\"" in text && "## User" in text && "## Model" in text, text)
     }
 
+    @Test fun theRangeHoldsTheRateShown_andHeadToHeadSaysWhenItCouldBeChance() {
+        // 3 cases, one passing 2 of 3 repeats: the rate shown is 2 of 3 cases, and the range is around it
+        val run = EvalRun("t", "m", "2026-12-01T00-00-00", listOf(CaseResult("a", EvalLevel.TOOLS, true, 1.0, "", runs = 3, passes = 3), CaseResult("b", EvalLevel.TOOLS, true, 1.0, "", runs = 3, passes = 3), CaseResult("c", EvalLevel.TOOLS, false, 0.67, "", runs = 3, passes = 2)))
+        val s = EvalStats.summary(listOf(run), "m")
+        assertTrue(s.range.first <= s.rate && s.rate <= s.range.second, "${s.range} ${s.rate}")
+        assertEquals(1.0, EvalStats.mcnemar(0, 0)); assertTrue(EvalStats.mcnemar(3, 1) > 0.05); assertTrue(EvalStats.mcnemar(12, 1) < 0.05)
+        assertEquals(EvalStats.mcnemar(11, 14), EvalStats.mcnemar(14, 11), 1e-12)
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

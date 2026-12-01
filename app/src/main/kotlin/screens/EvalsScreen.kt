@@ -99,7 +99,7 @@ internal fun rateBar(rate: Double, width: Int, color: Color = passColor(rate)): 
     return listOf(Run("█".repeat(filled), color), Run("░".repeat(width - filled), Palette.Dim))
 }
 
-/** `78–96%`: the range the true pass rate probably lies in, from every single run counted; wide when there are few runs. */
+/** `78–96%`: the range the true pass rate probably lies in, counted by case; wide when there are few cases. */
 internal fun rangeText(s: EvalStats.ModelSummary): String = s.range.let { (lo, hi) -> "${Math.round(lo * 100)}–${Math.round(hi * 100)}%" }
 /** ` · 42 tokens/s` (tokens written per second of generating), or nothing when the run did not measure it. */
 internal fun tpsText(tps: Double): String = if (tps < 0.5) "" else " · ${"%.0f".format(java.util.Locale.ROOT, tps)} tokens/s"
@@ -246,7 +246,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     fun f2(x: Double) = "%.2f".format(java.util.Locale.ROOT, x)
     out += heading("$model · rank $rank of ${models.size}")
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(s.rate, 16) + listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run("${s.passed}/${s.cases} cases", Palette.Text))
-    out += note("  95% range ${rangeText(s)}, from ${s.trials} runs counted · mean score ${f2(s.score)}")
+    out += note("  95% range ${rangeText(s)}, from ${s.cases} cases (${s.trials} runs) · mean score ${f2(s.score)}")
     out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + tpsText(s.tokensPerSecond) + " · latest run ${s.latestAt.replace('T', ' ')}")
     val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
     val levels = mine.map { EvalSetup.reasoning(it.setup) }.filter { it.isNotBlank() }.distinct()
@@ -287,7 +287,8 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
             var both = 0; var neither = 0; var better = 0; var worse = 0
             rows.forEach { (_, c) -> val a = c.perModel[model]; val b = c.perModel[o]; if (a != null && b != null && !a.skipped && !b.skipped) { if (a.passed && b.passed) both++ else if (!a.passed && !b.passed) neither++ else if (a.passed) better++ else worse++ } }
             val net = better - worse
-            val verdict = if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else if (better == 0) "same results" else "level"
+            val p = EvalStats.mcnemar(better, worse)
+            val verdict = (if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else if (better == 0) "same results" else "level") + if (net != 0) (if (p < 0.05) " (clear)" else " (could be chance)") else ""
             out += listOf(run("  ${o.take(nameW).padEnd(nameW)}  ", Palette.Text), run("${both + neither + better + worse}".padStart(5) + "  ", Palette.Muted), run("$both".padStart(9) + "  ", Palette.Muted), run("$neither".padStart(9) + "  ", Palette.Muted),
                 run("$better".padStart(12) + "  ", if (better > 0) Palette.Green else Palette.Dim), run("$worse".padStart(14) + "  ", if (worse > 0) Palette.Orange else Palette.Dim), run(verdict, if (net > 0) Palette.Green else if (net < 0) Palette.Orange else Palette.Muted))
             val theirs = EvalStats.latest(runs).filterKeys { it.second == o }.values.map { it.setup }.filter { it.isNotBlank() }.distinct()
@@ -345,8 +346,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(rate, 16) + listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${ran.count { it.passed }}/${ran.size} cases · mean score ${f2(run.score)}${run.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", Palette.Text))
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
-    val trialPasses = ran.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }
-    EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
+    EvalStats.wilson(ran.count { it.passed }, ran.size).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from ${ran.size} cases ($trials runs)${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
     out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup).ifBlank { "not recorded" }, Palette.Accent))
     if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
     if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
@@ -471,7 +471,8 @@ internal fun helpLines(width: Int): List<List<Run>> {
     para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. K keeps the cases that failed as the regressions suite, so a fixed problem stays checked.")
     title("Reading the numbers")
     para("passed: cases passed in the latest run of each suite. mean: the average score, 0 to 1 (a half-passed case counts half).")
-    para("95% range: where the true pass rate probably lies, counting every single run. Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
+    para("Head to head: \"clear\" when the cases where two models disagree lean one way more than chance would (exact McNemar test, p < 0.05); \"could be chance\" otherwise.")
+    para("95% range: where the true pass rate probably lies, counted by case (the repeats of one case are not independent). Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
     para("n/a: the suite checks search, not a chat model. – : that model has no run of the suite. * : the run covered only part of the suite.")
     para("Search: first / top 5 / top 10 is the share of questions whose right note came that high. MRR is 1 when it is always first. nDCG@10 is like MRR with a gentler fall for a lower place.")
     para("Setup: reasoning, sampling and context change what a model does; every run keeps them (Details shows them, and warns when two models were set up differently). m on the Ready screen sets the model(s) and reasoning for one run; ticking several models runs them one after another, each started by you.")

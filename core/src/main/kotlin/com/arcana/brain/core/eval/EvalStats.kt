@@ -59,8 +59,11 @@ object EvalStats {
     ) {
         /** Tokens written per second of generating, from the time Ollama reports; 0 when no run measured it. */
         val tokensPerSecond: Double get() = if (genMillis <= 0) 0.0 else genTokens * 1000.0 / genMillis
-        /** The range the true pass rate probably lies in (95%, Wilson), from the trials: wide when there are few. */
-        val range: Pair<Double, Double> get() = wilson(trialPasses, trials)
+        /**
+         * The range the true pass rate probably lies in (95%, Wilson), around the rate shown ([passed] of [cases]): counted by case, because the repeats of one case are not independent
+         * (counting them as separate trials made the range too narrow, and it did not even hold the rate shown when a case passes only some of its repeats).
+         */
+        val range: Pair<Double, Double> get() = wilson(passed, cases)
         val tokensPerCase: Long get() = if (cases == 0) 0 else tokens / cases
         val rate: Double get() = if (cases == 0) 0.0 else passed.toDouble() / cases
         val perCaseMillis: Long get() = if (cases == 0) 0 else millis / cases
@@ -126,6 +129,20 @@ object EvalStats {
         val centre = (p + z2 / (2 * n)) / (1 + z2 / n)
         val half = z * Math.sqrt(p * (1 - p) / n + z2 / (4.0 * n * n)) / (1 + z2 / n)
         return (centre - half).coerceIn(0.0, 1.0) to (centre + half).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * Whether two models differ on the cases where they disagree, more than chance would make them (the exact McNemar test): [better] cases only the first passes, [worse] only the
+     * second. The two-sided p-value: below 0.05 the difference is clear; above it, it could be chance.
+     */
+    fun mcnemar(better: Int, worse: Int): Double {
+        val n = better + worse
+        if (n == 0) return 1.0
+        val k = minOf(better, worse)
+        // the binomial tail with p = 1/2, summed in logs so a long list does not overflow
+        var logC = 0.0; var tail = 0.0
+        for (i in 0..k) { if (i > 0) logC += Math.log((n - i + 1).toDouble()) - Math.log(i.toDouble()); tail += Math.exp(logC - n * Math.log(2.0)) }
+        return (2 * tail).coerceAtMost(1.0)
     }
 
     /** How search did, the way retrieval benchmarks report it: [mrr] (mean reciprocal rank), [recall1]/[recall5]/[recall10] (the share of questions whose note came in the top k) and [ndcg10]. With one right note per question nDCG is 1/log2(rank+1). */
