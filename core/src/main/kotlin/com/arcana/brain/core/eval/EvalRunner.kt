@@ -104,6 +104,7 @@ object EvalRunner {
         /** At least this many runs of every tools and answer case, however few the case asks for (0 = as written). */ minRepeat: Int = 0,
         /** Cases already done in an earlier, unfinished run of the same suite (from its journal): they are not run again, only reported. */ already: List<CaseResult> = emptyList(),
         /** Where the conversations of failed cases are kept ([EvalTrace]); null = not kept. */ traceDir: Path? = null,
+        /** The start of the system prompt, as the chat has it (Settings → Chat → System prompt); the tools' part follows. Null = [DEFAULT_PROMPT]. */ systemPrompt: String? = null,
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
@@ -111,7 +112,7 @@ object EvalRunner {
         val done = ArrayList<CaseResult>()
         var errorsInRow = 0
         // what the cases of this run share: one copy of the user's vault and its index, one set of MCP servers; and the answers that wait for the judge
-        val shared = Shared(traceDir)
+        val shared = Shared(traceDir, systemPrompt ?: DEFAULT_PROMPT)
         // a judge that is another model grades every answer at the end, so the two models are not swapped in and out of memory for each case
         val deferJudge = judge != null && judge !== model
         val waiting = ArrayList<Waiting>()
@@ -129,7 +130,7 @@ object EvalRunner {
                 when (case.level) {
                     EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot, shared)
                     EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else {
-                        val (result, later) = toolsCase(case, model, judge, watch, minRepeat, shared, deferJudge, traceDir)
+                        val (result, later) = toolsCase(case, model, judge, watch, minRepeat, shared, deferJudge, traceDir, shared.prompt)
                         if (later != null) { waiting += Waiting(later, done.size, System.currentTimeMillis() - started); done += result; continue }
                         result
                     }
@@ -167,7 +168,7 @@ object EvalRunner {
     }
 
     /** What the cases of one run share, made the first time a case needs it and closed when the run ends. */
-    private class Shared(val traceDir: Path?) : AutoCloseable {
+    private class Shared(val traceDir: Path?, val prompt: String) : AutoCloseable {
         /** One copy of the user's vault for every `source: vault` case, and its meaning index per embedding model. */
         var vaultCopy: Pair<Path, Vault>? = null
         val indexes = HashMap<String, Pair<EmbeddingIndex, Path>>()
@@ -202,6 +203,9 @@ object EvalRunner {
 
     /** How a failure starts its detail when the prompt filled the model's context (Ollama cut its start): a setup problem more than the model's. */
     const val CONTEXT_FULL = "context full (Ollama cut the start of the prompt): "
+
+    /** The start of the system prompt when the run is not given the chat's. */
+    const val DEFAULT_PROMPT = "You are a research assistant."
 
     /** After how many repeated calls the model is warned (and at twice that its tools go off): the chat's default. */
     const val LOOP_CALLS = 3
@@ -253,10 +257,10 @@ object EvalRunner {
 
     /** The case [case.repeat] times against [model]; passes when every run does. The judge grades at once. */
     fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null, minRepeat: Int = 0): CaseResult =
-        toolsCase(case, model, judge, watch, minRepeat, null, false, null).first
+        toolsCase(case, model, judge, watch, minRepeat, null, false, null, DEFAULT_PROMPT).first
 
     /** The case, and (with [deferJudge]) what still waits for the judge; its MCP servers come from the run's [shared] registry when there is one. */
-    private fun toolsCase(case: EvalCase, model: EvalModel, judge: EvalModel?, watch: EvalWatch?, minRepeat: Int, shared: Shared?, deferJudge: Boolean, traceDir: Path?): Pair<CaseResult, Later?> {
+    private fun toolsCase(case: EvalCase, model: EvalModel, judge: EvalModel?, watch: EvalWatch?, minRepeat: Int, shared: Shared?, deferJudge: Boolean, traceDir: Path?, prompt: String): Pair<CaseResult, Later?> {
         val runs = maxOf(case.repeat, minRepeat, 1)
         // the case's MCP servers: the run's, started once for all its cases; or, for a case run alone, started for it and stopped when it ends
         val own = if (case.mcp.isEmpty() || shared != null) null else McpRegistry(startMillis = 30_000)
@@ -267,7 +271,7 @@ object EvalRunner {
                 return CaseResult(case.id, case.level, false, 0.0, "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0) to null
             }
             if (registry != null && outside.isEmpty()) return CaseResult(case.id, case.level, false, 0.0, "the case's MCP servers offer no tool", runs, 0) to null
-            return toolsRuns(case, model, judge, runs, outside, watch, deferJudge, traceDir)
+            return toolsRuns(case, model, judge, runs, outside, watch, deferJudge, traceDir, prompt)
         } finally { own?.stopAll() }
     }
 
@@ -281,14 +285,14 @@ object EvalRunner {
         return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.score } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get(), trace = traces.firstOrNull()?.toString().orEmpty())
     }
 
-    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, deferJudge: Boolean, traceDir: Path?): Pair<CaseResult, Later?> {
+    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, deferJudge: Boolean, traceDir: Path?, prompt: String): Pair<CaseResult, Later?> {
         val outcomes = ArrayList<Outcome>()
         val spent = Spend()
         for (n in 1..runs) {
             watch?.control?.checkpoint()
             if (watch?.control?.skipCase == true) break
             watch?.listener?.runStarted(case, n, runs)
-            val outcome = toolsOnce(case, model, judge, outside, watch, spent, deferJudge)
+            val outcome = toolsOnce(case, model, judge, outside, watch, spent, deferJudge, prompt)
             outcomes += outcome
             if (watch?.control?.skipCase != true) watch?.listener?.runFinished(case, n, runs, outcome.passed, if (outcome.judge != null) "${outcome.detail}; the judge grades the answer when every case is asked" else outcome.detail)
         }
@@ -297,13 +301,13 @@ object EvalRunner {
         return result(case, runs, outcomes, spent, skipped = false, traceDir) to null
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean): Outcome {
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean, prompt: String): Outcome {
         val (dir, vault) = build(case)
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
             val box = ToolBox(vault, emptyList(), backups, outside = outside)
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
-            val messages = mutableListOf(ChatMessage.system("You are a research assistant." + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
+            val messages = mutableListOf(ChatMessage.system(prompt + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
             val calls = mutableListOf<RecordedCall>()
             // what the tools gave back in full, for the judge (the calls keep a short version for the screens)
             val sources = StringBuilder()

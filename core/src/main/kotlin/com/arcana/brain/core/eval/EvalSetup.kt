@@ -15,5 +15,9 @@ object EvalSetup {
         "reasoning ${cfg.thinking.ifBlank { "default" }}",
         "sampling " + if (cfg.samplingMode == Sampling.MODEL) "model defaults" else Sampling.options(cfg).entries.joinToString(" ") { "${it.key} ${it.value}" },
         "context " + if (cfg.contextTokens > 0) "${cfg.contextTokens} tokens" else "model default",
+        "prompt " + promptPrint(cfg.systemPrompt),
     ).joinToString(" · ")
+
+    /** A short fingerprint of the chat's system prompt, which an eval run starts its prompt with: two runs with different ones were not asked the same way. */
+    fun promptPrint(prompt: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(prompt.toByteArray()).take(3).joinToString("") { "%02x".format(it) }
 }

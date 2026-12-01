@@ -162,7 +162,7 @@ class EvalSession(
                 if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOf(model, judgePick.model)) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context } }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir)
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt)
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled

@@ -141,6 +141,7 @@ A tab in Settings lists every suite (built in and yours) with its cases by level
 - **MCP.** `HttpTransport` drops the connection on a network failure or a 404 on its session (so the registry reconnects). `McpPins` pins a fingerprint of each server's tools on first use; a changed list sets `Status.changed`, and `ApprovalSettings.of` leaves that server's allow list out until `McpRegistry.trust`. Started servers get a filtered environment (`McpEnv`). Timeouts send `notifications/cancelled`; `notifications/tools/list_changed` re-lists; `resource` content with text is passed on; the negotiated protocol version is sent; `timeoutSeconds` per server; logs rotate at 1 MB. `EvalStats.ONLINE_SUITES` (`mcp-open`) is left out of model totals.
 - **Statistics.** `ModelSummary.range` = Wilson over cases (`passed`/`cases`), the rate shown; `EvalStats.mcnemar` (exact, two-sided) labels head to head *clear* or *could be chance*.
 - **Same loop as the chat.** The eval loop applies `TextToolCalls.extract` to a reply without calls, and `LoopGuard.Calls` (warn at 3 repeats, tools off at 6; a successful change forgets).
+- **The chat's prompt.** `EvalRunner.run(systemPrompt = config.systemPrompt)`; `EvalSetup.describe` adds `prompt <fingerprint>`. Date, memory and skills are left out on purpose (they change by day and by vault).
 
 ## What shipped differs from the plan
 
