@@ -25,6 +25,7 @@ import com.jakewharton.mosaic.ui.Color
 import com.jakewharton.mosaic.ui.Column
 import com.jakewharton.mosaic.ui.Box
 import com.jakewharton.mosaic.modifier.Modifier
+import com.jakewharton.mosaic.layout.height
 import com.jakewharton.mosaic.ui.Row
 
 // Extra panels of the Settings pages for MCP servers and evals: they show what is known about the highlighted item when the window has room for it.
@@ -327,8 +328,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     val done = session.results.size
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
-    @Composable fun progressPart() {
-    Panel("Progress") {
+    @Composable fun progressPart(h: Int? = null, askH: Int? = null) {
+    Panel("Progress", if (h != null) Modifier.height(h) else Modifier) {
         session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
         Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
         if (session.casesAll > 0) {
@@ -340,7 +341,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     if (session.running) {
         val c = session.current
-        Panel("Asking now") {
+        Panel("Asking now", if (askH != null) Modifier.height(askH) else Modifier) {
             if (c == null) Label("starting…", color = Palette.Dim) else {
                 Label("${c.id} · ${c.level}${if (session.runsOfCase > 1) " · run ${session.runNo} of ${session.runsOfCase}" else ""}${if (session.round > 0) " · round ${session.round}" else ""} · ${clock(System.currentTimeMillis() - session.caseStartedAt)} on this case", color = Palette.Dim)
                 Label(c.prompt, color = Palette.Text, wrap = true)
@@ -353,15 +354,15 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     val avail = (LocalContentHeight.current - 14 - chartRows).coerceAtLeast(8)
     val showCases = session.running || phase == EvalSession.Phase.Done
     val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
-    @Composable fun casesPart(caseRows: Int) {
-    Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
+    @Composable fun casesPart(caseRows: Int, h: Int? = null) {
+    Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting", if (h != null) Modifier.height(h) else Modifier) {
         val first = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
         (first until first + caseRows.coerceAtMost(session.cases.size)).forEach { i -> CaseLine(session, i, "  ") }
         if (session.cases.size > caseRows) Label("  … ${session.cases.size - caseRows} more cases (the window follows the one asked now)", color = Palette.Dim)
     }
     }
-    @Composable fun logPart(rows: Int) {
-    Panel("What is happening") {
+    @Composable fun logPart(rows: Int, h: Int? = null) {
+    Panel("What is happening", if (h != null) Modifier.height(h) else Modifier) {
         val lines = session.log.toList().takeLast(rows)
         lines.forEach { l ->
             val color = when { l.startsWith("✓") || l.startsWith("  ✓") -> Palette.Green; l.startsWith("✕") || l.startsWith("  ✕") -> Palette.Orange; l.startsWith("■") -> Palette.Accent; l.contains("→") -> Palette.Muted; else -> Palette.Dim }
@@ -373,17 +374,23 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     }
     val rows = (avail - caseRows - (if (showCases) 3 else 0) - 3).coerceIn(4, 60)
-    @Composable fun treePart(budget: Int) {
-        Panel("Runs ▸ cases · ▾ open · ✓ passed ✕ failed ▶ asking now ○ waiting") { RunTree(session, budget.coerceAtLeast(6)) }
+    @Composable fun treePart(budget: Int, h: Int? = null) {
+        Panel("Runs ▸ cases · ▾ open · ✓ passed ✕ failed ▶ asking now ○ waiting", if (h != null) Modifier.height(h) else Modifier) { RunTree(session, budget.coerceAtLeast(6)) }
     }
     val wide = showCases && LocalContentWidth.current >= 140
     if (wide) {
         val total = LocalContentWidth.current
-        val room = LocalContentHeight.current - 8 - (if (phase == EvalSession.Phase.Done) 10 else 0)
-        val caseRowsWide = session.cases.size.coerceAtMost((room - chartRows - 12).coerceAtLeast(3))
+        // both columns end on the same line: the window height less the header, the left column is the progress and the question at their own height and the tree takes the rest
+        val tot = (LocalContentHeight.current - 4 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
+        val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0)
+        val askH = if (session.running) 6 else 0
+        val treeH = (tot - progH - askH).coerceAtLeast(8)
         Row {
-            Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (total * 55 / 100 - 1).coerceAtLeast(20)) { Column { progressPart(); if (session.stepPlan.isEmpty()) casesPart(caseRowsWide) else treePart(room - 14) } } }
-            Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (total * 45 / 100 - 1).coerceAtLeast(20)) { logPart((room - 3).coerceIn(4, 80)) } }
+            Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (total * 55 / 100 - 1).coerceAtLeast(20)) { Column {
+                progressPart(progH, if (session.running) askH else null)
+                if (session.stepPlan.isEmpty()) casesPart(treeH - 3, treeH) else treePart(treeH - 4, treeH)
+            } } }
+            Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (total * 45 / 100 - 1).coerceAtLeast(20)) { logPart(tot - 2, tot) } }
         }
     } else {
         progressPart()
