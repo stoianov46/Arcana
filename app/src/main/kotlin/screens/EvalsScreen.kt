@@ -95,12 +95,14 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     out += heading("Suite by model: passed / cases of the latest run (* = only part of the suite)")
     val colW = (suites.maxOfOrNull { it.length } ?: 8).coerceIn(8, 14) + 2
     out += listOf(run("  ${"".padEnd(nameW)} " + suites.joinToString("") { it.take(colW - 2).padEnd(colW) }, Palette.Dim))
+    val searchOnly = cells.filter { it.model == EvalStats.SEARCH_ONLY }.map { it.suite }.toSet()
     rows.forEach { m ->
         out += listOf(run("  ${modelLabel(m).take(nameW).padEnd(nameW)} ", Palette.Muted)) + suites.map { s ->
             val c = cells.firstOrNull { it.suite == s && it.model == m }
-            if (c == null) run("–".padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
+            if (c == null) run((if (m != EvalStats.SEARCH_ONLY && s in searchOnly) "n/a" else "–").padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
         }
     }
+    if (searchOnly.isNotEmpty()) out += listOf(run("  n/a: ${searchOnly.sorted().joinToString()} checks search, not a chat model, so it has one result on the search only row.", Palette.Dim))
     out += blank()
     // the hardest cases over all models
     val hard = suites.flatMap { s -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, s).map { s to it } }.filter { it.second.perModel.isNotEmpty() }.sortedBy { it.second.mean }.take(5)
