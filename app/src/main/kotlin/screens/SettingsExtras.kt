@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import com.jakewharton.mosaic.ui.TextStyle
 import androidx.compose.runtime.setValue
 import com.arcana.brain.app.EvalSession
 import kotlinx.coroutines.delay
@@ -236,11 +237,22 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size} · ${clock(System.currentTimeMillis() - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
-        EvalSession.Phase.Done -> "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
+        EvalSession.Phase.Done -> "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
         EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: nothing was saved"
         EvalSession.Phase.Failed -> "The run failed: ${session.error}"
     })
     VGap()
+    if (phase == EvalSession.Phase.Done && session.save) Panel("NOT SAVED YET") {
+        Row {
+            Label(" Enter ", color = Palette.Ink, background = Palette.Cta, textStyle = TextStyle.Bold); Label(" save this run in the vault    ", color = Palette.Text)
+            Label(" d ", color = Palette.Ink, background = Palette.Orange, textStyle = TextStyle.Bold); Label(" throw it away (asks first)", color = Palette.Text)
+        }
+        Label(
+            (if (session.sequenceAuto && session.upNext.isNotEmpty()) "This sequence saves each run by itself after 2 seconds and starts the next one. " else "") +
+                (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ✓ save?), but closing Arcana loses it." else "Until it is saved the result exists only in memory: Esc discards it and leaves this page, and closing Arcana loses it."),
+            color = Palette.Dim, wrap = true,
+        )
+    }
     if (phase == EvalSession.Phase.Ready) {
         if (whole.isNotEmpty()) Panel("The whole sequence · ${whole.size} runs · ${session.casesAll} cases · one after another") {
             val room = (LocalContentHeight.current - 30).coerceIn(3, 16)
@@ -333,7 +345,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 run.results.filter { !it.passed && !it.skipped }.take((LocalContentHeight.current - 20).coerceIn(5, 30)).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
             }
             VGap()
-            Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d or Esc discards it." else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)
+            Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d discards it" + (if (crumb == "Evals") " (asks first). Esc only leaves: the result keeps waiting." else ", and so does Esc.") else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)
         }
     }
 }
