@@ -170,6 +170,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                 app.chat.gen.state == com.arcana.brain.app.GenState.Running -> "…" to Palette.Accent
                 else -> null
             }
+            Screen.Evals -> app.evalRun.badge()?.let { it to Palette.Accent }
             else -> null
         }
     }

@@ -49,6 +49,9 @@ class AppContext(
     chatStore: ChatStore = ChatStore(),
     private val eventStore: EventStore = EventStore(),
 ) {
+    /** The eval run under way, kept here so it goes on when the user visits another screen. */
+    val evalRun = com.arcana.brain.app.screens.EvalRunHolder()
+
     var config by mutableStateOf(store.load())
         private set
     var connection by mutableStateOf<Connection>(Connection.Checking)

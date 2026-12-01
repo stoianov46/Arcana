@@ -100,7 +100,7 @@ internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
         "c" to "cancel the run now (asks y first)",
         "Esc, 1-0" to "do nothing here, so you cannot leave by accident",
     )),
-    about("Good to know", "Leaving the screen would cancel the run, so Esc and", "the number keys are off while it runs. At the end you", "save it (Enter) or discard it (d, asks first)."),
+    about("Good to know", "The run belongs to the app: you can visit other screens", "while it runs (the tab shows ▶ 3/34) and come back. Only", "c cancels it (asks first). At the end you save it (Enter)", "or discard it (d, asks first)."),
 )
 
 /** The end of a run. */

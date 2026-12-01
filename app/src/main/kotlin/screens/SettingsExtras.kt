@@ -220,7 +220,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Fact("Your notes", "never touched: every case runs in its own temporary vault", Palette.Muted)
             session.lastRunNote?.let { Fact("Last time", it, Palette.Muted) }
             VGap()
-            Label("Nothing has started. Enter starts the run; you will see every step and can pause it, skip a case, stop after the case, or cancel. Leaving this page cancels it.", color = Palette.Text, wrap = true)
+            Label("Nothing has started. Enter starts the run; you will see every step and can pause it, skip a case, stop after the case, or cancel. " + (if (crumb == "Evals") "You can visit other screens while it runs; the Evals tab shows its progress." else "Leaving this page cancels it."), color = Palette.Text, wrap = true)
         }
         Panel("What will be asked") {
             val askRows = (LocalContentHeight.current - 22).coerceIn(6, 40)
@@ -245,7 +245,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         }
     }
     // the window is used: a status line for every case (the ones around the case under way when they do not all fit), and a log that takes what is left
-    val avail = (LocalContentHeight.current - 17).coerceAtLeast(8)
+    val avail = (LocalContentHeight.current - 14).coerceAtLeast(8)
     val showCases = session.running || phase == EvalSession.Phase.Done
     val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
     if (showCases) Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
@@ -267,6 +267,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Label(l.take(LocalContentWidth.current - 6), color = color)
         }
         if (lines.isEmpty()) Label("waiting for the first request…", color = Palette.Dim)
+        // the panel takes the rest of the window, so nothing is left empty below it
+        repeat((rows - lines.size.coerceAtLeast(1)).coerceAtLeast(0)) { Label(" ", color = Palette.Dim) }
     }
     if (session.confirmCancel) Warning("Cancel the run? The model request is interrupted and nothing is saved.   y cancel · any other key keep going")
     if (phase == EvalSession.Phase.Done) {

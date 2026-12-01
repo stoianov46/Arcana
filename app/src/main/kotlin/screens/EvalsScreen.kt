@@ -49,7 +49,23 @@ private class Step(val suite: String, val model: String?) { fun label() = (model
  * What is being run: the [suites] (a case alone, or one level of them), the [models] each is run with in turn (empty = the chat model), the reasoning chosen for them and whether the next
  * run [auto]matically starts when one is saved. [at] is the step under way or ready. A suite that only searches is run once, not once per model.
  */
-private class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, val thinking: String?, val auto: Boolean, val at: Int = 0)
+internal class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, val thinking: String?, val auto: Boolean, val at: Int = 0)
+
+/** The run under way (and the plan it belongs to), kept by the app: leaving the Evals screen does not cancel it, and the tab bar shows it. */
+class EvalRunHolder {
+    var session by mutableStateOf<EvalSession?>(null)
+    internal var plan by mutableStateOf<RunPlan?>(null)
+
+    /** A short badge for the tab bar, or null when nothing is under way. */
+    fun badge(): String? = session?.let { s ->
+        when (s.phase) {
+            EvalSession.Phase.Running -> "▶ ${s.results.size}/${s.cases.size}"
+            EvalSession.Phase.Paused -> "⏸ ${s.results.size}/${s.cases.size}"
+            EvalSession.Phase.Done -> "✓ save?"
+            else -> null
+        }
+    }
+}
 
 /** The run setup popup: the installed models (Space ticks, each ticked one is run in turn), the reasoning (`t`) and whether the next run starts by itself (`a`). */
 private class SetupDialog(val models: List<String>, val ticked: SnapshotStateList<String>, val picker: PickerState, thinking: Int, auto: Boolean) {
@@ -439,18 +455,17 @@ fun EvalsScreen(app: AppContext) {
     val runPicker = remember { PickerState() }
     var deleting by remember { mutableStateOf<EvalRun?>(null) }
     var casesOf by remember { mutableStateOf<String?>(null) }
-    var session by remember { mutableStateOf<EvalSession?>(null) }
+    val holder = app.evalRun
+    var session by holder::session
     // what is being run and what follows it: a sequence of models runs one after another, each started by the user
-    var plan by remember { mutableStateOf<RunPlan?>(null) }
+    var plan by holder::plan
     var dialog by remember { mutableStateOf<SetupDialog?>(null) }
     val pages = EvalsPage.entries
     val current = pages[page]
     val suites = runs.map { it.suite }.distinct().sorted()
     val suite = suites.getOrNull(suiteAt.coerceIn(0, (suites.size - 1).coerceAtLeast(0)))
     val width = outputWidth()
-    // a run is foreground work: leaving the screen (or replacing it) cancels it, as on the Settings page
-    // (the effect cancels the run it was made for: the old one when the sequence moves on, the current one when the screen is left; never the new one)
-    DisposableEffect(session) { val mine = session; onDispose { mine?.cancel() } }
+    // a run belongs to the app (EvalRunHolder): leaving this screen does not cancel it; c cancels it, and asks first
     var confirmDiscard by remember { mutableStateOf(false) }
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
@@ -606,8 +621,6 @@ fun EvalsScreen(app: AppContext) {
                     key.char == 's' -> { s.skipCase(); true }
                     key.char == 'x' -> { s.stopAfterCase(); true }
                     key.char == 'c' -> { s.confirmCancel = true; true }
-                    // Esc and the number keys would leave the screen (and cancel the run): they do nothing while a run is under way
-                    key == Key.Escape || key.char?.isDigit() == true -> { navigator.showToast("A run is under way, so Esc and the number keys are off (leaving would cancel it). c cancels it, and asks first.", false); true }
                     else -> false
                 }
                 EvalSession.Phase.Done -> when {
@@ -623,8 +636,6 @@ fun EvalsScreen(app: AppContext) {
                         true
                     }
                     key.char == 'd' -> { confirmDiscard = s.save; if (!s.save) { tick++; session = null; plan = null }; true }
-                    // Esc and the number keys would leave with the result unsaved: they do nothing until it is saved (Enter) or discarded (d)
-                    key == Key.Escape || key.char?.isDigit() == true -> { navigator.showToast("This run is finished but not saved: Enter saves it, d discards it.", false); true }
                     else -> false
                 }
                 else -> if (key == Key.Escape || key == Key.Enter) { tick++; session = null; plan = null; true } else false
