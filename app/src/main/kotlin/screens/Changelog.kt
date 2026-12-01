@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **The live run view splits when the window is wide (1 December 2026):** from about 140 columns the progress, what is asked now and the cases are on the left (taller, so more cases show) and **What is happening** has the full height on the right; a narrower window stacks them as before.
 - **Search-only cases are labelled in the live run (1 December 2026):** the first cases of a suite such as `basic` finish in 0:00 because they are retrieval cases (the search is tested, the model is not asked); the Cases panel now says `search only, no model` on them.
 - **A finished run says plainly that it is not saved (1 December 2026):** the result screen starts with a **NOT SAVED YET** panel with the two keys as buttons (`Enter` saves, `d` throws it away, asks first), the header says `NOT SAVED`, and the text explains what leaving does: on the Evals screen the result keeps waiting (the tab shows `✓ save?`), closing Arcana loses it. In a sequence that saves by itself the panel says so.
 - **Eval runs start on the model's own reasoning (1 December 2026):** a run started from the Evals screen uses *model default* reasoning unless you pick another in the setup popup (`m`); it no longer follows the Chat setting. Pick *as Chat* in the popup to use that.

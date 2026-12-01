@@ -1,6 +1,7 @@
 package com.arcana.brain.app.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +23,8 @@ import com.idea.ink.theme.*
 import com.idea.ink.ui.*
 import com.jakewharton.mosaic.ui.Color
 import com.jakewharton.mosaic.ui.Column
+import com.jakewharton.mosaic.ui.Box
+import com.jakewharton.mosaic.modifier.Modifier
 import com.jakewharton.mosaic.ui.Row
 
 // Extra panels of the Settings pages for MCP servers and evals: they show what is known about the highlighted item when the window has room for it.
@@ -289,6 +292,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         return
     }
     val done = session.results.size
+    // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
+    @Composable fun progressPart() {
     Panel("Progress") {
         session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
         Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
@@ -308,12 +313,14 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             }
         }
     }
+    }
     // the window is used: a status line for every case (the ones around the case under way when they do not all fit), and a log that takes what is left
     val chartRows = if (session.stepPlan.isEmpty()) 0 else 2 + session.stepPlan.size.coerceAtMost((LocalContentHeight.current - 36).coerceIn(3, 14)) + (if (session.stepPlan.size > (LocalContentHeight.current - 36).coerceIn(3, 14)) 1 else 0)
     val avail = (LocalContentHeight.current - 14 - chartRows).coerceAtLeast(8)
     val showCases = session.running || phase == EvalSession.Phase.Done
     val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
-    if (showCases) Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
+    @Composable fun casesPart(caseRows: Int) {
+    Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
         val first = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
         session.cases.drop(first).take(caseRows).forEachIndexed { k, c ->
             val i = first + k
@@ -324,7 +331,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         }
         if (session.cases.size > caseRows) Label("  … ${session.cases.size - caseRows} more cases (the window follows the one asked now)", color = Palette.Dim)
     }
-    val rows = (avail - caseRows - (if (showCases) 3 else 0) - 3).coerceIn(4, 60)
+    }
+    @Composable fun logPart(rows: Int) {
     Panel("What is happening") {
         val lines = session.log.toList().takeLast(rows)
         lines.forEach { l ->
@@ -334,6 +342,22 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         if (lines.isEmpty()) Label("waiting for the first request…", color = Palette.Dim)
         // the panel takes the rest of the window, so nothing is left empty below it
         repeat((rows - lines.size.coerceAtLeast(1)).coerceAtLeast(0)) { Label(" ", color = Palette.Dim) }
+    }
+    }
+    val rows = (avail - caseRows - (if (showCases) 3 else 0) - 3).coerceIn(4, 60)
+    val wide = showCases && LocalContentWidth.current >= 140
+    if (wide) {
+        val total = LocalContentWidth.current
+        val room = LocalContentHeight.current - 8 - (if (phase == EvalSession.Phase.Done) 10 else 0)
+        val caseRowsWide = session.cases.size.coerceAtMost((room - chartRows - 12).coerceAtLeast(3))
+        Row {
+            Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (total * 55 / 100 - 1).coerceAtLeast(20)) { Column { progressPart(); casesPart(caseRowsWide) } } }
+            Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (total * 45 / 100 - 1).coerceAtLeast(20)) { logPart((room - 3).coerceIn(4, 80)) } }
+        }
+    } else {
+        progressPart()
+        if (showCases) casesPart(caseRows)
+        logPart(rows)
     }
     if (session.confirmCancel) Warning("Cancel the run? The model request is interrupted and nothing is saved.   y cancel · any other key keep going")
     if (phase == EvalSession.Phase.Done) {
