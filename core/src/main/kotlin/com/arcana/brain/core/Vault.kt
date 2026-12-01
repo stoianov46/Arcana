@@ -472,8 +472,9 @@ This note is read at the start of every chat (the first 8,000 characters). Edit 
         private val invalidTitleChars = Regex("""[\\/:*?"<>|#^\[\]]""")
         private val stopWords = setOf("the", "and", "for", "with", "that", "this", "what", "how", "are", "was", "about")
 
+        /** A title safe as a file name; a title given with the extension (`Shopping.md`, as a model often writes it) loses it, so the note is not `Shopping.md.md`. */
         fun sanitizeTitle(title: String): String =
-            title.replace(invalidTitleChars, " ").replace(Regex("\\s+"), " ").trim().take(80).trim()
+            title.trim().replace(Regex("(?i)\\.md$"), "").replace(invalidTitleChars, " ").replace(Regex("\\s+"), " ").trim().take(80).trim()
                 .ifEmpty { "Untitled" }
 
         /** The frontmatter block of [text] (with its closing line and a blank line after it) and the rest; the block is empty when there is none. */
