@@ -10,7 +10,7 @@ object EvalStats {
     /** The latest run of each suite and model. */
     /**
      * The runs as the screens compare them: a model run at a chosen reasoning level is its own entry (`qwen3:8b · high`), so a run at `high` never replaces the one at `off` of the same
-     * model. The model's default reasoning (and an older run that did not keep it) stays the plain name.
+     * model. The model's default reasoning stays the plain name; a search-only run has no reasoning.
      */
     fun byVariant(runs: List<EvalRun>): List<EvalRun> = runs.map { r ->
         val level = EvalSetup.reasoning(r.setup)
@@ -19,7 +19,7 @@ object EvalStats {
 
     /** The suites whose latest runs (by the models in [runs]) were made with different cases: their numbers are not like for like. */
     fun changedSuites(runs: List<EvalRun>): Set<String> =
-        latest(runs).values.filter { it.suiteHash.isNotBlank() }.groupBy { it.suite }.filterValues { rs -> rs.map { it.suiteHash }.distinct().size > 1 }.keys
+        latest(runs).values.groupBy { it.suite }.filterValues { rs -> rs.map { it.suiteHash }.distinct().size > 1 }.keys
 
     /** Suites that use servers on the internet (`mcp-open`): shown, but not in a model's totals. */
     val ONLINE_SUITES = setOf("mcp-open")
@@ -57,7 +57,7 @@ object EvalStats {
         /** Every single run of every case counted (a case asked three times is three trials) and how many passed: the sample the range is worked out from. */
         val trials: Int = 0, val trialPasses: Int = 0, val tokens: Long = 0, val genTokens: Long = 0, val genMillis: Long = 0,
     ) {
-        /** Tokens written per second of generating, from the time Ollama reports; 0 when no run measured it. */
+        /** Tokens written per second of generating, from the time Ollama reports; 0 when nothing was generated (search only). */
         val tokensPerSecond: Double get() = if (genMillis <= 0) 0.0 else genTokens * 1000.0 / genMillis
         /**
          * The range the true pass rate probably lies in (95%, Wilson), around the rate shown ([passed] of [cases]): counted by case, because the repeats of one case are not independent
@@ -116,7 +116,7 @@ object EvalStats {
         }.sortedBy { it.mean }
     }
 
-    class Point(val at: String, val rate: Double, val score: Double, val millis: Long, /** The run's [EvalRun.suiteHash]: blank in an older run. */ val suiteHash: String = "")
+    class Point(val at: String, val rate: Double, val score: Double, val millis: Long, /** The run's [EvalRun.suiteHash]. */ val suiteHash: String)
 
     /** The runs of [suite] by [model] over time (oldest first): the share passed, the mean score and the time of each. */
     fun trend(runs: List<EvalRun>, suite: String, model: String): List<Point> =
@@ -150,8 +150,7 @@ object EvalStats {
 
     /** The retrieval numbers of the latest run of each retrieval suite (a run with only retrieval cases). */
     fun retrieval(runs: List<EvalRun>): List<Retrieval> = latest(runs).values.filter { r -> r.results.isNotEmpty() && r.results.all { it.level == EvalLevel.RETRIEVAL } }.map { r ->
-        // runs saved before the rank was kept: the rank is what the reciprocal rank says
-        val ranks = r.results.map { c -> if (c.rank > 0) c.rank else if (c.score > 0) Math.round(1 / c.score).toInt() else 0 }
+        val ranks = r.results.map { it.rank }
         val n = ranks.size.toDouble()
         fun at(k: Int) = ranks.count { it in 1..k } / n
         Retrieval(r.suite, ranks.size, ranks.sumOf { if (it > 0) 1.0 / it else 0.0 } / n, at(1), at(5), at(10), ranks.sumOf { if (it in 1..10) 1 / (Math.log(it + 1.0) / Math.log(2.0)) else 0.0 } / n)

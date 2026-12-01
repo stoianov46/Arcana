@@ -8,7 +8,7 @@ object EvalSetup {
     /** The reasoning choices of a run: blank = the same as in Chat; the others are what Chat's /effort takes. */
     val THINKING = listOf("", "default", "off", "on", "low", "medium", "high")
 
-    /** The reasoning level a run kept in its setup text (`default`, `off`, `low`…), or blank when the run did not keep it. */
+    /** The reasoning level in a run's setup text (`default`, `off`, `low`…); blank for a search-only run. */
     fun reasoning(setup: String): String = if (setup.startsWith("reasoning ")) setup.removePrefix("reasoning ").substringBefore(" ·").trim() else ""
 
     fun describe(cfg: AppConfig): String = listOf(

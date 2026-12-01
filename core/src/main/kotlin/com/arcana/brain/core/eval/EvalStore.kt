@@ -9,9 +9,10 @@ import kotlinx.serialization.json.Json
 
 /** One run of a suite: kept as a file so the next run can be compared with it. */
 @Serializable
-data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "", /** Which model graded the answers and how (`EvalJudges.describe`); blank when no case needed a judge or in an older run. */ val judge: String = "",
-    /** The fingerprint of the cases that were run ([EvalSuite.fingerprint]); blank in an older run. */ val suiteHash: String = "",
-    /** The share of the tested model that ran on the CPU (did not fit in the graphics memory), in percent: its times are slower than they could be; -1 = not measured. */ val cpuPercent: Int = -1,
+data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context, prompt): see [EvalSetup]; blank for a search-only run. */ @kotlinx.serialization.Required val setup: String = "",
+    /** Which model graded the answers and how (`EvalJudges.describe`); blank when no case needed a judge. */ @kotlinx.serialization.Required val judge: String = "",
+    /** The fingerprint of the cases that were run ([EvalSuite.fingerprint]). */ @kotlinx.serialization.Required val suiteHash: String = "",
+    /** The share of the tested model that ran on the CPU (did not fit in the graphics memory), in percent: its times are slower than they could be; -1 = Ollama did not say (or no model was asked). */ @kotlinx.serialization.Required val cpuPercent: Int = -1,
     /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
 ) {
     val passed: Int get() = results.count { it.passed }
@@ -24,7 +25,7 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     fun tally(): String = "$passed passed · $failed failed" + (if (skipped > 0) " · $skipped skipped" else "") + (if (errors > 0) " · $errors could not run" else "")
     val score: Double get() = if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size
     val millis: Long get() = results.sumOf { it.millis }
-    /** The part of [millis] the judge spent grading (0 in a run saved before this was measured). */
+    /** The part of [millis] the judge spent grading. */
     val judgeMillis: Long get() = results.sumOf { it.judgeMillis }
 }
 
@@ -101,7 +102,7 @@ class EvalStore(private val folder: Path) {
 
 /** What a journal says about its run, on its first line. [thinking] is the reasoning chosen for the run (null = as in Chat). */
 @Serializable
-data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String = "", val judge: String = "")
+data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String, val judge: String)
 
 /**
  * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<vault>/.arcana/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was

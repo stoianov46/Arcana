@@ -141,7 +141,6 @@ class EvalsScreenTest {
         assertTrue("we win by 1" in text(modelDetailLines(runs, mapOf("tools-core" to 3), "big", 90)).joinToString("\n"))
         assertTrue(text(modelDetailLines(runs, emptyMap(), "nobody", 90)).joinToString("\n").contains("No eval runs"))
         assertTrue(evalCompareHelp().size >= 2)
-        assertTrue("setup: not recorded" in t, t)
         val tagged = runs.map { r -> r.copy(setup = if (r.model == "big") "reasoning high · sampling model defaults · context model default" else "reasoning off · sampling model defaults · context model default") }
         val t2 = text(modelDetailLines(tagged, mapOf("tools-core" to 3), "small", 120)).joinToString("\n")
         assertTrue("setup: reasoning off" in t2 && "not like for like: big ran with reasoning high" in t2, t2)
@@ -161,7 +160,7 @@ class EvalsScreenTest {
         val t = text(runDetailLines(listOf(old, now), now, 90)).joinToString("\n")
         assertTrue("tools-core · m" in t && "2/3 cases" in t && "setup: reasoning high" in t && "the run before (2026-12-01 01-00-00): 1/2 → 2/3" in t, t)
         assertTrue("Failed (1)" in t && "✕ c" in t && "missing call read_note" in t && "Passed (2)" in t && "✓ a" in t && "tokens per case" in t, t)
-        assertTrue("not recorded" in text(runDetailLines(listOf(old), old, 90)).joinToString("\n") && "the first saved run" in text(runDetailLines(listOf(old), old, 90)).joinToString("\n"))
+        assertTrue("the first saved run" in text(runDetailLines(listOf(old), old, 90)).joinToString("\n"))
         assertTrue(evalResultsHelp().size >= 2)
     }
 }

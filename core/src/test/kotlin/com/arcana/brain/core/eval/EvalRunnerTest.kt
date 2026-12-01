@@ -561,7 +561,13 @@ class EvalSetupTest {
         assertEquals(listOf("", "default", "off", "on", "low", "medium", "high"), EvalSetup.THINKING)
         val run = EvalRun("s", "m", "2026-12-01T00-00-00", emptyList(), setup = "x")
         assertEquals("  setup: x", EvalStore.table(run)[1])
-        assertEquals("", kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(EvalRun.serializer(), """{"suite":"s","model":"m","at":"a","results":[]}""").setup)
+        // a run file must say how it was made: one without setup, judge, fingerprint or CPU share is not read
+        assertFailsWith<kotlinx.serialization.SerializationException> { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(EvalRun.serializer(), """{"suite":"s","model":"m","at":"a","results":[]}""") }
+        val dir = Files.createTempDirectory("runs"); val store = EvalStore(dir)
+        store.save(EvalRun("s", "m", "2026-12-01T00-00-00", listOf(CaseResult("a", EvalLevel.TOOLS, true, 1.0, "ok")), setup = "x"))
+        val text = Files.readString(Files.list(dir).use { it.toList().single() })
+        assertTrue("\"suiteHash\"" in text && "\"cpuPercent\"" in text && "\"genMillis\"" in text && "\"judgeMillis\"" in text, text)
+        assertEquals(1, store.all().size)
     }
 }
 
@@ -590,9 +596,6 @@ class EvalJudgeAndStatsTest {
         assertEquals(4, s.questions); assertEquals(0.25, s.recall1); assertEquals(0.5, s.recall5); assertEquals(0.75, s.recall10)
         assertEquals((1.0 + 0.5 + 0.0 + 1.0 / 7) / 4, s.mrr, 1e-9)
         assertEquals((1.0 + 1 / (Math.log(3.0) / Math.log(2.0)) + 1 / (Math.log(8.0) / Math.log(2.0))) / 4, s.ndcg10, 1e-9)
-        // a run saved before the rank was kept: the rank follows from the score
-        val old = run.copy(results = listOf(CaseResult("a", EvalLevel.RETRIEVAL, true, 0.5, "")))
-        assertEquals(1.0, EvalStats.retrieval(listOf(old)).single().recall5)
     }
 
     @Test fun everyTrialCountsTowardsTheRangeAndTokensAreSummed() {
@@ -645,7 +648,7 @@ class EvalJudgeAndStatsTest {
     @Test fun theJournalKeepsEachCaseAndSurvivesAHalfWrittenLine() {
         val dir = Files.createTempDirectory("journal")
         val j = EvalJournal(dir)
-        val f = j.begin(JournalHead("s", "m", "reasoning off", "2026-12-01T10-00-00", "off", suiteHash = "abc"))
+        val f = j.begin(JournalHead("s", "m", "reasoning off", "2026-12-01T10-00-00", "off", suiteHash = "abc", judge = ""))
         j.append(f, CaseResult("a", EvalLevel.TOOLS, true, 1.0, "ok"))
         Files.writeString(f, "{\"id\": \"b\", \"lev", java.nio.file.StandardOpenOption.APPEND)
         val e = j.all().single()

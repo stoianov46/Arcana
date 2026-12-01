@@ -254,8 +254,8 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + tpsText(s.tokensPerSecond) + " · latest run ${s.latestAt.replace('T', ' ')}")
     val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
     val levels = mine.map { EvalSetup.reasoning(it.setup) }.filter { it.isNotBlank() }.distinct()
-    out += listOf(run("  reasoning  ", Palette.Dim), run(when (levels.size) { 0 -> "not recorded (older runs)"; 1 -> levels[0]; else -> levels.joinToString(" / ") + "  (the runs differ: compare with care)" }, if (levels.size > 1) Palette.Orange else Palette.Accent))
-    out += listOf(run(when (setups.size) { 0 -> "  setup: not recorded (older runs)"; 1 -> "  setup: ${setups[0]}"; else -> "  setup: differs between suites (${setups.size} setups): compare with care" }, if (setups.size > 1) Palette.Orange else Palette.Dim))
+    out += listOf(run("  reasoning  ", Palette.Dim), run(levels.joinToString(" / ") + if (levels.size > 1) "  (the runs differ: compare with care)" else "", if (levels.size > 1) Palette.Orange else Palette.Accent))
+    out += listOf(run(if (setups.size > 1) "  setup: differs between suites (${setups.size} setups): compare with care" else "  setup: ${setups.firstOrNull().orEmpty()}", if (setups.size > 1) Palette.Orange else Palette.Dim))
     out += blank()
     // by suite, with the change since the run before
     out += heading("By suite (latest run, and the change since the run before)")
@@ -264,7 +264,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
         val rate = if (ran == 0) 0.0 else r.passed.toDouble() / ran
         val t = EvalStats.trend(runs, r.suite, model)
         val change = (if (t.size < 2) "first run" else Math.round((t.last().rate - t[t.size - 2].rate) * 100).toInt().let { d -> if (d > 0) "▲ +$d points" else if (d < 0) "▼ $d points" else "= same as before" }) +
-            (if (t.size >= 2 && t.last().suiteHash.isNotBlank() && t[t.size - 2].suiteHash.isNotBlank() && t.last().suiteHash != t[t.size - 2].suiteHash) "  (its cases changed since)" else "") + (if (r.cpuPercent > 0) "  · ${r.cpuPercent}% on CPU" else "")
+            (if (t.size >= 2 && t.last().suiteHash != t[t.size - 2].suiteHash) "  (its cases changed since)" else "") + (if (r.cpuPercent > 0) "  · ${r.cpuPercent}% on CPU" else "")
         val partial = sizes[r.suite]?.let { ran < it } == true
         out += listOf(run("  ${r.suite.padEnd(13)}", Palette.Text), run("${r.passed}/$ran${if (partial) "*" else ""}".padEnd(8), passColor(rate))) + rateBar(rate, 8) +
             listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${f2(r.score)}  ${clock(r.millis).padStart(7)}  ", Palette.Muted), run(change, if (change.startsWith("▼")) Palette.Orange else Palette.Dim))
@@ -351,11 +351,11 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
     EvalStats.wilson(ran.count { it.passed }, ran.size).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from ${ran.size} cases ($trials runs)${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
-    out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup).ifBlank { "not recorded" }, Palette.Accent))
+    if (run.setup.isNotBlank()) out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup), Palette.Accent))
     if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
     if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
-    if (run.suiteHash.isNotBlank()) out += listOf(run("  cases      ", Palette.Dim), run("fingerprint ${run.suiteHash}", Palette.Dim))
-    out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: not recorded (a run saved before it was kept)")
+    out += listOf(run("  cases      ", Palette.Dim), run("fingerprint ${run.suiteHash}", Palette.Dim))
+    out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: search only, no model")
     val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }
     out += listOf(run(if (before == null) "  the first saved run of this suite on this model" else "  the run before (${before.at.replace('T', ' ')}): ${before.passed}/${before.results.size} → ${run.passed}/${run.results.size}", Palette.Dim))
     out += blank()
