@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import com.jakewharton.mosaic.ui.TextStyle
 import androidx.compose.runtime.setValue
@@ -265,20 +266,23 @@ private object TraceClock {
  */
 @Composable
 internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eval suites") {
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(session.phase) { while (session.running) { delay(500); tick++ } }
-    @Suppress("UNUSED_VARIABLE") val redraw = tick
+    // the time now, updated every half second while the run goes; only the parts that read it (the header, the progress, the case under way) are redrawn by it, not the whole view
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(session.phase) { while (session.running) { delay(500); now.longValue = System.currentTimeMillis() } }
     val name = session.suite.name + (if (session.suite.cases.size == 1 && session.cases.size == 1) " › ${session.cases.first().id}" else "")
     val phase = session.phase
     val whole = session.stepPlan
+    @Composable fun header() {
     ScreenHeader(if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole sequence (${whole.size} runs, ${session.casesAll} cases) › run ${session.finished.size + 1}: $name", when (phase) {
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
-        EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(System.currentTimeMillis() - session.startedAt)}"
+        EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(now.longValue - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
         EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
         EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: not saved" + session.results.count { !it.error }.let { n -> if (n > 0 && session.journalFile != null) "; the $n finished cases are kept: Evals → Run continues it (u) or saves it as it is (U)" else "" }
         EvalSession.Phase.Failed -> "The run failed: ${session.error}"
     })
+    }
+    header()
     VGap()
     if (phase == EvalSession.Phase.Done && session.save) Panel("NOT SAVED YET") {
         Row {
@@ -329,7 +333,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     val done = session.results.size
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
-    val eta: String? = session.remainingMillis()?.let { left ->
+    fun etaText(t: Long): String? = session.remainingMillis(t)?.let { left ->
         val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
         "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model"
     }
@@ -342,14 +346,14 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
         }
         if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
-        if (session.running) eta?.let { Label(it, color = Palette.Cta, wrap = true) }
+        if (session.running) etaText(now.longValue)?.let { Label(it, color = Palette.Cta, wrap = true) }
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
     }
     if (session.running) {
         val c = session.current
         Panel("Asking now", if (askH != null) Modifier.height(askH) else Modifier) {
             if (c == null) Label("starting…", color = Palette.Dim) else {
-                Label("${c.id} · ${c.level}${if (session.runsOfCase > 1) " · run ${session.runNo} of ${session.runsOfCase}" else ""}${if (session.round > 0) " · round ${session.round}" else ""} · ${clock(System.currentTimeMillis() - session.caseStartedAt)} on this case", color = Palette.Dim)
+                Label("${c.id} · ${c.level}${if (session.runsOfCase > 1) " · run ${session.runNo} of ${session.runsOfCase}" else ""}${if (session.round > 0) " · round ${session.round}" else ""} · ${clock(now.longValue - session.caseStartedAt)} on this case", color = Palette.Dim)
                 Label(c.prompt, color = Palette.Text, wrap = true)
             }
         }
@@ -388,7 +392,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         val total = LocalContentWidth.current
         // both columns end on the same line: the window height less the header, the left column is the progress and the question at their own height and the tree takes the rest
         val tot = (LocalContentHeight.current - 4 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
-        val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0) + (if (session.running && eta != null) (if (session.upNext.isNotEmpty()) 2 else 1) else 0)
+        val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 2 else 1) else 0)
         val askH = if (session.running) 6 else 0
         val treeH = (tot - progH - askH).coerceAtLeast(8)
         Row {

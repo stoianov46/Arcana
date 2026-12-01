@@ -801,7 +801,7 @@ fun EvalsScreen(app: AppContext) {
         return
     }
     Stack {
-        ScreenHeader("Evals", "${runs.size} saved run${if (runs.size == 1) "" else "s"} · ${EvalStats.models(runs).size} model${if (EvalStats.models(runs).size == 1) "" else "s"} · ${current.about}")
+        ScreenHeader("Evals", "${runs.size} saved run${if (runs.size == 1) "" else "s"} · ${models.size} model${if (models.size == 1) "" else "s"} · ${current.about}")
         VGap()
         TabBar(pages.map { it.title }, page)
         VGap()

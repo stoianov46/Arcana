@@ -88,6 +88,9 @@ class EvalSession(
         }
         total to unknown
     }
+    /** The last saved run of this model gives an estimate of the time left. */
+    val hasEstimate: Boolean get() = expected.isNotEmpty()
+
     /** How long this run still needs, by the last run of the same model (null when there is none, or the run has not started). */
     fun remainingMillis(now: Long = System.currentTimeMillis()): Long? = if (phase != Phase.Running && phase != Phase.Paused) null else EvalStats.remainingMillis(expected, cases.map { it.id }, caseIndex, now - caseStartedAt)
 

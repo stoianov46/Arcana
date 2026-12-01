@@ -142,6 +142,7 @@ A tab in Settings lists every suite (built in and yours) with its cases by level
 - **Statistics.** `ModelSummary.range` = Wilson over cases (`passed`/`cases`), the rate shown; `EvalStats.mcnemar` (exact, two-sided) labels head to head *clear* or *could be chance*.
 - **Same loop as the chat.** The eval loop applies `TextToolCalls.extract` to a reply without calls, and `LoopGuard.Calls` (warn at 3 repeats, tools off at 6; a successful change forgets).
 - **The chat's prompt.** `EvalRunner.run(systemPrompt = config.systemPrompt)`; `EvalSetup.describe` adds `prompt <fingerprint>`. Date, memory and skills are left out on purpose (they change by day and by vault).
+- **Lighter.** `CaseVault` keeps a case's temporary vault across repeats until a run makes a successful call of a tool that is not read-only. `EvalRunView` keeps the time in one `mutableLongStateOf` read only by its header and progress parts (local composables), so the half-second tick does not recompose the whole view.
 
 ## What shipped differs from the plan
 

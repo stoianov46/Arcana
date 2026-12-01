@@ -288,21 +288,39 @@ object EvalRunner {
     private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, deferJudge: Boolean, traceDir: Path?, prompt: String): Pair<CaseResult, Later?> {
         val outcomes = ArrayList<Outcome>()
         val spent = Spend()
+        val vault = CaseVault(case)
+        try {
         for (n in 1..runs) {
             watch?.control?.checkpoint()
             if (watch?.control?.skipCase == true) break
             watch?.listener?.runStarted(case, n, runs)
-            val outcome = toolsOnce(case, model, judge, outside, watch, spent, deferJudge, prompt)
+            val outcome = toolsOnce(case, model, judge, outside, watch, spent, deferJudge, prompt, vault)
             outcomes += outcome
             if (watch?.control?.skipCase != true) watch?.listener?.runFinished(case, n, runs, outcome.passed, if (outcome.judge != null) "${outcome.detail}; the judge grades the answer when every case is asked" else outcome.detail)
         }
+        } finally { vault.close() }
         if (watch?.control?.skipCase == true) return result(case, runs, outcomes, spent, skipped = true) to null
         if (outcomes.any { it.judge != null }) return CaseResult(case.id, case.level, false, 0.0, "waiting for the judge", runs, 0) to Later(case, runs, outcomes, spent)
         return result(case, runs, outcomes, spent, skipped = false, traceDir) to null
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean, prompt: String): Outcome {
-        val (dir, vault) = build(case)
+    /**
+     * The temporary vault of a case's runs: built once, and kept for the next repeat when the run before changed nothing in it (it only read); a run that wrote, moved or deleted
+     * something gets a fresh one, so every run starts from the case's own notes.
+     */
+    private class CaseVault(private val case: EvalCase) : AutoCloseable {
+        private var built: Pair<Path, Vault>? = null
+        /** Set by a run that changed the vault (a call of a tool that is not read-only went through). */
+        var dirty = false
+        fun take(): Pair<Path, Vault> {
+            if (dirty) { built?.let { cleanup(it.first) }; built = null; dirty = false }
+            return built ?: build(case).also { built = it }
+        }
+        override fun close() { built?.let { cleanup(it.first) }; built = null }
+    }
+
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean, prompt: String, caseVault: CaseVault): Outcome {
+        val (dir, vault) = caseVault.take()
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
             val box = ToolBox(vault, emptyList(), backups, outside = outside)
@@ -366,8 +384,8 @@ object EvalRunner {
                     calls += RecordedCall(call.name, call.arguments.toString(), result.take(400), approved, unknown = spec == null && call.name != ASK_USER, failed = result.startsWith("Error:"))
                     watch?.listener?.toolCall(calls.last())
                     messages += ChatMessage.toolResult(call.name, result)
-                    // a call that changed something makes the earlier ones history: asking again is a new question
-                    if (spec != null && spec.risk != com.arcana.brain.core.ToolRisk.Read && approved != false && !result.startsWith("Error:")) loop.forget()
+                    // a call that changed something makes the earlier ones history: asking again is a new question; and the next repeat gets a fresh vault
+                    if (spec != null && spec.risk != com.arcana.brain.core.ToolRisk.Read && approved != false && !result.startsWith("Error:")) { loop.forget(); caseVault.dirty = true }
                 }
                 if (step == LoopGuard.Step.Warn) { messages += ChatMessage.user(LoopGuard.CALLS_NUDGE); loopNote = "it repeated the same calls (warned)" }
                 if (step == LoopGuard.Step.Halt) { messages += ChatMessage.user(LoopGuard.HALT_NUDGE); toolsOff = true; loopNote = "it kept repeating the same calls, so its tools were switched off" }
@@ -381,7 +399,7 @@ object EvalRunner {
             if (judge == null) return Outcome(false, "an answer case needs a judge model", 0.0)
             val pending = Pending(case.expect.rubric, answer, sources.toString(), checked, if (judge === model) " (the judge is the model that answered)" else "", messages.toList())
             return if (deferJudge) Outcome(checked.first, checked.second, 0.0, pending) else judged(pending, judge, spent)
-        } finally { cleanup(dir); cleanup(backups) }
+        } finally { cleanup(backups) }
     }
 
     /**

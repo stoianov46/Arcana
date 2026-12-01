@@ -394,6 +394,18 @@ class EvalControlTest {
         } finally { server.stop(0) }
     }
 
+    @Test fun aRepeatReusesTheVaultUnlessTheRunBeforeChangedIt() {
+        fun vaultOf(m: List<com.arcana.brain.core.ChatMessage>) = Regex("The vault is (\\S+?)\\.\\s").find(m.first().content)!!.groupValues[1]
+        val seen = ArrayList<String>()
+        EvalRunner.tools(case("read", repeat = 3), EvalModel { m, _ -> if (m.none { it.role == "tool" }) seen += vaultOf(m); reads.chat(m, kotlinx.serialization.json.JsonArray(emptyList())) })
+        assertEquals(1, seen.distinct().size, "reading only: one vault for the three runs")
+        val writes = ArrayList<String>()
+        val writer = EvalModel { m, _ -> if (m.none { it.role == "tool" }) { writes += vaultOf(m); EvalReply("", listOf(call("create_note", "title" to "New", "content" to "x"))) } else EvalReply("done") }
+        val w = EvalCase("write", EvalLevel.TOOLS, "Make a note.", fixture, EvalExpect(approve = listOf("create_note")), repeat = 3)
+        EvalRunner.tools(w, writer)
+        assertEquals(3, writes.distinct().size, "a run that wrote leaves a fresh vault for the next")
+    }
+
     @Test fun aListenerSeesEveryStep() {
         val events = ArrayList<String>()
         val listener = object : EvalListener {
