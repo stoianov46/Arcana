@@ -495,7 +495,12 @@ fun EvalsScreen(app: AppContext) {
     fun afterRun(saved: String?) {
         val p = plan; val steps = p?.let { stepsOf(it) }.orEmpty()
         if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseId, p.level, p.models, p.thinking, p.auto, p.at + 1, p.tallies + session!!.tally(steps[p.at].label())) }
-        else { if (saved != null) navigator.showToast(saved); session = null; plan = null }
+        else {
+            val many = p?.let { steps.size > 1 } == true
+            if (many) { navigator.showToast("The whole sequence is finished: ${steps.size} runs, all saved. Here is the comparison.", false); page = EvalsPage.Compare.ordinal }
+            else if (saved != null) navigator.showToast(saved)
+            session = null; plan = null
+        }
     }
     // a sequence that was started with "the next run starts by itself": when a run is done it is saved and the next one starts, in front of the user, who can cancel at any time
     val phaseNow = session?.phase

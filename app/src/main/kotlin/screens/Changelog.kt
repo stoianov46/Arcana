@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **The end of a sequence is announced (1 December 2026):** when the last run of a sequence is saved, a message says the whole sequence is finished and the Evals screen opens on Compare.
 - **A chart of the whole sequence (1 December 2026):** under the progress bars, every run of the sequence is a horizontal bar (green passed, red failed, grey still to come) with its count, finished runs first, the run under way live, then the waiting ones; above them the totals so far (passed, failed, pass rate). Many runs: a window follows the one under way.
 - **Progress of the whole sequence (1 December 2026):** when several runs go one after another, the Progress panel shows a second bar for all of them (`112 of 340 cases in the whole sequence`), besides the bar of the run under way.
 - **Evals ask again after an empty reply (1 December 2026):** a model that thinks and then answers with nothing (and no tool call) is asked again, up to twice, as the chat does, so the score measures the model and not a one-off stall. A reply that stays empty fails as **empty reply** (its own row in *Why it fails*). The `asks-when-missing` case may now take 8 rounds (was 6). Runs saved before this are not comparable on those cases.
