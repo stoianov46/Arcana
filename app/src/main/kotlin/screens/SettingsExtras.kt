@@ -49,39 +49,73 @@ private fun Fact(key: String, value: String, color: Color = Palette.Text) {
     }
 }
 
-/** The runs of a sequence as horizontal bars: green passed, red failed, grey still to come; finished runs first, the one under way live, then the waiting ones (a window around the one under way when they do not all fit). */
+/** One case of the run under way as a line: its mark, id and (when it has run) score, repeats, time and why it failed; [indent] nests it under its run in the tree. */
 @Composable
-private fun SequenceChart(session: EvalSession, doneNow: Int) {
+private fun CaseLine(session: EvalSession, i: Int, indent: String) {
+    val c = session.cases[i]
+    val r = session.results.firstOrNull { it.id == c.id }
+    val (mark, color) = when { r == null && session.running && i == session.caseIndex -> "▶" to Palette.Cta; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
+    val tail = if (r == null) "" else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
+    Label("$indent$mark ${c.id}$tail".take(LocalContentWidth.current - 6) + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else ""), color = color)
+}
+
+/** The totals of a sequence so far: passed, failed, pass rate over every run (the one under way counts live). */
+@Composable
+private fun SequenceTotals(session: EvalSession) {
     val plan = session.stepPlan
     val at = session.finished.size
-    val live = session.tally(plan[at].label)
-    val rows = plan.indices.map { i -> if (i < at) session.finished[i] else if (i == at) live else plan[i] }
-    val room = (LocalContentHeight.current - 36).coerceIn(3, 14)
-    val first = if (rows.size > room) (at - room / 2).coerceIn(0, rows.size - room) else 0
-    val labelW = (rows.maxOf { it.label.length }).coerceAtMost(34)
-    val cells = 24
-    VGap()
+    val rows = plan.indices.map { i -> if (i < at) session.finished[i] else if (i == at) session.tally(plan[at].label) else plan[i] }
     val passed = rows.sumOf { it.passed }; val failed = rows.sumOf { it.failed }
+    VGap()
     Row {
         Label("Passed so far ", color = Palette.Dim); Label("$passed", color = Palette.Green)
         Label("  failed ", color = Palette.Dim); Label("$failed", color = if (failed > 0) Palette.Orange else Palette.Dim)
         val judged = passed + failed
         if (judged > 0) Label("  pass rate ${100 * passed / judged}%", color = Palette.Muted)
     }
-    rows.drop(first).take(room).forEachIndexed { k, r ->
-        val i = first + k
+}
+
+/**
+ * A real tree of a sequence: every run is a node with a bar (green passed, orange failed, grey to come) and its counts; the run under way is open and lists its own cases, a finished run
+ * names the cases that failed, a waiting one says how many cases it will ask. A window of [budget] lines follows the run under way when the tree does not fit.
+ */
+@Composable
+private fun RunTree(session: EvalSession, budget: Int) {
+    val plan = session.stepPlan
+    val at = session.finished.size
+    val labelW = plan.maxOf { it.label.length }.coerceAtMost(34)
+    val cells = 20
+    val caseRows = session.cases.size.coerceAtMost((budget / 2).coerceAtLeast(3))
+    val firstCase = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
+    val items = ArrayList<@Composable () -> Unit>()
+    var openAt = 0
+    plan.indices.forEach { i ->
+        val r = if (i < at) session.finished[i] else if (i == at) session.tally(plan[at].label) else plan[i]
         val g = if (r.total > 0) Math.round(cells * r.passed.toDouble() / r.total).toInt().coerceIn(if (r.passed > 0) 1 else 0, cells) else 0
         val f = if (r.total > 0) Math.round(cells * r.failed.toDouble() / r.total).toInt().coerceIn(if (r.failed > 0) 1 else 0, cells - g) else 0
-        val mark = if (i < at) "✓" else if (i == at) "▶" else "○"
-        Row {
-            Label("$mark ${r.label.take(labelW).padEnd(labelW)} ", color = if (i == at) Palette.Cta else if (i < at) Palette.Text else Palette.Dim)
-            Label("█".repeat(g), color = Palette.Green)
-            Label("█".repeat(f), color = Palette.Orange)
-            Label("░".repeat(cells - g - f), color = Palette.Dim)
-            Label("  " + if (i > at) "waiting" else "${r.passed} passed" + (if (r.failed > 0) " · ${r.failed} failed" else "") + " of ${r.total}", color = if (r.failed > 0) Palette.Orange else Palette.Muted)
+        val mark = if (i < at) "▸" else if (i == at) "▾" else "▸"
+        val state = if (i < at) (if (r.failed > 0) "✕" else "✓") else if (i == at) "▶" else "○"
+        if (i == at) openAt = items.size
+        items += {
+            Row {
+                Label("$mark $state ${r.label.take(labelW).padEnd(labelW)} ", color = if (i == at) Palette.Cta else if (i < at) Palette.Text else Palette.Dim)
+                Label("█".repeat(g), color = Palette.Green)
+                Label("█".repeat(f), color = Palette.Orange)
+                Label("░".repeat(cells - g - f), color = Palette.Dim)
+                Label("  " + if (i > at) "waiting · ${r.total} cases" else "${r.passed} passed" + (if (r.failed > 0) " · ${r.failed} failed" else "") + " of ${r.total}", color = if (r.failed > 0) Palette.Orange else Palette.Muted)
+            }
+        }
+        if (i < at && r.failedIds.isNotEmpty()) items += { Label("      ✕ failed: ${r.failedIds.joinToString(", ")}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
+        if (i == at) {
+            if (firstCase > 0) items += { Label("      … ${firstCase} earlier cases", color = Palette.Dim) }
+            (firstCase until firstCase + caseRows).forEach { ci -> items += { CaseLine(session, ci, "      ") } }
+            if (session.cases.size > firstCase + caseRows) items += { Label("      … ${session.cases.size - firstCase - caseRows} more cases", color = Palette.Dim) }
         }
     }
-    if (rows.size > room) Label("  … ${rows.size - room} more runs (the window follows the one under way)", color = Palette.Dim)
+    val start = if (items.size > budget) (openAt - budget / 4).coerceIn(0, items.size - budget) else 0
+    if (start > 0) Label("  … ${start} lines above (the window follows the run under way)", color = Palette.Dim)
+    items.drop(start).take(budget).forEach { it() }
+    if (start + budget < items.size) Label("  … ${items.size - start - budget} lines below", color = Palette.Dim)
 }
 
 /** The highlighted MCP server in full: how it starts, how it is doing, what it offers and costs, what runs without asking, and where to look when it fails. */
@@ -301,7 +335,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             val all = session.casesBefore + done
             Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
         }
-        if (session.stepPlan.isNotEmpty()) SequenceChart(session, done)
+        if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
     }
     if (session.running) {
@@ -315,20 +349,14 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     }
     // the window is used: a status line for every case (the ones around the case under way when they do not all fit), and a log that takes what is left
-    val chartRows = if (session.stepPlan.isEmpty()) 0 else 2 + session.stepPlan.size.coerceAtMost((LocalContentHeight.current - 36).coerceIn(3, 14)) + (if (session.stepPlan.size > (LocalContentHeight.current - 36).coerceIn(3, 14)) 1 else 0)
+    val chartRows = if (session.stepPlan.isEmpty()) 0 else 3
     val avail = (LocalContentHeight.current - 14 - chartRows).coerceAtLeast(8)
     val showCases = session.running || phase == EvalSession.Phase.Done
     val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
     @Composable fun casesPart(caseRows: Int) {
     Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
         val first = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
-        session.cases.drop(first).take(caseRows).forEachIndexed { k, c ->
-            val i = first + k
-            val r = session.results.firstOrNull { it.id == c.id }
-            val (mark, color) = when { r == null && session.running && i == session.caseIndex -> "▶" to Palette.Cta; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
-            val tail = if (r == null) "" else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
-            Label("  $mark ${c.id}$tail".take(LocalContentWidth.current - 6) + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else ""), color = color)
-        }
+        (first until first + caseRows.coerceAtMost(session.cases.size)).forEach { i -> CaseLine(session, i, "  ") }
         if (session.cases.size > caseRows) Label("  … ${session.cases.size - caseRows} more cases (the window follows the one asked now)", color = Palette.Dim)
     }
     }
@@ -345,18 +373,21 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     }
     val rows = (avail - caseRows - (if (showCases) 3 else 0) - 3).coerceIn(4, 60)
+    @Composable fun treePart(budget: Int) {
+        Panel("Runs ▸ cases · ▾ open · ✓ passed ✕ failed ▶ asking now ○ waiting") { RunTree(session, budget.coerceAtLeast(6)) }
+    }
     val wide = showCases && LocalContentWidth.current >= 140
     if (wide) {
         val total = LocalContentWidth.current
         val room = LocalContentHeight.current - 8 - (if (phase == EvalSession.Phase.Done) 10 else 0)
         val caseRowsWide = session.cases.size.coerceAtMost((room - chartRows - 12).coerceAtLeast(3))
         Row {
-            Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (total * 55 / 100 - 1).coerceAtLeast(20)) { Column { progressPart(); casesPart(caseRowsWide) } } }
+            Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (total * 55 / 100 - 1).coerceAtLeast(20)) { Column { progressPart(); if (session.stepPlan.isEmpty()) casesPart(caseRowsWide) else treePart(room - 14) } } }
             Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (total * 45 / 100 - 1).coerceAtLeast(20)) { logPart((room - 3).coerceIn(4, 80)) } }
         }
     } else {
         progressPart()
-        if (showCases) casesPart(caseRows)
+        if (showCases) { if (session.stepPlan.isEmpty()) casesPart(caseRows) else treePart(avail - 8) }
         logPart(rows)
     }
     if (session.confirmCancel) Warning("Cancel the run? The model request is interrupted and nothing is saved.   y cancel · any other key keep going")

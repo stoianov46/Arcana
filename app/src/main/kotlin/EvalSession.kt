@@ -86,7 +86,7 @@ class EvalSession(
     var caseStartedAt by mutableStateOf(0L); private set
 
     /** How this run stands (or ended), as a row of the sequence chart. */
-    fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped })
+    fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped }, results.filter { !it.passed && !it.skipped }.map { it.id })
 
     val log = mutableStateListOf<String>()
     val results = mutableStateListOf<CaseResult>()
@@ -149,4 +149,4 @@ class EvalSession(
 }
 
 /** One run of a sequence for the chart: [passed] and [failed] cases of [total]; the rest is skipped or still to come. */
-data class StepTally(val label: String, val total: Int, val passed: Int = 0, val failed: Int = 0)
+data class StepTally(val label: String, val total: Int, val passed: Int = 0, val failed: Int = 0, /** The ids of the cases that failed. */ val failedIds: List<String> = emptyList())
