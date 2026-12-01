@@ -82,6 +82,22 @@ object EvalCatalog {
         return all to added.size
     }
 
+    /** [case] added to the user's suite [suite] (created when it does not exist; a case with the same id is replaced). Returns the file. */
+    fun addCase(vaultRoot: Path, suite: String, case: EvalCase): Path {
+        val file = userFolder(vaultRoot).resolve("$suite.json")
+        val have = runCatching { if (Files.isRegularFile(file)) EvalSuite.parse(Files.readString(file)).cases else emptyList() }.getOrDefault(emptyList())
+        Files.createDirectories(file.parent)
+        Files.writeString(file, EvalSuite.toJson(EvalSuite(suite, have.filter { it.id != case.id } + case)))
+        return file
+    }
+
+    /** What [keepFailures] did, in a sentence for a toast: `(message, isError)`. */
+    fun keepFailuresMessage(vaultRoot: Path?): Pair<String, Boolean> {
+        if (vaultRoot == null) return "Choose a vault first (Settings → Vault): the saved runs live in it." to true
+        val (suite, added) = keepFailures(vaultRoot) ?: return "Nothing failed in the latest saved runs, or there are none yet." to false
+        return (if (added == 0) "Those failures are already in the $REGRESSIONS suite (${suite.cases.size} cases)." else "$added failed case${if (added == 1) "" else "s"} added to the $REGRESSIONS suite (${suite.cases.size} in all). Run it from Settings → Evals.") to false
+    }
+
     /** `tools-core · qwen3:14b: 14/16 passed, mean 0.91 (was 13/16); failing: no-invented-tool, write-refused`. */
     fun summary(run: EvalRun, before: EvalRun?): String {
         val failing = run.results.filter { !it.passed }.map { it.id }

@@ -475,6 +475,13 @@ fun ChatScreen(app: AppContext) {
     fun evalCommand(args: String) {
         val vaultRoot = app.openVault().getOrNull()?.root
         val parts = args.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.firstOrNull() == "keep") return com.arcana.brain.core.eval.EvalCatalog.keepFailuresMessage(vaultRoot).let { (text, bad) -> toast(text, error = bad) }
+        if (parts.firstOrNull() == "save-case") {
+            val vault = app.openVault().getOrNull() ?: return toast("Choose a vault first (Settings → Vault).", error = true)
+            val made = runCatching { com.arcana.brain.core.eval.EvalFromChat.make(chat.messages.toList(), vault, args.trim().removePrefix("save-case").trim()) }.getOrElse { return toast(it.message ?: "Cannot make a case from this chat.", error = true) }
+            val file = runCatching { com.arcana.brain.core.eval.EvalCatalog.addCase(vault.root, com.arcana.brain.core.eval.EvalFromChat.SUITE, made.case) }.getOrElse { return toast("Could not write the case: ${it.message}", error = true) }
+            return toast("Case ${made.case.id} saved in ${file.fileName} (${made.notes.size} note${if (made.notes.size == 1) "" else "s"} copied${if (made.skipped.isEmpty()) "" else ", ${made.skipped.size} left out"}; ${if (made.case.level == "answer") "graded by the judge against what you said" else "checks the tools used"}). Run it with /eval ${com.arcana.brain.core.eval.EvalFromChat.SUITE}.")
+        }
         if (parts.isEmpty()) return toast("Suites: ${com.arcana.brain.core.eval.EvalCatalog.names(vaultRoot).joinToString()}. /eval <suite> opens Settings → Evals with it ready (nothing runs until you start it there); it would use ${app.config.model}.")
         val level = parts.getOrNull(1)?.also { if (it !in listOf("retrieval", "tools", "answer")) return toast("The level is retrieval, tools or answer, not \"$it\".", error = true) }
         val suite = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(parts[0], vaultRoot) }.getOrElse { return toast(it.message ?: "Cannot read the suite.", error = true) }

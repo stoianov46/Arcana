@@ -41,6 +41,12 @@ class EvalSession(
     val model: String = app.config.model
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, app.config.model)
     val judge: String = judgePick.model
+    /** The judge says what it is, for the Ready screen: set in Settings → Evals, the backup that took over, or the tested model itself (which flatters it). */
+    val judgeNote: Pair<String, Boolean> = when {
+        judgePick.self -> "the tested model grades itself, which flatters it. Set another model as the Eval judge in Settings → Evals." to true
+        app.config.evalJudge.isNotBlank() && judgePick.model != app.config.evalJudge.trim() -> "the backup judge: ${app.config.evalJudge.trim()} is the model being tested, and a model does not grade itself." to false
+        else -> "from Settings → Evals; a different model than the one tested." to false
+    }
     val minRepeat: Int = app.config.evalRepeats
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }

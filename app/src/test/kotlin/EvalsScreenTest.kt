@@ -4,7 +4,9 @@ import com.arcana.brain.app.screens.casesLines
 import com.arcana.brain.app.screens.compareLines
 import com.arcana.brain.app.screens.emptyEvalsLines
 import com.arcana.brain.app.screens.failureLines
+import com.arcana.brain.app.screens.helpLines
 import com.arcana.brain.app.screens.historyLines
+import com.arcana.brain.app.screens.wrapText
 import com.arcana.brain.app.screens.trail
 import com.arcana.brain.app.screens.passColor
 import com.arcana.brain.app.screens.rateBar
@@ -83,5 +85,16 @@ class EvalsScreenTest {
         assertTrue("95% range" in t && "%" in t.substringAfter("95% range"), t)
         assertTrue("Search quality" in t && "MRR 0.75" in t && "top5 100%" in t, t)
         assertTrue("1.0k tokens per case" in t || "3.0k tokens per case" in t, t)
+    }
+
+    @Test fun theHelpPageFitsTheWidthAndSaysHowToRunReadAndFix() {
+        for (width in listOf(40, 80, 120)) text(helpLines(width)).forEach { assertTrue(it.length <= width, "$width: ${it.length} $it") }
+        val t = text(helpLines(100)).joinToString("\n")
+        for (word in listOf("1. Run a suite", "Press n", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "/eval save-case", "f keeps")) assertTrue(word in t, "help mentions $word")
+    }
+
+    @Test fun wrapTextBreaksAtSpacesAndIndentsTheRest() {
+        assertEquals(listOf("one two", "  three"), wrapText("one two three", 8, "  "))
+        assertEquals(listOf("abc"), wrapText("abc", 10))
     }
 }

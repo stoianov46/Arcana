@@ -26,6 +26,7 @@ private enum class EvalsPage(val title: String, val about: String) {
     Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
     Failures("Why it fails", "What went wrong in the cases that failed, by kind and model."),
     History("History", "How each suite went over time, and the saved runs."),
+    Help("Help", "How to run, read and fix evals."),
 }
 
 internal fun passColor(rate: Double): Color = when { rate >= 0.9 -> Palette.Green; rate >= 0.7 -> Palette.Cta; rate >= 0.4 -> Palette.Orange; else -> Palette.Red }
@@ -52,7 +53,7 @@ private fun note(text: String) = listOf(run(text, Palette.Dim))
 
 internal fun emptyEvalsLines(): List<List<Run>> = listOf(
     heading("No eval runs yet"), blank(),
-    listOf(run("Run a suite from Settings → Evals (or arcana --eval tools-core --model <name>). Every saved run lands here, so models and changes can be compared.", Palette.Muted)),
+    listOf(run("Press n to run a suite (or arcana --eval tools-core --model <name>). Every saved run lands here, so models and changes can be compared. The Help page (→) explains the rest.", Palette.Muted)),
     listOf(run("Runs are kept in <vault>/.arcana/evals/runs.", Palette.Dim)),
 )
 
@@ -199,8 +200,49 @@ internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     return out
 }
 
+/** [text] cut into lines of at most [width] characters at spaces; the following lines start with [indent]. */
+internal fun wrapText(text: String, width: Int, indent: String = ""): List<String> {
+    val out = ArrayList<String>(); var line = StringBuilder()
+    for (word in text.split(' ')) {
+        if (line.isNotEmpty() && line.length + 1 + word.length > width) { out += line.toString(); line = StringBuilder(indent) }
+        if (line.isNotEmpty() && line.toString() != indent) line.append(' ')
+        line.append(word)
+    }
+    if (line.isNotEmpty()) out += line.toString()
+    return out
+}
+
+/** The Help page: what to do, in order, how to read the numbers, and where the cases come from. Plain text, wrapped to [width]. */
+internal fun helpLines(width: Int): List<List<Run>> {
+    val w = (width - 2).coerceAtLeast(30)
+    val out = ArrayList<List<Run>>()
+    fun title(t: String) { if (out.isNotEmpty()) out += blank(); out += heading(t) }
+    fun para(t: String, color: Color = Palette.Text, indent: String = "") = wrapText(t, w, indent).forEach { out += listOf(run("  $it", color)) }
+    title("1. Run a suite")
+    para("Press n here (or Settings → Evals, or /eval in Chat) and pick a suite; r prepares it. The Ready screen says what will be asked of which model and which model judges. Nothing starts until you press Enter. Then you watch every round and tool call, and can pause (p), skip the case (s), stop after the case (x) or cancel (Esc). At the end you save the run or throw it away.")
+    para("To compare models, run the same suite once per model (change the model in Settings → Ollama, or use arcana --eval <suite> --model <name>).", Palette.Muted)
+    title("2. Compare")
+    para("Compare ranks the models and shows each suite per model. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
+    title("3. Fix what fails")
+    para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. f keeps the cases that failed as the regressions suite (also /eval keep), so a fixed problem stays checked.")
+    title("Reading the numbers")
+    para("passed: cases passed in the latest run of each suite. mean: the average score, 0 to 1 (a half-passed case counts half).")
+    para("95% range: where the true pass rate probably lies, counting every single run. Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
+    para("n/a: the suite checks search, not a chat model. – : that model has no run of the suite. * : the run covered only part of the suite.")
+    para("Search: first / top 5 / top 10 is the share of questions whose right note came that high. MRR is 1 when it is always first. nDCG@10 is like MRR with a gentler fall for a lower place.")
+    para("Judge: answer cases are graded by the Eval judge model (Settings → Evals), which must quote its evidence; a model is not its own judge unless no other is set, and the Ready screen says so.")
+    title("The suites that ship")
+    para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), mcp-open (real MCP servers, needs internet).")
+    title("Your own cases")
+    para("In Chat, /eval save-case <what a good answer must do> turns your last question, the notes it used and the tools into a case in the chat-cases suite (without a sentence it checks the tools). Your own suites are JSON files in <vault>/.arcana/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
+    title("From a terminal")
+    para("arcana --eval <suite> --model <name> [--judge <name>] [--repeat n] [--compare] · arcana --eval-keep-failures · arcana --eval-generate [name]", Palette.Muted)
+    return out
+}
+
 @Composable
 fun EvalsScreen(app: AppContext) {
+    val navigator = com.arcana.brain.app.navigation.LocalNavigator.current
     val vaultRoot = remember(app.config.vaultPath) { app.openVault().getOrNull()?.root }
     var tick by remember { mutableIntStateOf(0) }
     val runs = remember(tick, vaultRoot) { EvalCatalog.store(vaultRoot)?.all().orEmpty() }
@@ -219,9 +261,10 @@ fun EvalsScreen(app: AppContext) {
             EvalsPage.Cases -> casesLines(runs, suite, width)
             EvalsPage.Failures -> failureLines(runs, width)
             EvalsPage.History -> historyLines(runs, width)
+            EvalsPage.Help -> helpLines(width)
         }.map { rs -> Line(rs.joinToString("") { it.text }, runs = rs) }
     }
-    Hints("←→  page", "↑↓  scroll", "s  next suite", "r  reload the runs")
+    Hints("←→  page", "↑↓  scroll", "n  run a suite", "s  next suite", "f  keep failed cases", "r  reload the runs")
     KeyHandler { key ->
         when {
             output.handle(key, emptyList(), letters = false) -> true
@@ -229,6 +272,8 @@ fun EvalsScreen(app: AppContext) {
             key == Key.Left || key == Key.BackTab -> { page = (page - 1).mod(pages.size); output.showTop(); true }
             key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.showTop(); true }
             key.char == 'r' -> { tick++; output.showTop(); true }
+            key.char == 'n' -> { app.evalRequest = com.arcana.brain.app.EvalRequest(""); navigator.navigate(com.arcana.brain.app.navigation.Screen.Settings); true }
+            key.char == 'f' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             else -> false
         }
     }

@@ -211,7 +211,7 @@ internal fun EvalRunView(session: EvalSession) {
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
             if (session.needsModel) {
                 Fact("Chat model", "${session.model}: every run is 2 to 8 requests to it, and a small model takes seconds for each")
-                if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judge + (if (session.judge == session.model) "  (the same model: marked in the result)" else ""))
+                if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judge + "  (" + session.judgeNote.first + ")", if (session.judgeNote.second) Palette.Orange else Palette.Text)
             } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
             if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && it.mode != "keywords" }) Fact("Embedding", session.embeddingModel.ifEmpty { "none set: meaning cases will fail with a message (Settings → Search)" })
             Fact("Your notes", "never touched: every case runs in its own temporary vault", Palette.Muted)

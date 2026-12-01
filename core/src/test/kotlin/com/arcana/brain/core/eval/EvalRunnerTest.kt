@@ -508,3 +508,38 @@ class EvalJudgeAndStatsTest {
         assertEquals(null, EvalCatalog.keepFailures(Files.createTempDirectory("other")))
     }
 }
+
+class EvalFromChatTest {
+    private fun vault(): com.arcana.brain.core.Vault {
+        val dir = Files.createTempDirectory("vault")
+        Files.createDirectories(dir.resolve("Projects")); Files.writeString(dir.resolve("Projects/Atlas.md"), "# Atlas\n\nLaunch is 14 March.\n")
+        return com.arcana.brain.core.Vault(dir)
+    }
+    private fun chat() = listOf(
+        com.arcana.brain.core.ChatMessage.user("When is the Atlas launch?"),
+        com.arcana.brain.core.ChatMessage.assistant("It launches on 14 March.", sources = listOf("Projects/Atlas.md", "Gone.md"), toolsUsed = listOf("search_vault (keywords + meaning)", "read_note ×2", "write_file")),
+    )
+
+    @Test fun aChatTurnBecomesACaseWithItsNotesAndTools() {
+        val made = EvalFromChat.make(chat(), vault(), "The answer gives the date 14 March")
+        val c = made.case
+        assertEquals(EvalLevel.ANSWER, c.level); assertEquals("When is the Atlas launch?", c.prompt)
+        assertEquals(listOf("Projects/Atlas.md"), made.notes); assertEquals(listOf("Gone.md"), made.skipped)
+        assertTrue("14 March" in c.fixture.getValue("Projects/Atlas.md"))
+        assertEquals(listOf("search_vault", "read_note"), c.expect.tools.map { it.name })
+        assertEquals(listOf("The answer gives the date 14 March"), c.expect.rubric)
+        assertTrue("web_search" in c.expect.forbid && c.id == "chat-when-is-the-atlas-launch")
+        assertEquals(EvalLevel.TOOLS, EvalFromChat.make(chat(), vault(), "").case.level)
+    }
+
+    @Test fun withoutAnAnswerThereIsNoCaseAndASavedCaseIsReplacedNotDuplicated() {
+        assertTrue(runCatching { EvalFromChat.make(listOf(com.arcana.brain.core.ChatMessage.user("hi")), vault(), "") }.exceptionOrNull()?.message?.contains("no answer") == true)
+        val root = Files.createTempDirectory("vault")
+        val case = EvalFromChat.make(chat(), vault(), "x").case
+        EvalCatalog.addCase(root, EvalFromChat.SUITE, case); EvalCatalog.addCase(root, EvalFromChat.SUITE, case.copy(prompt = "changed"))
+        val saved = EvalCatalog.load(EvalFromChat.SUITE, root).cases
+        assertEquals(1, saved.size); assertEquals("changed", saved.single().prompt)
+        assertTrue(EvalCatalog.keepFailuresMessage(null).second)
+        assertTrue(!EvalCatalog.keepFailuresMessage(root).second)
+    }
+}

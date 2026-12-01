@@ -409,7 +409,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r prepares a run (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), e opens your suites folder. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r prepares a run (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), f keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. /eval save-case in Chat turns your last question and answer into a case. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),
@@ -955,7 +955,7 @@ fun SettingsScreen(app: AppContext) {
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
         Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "t  tools", "x  remove", "Esc  done")
-        Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "e  open your suites folder", "Esc  back")
+        Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "f  keep failed cases as regressions", "e  open your suites folder", "Esc  back")
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
             com.arcana.brain.app.EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
@@ -973,7 +973,8 @@ fun SettingsScreen(app: AppContext) {
     // an eval asked for from Chat (/eval): shown ready on its page; it only starts when the user presses Enter there
     val evalAsked = app.evalRequest
     LaunchedEffect(evalAsked) {
-        if (evalAsked != null) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); openEvalRun(evalAsked.suite, evalAsked.caseId, evalAsked.level, Editing.EvalList) }
+        if (evalAsked != null && evalAsked.suite.isEmpty()) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); evalTick++; editing = Editing.EvalList }
+        else if (evalAsked != null) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); openEvalRun(evalAsked.suite, evalAsked.caseId, evalAsked.level, Editing.EvalList) }
     }
     // a page another screen asked for (/mcp edit): opened here
     val settingsAsked = app.settingsRequest
@@ -1124,6 +1125,7 @@ fun SettingsScreen(app: AppContext) {
                         true
                     }
                     key.char == 'r' && row != null -> { openEvalRun(row.name, null, null, Editing.EvalList); true }
+                    key.char == 'f' -> { val (text, bad) = com.arcana.brain.core.eval.EvalCatalog.keepFailuresMessage(vaultRoot(app.config)); notice = Notice(text, isError = bad); evalTick++; true }
                     else -> false
                 }
             }
