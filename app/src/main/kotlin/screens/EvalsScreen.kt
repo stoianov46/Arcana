@@ -29,6 +29,7 @@ import com.jakewharton.mosaic.modifier.Modifier
 import com.jakewharton.mosaic.ui.Box
 import com.jakewharton.mosaic.ui.Color
 import com.jakewharton.mosaic.ui.Row
+import com.jakewharton.mosaic.ui.TextStyle
 
 // The Evals screen: every saved eval run put side by side, so models and changes can be compared at a glance (proposal 0010). The pages are lines of coloured runs built by the pure
 // functions below, so the tables are tested; the screen only scrolls them.
@@ -535,10 +536,24 @@ fun EvalsScreen(app: AppContext) {
             ScreenHeader("Evals › Run setup", "Choose the models and the reasoning for this run only (the chat model and the Chat settings stay as they are).")
             VGap()
             Panel("Models · Space ticks; each ticked model is run in turn, one after the other") {
-                Picker(dlg.models, dlg.picker, label = { (if (it in dlg.ticked) "[x] " else "[ ] ") + it }, rows = dlg.models.size.coerceIn(3, bodyRows(extra = 14)), meta = { if (it == app.config.model) "current chat model" else "" })
+                Picker(
+                    dlg.models, dlg.picker, label = { it }, rows = dlg.models.size.coerceIn(3, bodyRows(extra = 14)),
+                    icon = { if (it in dlg.ticked) "☑" else "☐" }, iconColor = { if (it in dlg.ticked) Palette.Green else Palette.Dim },
+                    labelColor = { if (it in dlg.ticked) Palette.Green else Palette.Text },
+                    meta = { if (it == app.config.model) "current chat model" else "" },
+                )
             }
             Panel("Reasoning · t next, T back") {
-                Label("  " + EvalSetup.THINKING.withIndex().joinToString("   ") { (i, v) -> (if (i == dlg.thinking) "◉ " else "○ ") + (if (v.isEmpty()) "as Chat (${app.config.thinking.ifBlank { "default" }})" else v) }, color = Palette.Text, wrap = true)
+                // the chosen option is a filled, bold chip; the others are dim, so a change is seen at once
+                Row {
+                    Label(" ")
+                    EvalSetup.THINKING.withIndex().forEach { (i, v) ->
+                        val text = if (v.isEmpty()) "as Chat (${app.config.thinking.ifBlank { "default" }})" else v
+                        if (i == dlg.thinking) Label(" ◉ $text ", color = Palette.Ink, background = Palette.Cta, textStyle = TextStyle.Bold)
+                        else Label(" ○ $text ", color = Palette.Dim)
+                        Label(" ")
+                    }
+                }
                 Label("Reasoning changes what a model does, so the run keeps it and the screens show it. A level a model does not list (low, medium, high) is not sent: the model decides. Sampling and context come from Settings → Ollama.", color = Palette.Dim, wrap = true)
                 Label("${dlg.ticked.size} model${if (dlg.ticked.size == 1) "" else "s"} ticked. Enter uses them; each run still starts only when you press Enter on its Ready screen.", color = Palette.Muted, wrap = true)
             }
