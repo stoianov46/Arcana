@@ -126,10 +126,10 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     val barW = (width - nameW - 66).coerceIn(8, 30)
     val summaries = models.map { EvalStats.summary(runs, it) }
     out += heading("Models: the latest run of each suite, summed")
-    out += listOf(run("  ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 6)}  ${"95% range".padEnd(10)}cases      mean   time  per case", Palette.Dim))
+    out += listOf(run("   ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 7)}${"95% range".padEnd(11)}${"cases".padEnd(9)}${"mean".padStart(4)}${"time".padStart(9)}${"per case".padStart(10)}", Palette.Dim))
     summaries.forEachIndexed { i, s ->
         out += listOf(run("${(i + 1).toString().padStart(2)} ${s.model.take(nameW).padEnd(nameW)} ", if (i == 0) Palette.Text else Palette.Muted)) + rateBar(s.rate, barW) +
-            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(10), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(8), Palette.Text), run("${"%.2f".format(java.util.Locale.ROOT, s.score)}  ", Palette.Muted), run("${clock(s.millis)}  ", Palette.Muted), run("${s.perCaseMillis / 1000}s", Palette.Dim))
+            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(11), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(9), Palette.Text), run("%.2f".format(java.util.Locale.ROOT, s.score).padStart(4), Palette.Muted), run(clock(s.millis).padStart(9), Palette.Muted), run("${s.perCaseMillis / 1000}s".padStart(10), Palette.Dim))
     }
     if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
     out += blank()
