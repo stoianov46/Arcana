@@ -155,16 +155,21 @@ internal fun failureLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     return out
 }
 
+/** One mark per rate on a fixed 0%..100% scale (so a run at 100% is a full mark and one at 50% is half), unlike a sparkline scaled to its own largest value. */
+internal fun trail(rates: List<Double>): String = rates.joinToString("") { "▁▂▃▄▅▆▇█"[Math.round(it * 7).toInt().coerceIn(0, 7)].toString() }
+
 /** The History page: per suite and model how the pass rate moved over the saved runs, then the latest runs. */
 internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     if (runs.isEmpty()) return emptyEvalsLines()
     val out = ArrayList<List<Run>>()
-    out += heading("Pass rate over time (each mark is a run, oldest left)")
+    out += heading("Pass rate over time (the bar is the latest run; marks are every run, oldest left, 0% to 100%)")
     val pairs = runs.map { it.suite to it.model }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
     pairs.forEach { (suite, model) ->
         val t = EvalStats.trend(runs, suite, model)
         val last = t.last()
-        out += listOf(run("  ${suite.padEnd(12)} ${modelLabel(model).take(24).padEnd(24)} ", Palette.Text), run(Chart.spark(t.map { Math.round(it.rate * 100) }.takeLast(24)).padEnd(26), Palette.ChartA), run("${t.size} run${if (t.size == 1) " " else "s"} · now ${pct(last.rate)}", passColor(last.rate)),
+        val filled = Math.round(last.rate * 10).toInt().coerceIn(0, 10)
+        out += listOf(run("  ${suite.padEnd(12)} ${modelLabel(model).take(24).padEnd(24)} ", Palette.Text), run("█".repeat(filled), passColor(last.rate)), run("░".repeat(10 - filled) + "  ", Palette.Dim),
+            run(trail(t.map { it.rate }.takeLast(12)).padEnd(14), Palette.ChartA), run("${t.size} run${if (t.size == 1) " " else "s"} · now ${pct(last.rate)}", passColor(last.rate)),
             run(if (t.size > 1) "  (${if (last.rate > t.first().rate) "+" else ""}${Math.round((last.rate - t.first().rate) * 100)} points since the first)" else "", Palette.Dim))
     }
     out += blank()
@@ -185,7 +190,7 @@ fun EvalsScreen(app: AppContext) {
     val sizes = remember(tick, vaultRoot) { EvalCatalog.overview(vaultRoot).associate { it.name to it.cases.size } }
     var page by remember { mutableIntStateOf(0) }
     var suiteAt by remember { mutableIntStateOf(0) }
-    val output = remember { OutputState() }
+    val output = remember { OutputState().also { it.showTop() } }
     val pages = EvalsPage.entries
     val current = pages[page]
     val suites = runs.map { it.suite }.distinct().sorted()
@@ -203,10 +208,10 @@ fun EvalsScreen(app: AppContext) {
     KeyHandler { key ->
         when {
             output.handle(key, emptyList(), letters = false) -> true
-            key == Key.Right || key == Key.Tab -> { page = (page + 1).mod(pages.size); output.reset(); true }
-            key == Key.Left || key == Key.BackTab -> { page = (page - 1).mod(pages.size); output.reset(); true }
-            key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.reset(); true }
-            key.char == 'r' -> { tick++; true }
+            key == Key.Right || key == Key.Tab -> { page = (page + 1).mod(pages.size); output.showTop(); true }
+            key == Key.Left || key == Key.BackTab -> { page = (page - 1).mod(pages.size); output.showTop(); true }
+            key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.showTop(); true }
+            key.char == 'r' -> { tick++; output.showTop(); true }
             else -> false
         }
     }

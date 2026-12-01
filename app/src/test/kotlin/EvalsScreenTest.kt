@@ -5,6 +5,7 @@ import com.arcana.brain.app.screens.compareLines
 import com.arcana.brain.app.screens.emptyEvalsLines
 import com.arcana.brain.app.screens.failureLines
 import com.arcana.brain.app.screens.historyLines
+import com.arcana.brain.app.screens.trail
 import com.arcana.brain.app.screens.passColor
 import com.arcana.brain.app.screens.rateBar
 import com.arcana.brain.core.eval.CaseResult
@@ -63,5 +64,10 @@ class EvalsScreenTest {
     @Test fun barsAndColoursSayHowGoodItIs() {
         assertEquals("██████░░░░", rateBar(0.6, 10).joinToString("") { it.text }); assertEquals("█░░░░░░░░░", rateBar(0.01, 10).joinToString("") { it.text }); assertEquals("░░░░░░░░░░", rateBar(0.0, 10).joinToString("") { it.text })
         assertEquals(listOf(Palette.Green, Palette.Cta, Palette.Orange, Palette.Red), listOf(0.95, 0.75, 0.5, 0.1).map { passColor(it) })
+    }
+
+    @Test fun trailMarksUseAFixedZeroToHundredScale() {
+        assertEquals("█", trail(listOf(1.0)))
+        assertEquals("▁▅█", trail(listOf(0.0, 0.5, 1.0)))
     }
 }
