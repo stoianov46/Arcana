@@ -10,7 +10,9 @@ import com.arcana.brain.app.screens.evalListHelp
 import com.arcana.brain.app.screens.evalReadyHelp
 import com.arcana.brain.app.screens.evalRunningHelp
 import com.arcana.brain.app.screens.evalsScreenHelp
+import com.arcana.brain.app.screens.evalCompareHelp
 import com.arcana.brain.app.screens.helpLines
+import com.arcana.brain.app.screens.modelDetailLines
 import com.arcana.brain.app.screens.mcpListHelp
 import com.arcana.brain.app.screens.mcpToolsHelp
 import com.arcana.brain.app.screens.historyLines
@@ -98,7 +100,7 @@ class EvalsScreenTest {
     @Test fun theHelpPageFitsTheWidthAndSaysHowToRunReadAndFix() {
         for (width in listOf(40, 80, 120)) text(helpLines(width)).forEach { assertTrue(it.length <= width, "$width: ${it.length} $it") }
         val t = text(helpLines(100)).joinToString("\n")
-        for (word in listOf("1. Run a suite", "Press n", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "Your own suites", "K keeps")) assertTrue(word in t, "help mentions $word")
+        for (word in listOf("1. Run a suite", "Run page", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "Your own suites", "K keeps")) assertTrue(word in t, "help mentions $word")
     }
 
     @Test fun wrapTextBreaksAtSpacesAndIndentsTheRest() {
@@ -118,5 +120,23 @@ class EvalsScreenTest {
         assertTrue(listOf("Enter", "Esc").all { it in keys("ready") } && listOf("p", "s", "x", "Esc").all { it in keys("running") })
         assertTrue(listOf("a", "e", "o", "r", "c", "t", "x", "Space").all { it in keys("mcp") })
         assertEquals("resume", evalRunningHelp(true).first { it.title == "Keys" }.rows.first { it.first == "p" }.second)
+    }
+
+    @Test fun aModelIsShownInDepthAgainstTheOthers() {
+        fun c(id: String, ok: Boolean, millis: Long = 1000) = CaseResult(id, EvalLevel.TOOLS, ok, if (ok) 1.0 else 0.0, if (ok) "ok" else "missing call read_note{path=Inbox}", runs = 3, passes = if (ok) 3 else 1, millis = millis, tokens = 900)
+        val runs = listOf(
+            EvalRun("tools-core", "big", "2026-12-01T01-00-00", listOf(c("a", true), c("b", true), c("only-big", true))),
+            EvalRun("tools-core", "big", "2026-12-01T02-00-00", listOf(c("a", true), c("b", true), c("only-big", true))),
+            EvalRun("tools-core", "small", "2026-12-01T01-00-00", listOf(c("a", true), c("b", false), c("only-big", false, 9000))),
+            EvalRun("tools-core", "small", "2026-12-01T02-00-00", listOf(c("a", true), c("b", true), c("only-big", false, 9000))),
+        )
+        val t = text(modelDetailLines(runs, mapOf("tools-core" to 3), "small", 90)).joinToString("\n")
+        assertTrue("small · rank 2 of 2" in t && "95% range" in t && "tokens per case" in t, t)
+        assertTrue("tools-core" in t && "▲ +33 points" in t, t)
+        assertTrue("vs big" in t && "fails 1 it passes" in t && "only this model fails: tools-core › only-big" in t, t)
+        assertTrue("What fails (1)" in t && "missing tool call 1" in t && "Slowest cases" in t && "Over time" in t, t)
+        assertTrue("passes 1 it fails" in text(modelDetailLines(runs, mapOf("tools-core" to 3), "big", 90)).joinToString("\n"))
+        assertTrue(text(modelDetailLines(runs, emptyMap(), "nobody", 90)).joinToString("\n").contains("No eval runs"))
+        assertTrue(evalCompareHelp().size >= 2)
     }
 }

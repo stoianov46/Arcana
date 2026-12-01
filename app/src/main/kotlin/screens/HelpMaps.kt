@@ -9,18 +9,40 @@ private fun about(title: String, vararg lines: String) = KeySection(title, lines
 
 /** The Evals screen (key 7), all of its pages. */
 internal fun evalsScreenHelp(): List<KeySection> = listOf(
-    about("What this is", "Every saved eval run side by side:", "which model is better, and where.", "Pages: Compare, Cases, Why it fails,", "History, Help."),
+    about("What this is", "Every saved eval run side by side:", "which model is better, and where.", "Pages: Run, Compare (a model in depth), Overview,", "Cases, Why it fails, History, Help."),
     KeySection("Keys", listOf(
         "← → Tab" to "next / previous page",
         "↑ ↓ PgUp PgDn" to "scroll the page",
-        "n" to "run a suite (opens Settings → Evals)",
+        "n" to "the Run page: pick a suite and run it",
         "s" to "Cases: the next suite",
         "K" to "keep failed cases as regressions",
         "r" to "reload the saved runs",
     )),
     about("Reading the numbers", "passed: cases passed, latest run of each suite.", "95% range: where the true pass rate probably", "lies. Ranges that overlap: no clear winner.", "n/a: the suite does not use a chat model.", "–: no run.  *: only part of the suite ran.", "Search: first / top 5 / top 10, MRR, nDCG@10."),
-    about("Nothing runs by itself", "A run starts only on the Ready screen", "(Settings → Evals) when you press Enter."),
+    about("Nothing runs by itself", "A run starts only on the Ready screen, when", "you press Enter there (Run page, or n)."),
     KeySection("In Chat", listOf("/eval" to "list the suites", "/eval <suite>" to "get one ready")),
+)
+
+/** The Compare page of the Evals screen: models on the left, one in depth on the right. */
+internal fun evalCompareHelp(): List<KeySection> = listOf(
+    about("What this is", "The models ranked best first (left). The one you pick", "is shown in depth (right): its totals, each suite and", "the change since the run before, kinds of case, how it", "stands against the others, what fails, the slowest cases", "and its history."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a model", "PgUp PgDn" to "scroll the details", "← → Tab" to "other pages: Overview has the matrix", "n" to "the Run page", "K" to "keep failed cases as regressions", "r" to "reload the saved runs")),
+    about("Reading it", "▲ ▼: pass-rate change since the run before.", "* after a count: only part of the suite ran.", "95% range: where the true pass rate probably lies.", "vs X: cases this model passes and X fails, and back."),
+)
+
+/** The Run page of the Evals screen: pick a suite and run it. */
+internal fun evalRunPageHelp(): List<KeySection> = listOf(
+    about("What this is", "Every suite (the ones that ship with Arcana and", "yours) with how it went last time:", "● all passed ◐ some failed ○ not run yet."),
+    KeySection("Keys", listOf(
+        "↑ ↓" to "choose a suite",
+        "Enter" to "get it ready to run (nothing starts yet)",
+        "c" to "its cases, with the exact prompts",
+        "← → Tab" to "other pages: Compare, Cases, History…",
+        "K" to "keep failed cases as regressions",
+        "/" to "filter the list",
+    )),
+    about("How a run goes", "Enter shows the Ready screen: what will be asked of", "which model, which model judges. Enter there starts.", "You watch every round and tool call, and can pause,", "skip a case, stop after it or cancel."),
+    about("The settings", "The judge of the answers and the runs per case:", "Settings → Evals."),
 )
 
 /** Settings → Evals: the list of suites. */

@@ -471,16 +471,16 @@ fun ChatScreen(app: AppContext) {
         }
     }
 
-    /** `/eval`: lists the suites; `/eval <suite> [level]` opens Settings → Evals with that suite ready, where the user starts it, watches it and can pause, skip or cancel it (proposal 0010). It never starts by itself. */
+    /** `/eval`: lists the suites; `/eval <suite> [level]` opens the Evals screen with that suite ready, where the user starts it, watches it and can pause, skip or cancel it (proposal 0010). It never starts by itself. */
     fun evalCommand(args: String) {
         val vaultRoot = app.openVault().getOrNull()?.root
         val parts = args.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return toast("Suites: ${com.arcana.brain.core.eval.EvalCatalog.names(vaultRoot).joinToString()}. /eval <suite> opens Settings → Evals with it ready (nothing runs until you start it there); it would use ${app.config.model}.")
+        if (parts.isEmpty()) return toast("Suites: ${com.arcana.brain.core.eval.EvalCatalog.names(vaultRoot).joinToString()}. /eval <suite> opens the Evals screen with it ready (nothing runs until you start it there); it would use ${app.config.model}.")
         val level = parts.getOrNull(1)?.also { if (it !in listOf("retrieval", "tools", "answer")) return toast("The level is retrieval, tools or answer, not \"$it\".", error = true) }
         val suite = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(parts[0], vaultRoot) }.getOrElse { return toast(it.message ?: "Cannot read the suite.", error = true) }
         app.evalRequest = com.arcana.brain.app.EvalRequest(parts[0].removeSuffix(".json"), level)
-        navigator.navigate(com.arcana.brain.app.navigation.Screen.Settings)
-        toast("${suite.name} is ready on the Evals page. Press Enter there to start it; you can pause, skip a case or cancel.")
+        navigator.navigate(com.arcana.brain.app.navigation.Screen.Evals)
+        toast("${suite.name} is ready on the Evals screen. Press Enter there to start it; you can pause, skip a case or cancel.")
     }
 
     fun skillsCommand(args: String) = when (args.trim().lowercase()) {

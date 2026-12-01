@@ -158,16 +158,16 @@ internal fun EvalCaseDetails(case: com.arcana.brain.core.eval.EvalCase?, last: c
 
 /** One suite in full: its cases by level, what it needs, how it went last time, what failed and what changed since the run before. */
 @Composable
-internal fun EvalDetails(info: EvalCatalog.SuiteInfo?) {
+internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = false) {
     Panel(if (info == null) "Details" else "Details · ${info.name}") {
         if (info == null) { Label("Pick a suite.", color = Palette.Muted); return@Panel }
         if (info.error != null) { Label("⚠ ${info.error}", color = Palette.Orange, wrap = true); return@Panel }
         Fact("Cases", "${info.cases.size} (" + info.levels.entries.joinToString(", ") { "${it.value} ${it.key}" } + ") · ${info.repeats} runs with repeats")
         Fact("Needs", suiteNeeds(info))
         info.cases.take(3).forEach { c -> Label("  • ${com.arcana.brain.core.eval.EvalExplain.title(c, LocalContentWidth.current - 10 - c.id.length)}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
-        if (info.cases.size > 3) Label("  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
+        if (info.cases.size > 3) Label(if (onRunPage) "  … c shows every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
-        if (last == null) { Fact("Last run", "never: r prepares a run on the chat model (it starts only when you press Enter)", Palette.Dim); return@Panel }
+        if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r prepares a run on the chat model (it starts only when you press Enter)", Palette.Dim); return@Panel }
         Fact("Last run", "${last.passed}/${last.results.size} passed${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${last.model} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
         info.before?.let { b -> Fact("Since before", "${b.passed}/${b.results.size} → ${last.passed}/${last.results.size}; mean ${"%.2f".format(java.util.Locale.ROOT, b.score)} → ${"%.2f".format(java.util.Locale.ROOT, last.score)}", Palette.Dim) }
         val failing = last.results.filter { !it.passed }
@@ -190,13 +190,13 @@ private object TraceClock {
  * step, the results so far; the keys to pause, skip, stop or cancel are in the hints), and finished (what happened, and the choice to save or discard). Closing the page cancels it.
  */
 @Composable
-internal fun EvalRunView(session: EvalSession) {
+internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eval suites") {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(session.phase) { while (session.running) { delay(500); tick++ } }
     @Suppress("UNUSED_VARIABLE") val redraw = tick
     val name = session.suite.name + (if (session.suite.cases.size == 1 && session.cases.size == 1) " › ${session.cases.first().id}" else "")
     val phase = session.phase
-    ScreenHeader("Settings › Eval suites › $name", when (phase) {
+    ScreenHeader("$crumb › $name", when (phase) {
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size} · ${clock(System.currentTimeMillis() - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
