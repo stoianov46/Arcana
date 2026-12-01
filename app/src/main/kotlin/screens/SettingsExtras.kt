@@ -233,6 +233,10 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     Panel("Progress") {
         session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
         Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
+        if (session.casesAll > 0) {
+            val all = session.casesBefore + done
+            Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
+        }
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
     }
     if (session.running) {

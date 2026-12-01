@@ -39,6 +39,7 @@ class EvalSession(
     /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ thinkingOverride: String? = null,
     /** The runs that follow this one in a sequence (`model › suite`). */ val upNext: List<String> = emptyList(),
     /** Which run of a sequence this is (`run 3 of 24 · model › suite`), or null for a run on its own. */ val sequence: String? = null,
+    /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
