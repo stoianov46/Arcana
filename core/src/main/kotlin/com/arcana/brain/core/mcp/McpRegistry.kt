@@ -8,7 +8,7 @@ import java.nio.file.Path
  * failed to start is not tried again for [RETRY_MILLIS]), and stopped when Arcana quits. [tools] is what a toolbox adds to its own list.
  */
 class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS) {
-    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long, val listed: List<McpTool> = emptyList())
+    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long, val listed: List<McpTool> = emptyList(), /** Failed starts in a row: each one waits longer before the next try. */ val failures: Int = 0)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -21,8 +21,29 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         // a server taken out of the settings, or switched off, is stopped: it costs nothing while it is off
         val active = configs.filter { it.enabled }.map { it.name }.toSet()
         entries.keys.filter { it !in names || it !in active }.toList().forEach { entries.remove(it)?.client?.close() }
-        return configs.filter { it.enabled && it.name.isNotBlank() && (it.command.isNotBlank() || it.remote) }.flatMap { entryFor(it, taken, web).specs }
+        val wanted = configs.filter { it.enabled && it.name.isNotBlank() && (it.command.isNotBlank() || it.remote) }
+        // the servers that must be started are started together: three slow servers cost the time of the slowest, not the sum
+        val starting = wanted.filter { needsStart(it, web) }
+        if (starting.size > 1) {
+            starting.map { c -> c to java.util.concurrent.CompletableFuture.supplyAsync { start(c, taken, entries[c.name]) } }.forEach { (c, f) ->
+                val fresh = f.join(); entries[c.name]?.client?.close(); entries[c.name] = fresh
+            }
+        }
+        return wanted.flatMap { entryFor(it, taken, web).specs }
     }
+
+    /** True when [entryFor] would start [config] now (not running, or its launch changed, and not waiting after a failure). */
+    private fun needsStart(config: McpServerConfig, web: Boolean): Boolean {
+        val old = entries[config.name]
+        if (config.remote && !config.local && !web) return false
+        if (old == null) return true
+        if (old.config != config) return !(old.config.sameLaunch(config) && old.client?.alive == true)
+        if (old.client?.alive == true) return false
+        return !(old.client == null && System.currentTimeMillis() - old.at < waitAfter(old.failures))
+    }
+
+    /** How long a server that failed [failures] times in a row waits before it is tried again: [retryMillis], doubled each time, at most 15 minutes. */
+    private fun waitAfter(failures: Int): Long = (retryMillis shl (failures - 1).coerceIn(0, 10)).coerceAtMost(15 * 60_000L).coerceAtLeast(retryMillis)
 
     private fun entryFor(config: McpServerConfig, taken: Set<String>, web: Boolean): Entry {
         val old = entries[config.name]
@@ -37,15 +58,15 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         }
         if (old != null && old.config == config) {
             if (old.client?.alive == true) return old
-            if (old.client == null && System.currentTimeMillis() - old.at < retryMillis) return old // failed a moment ago: not again yet
+            if (old.client == null && System.currentTimeMillis() - old.at < waitAfter(old.failures)) return old // failed a moment ago: not again yet
         }
         old?.client?.close()
-        val fresh = start(config, taken)
+        val fresh = start(config, taken, old)
         entries[config.name] = fresh
         return fresh
     }
 
-    private fun start(config: McpServerConfig, taken: Set<String>): Entry {
+    private fun start(config: McpServerConfig, taken: Set<String>, old: Entry? = null): Entry {
         val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, callMillis)
         return try {
             client.start()
@@ -53,7 +74,7 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
             Entry(config, client, McpTools.wrap(client, listed, taken), null, System.currentTimeMillis(), listed)
         } catch (e: Exception) {
             client.close()
-            Entry(config, null, emptyList(), e.message ?: e.javaClass.simpleName, System.currentTimeMillis())
+            Entry(config, null, emptyList(), e.message ?: e.javaClass.simpleName, System.currentTimeMillis(), failures = if (old != null && old.client == null && old.config.sameLaunch(config)) old.failures + 1 else 1)
         }
     }
 

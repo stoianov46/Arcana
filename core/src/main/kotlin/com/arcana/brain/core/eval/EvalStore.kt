@@ -51,22 +51,26 @@ class EvalStore(private val folder: Path) {
         return file
     }
 
-    /** Every saved run of every suite, oldest first. */
+    /** Every saved run of every suite, oldest first. A file is decoded again only when it changed (its size or time), so the screens can ask often. */
     fun all(): List<EvalRun> {
         if (!Files.isDirectory(folder)) return emptyList()
-        return Files.list(folder).use { s -> s.filter { it.toString().endsWith(".json") }.toList() }
-            .mapNotNull { runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(it)) }.getOrNull() }.sortedBy { it.at }
+        val files = Files.list(folder).use { s -> s.filter { it.toString().endsWith(".json") }.toList() }
+        return files.mapNotNull { f ->
+            val key = f.toAbsolutePath().toString()
+            val stamp = runCatching { Files.getLastModifiedTime(f).toMillis() to Files.size(f) }.getOrNull() ?: return@mapNotNull null
+            val hit = CACHE[key]
+            if (hit != null && hit.first == stamp) hit.second
+            else runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(f)) }.getOrNull()?.also { CACHE[key] = stamp to it }
+        }.sortedBy { it.at }
     }
 
     /** Every saved run of [suite] (and [model] when given), oldest first. */
-    fun runs(suite: String, model: String? = null): List<EvalRun> {
-        if (!Files.isDirectory(folder)) return emptyList()
-        return Files.list(folder).use { s -> s.filter { it.toString().endsWith(".json") }.toList() }
-            .mapNotNull { runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(it)) }.getOrNull() }
-            .filter { it.suite == suite && (model == null || it.model == model) }.sortedBy { it.at }
-    }
+    fun runs(suite: String, model: String? = null): List<EvalRun> = all().filter { it.suite == suite && (model == null || it.model == model) }
 
     companion object {
+        /** The decoded runs by file, with the time and size they were read at. */
+        private val CACHE = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>, EvalRun>>()
+
         fun now(): String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss"))
 
         /** The table of a run: one line per case, then the totals. */

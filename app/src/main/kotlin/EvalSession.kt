@@ -122,6 +122,8 @@ class EvalSession(
     private val resumedIds = resume.map { it.id }.toSet()
     /** Why the run stopped by itself before its end (several cases in a row could not run), or null. */
     var stoppedEarly by mutableStateOf<String?>(null); private set
+    /** While the judge grades the answers at the end of the run: `3 of 16`; null otherwise. */
+    var judgingNow by mutableStateOf<String?>(null); private set
 
     val running: Boolean get() = phase == Phase.Running || phase == Phase.Paused
 
@@ -136,6 +138,7 @@ class EvalSession(
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
         override fun toolCall(call: RecordedCall) { note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
         override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "run $run: " else ""}${brief(detail, 120)}") }
+        override fun judging(case: EvalCase, n: Int, total: Int) { judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
         override fun caseFinished(result: CaseResult) { results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
     }

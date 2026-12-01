@@ -166,6 +166,15 @@ class McpTest {
         assertTrue(!s.running && s.error!!.contains("cannot start"))
         assertTrue(registry.tools(bad).isEmpty())
     }
+
+    @Test fun silentServersStartTogether_soTheWaitIsTheSlowestNotTheSum() {
+        val registry = McpRegistry(null, 2_000, 2_000).also { open += AutoCloseable { it.stopAll() } }
+        val three = listOf(config("silent", "s1"), config("silent", "s2"), config("silent", "s3"))
+        val t0 = System.currentTimeMillis()
+        assertTrue(registry.tools(three).isEmpty())
+        assertTrue(System.currentTimeMillis() - t0 < 5_000, "three 2-second time-outs, in parallel")
+        assertTrue(registry.status(three).all { it.error != null })
+    }
 }
 
 class McpSetupTest {

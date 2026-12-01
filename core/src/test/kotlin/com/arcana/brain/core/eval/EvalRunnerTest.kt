@@ -608,6 +608,25 @@ class EvalJudgeAndStatsTest {
         assertTrue(r.detail.startsWith(EvalRunner.CONTEXT_FULL), r.detail); assertEquals("context full", EvalStats.failureKind(r.detail))
     }
 
+    @Test fun aSeparateJudgeGradesEveryAnswerAtTheEnd() {
+        val order = ArrayList<String>()
+        val suite = EvalSuite("s", listOf(
+            EvalCase("a1", EvalLevel.ANSWER, "q1", expect = EvalExpect(rubric = listOf("says yes"))),
+            EvalCase("t", EvalLevel.TOOLS, "q2", expect = EvalExpect(answerContains = listOf("yes"))),
+            EvalCase("a2", EvalLevel.ANSWER, "q3", expect = EvalExpect(rubric = listOf("says yes")))))
+        val model = EvalModel { m, _ -> order += "model ${m.last().content}"; EvalReply("yes indeed") }
+        var graded = 0
+        val judge = EvalModel { _, _ -> order += "judge"; if (graded++ >= 1) EvalReply("nonsense") else EvalReply("""[{"item":1,"pass":true,"quote":"yes indeed"}]""") }
+        val seen = ArrayList<String>()
+        val results = EvalRunner.run(suite, model, judge = judge, watch = EvalWatch(object : EvalListener { override fun judging(case: EvalCase, n: Int, total: Int) { seen += "${case.id} $n/$total" } }))
+        assertEquals(listOf("model q1", "model q2", "model q3", "judge"), order.take(4))
+        assertEquals(listOf("a1 1/2", "a2 2/2"), seen)
+        assertEquals(listOf("a1", "t", "a2"), results.map { it.id })
+        assertTrue(results[0].passed && results[1].passed, results.toString())
+        // the second answer's judge failed both times it was asked: not counted, not a failure of the model
+        assertTrue(results[2].error, results[2].detail)
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }
