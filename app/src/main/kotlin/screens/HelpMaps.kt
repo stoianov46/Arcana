@@ -26,7 +26,7 @@ internal fun evalsScreenHelp(): List<KeySection> = listOf(
 /** The Compare page of the Evals screen: models on the left, one in depth on the right. */
 internal fun evalCompareHelp(): List<KeySection> = listOf(
     about("What this is", "The models ranked best first (left). The one you pick", "is shown in depth (right): its totals, each suite and", "the change since the run before, kinds of case, how it", "stands against the others, what fails, the slowest cases", "and its history."),
-    KeySection("Keys", listOf("↑ ↓" to "choose a model", "PgUp PgDn" to "scroll the details", "← → Tab" to "other pages: Overview has the matrix", "n" to "the Run page", "K" to "keep failed cases as regressions", "r" to "reload the saved runs")),
+    KeySection("Keys", listOf("↑ ↓" to "choose a model", "[ ]" to "models list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "← → Tab" to "other pages: Overview has the matrix", "n" to "the Run page", "K" to "keep failed cases as regressions", "r" to "reload the saved runs")),
     about("Reading it", "▲ ▼: pass-rate change since the run before.", "* after a count: only part of the suite ran.", "95% range: where the true pass rate probably lies.", "vs X: cases this model passes and X fails, and back."),
 )
 

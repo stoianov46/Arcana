@@ -370,7 +370,15 @@ fun EvalsScreen(app: AppContext) {
     val chosenModel = modelPicker.selected(models) { it }
     // the split Compare view: the models on the left, the chosen one in depth on the right (stacked when the window is narrow)
     val split = LocalContentWidth.current >= 100
-    val detailWidth = if (split) (LocalContentWidth.current * 5 / 8 - 7).coerceAtLeast(40) else width
+    val listPercent = app.config.evalsListPercent.coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
+    val detailWidth = if (split) (LocalContentWidth.current * (100 - listPercent) / 100 - 7).coerceAtLeast(40) else width
+    fun resizeList(delta: Int) {
+        if (!split) return navigator.showToast("The models and the details share the window only when it is at least 100 columns wide.", false)
+        val next = (listPercent + delta).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
+        if (next == listPercent) return navigator.showToast("The models list is already at its ${if (delta < 0) "narrowest" else "widest"}: $listPercent %.", false)
+        app.update(app.config.copy(evalsListPercent = next))
+        navigator.showToast("Models $next %, details ${100 - next} % ([ narrower, ] wider; Settings → Evals → Compare list width sets it too).", false)
+    }
     LaunchedEffect(chosenModel) { output.showTop() }
     val lines = remember(runs, sizes, page, suite, width, chosenModel, detailWidth) {
         when (current) {
@@ -408,7 +416,7 @@ fun EvalsScreen(app: AppContext) {
         }
         current == EvalsPage.Run && casesInfo != null -> Hints("↑↓  choose a case", "Enter  run this case alone", "a  run the whole suite", "Esc  back to the suites")
         current == EvalsPage.Run -> Hints("↑↓  choose a suite", "Enter  get it ready to run", "c  its cases and exact prompts", "←→  page", "K  keep failed cases")
-        current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "PgUp PgDn  scroll the details", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
+        current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
         else -> Hints("←→  page", "↑↓  scroll", "n  run a suite", "s  next suite", "K  keep failed cases", "r  reload the runs")
     }
     fun listKey(key: Key): Boolean {
@@ -456,6 +464,9 @@ fun EvalsScreen(app: AppContext) {
                 }
             }
             current == EvalsPage.Run && listKey(key) -> true
+            current == EvalsPage.Compare && models.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+            // paging keys scroll the details only: the list takes the arrows, so the two never move together
+            current == EvalsPage.Compare && models.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
             current == EvalsPage.Compare && models.isNotEmpty() && modelPicker.handle(key, models) { it } -> true
             output.handle(key, emptyList(), letters = false) -> true
             key == Key.Right || key == Key.Tab -> { page = (page + 1).mod(pages.size); output.showTop(); true }
@@ -515,9 +526,9 @@ fun EvalsScreen(app: AppContext) {
             if (split) {
                 val total = LocalContentWidth.current
                 Row(Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(3f)) { CompositionLocalProvider(LocalContentWidth provides (total * 3 / 8 - 1).coerceAtLeast(20)) { modelPanel() } }
+                    Box(Modifier.weight(listPercent.toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * listPercent / 100 - 1).coerceAtLeast(20)) { modelPanel() } }
                     HGap()
-                    Box(Modifier.weight(5f)) { CompositionLocalProvider(LocalContentWidth provides (total * 5 / 8 - 1).coerceAtLeast(20)) { detailPanel() } }
+                    Box(Modifier.weight((100 - listPercent).toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * (100 - listPercent) / 100 - 1).coerceAtLeast(20)) { detailPanel() } }
                 }
             } else { modelPanel(); detailPanel() }
         } else Panel(current.title) {

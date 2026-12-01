@@ -290,6 +290,8 @@ data class AppConfig(
     val libraryListPercent: Int = 30,
     /** How much of a wide Templates tab the list takes, in percent (the prompt preview gets the rest); `[` and `]` change it in the tab. */
     val promptsListPercent: Int = 40,
+    /** How much of a wide Evals → Compare the models list takes, in percent (the chosen model in depth gets the rest); `[` and `]` change it on the page. */
+    val evalsListPercent: Int = 30,
     /** How the lists that are ordered by date are ordered: "modified" (newest first) or "title" (A to Z). */
     val librarySort: String = "modified",
     /** Show the note preview beside the list in a wide window (off: the list takes the whole width and Enter opens the note). */
