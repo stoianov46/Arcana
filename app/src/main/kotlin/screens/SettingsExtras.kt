@@ -266,9 +266,10 @@ private object TraceClock {
  */
 @Composable
 internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eval suites") {
-    // the time now, updated every half second while the run goes; only the parts that read it (the header, the progress, the case under way) are redrawn by it, not the whole view
+    // the time now, updated once a second while the run goes; only the parts that read it (the header, the progress, the case under way) are redrawn by it, not the whole view
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(session.phase) { while (session.running) { delay(500); now.longValue = System.currentTimeMillis() } }
+    // the clocks show whole seconds, so the time moves once a second, on the second: no redraw that would show the same text
+    LaunchedEffect(session.phase) { while (session.running) { delay(1000 - System.currentTimeMillis() % 1000); now.longValue = System.currentTimeMillis() } }
     val name = session.suite.name + (if (session.suite.cases.size == 1 && session.cases.size == 1) " › ${session.cases.first().id}" else "")
     val phase = session.phase
     val whole = session.stepPlan
