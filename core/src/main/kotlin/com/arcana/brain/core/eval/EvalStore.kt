@@ -19,10 +19,17 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
 class EvalStore(private val folder: Path) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
+    private fun fileOf(run: EvalRun): Path {
+        val safe = { s: String -> s.replace(Regex("[^A-Za-z0-9._-]+"), "_") }
+        return folder.resolve("${run.at.replace(':', '-')}-${safe(run.model)}-${safe(run.suite)}.json")
+    }
+
+    /** Removes a saved run; false when its file is not there. */
+    fun delete(run: EvalRun): Boolean = runCatching { Files.deleteIfExists(fileOf(run)) }.getOrDefault(false)
+
     fun save(run: EvalRun): Path {
         Files.createDirectories(folder)
-        val safe = { s: String -> s.replace(Regex("[^A-Za-z0-9._-]+"), "_") }
-        val file = folder.resolve("${run.at.replace(':', '-')}-${safe(run.model)}-${safe(run.suite)}.json")
+        val file = fileOf(run)
         Files.writeString(file, json.encodeToString(EvalRun.serializer(), run))
         return file
     }

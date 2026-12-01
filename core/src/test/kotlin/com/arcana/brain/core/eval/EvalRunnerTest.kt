@@ -450,6 +450,15 @@ class EvalStatsTest {
     }
 }
 
+class EvalStoreDeleteTest {
+    @Test fun aSavedRunCanBeDeleted() {
+        val store = EvalStore(Files.createTempDirectory("runs"))
+        val a = EvalRun("s", "m:1b", "2026-12-01T00-00-00", emptyList()); val b = a.copy(at = "2026-12-01T01-00-00")
+        store.save(a); store.save(b)
+        assertTrue(store.delete(a)); assertEquals(listOf(b.at), store.all().map { it.at }); assertFalse(store.delete(a))
+    }
+}
+
 class EvalSetupTest {
     @Test fun aRunSaysHowTheModelWasSetUp() {
         val c = com.arcana.brain.core.AppConfig()

@@ -11,7 +11,9 @@ import com.arcana.brain.app.screens.evalReadyHelp
 import com.arcana.brain.app.screens.evalRunningHelp
 import com.arcana.brain.app.screens.evalsScreenHelp
 import com.arcana.brain.app.screens.evalCompareHelp
+import com.arcana.brain.app.screens.evalResultsHelp
 import com.arcana.brain.app.screens.helpLines
+import com.arcana.brain.app.screens.runDetailLines
 import com.arcana.brain.app.screens.runSteps
 import com.arcana.brain.app.screens.modelDetailLines
 import com.arcana.brain.app.screens.mcpListHelp
@@ -118,7 +120,7 @@ class EvalsScreenTest {
         }
         val keys = { n: String -> maps.getValue(n).flatMap { it.rows }.map { it.first } }
         assertTrue("K" in keys("evals") && "K" in keys("list") && "f" !in keys("evals") && "f" !in keys("list"))
-        assertTrue(listOf("Enter", "Esc").all { it in keys("ready") } && listOf("p", "s", "x", "Esc").all { it in keys("running") })
+        assertTrue(listOf("Enter", "Esc").all { it in keys("ready") } && listOf("p", "s", "x", "c").all { it in keys("running") } && "Esc" !in keys("running"))
         assertTrue(listOf("a", "e", "o", "r", "c", "t", "x", "Space").all { it in keys("mcp") })
         assertEquals("resume", evalRunningHelp(true).first { it.title == "Keys" }.rows.first { it.first == "p" }.second)
     }
@@ -150,5 +152,16 @@ class EvalsScreenTest {
         assertEquals(listOf("basic" to "a", "tools-core" to "a", "basic" to "b", "tools-core" to "b", "retrieval" to null), runSteps(listOf("basic", "retrieval", "tools-core"), listOf("a", "b"), needs))
         assertEquals(listOf("basic" to null, "retrieval" to null), runSteps(listOf("basic", "retrieval"), emptyList(), needs))
         assertEquals(listOf("retrieval" to null), runSteps(listOf("retrieval"), listOf("a", "b", "c"), needs))
+    }
+
+    @Test fun aSavedRunIsShownInFullWithWhatFailedAndTheRunBefore() {
+        fun c(id: String, ok: Boolean) = CaseResult(id, EvalLevel.TOOLS, ok, if (ok) 1.0 else 0.0, if (ok) "ok" else "missing call read_note{path=Inbox}", runs = 3, passes = if (ok) 3 else 1, millis = 2000, tokens = 600)
+        val old = EvalRun("tools-core", "m", "2026-12-01T01-00-00", listOf(c("a", true), c("b", false)))
+        val now = EvalRun("tools-core", "m", "2026-12-01T02-00-00", listOf(c("a", true), c("b", true), c("c", false)), setup = "reasoning high · sampling model defaults · context model default")
+        val t = text(runDetailLines(listOf(old, now), now, 90)).joinToString("\n")
+        assertTrue("tools-core · m" in t && "2/3 cases" in t && "setup: reasoning high" in t && "the run before (2026-12-01 01-00-00): 1/2 → 2/3" in t, t)
+        assertTrue("Failed (1)" in t && "✕ c" in t && "missing call read_note" in t && "Passed (2)" in t && "✓ a" in t && "tokens per case" in t, t)
+        assertTrue("not recorded" in text(runDetailLines(listOf(old), old, 90)).joinToString("\n") && "the first saved run" in text(runDetailLines(listOf(old), old, 90)).joinToString("\n"))
+        assertTrue(evalResultsHelp().size >= 2)
     }
 }

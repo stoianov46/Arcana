@@ -215,7 +215,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 Fact("Setup", session.setup + "  " + (if (session.setupChosen) "(m changes it)" else "(as set for the chat in Settings → Ollama; m changes the model and reasoning for this run)"), Palette.Muted)
                 if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judge + "  (" + session.judgeNote.first + ")", if (session.judgeNote.second) Palette.Orange else Palette.Text)
             } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
-            if (session.upNext.isNotEmpty()) Fact("Then", session.upNext.take(3).joinToString(", ") + (if (session.upNext.size > 3) " … and ${session.upNext.size - 3} more" else "") + if (session.sequenceAuto) ": each starts by itself once the one before is saved (Esc cancels the whole sequence)" else ": each starts only when you press Enter", Palette.Muted)
+            if (session.upNext.isNotEmpty()) Fact("Then", session.upNext.take(3).joinToString(", ") + (if (session.upNext.size > 3) " … and ${session.upNext.size - 3} more" else "") + if (session.sequenceAuto) ": each starts by itself once the one before is saved (c cancels the whole sequence)" else ": each starts only when you press Enter", Palette.Muted)
             if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && it.mode != "keywords" }) Fact("Embedding", session.embeddingModel.ifEmpty { "none set: meaning cases will fail with a message (Settings → Search)" })
             Fact("Your notes", "never touched: every case runs in its own temporary vault", Palette.Muted)
             session.lastRunNote?.let { Fact("Last time", it, Palette.Muted) }
@@ -223,8 +223,9 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Label("Nothing has started. Enter starts the run; you will see every step and can pause it, skip a case, stop after the case, or cancel. Leaving this page cancels it.", color = Palette.Text, wrap = true)
         }
         Panel("What will be asked") {
-            session.cases.take(8).forEachIndexed { i, c -> Label("${(i + 1).toString().padStart(2)}. ${c.id}  ${c.prompt.replace(Regex("\\s+"), " ")}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
-            if (session.cases.size > 8) Label("    … and ${session.cases.size - 8} more", color = Palette.Dim)
+            val askRows = (LocalContentHeight.current - 22).coerceIn(6, 40)
+            session.cases.take(askRows).forEachIndexed { i, c -> Label("${(i + 1).toString().padStart(2)}. ${c.id}  ${c.prompt.replace(Regex("\\s+"), " ")}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
+            if (session.cases.size > askRows) Label("    … and ${session.cases.size - askRows} more", color = Palette.Dim)
         }
         return
     }
@@ -243,7 +244,22 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             }
         }
     }
-    val rows = (LocalContentHeight.current - 26).coerceIn(4, 16)
+    // the window is used: a status line for every case (the ones around the case under way when they do not all fit), and a log that takes what is left
+    val avail = (LocalContentHeight.current - 17).coerceAtLeast(8)
+    val showCases = session.running || phase == EvalSession.Phase.Done
+    val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
+    if (showCases) Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
+        val first = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
+        session.cases.drop(first).take(caseRows).forEachIndexed { k, c ->
+            val i = first + k
+            val r = session.results.firstOrNull { it.id == c.id }
+            val (mark, color) = when { r == null && session.running && i == session.caseIndex -> "▶" to Palette.Cta; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
+            val tail = if (r == null) "" else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
+            Label("  $mark ${c.id}$tail".take(LocalContentWidth.current - 6), color = color)
+        }
+        if (session.cases.size > caseRows) Label("  … ${session.cases.size - caseRows} more cases (the window follows the one asked now)", color = Palette.Dim)
+    }
+    val rows = (avail - caseRows - (if (showCases) 3 else 0) - 3).coerceIn(4, 60)
     Panel("What is happening") {
         val lines = session.log.toList().takeLast(rows)
         lines.forEach { l ->
@@ -259,7 +275,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             if (run != null) {
                 Label("${run.passed} of ${run.results.size} cases passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)}${session.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", color = if (run.passed == run.results.size) Palette.Green else Palette.Orange)
                 session.before()?.let { b -> Label("The run before on ${b.model}: ${b.passed}/${b.results.size}, mean ${"%.2f".format(java.util.Locale.ROOT, b.score)}", color = Palette.Dim) }
-                run.results.filter { !it.passed && !it.skipped }.take(5).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
+                run.results.filter { !it.passed && !it.skipped }.take((LocalContentHeight.current - 20).coerceIn(5, 30)).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
             }
             VGap()
             Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d or Esc discards it." else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)

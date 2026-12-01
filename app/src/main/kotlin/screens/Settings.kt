@@ -960,8 +960,8 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
             com.arcana.brain.app.EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
-            com.arcana.brain.app.EvalSession.Phase.Running -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "Esc  cancel")
-            com.arcana.brain.app.EvalSession.Phase.Paused -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "Esc  cancel")
+            com.arcana.brain.app.EvalSession.Phase.Running -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            com.arcana.brain.app.EvalSession.Phase.Paused -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
             com.arcana.brain.app.EvalSession.Phase.Done -> Hints(if (mode.session.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
             else -> Hints("Esc  back")
         }
@@ -1170,7 +1170,8 @@ fun SettingsScreen(app: AppContext) {
                         key.char == 'p' -> { ses.togglePause(); true }
                         key.char == 's' -> { ses.skipCase(); true }
                         key.char == 'x' -> { ses.stopAfterCase(); true }
-                        key == Key.Escape -> { ses.confirmCancel = true; true }
+                        key.char == 'c' -> { ses.confirmCancel = true; true }
+                        key == Key.Escape || key.char?.isDigit() == true -> { notice = Notice("A run is under way, so Esc and the number keys are off (leaving would cancel it). c cancels it, and asks first."); true }
                         else -> false
                     }
                     com.arcana.brain.app.EvalSession.Phase.Done -> when {

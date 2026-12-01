@@ -63,6 +63,7 @@ private const val ALL_SUITES = "all suites"
 
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
+    Results("Results", "Every saved run, newest first: pick one for its setup, its cases and what failed."),
     Compare("Compare", "Models ranked: pick one to see how it did, suite by suite, case by case, in depth."),
     Overview("Overview", "Each model over the latest run of every suite, the suite by model matrix, speed and search quality."),
     Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
@@ -171,6 +172,23 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     return out
 }
 
+/** A compact suite by model table for the narrow column of Compare: a row per suite, a short column per model (the first letters of its name), the cells coloured by how much passed. */
+internal fun miniMatrixLines(runs: List<EvalRun>, sizes: Map<String, Int>, models: List<String>, width: Int): List<List<Run>> {
+    val cells = EvalStats.cells(runs.filter { it.model != EvalStats.SEARCH_ONLY }, sizes)
+    val suites = cells.map { it.suite }.distinct().sorted()
+    if (suites.isEmpty() || models.isEmpty()) return emptyList()
+    val colW = ((width - 14) / models.size).coerceIn(6, 12)
+    val out = ArrayList<List<Run>>()
+    out += listOf(run(" ${"suite".padEnd(13)}" + models.joinToString("") { it.take(colW - 1).padEnd(colW) }, Palette.Dim))
+    suites.forEach { s ->
+        out += listOf(run(" ${s.take(12).padEnd(13)}", Palette.Text)) + models.map { m ->
+            val c = cells.firstOrNull { it.suite == s && it.model == m }
+            if (c == null) run("–".padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
+        }
+    }
+    return out
+}
+
 /** The right pane of Compare: one [model] in depth: its totals, each suite with the change since the run before, kinds of case, how it stands against the others, what fails, the slowest cases and its history. */
 internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, model: String, width: Int): List<List<Run>> {
     val models = EvalStats.models(runs)
@@ -249,6 +267,41 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
         out += heading("Over time (pass rate per run, oldest left, 0% to 100%)")
         moving.forEach { suite -> val t = EvalStats.trend(runs, suite, model); out += listOf(run("  ${suite.padEnd(13)}", Palette.Text), run(trail(t.map { it.rate }.takeLast(14)).padEnd(16), Palette.ChartA), run("${pct(t.first().rate).trim()} → ${pct(t.last().rate).trim()}  (${t.size} runs)", Palette.Muted)) }
     }
+    return out
+}
+
+/** The right pane of Results: one saved [run] in full: how it set up, the totals, the change since the run before, what failed and why, and every case that passed. */
+internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List<List<Run>> {
+    val w = (width - 4).coerceAtLeast(30)
+    val out = ArrayList<List<Run>>()
+    fun f2(x: Double) = "%.2f".format(java.util.Locale.ROOT, x)
+    val ran = run.results.filter { !it.skipped }
+    val rate = if (ran.isEmpty()) 0.0 else ran.count { it.passed }.toDouble() / ran.size
+    out += heading("${run.suite} · ${modelLabel(run.model)}")
+    out += note("  ${run.at.replace('T', ' ')} · ${clock(run.millis)} in all")
+    out += listOf(run("  passed  ", Palette.Dim)) + rateBar(rate, 16) + listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${ran.count { it.passed }}/${ran.size} cases · mean score ${f2(run.score)}${run.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", Palette.Text))
+    val tokens = run.results.sumOf { it.tokens }
+    val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
+    val trialPasses = ran.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }
+    EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}") }
+    out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: not recorded (a run saved before it was kept)")
+    val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }
+    out += listOf(run(if (before == null) "  the first saved run of this suite on this model" else "  the run before (${before.at.replace('T', ' ')}): ${before.passed}/${before.results.size} → ${run.passed}/${run.results.size}", Palette.Dim))
+    out += blank()
+    val failed = run.results.filter { !it.passed && !it.skipped }
+    out += heading(if (failed.isEmpty()) "Every case passed" else "Failed (${failed.size})")
+    failed.forEach { c ->
+        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs" else ""} · ${clock(c.millis)}", Palette.Dim))
+        wrapText(c.detail, w, "    ").forEach { out += listOf(run("    $it", Palette.Muted)) }
+    }
+    val passed = run.results.filter { it.passed }
+    if (passed.isNotEmpty()) {
+        out += blank()
+        out += heading("Passed (${passed.size})")
+        passed.forEach { c -> out += listOf(run("  ✓ ${c.id.padEnd(30)}", Palette.Green), run("${f2(c.score)}  ${if (c.runs > 1) "${c.passes}/${c.runs} runs" else "1 run"}  ${clock(c.millis)}", Palette.Dim)) }
+    }
+    val skipped = run.results.filter { it.skipped }
+    if (skipped.isNotEmpty()) { out += blank(); out += heading("Skipped by you (${skipped.size})"); skipped.forEach { out += note("  ↷ ${it.id}") } }
     return out
 }
 
@@ -345,7 +398,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     para("On the Run page (n) pick a suite and press Enter (or /eval <suite> in Chat; Settings → Evals does the same). The Ready screen says what will be asked of which model and which model judges. Nothing starts until you press Enter. Then you watch every round and tool call, and can pause (p), skip the case (s), stop after the case (x) or cancel (Esc). At the end you save the run or throw it away.")
     para("To compare models, run the same suite once per model (change the model in Settings → Ollama, or use arcana --eval <suite> --model <name>).", Palette.Muted)
     title("2. Compare")
-    para("Compare lists the models best first; the one you pick (↑↓) is shown in depth on the right: its suites, how it stands against the others, what fails, the slowest cases. Overview has the suite by model matrix, speed and search quality. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
+    para("Results lists every saved run, newest first, and shows the one you pick in full (x deletes it). Compare lists the models best first; the one you pick (↑↓) is shown in depth on the right: its suites, how it stands against the others, what fails, the slowest cases. Overview has the suite by model matrix, speed and search quality. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
     title("3. Fix what fails")
     para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. K keeps the cases that failed as the regressions suite, so a fixed problem stays checked.")
     title("Reading the numbers")
@@ -377,12 +430,14 @@ fun EvalsScreen(app: AppContext) {
     val allRow = remember(allNames, infos) { EvalCatalog.SuiteInfo(ALL_SUITES, true, null, infos.filter { it.name in allNames }.flatMap { it.cases }, null, null) }
     val listItems = remember(infos, allRow) { listOf(allRow) + infos }
     // the Run page is first; with saved runs the screen opens on Compare
-    var page by remember { mutableIntStateOf(if (runs.isEmpty()) 0 else 1) }
+    var page by remember { mutableIntStateOf(if (runs.isEmpty()) 0 else EvalsPage.Compare.ordinal) }
     var suiteAt by remember { mutableIntStateOf(0) }
     val output = remember { OutputState().also { it.showTop() } }
     val picker = remember { PickerState() }
     val casePicker = remember { PickerState() }
     val modelPicker = remember { PickerState() }
+    val runPicker = remember { PickerState() }
+    var deleting by remember { mutableStateOf<EvalRun?>(null) }
     var casesOf by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<EvalSession?>(null) }
     // what is being run and what follows it: a sequence of models runs one after another, each started by the user
@@ -394,7 +449,9 @@ fun EvalsScreen(app: AppContext) {
     val suite = suites.getOrNull(suiteAt.coerceIn(0, (suites.size - 1).coerceAtLeast(0)))
     val width = outputWidth()
     // a run is foreground work: leaving the screen (or replacing it) cancels it, as on the Settings page
-    DisposableEffect(session) { onDispose { session?.cancel() } }
+    // (the effect cancels the run it was made for: the old one when the sequence moves on, the current one when the screen is left; never the new one)
+    DisposableEffect(session) { val mine = session; onDispose { mine?.cancel() } }
+    var confirmDiscard by remember { mutableStateOf(false) }
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan): List<Step> {
@@ -451,6 +508,8 @@ fun EvalsScreen(app: AppContext) {
 
     val models = remember(runs) { EvalStats.models(runs) }
     val chosenModel = modelPicker.selected(models) { it }
+    val runsNewest = remember(runs) { runs.sortedByDescending { it.at } }
+    val chosenRun = runPicker.selected(runsNewest) { "${it.at} ${it.model} ${it.suite}" }
     // the split Compare view: the models on the left, the chosen one in depth on the right (stacked when the window is narrow)
     val split = LocalContentWidth.current >= 100
     val listPercent = app.config.evalsListPercent.coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
@@ -462,10 +521,11 @@ fun EvalsScreen(app: AppContext) {
         app.update(app.config.copy(evalsListPercent = next))
         navigator.showToast("Models $next %, details ${100 - next} % ([ narrower, ] wider; Settings → Evals → Compare list width sets it too).", false)
     }
-    LaunchedEffect(chosenModel) { output.showTop() }
-    val lines = remember(runs, sizes, page, suite, width, chosenModel, detailWidth) {
+    LaunchedEffect(chosenModel, chosenRun, page) { output.showTop() }
+    val lines = remember(runs, sizes, page, suite, width, chosenModel, detailWidth, chosenRun) {
         when (current) {
             EvalsPage.Run -> emptyList()
+            EvalsPage.Results -> if (chosenRun == null) emptyEvalsLines() else runDetailLines(runs, chosenRun, detailWidth)
             EvalsPage.Compare -> if (chosenModel == null) compareLines(runs, sizes, width) else modelDetailLines(runs, sizes, chosenModel, detailWidth)
             EvalsPage.Overview -> compareLines(runs, sizes, width)
             EvalsPage.Cases -> casesLines(runs, suite, width)
@@ -488,18 +548,20 @@ fun EvalsScreen(app: AppContext) {
         current == EvalsPage.Run && casesInfo != null -> evalCasesHelp()
         current == EvalsPage.Run -> evalRunPageHelp()
         current == EvalsPage.Compare && chosenModel != null -> evalCompareHelp()
+        current == EvalsPage.Results && chosenRun != null -> evalResultsHelp()
         else -> evalsScreenHelp()
     })
     when {
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t T  reasoning", "a  next runs", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
-            EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "Esc  cancel")
-            EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "Esc  cancel")
-            EvalSession.Phase.Done -> Hints(if (ses.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
+            EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  save this run" else "Enter  leave", "d  discard it (asks first)")
             else -> Hints("Esc  back")
         }
         current == EvalsPage.Run && casesInfo != null -> Hints("↑↓  choose a case", "Enter  run this case alone", "a  run the whole suite", "Esc  back to the suites")
         current == EvalsPage.Run -> Hints("↑↓  choose a suite", "Enter  get it ready to run", "c  its cases and exact prompts", "←→  page", "K  keep failed cases")
+        current == EvalsPage.Results && chosenRun != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else Hints("↑↓  choose a run", "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
         current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
         else -> Hints("←→  page", "↑↓  scroll", "n  run a suite", "s  next suite", "K  keep failed cases", "r  reload the runs")
     }
@@ -518,6 +580,7 @@ fun EvalsScreen(app: AppContext) {
         val s = session
         val d = dialog
         when {
+            deleting != null -> { val r = deleting; if (key.char == 'y' && r != null) { val gone = EvalCatalog.store(vaultRoot)?.delete(r) == true; tick++; navigator.showToast(if (gone) "Deleted: that run is gone from the vault." else "Could not delete it.", !gone) }; deleting = null; true }
             d != null -> when {
                 key.char == ' ' && !d.picker.filtering -> { d.picker.selected(d.models) { it }?.let { m -> if (m in d.ticked) d.ticked.remove(m) else d.ticked.add(m) }; true }
                 key.char == 't' && !d.picker.filtering -> { d.thinking = (d.thinking + 1) % EvalSetup.THINKING.size; true }
@@ -542,17 +605,26 @@ fun EvalsScreen(app: AppContext) {
                     key.char == 'p' -> { s.togglePause(); true }
                     key.char == 's' -> { s.skipCase(); true }
                     key.char == 'x' -> { s.stopAfterCase(); true }
-                    key == Key.Escape -> { s.confirmCancel = true; true }
+                    key.char == 'c' -> { s.confirmCancel = true; true }
+                    // Esc and the number keys would leave the screen (and cancel the run): they do nothing while a run is under way
+                    key == Key.Escape || key.char?.isDigit() == true -> { navigator.showToast("A run is under way, so Esc and the number keys are off (leaving would cancel it). c cancels it, and asks first.", false); true }
                     else -> false
                 }
                 EvalSession.Phase.Done -> when {
+                    confirmDiscard -> {
+                        confirmDiscard = false
+                        if (key.char == 'y') { tick++; navigator.showToast("Discarded: this run was not saved." + if (plan?.let { stepsOf(it).size - it.at > 1 } == true) " The rest of the sequence was dropped." else ""); session = null; plan = null }
+                        true
+                    }
                     key == Key.Enter || key.char == 's' -> {
                         val ok = s.saveRun()
                         tick++
                         afterRun(if (ok) "Saved: it is on Compare and History now." else if (!s.save) "A single case is not saved as a run." else "Nothing was saved (no vault is chosen).")
                         true
                     }
-                    key.char == 'd' || key == Key.Escape -> { tick++; navigator.showToast("Discarded: this run was not saved." + if (plan?.let { stepsOf(it).size - it.at > 1 } == true) " The rest of the sequence was dropped." else ""); session = null; plan = null; true }
+                    key.char == 'd' -> { confirmDiscard = s.save; if (!s.save) { tick++; session = null; plan = null }; true }
+                    // Esc and the number keys would leave with the result unsaved: they do nothing until it is saved (Enter) or discarded (d)
+                    key == Key.Escape || key.char?.isDigit() == true -> { navigator.showToast("This run is finished but not saved: Enter saves it, d discards it.", false); true }
                     else -> false
                 }
                 else -> if (key == Key.Escape || key == Key.Enter) { tick++; session = null; plan = null; true } else false
@@ -568,6 +640,10 @@ fun EvalsScreen(app: AppContext) {
                 }
             }
             current == EvalsPage.Run && listKey(key) -> true
+            current == EvalsPage.Results && runsNewest.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+            current == EvalsPage.Results && runsNewest.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
+            current == EvalsPage.Results && chosenRun != null && key.char == 'x' -> { deleting = chosenRun; true }
+            current == EvalsPage.Results && runsNewest.isNotEmpty() && runPicker.handle(key, runsNewest) { "${it.at} ${it.model} ${it.suite}" } -> true
             current == EvalsPage.Compare && models.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
             // paging keys scroll the details only: the list takes the arrows, so the two never move together
             current == EvalsPage.Compare && models.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
@@ -622,7 +698,10 @@ fun EvalsScreen(app: AppContext) {
         return
     }
     if (ses != null) {
-        Stack { EvalRunView(ses, "Evals") }
+        Stack {
+            EvalRunView(ses, "Evals")
+            if (confirmDiscard) Warning("Discard this finished run for good? Its results are lost.   y discard · any other key keep it")
+        }
         return
     }
     Stack {
@@ -644,7 +723,7 @@ fun EvalsScreen(app: AppContext) {
                 if (picked === allRow) {
                     Panel("Details · all suites") {
                         Label("Runs every suite that ships with Arcana${if (EvalCatalog.REGRESSIONS in allNames) " and your regressions" else ""}: ${allNames.joinToString(", ")}.", color = Palette.Text, wrap = true)
-                        Label("Enter gets the whole set ready. m then picks the model(s) and the reasoning: with several models each goes through every suite in turn (a suite that only searches is run once). Every run is saved, and the next starts by itself after 2 seconds; you watch each one and can pause, skip, stop or cancel (Esc cancels the whole sequence).", color = Palette.Muted, wrap = true)
+                        Label("Enter gets the whole set ready. m then picks the model(s) and the reasoning: with several models each goes through every suite in turn (a suite that only searches is run once). Every run is saved, and the next starts by itself after 2 seconds; you watch each one and can pause, skip, stop or cancel (c cancels the whole sequence).", color = Palette.Muted, wrap = true)
                         Label("mcp-open needs the internet. Counting each case's repeats, the set is about ${allNames.sumOf { n -> infos.first { it.name == n }.repeats }} runs per model: it takes a long time on a large model, so start with a small one.", color = Palette.Dim, wrap = true)
                     }
                 } else EvalDetails(picked, onRunPage = true)
@@ -661,10 +740,49 @@ fun EvalsScreen(app: AppContext) {
                 val chosen = casePicker.selected(cases) { it.id }
                 EvalCaseDetails(chosen, casesInfo.last?.results?.firstOrNull { it.id == chosen?.id })
             }
+        } else if (current == EvalsPage.Results && chosenRun != null) {
+            // run names are long (date, suite, model): this list is never narrower than 40 %
+            val rPercent = listPercent.coerceAtLeast(40)
+            val rowsOf = outputRows(fixed = if (split) 8 else 8 + 12 + 5, notice = null) - (if (deleting != null) 3 else 0)
+            val listPanel: @Composable () -> Unit = {
+                Panel("Saved runs · newest first (${runsNewest.size})") {
+                    Picker(
+                        runsNewest, runPicker, label = { r -> r.at.substring(5, 10) + " " + r.at.substring(11, 16).replace('-', ':') + " " + r.suite }, rows = (if (split) bodyRows(extra = 14) else 8).coerceIn(3, 24),
+                        icon = { r -> if (r.passed == r.results.size) "●" else "◐" },
+                        iconColor = { r -> passColor(if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size) },
+                        meta = { r -> "${modelLabel(r.model).take(16)} · ${r.passed}/${r.results.size}" },
+                    )
+                }
+            }
+            val runPanel: @Composable () -> Unit = {
+                Panel("Run · ${chosenRun.suite} · ${modelLabel(chosenRun.model)}") {
+                    if (deleting != null) Warning("Delete this saved run for good? It disappears from every page.   y delete · any other key keep it")
+                    ScrollView(lines, rowsOf, output)
+                }
+            }
+            if (split) {
+                val total = LocalContentWidth.current
+                Row(Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(rPercent.toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * rPercent / 100 - 1).coerceAtLeast(20)) { listPanel() } }
+                    HGap()
+                    Box(Modifier.weight((100 - rPercent).toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * (100 - rPercent) / 100 - 1).coerceAtLeast(20)) { runPanel() } }
+                }
+            } else { listPanel(); runPanel() }
         } else if (current == EvalsPage.Compare && chosenModel != null) {
             val rowsOf = outputRows(fixed = if (split) 8 else 8 + models.size + 5)
+            val matrix = miniMatrixLines(runs, sizes, models, LocalContentWidth.current * listPercent / 100 - 6)
             val modelPanel: @Composable () -> Unit = {
-                Panel("Models · best first") {
+                if (split && matrix.isNotEmpty()) Stack {
+                    Panel("Models · best first") {
+                        Picker(
+                            models, modelPicker, label = { it }, rows = models.size.coerceIn(2, 12),
+                            icon = { m -> "${models.indexOf(m) + 1}" }, iconColor = { Palette.Muted },
+                            meta = { m -> EvalStats.summary(runs, m).let { sm -> "${Math.round(sm.rate * 100)}%" } },
+                            metaColor = { m -> passColor(EvalStats.summary(runs, m).rate) },
+                        )
+                    }
+                    Panel("Suite by model") { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
+                } else Panel("Models · best first") {
                     Picker(
                         models, modelPicker, label = { it }, rows = models.size.coerceIn(2, 12),
                         icon = { m -> "${models.indexOf(m) + 1}" }, iconColor = { Palette.Muted },

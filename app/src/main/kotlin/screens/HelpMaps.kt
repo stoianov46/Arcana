@@ -30,6 +30,13 @@ internal fun evalCompareHelp(): List<KeySection> = listOf(
     about("Reading it", "▲ ▼: pass-rate change since the run before.", "* after a count: only part of the suite ran.", "95% range: where the true pass rate probably lies.", "vs X: cases this model passes and X fails, and back."),
 )
 
+/** The Results page of the Evals screen: every saved run. */
+internal fun evalResultsHelp(): List<KeySection> = listOf(
+    about("What this is", "Every run saved in the vault, newest first (left).", "The one you pick is shown in full (right): its setup,", "totals, change since the run before, what failed", "and why, and every case that passed."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a run", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
+    about("Marks", "● every case passed, ◐ some failed.", "Runs live in <vault>/.arcana/evals/runs."),
+)
+
 /** The Run page of the Evals screen: pick a suite and run it. */
 internal fun evalRunPageHelp(): List<KeySection> = listOf(
     about("What this is", "Every suite (the ones that ship with Arcana and", "yours) with how it went last time:", "● all passed ◐ some failed ○ not run yet."),
@@ -79,7 +86,7 @@ internal fun evalReadyHelp(): List<KeySection> = listOf(
 internal fun evalSetupHelp(): List<KeySection> = listOf(
     about("What this is", "The models and the reasoning for this run only.", "The chat model and the Chat settings do not change."),
     KeySection("Keys", listOf("↑ ↓" to "move", "Space" to "tick a model (each ticked one is run in turn)", "a" to "next runs: by themselves, or ask me each time", "t  T" to "reasoning next / back: Chat's, default, off, on, low, medium, high", "Enter" to "use this; the run is ready, not started", "Esc" to "cancel")),
-    about("A sequence", "Several ticked models (or all suites) run one after", "another. Starts by itself: each run is saved and the", "next starts 2 s later. Ask me: Enter saves it and", "readies the next. Esc cancels the whole sequence."),
+    about("A sequence", "Several ticked models (or all suites) run one after", "another. Starts by itself: each run is saved and the", "next starts 2 s later. Ask me: Enter saves it and", "readies the next. c cancels the whole sequence."),
     about("Why reasoning", "It changes what a model does, so the run keeps it", "and Compare shows it."),
 )
 
@@ -90,15 +97,16 @@ internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
         "p" to if (paused) "resume" else "pause (holds at the next step)",
         "s" to "skip this case (counts as neither pass nor fail)",
         "x" to "stop after this case",
-        "Esc" to "cancel the run now (asks y first)",
+        "c" to "cancel the run now (asks y first)",
+        "Esc, 1-0" to "do nothing here, so you cannot leave by accident",
     )),
-    about("Good to know", "Leaving the page cancels the run.", "At the end you choose to save or discard it."),
+    about("Good to know", "Leaving the screen would cancel the run, so Esc and", "the number keys are off while it runs. At the end you", "save it (Enter) or discard it (d, asks first)."),
 )
 
 /** The end of a run. */
 internal fun evalDoneHelp(save: Boolean): List<KeySection> = listOf(
     about("What this is", "The run is over; the result table is shown."),
-    KeySection("Keys", listOf("Enter" to if (save) "save this run" else "leave (one case is never saved)", "d" to "discard it", "Esc" to "discard and leave")),
+    KeySection("Keys", listOf("Enter" to if (save) "save this run" else "leave (one case is never saved)", "d" to "discard it (asks y first)", "Esc, 1-0" to "do nothing until it is saved or discarded")),
     about("Good to know", "A saved run goes to <vault>/.arcana/evals/runs", "and appears on the Evals screen (key 7)."),
 )
 
