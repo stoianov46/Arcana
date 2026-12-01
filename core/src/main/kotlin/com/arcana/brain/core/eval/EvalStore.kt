@@ -13,9 +13,11 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     val passed: Int get() = results.count { it.passed }
     /** Cases the model failed (a case skipped by the user is neither passed nor failed). */
     val failed: Int get() = results.count { !it.passed && !it.skipped }
-    val skipped: Int get() = results.count { it.skipped }
-    /** Every number in words, so `13/16` is never read as three missing: `13 passed · 3 failed` (and `· 1 skipped`). */
-    fun tally(): String = "$passed passed · $failed failed" + (if (skipped > 0) " · $skipped skipped" else "")
+    val skipped: Int get() = results.count { it.skipped && !it.error }
+    /** Cases that could not be run (Ollama gone, the judge failing): not counted either way. */
+    val errors: Int get() = results.count { it.error }
+    /** Every number in words, so `13/16` is never read as three missing: `13 passed · 3 failed` (and `· 1 skipped`, `· 1 could not run`). */
+    fun tally(): String = "$passed passed · $failed failed" + (if (skipped > 0) " · $skipped skipped" else "") + (if (errors > 0) " · $errors could not run" else "")
     val score: Double get() = if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size
     val millis: Long get() = results.sumOf { it.millis }
     /** The part of [millis] the judge spent grading (0 in a run saved before this was measured). */
@@ -37,7 +39,11 @@ class EvalStore(private val folder: Path) {
     fun save(run: EvalRun): Path {
         Files.createDirectories(folder)
         val file = fileOf(run)
-        Files.writeString(file, json.encodeToString(EvalRun.serializer(), run))
+        // written next to it first and then moved in one step: a save cut off half-way never leaves a broken file that would be skipped without a word
+        val part = file.resolveSibling(file.fileName.toString() + ".part")
+        Files.writeString(part, json.encodeToString(EvalRun.serializer(), run))
+        try { Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
+        catch (e: java.nio.file.AtomicMoveNotSupportedException) { Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
         return file
     }
 
@@ -83,4 +89,48 @@ class EvalStore(private val folder: Path) {
             add("  passed ${before.passed}/${before.results.size} → ${after.passed}/${after.results.size}; mean score ${"%.2f".format(java.util.Locale.ROOT, before.score)} → ${"%.2f".format(java.util.Locale.ROOT, after.score)}")
         }
     }
+}
+
+/** What a journal says about its run, on its first line. [thinking] is the reasoning chosen for the run (null = as in Chat). */
+@Serializable
+data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null)
+
+/**
+ * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<vault>/.arcana/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was
+ * cancelled) is not lost; it can be continued from where it stopped, or saved as it is. The file goes when the run is saved or thrown away.
+ */
+class EvalJournal(private val folder: Path) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    class Entry(val file: Path, val head: JournalHead, val results: List<CaseResult>)
+
+    fun begin(head: JournalHead): Path {
+        Files.createDirectories(folder)
+        val safe = { s: String -> s.replace(Regex("[^A-Za-z0-9._-]+"), "_") }
+        val file = folder.resolve("${head.at}-${safe(head.model)}-${safe(head.suite)}.jsonl")
+        Files.writeString(file, json.encodeToString(JournalHead.serializer(), head) + "\n")
+        return file
+    }
+
+    @Synchronized fun append(file: Path, result: CaseResult) {
+        runCatching { Files.writeString(file, json.encodeToString(CaseResult.serializer(), result) + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND) }
+    }
+
+    /** The journal in [file]; a last line cut off half-way is left out. Null when the file cannot be read. */
+    fun read(file: Path): Entry? = runCatching {
+        val lines = Files.readAllLines(file).filter { it.isNotBlank() }
+        val head = json.decodeFromString(JournalHead.serializer(), lines.first())
+        Entry(file, head, lines.drop(1).mapNotNull { l -> runCatching { json.decodeFromString(CaseResult.serializer(), l) }.getOrNull() })
+    }.getOrNull()
+
+    /** Every journal, newest first. */
+    fun all(): List<Entry> {
+        if (!Files.isDirectory(folder)) return emptyList()
+        return Files.list(folder).use { s -> s.filter { it.toString().endsWith(".jsonl") }.toList() }.mapNotNull { read(it) }.sortedByDescending { it.head.at }
+    }
+
+    fun delete(file: Path) { runCatching { Files.deleteIfExists(file) } }
+
+    /** The run as it stands, to be saved as it is (a part of the suite). */
+    fun asRun(entry: Entry): EvalRun = EvalRun(entry.head.suite, entry.head.model, entry.head.at, entry.results, setup = entry.head.setup)
 }

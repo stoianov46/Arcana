@@ -11,6 +11,7 @@ import com.arcana.brain.core.eval.CaseResult
 import com.arcana.brain.core.eval.EvalCancelled
 import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalStats
+import com.arcana.brain.core.eval.JournalHead
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalControl
 import com.arcana.brain.core.eval.EvalLevel
@@ -43,6 +44,7 @@ class EvalSession(
     /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
     /** In a sequence: every run of it (label and number of cases) and how the finished ones went, for the chart of the whole. */ val stepPlan: List<StepTally> = emptyList(), val finished: List<StepTally> = emptyList(),
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
+    /** Continuing an unfinished run: the cases it already finished (they are not asked again) and its journal, which goes on being written. */ val resume: List<CaseResult> = emptyList(), private val resumeFile: java.nio.file.Path? = null,
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
 
@@ -107,6 +109,14 @@ class EvalSession(
     val log = mutableStateListOf<String>()
     val results = mutableStateListOf<CaseResult>()
     private val control = EvalControl()
+    /** The reasoning chosen for this run, kept in the journal so a continued run asks the same way. */
+    private val thinkingChosen: String? = thinkingOverride
+    private val journal = EvalCatalog.journal(vaultRoot)
+    /** Where the cases of this run are written as they finish (only for a run that is saved: a whole suite, and a vault); null otherwise. */
+    var journalFile: java.nio.file.Path? = resumeFile; private set
+    private val resumedIds = resume.map { it.id }.toSet()
+    /** Why the run stopped by itself before its end (several cases in a row could not run), or null. */
+    var stoppedEarly by mutableStateOf<String?>(null); private set
 
     val running: Boolean get() = phase == Phase.Running || phase == Phase.Paused
 
@@ -121,7 +131,8 @@ class EvalSession(
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
         override fun toolCall(call: RecordedCall) { note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
         override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "run $run: " else ""}${brief(detail, 120)}") }
-        override fun caseFinished(result: CaseResult) { results.add(result); note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
+        override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
+        override fun caseFinished(result: CaseResult) { results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
     }
 
     /** Starts the run on its own thread (the screen stays responsive and shows what it does). Only from the Ready phase, and only because the user pressed the key. */
@@ -130,12 +141,14 @@ class EvalSession(
         phase = Phase.Running
         startedAt = System.currentTimeMillis()
         val cfg = runConfig
+        if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen)) }.getOrNull()
+        if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
         val thread = Thread({
             try {
                 val chat = if (needsModel) OllamaEvalModel(OllamaClient { cfg }) else null
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { cfg.copy(model = judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat)
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume)
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "")
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
@@ -157,8 +170,12 @@ class EvalSession(
         if (!save || saved) return false
         val store = EvalCatalog.store(vaultRoot) ?: return false
         store.save(run); saved = true
+        journalFile?.let { journal?.delete(it) }
         return true
     }
+
+    /** The run is thrown away: its journal goes too, so it is not offered to be continued. */
+    fun discard() { journalFile?.let { journal?.delete(it) } }
 
     /** The run before this one on the same model, to say what changed. */
     fun before(): EvalRun? = runResult?.let { r -> EvalCatalog.store(vaultRoot)?.runs(suite.name, r.model)?.lastOrNull() }

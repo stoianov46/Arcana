@@ -18,6 +18,9 @@ object EvalCatalog {
     /** The store of saved runs of the vault; null when there is no vault. */
     fun store(vaultRoot: Path?): EvalStore? = vaultRoot?.let { EvalStore(userFolder(it).resolve("runs")) }
 
+    /** The journals of runs not saved yet (see [EvalJournal]); null when there is no vault. */
+    fun journal(vaultRoot: Path?): EvalJournal? = vaultRoot?.let { EvalJournal(userFolder(it).resolve("journal")) }
+
     /** The suite named [ref]: an existing file, then the user's own, then a built-in one. Throws [IllegalArgumentException] naming what exists. */
     fun load(ref: String, vaultRoot: Path?): EvalSuite {
         val file = runCatching { Path.of(ref.replaceFirst(Regex("^~(?=/|$)"), System.getProperty("user.home"))) }.getOrNull()

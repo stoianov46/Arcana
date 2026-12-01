@@ -42,7 +42,7 @@ class Spend {
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked or in an older run). */ val judgeMillis: Long = 0)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked or in an older run). */ val judgeMillis: Long = 0, /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false)
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -54,6 +54,8 @@ interface EvalListener {
     fun toolCall(call: RecordedCall) {}
     fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) {}
     fun caseFinished(result: CaseResult) {}
+    /** The run ended early by itself, for [reason] (the cases that ran are kept). */
+    fun stopped(reason: String) {}
 }
 
 /** The run was cancelled by the user. */
@@ -96,28 +98,47 @@ object EvalRunner {
         /** Called before each case starts (to show what is being asked now). */ onStart: (EvalCase) -> Unit = {},
         /** Watching and steering the run: see [EvalListener] and [EvalControl]; a cancelled run throws [EvalCancelled]. */ watch: EvalWatch? = null,
         /** At least this many runs of every tools and answer case, however few the case asks for (0 = as written). */ minRepeat: Int = 0,
+        /** Cases already done in an earlier, unfinished run of the same suite (from its journal): they are not run again, only reported. */ already: List<CaseResult> = emptyList(),
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
+        val known = already.associateBy { it.id }
         val done = ArrayList<CaseResult>()
+        var errorsInRow = 0
         for ((index, case) in wanted.withIndex()) {
+            known[case.id]?.let { prior -> watch?.listener?.caseStarted(case, index, wanted.size); onCase(prior); watch?.listener?.caseFinished(prior); done += prior; continue }
             watch?.control?.checkpoint()
             if (watch?.control?.stopAfterCase == true) break
             watch?.control?.skipCase = false
             onStart(case)
             watch?.listener?.caseStarted(case, index, wanted.size)
             val started = System.currentTimeMillis()
-            val result = when (case.level) {
-                EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot)
-                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge, watch, minRepeat)
-                else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
+            // a case that cannot be run (Ollama gone, a time-out, the judge failing) is kept as "could not run" and the run goes on; only a cancel ends it
+            val result = try {
+                when (case.level) {
+                    EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot)
+                    EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge, watch, minRepeat)
+                    else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
+                }
+            } catch (e: EvalCancelled) { throw e
+            } catch (e: InterruptedException) { if (watch?.control?.cancelled == true) throw EvalCancelled() else throw e
+            } catch (e: Exception) {
+                if (watch?.control?.cancelled == true) throw EvalCancelled()
+                CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + (e.message ?: e.javaClass.simpleName).lineSequence().first().take(300), skipped = true, error = true)
             }.let { it.copy(millis = System.currentTimeMillis() - started) }
+            errorsInRow = if (result.error) errorsInRow + 1 else 0
             onCase(result)
             watch?.listener?.caseFinished(result)
             done += result
+            if (errorsInRow >= MAX_ERRORS_IN_ROW) { watch?.listener?.stopped("$MAX_ERRORS_IN_ROW cases in a row could not run (is Ollama running?): the run stopped; what finished is kept"); break }
         }
         return done
     }
+
+    /** How a case that could not be run starts its detail. */
+    const val ERROR_PREFIX = "could not run, not counted: "
+    /** After this many cases in a row that could not run, the run stops instead of failing every case left. */
+    const val MAX_ERRORS_IN_ROW = 3
 
     /** A temporary vault with the fixture's files, or a copy of the user's vault for `source: vault`; the caller deletes the folder. */
     private fun build(case: EvalCase, vaultRoot: Path? = null): Pair<Path, Vault> {

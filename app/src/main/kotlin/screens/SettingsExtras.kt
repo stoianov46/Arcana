@@ -275,7 +275,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size} · ${clock(System.currentTimeMillis() - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
-        EvalSession.Phase.Done -> "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
+        EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
         EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: nothing was saved"
         EvalSession.Phase.Failed -> "The run failed: ${session.error}"
     })

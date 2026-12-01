@@ -538,6 +538,43 @@ class EvalJudgeAndStatsTest {
         assertEquals(3000L, run.judgeMillis)
     }
 
+    @Test fun aCaseThatCannotRunIsKeptAndNotCounted_andThreeInARowStopTheRun() {
+        val suite = EvalSuite("s", (1..5).map { EvalCase("c$it", EvalLevel.TOOLS, "q") })
+        var stopped = ""
+        val listener = object : EvalListener { override fun stopped(reason: String) { stopped = reason } }
+        val down = EvalModel { _, _ -> throw RuntimeException("Ollama is not running") }
+        val results = EvalRunner.run(suite, down, watch = EvalWatch(listener))
+        assertEquals(3, results.size)
+        assertTrue(results.all { it.error && it.skipped && it.detail.startsWith(EvalRunner.ERROR_PREFIX) })
+        assertTrue("in a row" in stopped)
+        assertEquals("could not run", EvalStats.failureKind(results.first().detail))
+        val run = EvalRun("s", "m", "2026-12-01T00-00-00", results)
+        assertEquals(0, run.failed); assertEquals(3, run.errors); assertTrue("3 could not run" in run.tally())
+    }
+
+    @Test fun aContinuedRunKeepsWhatFinishedAndAsksTheRest() {
+        val suite = EvalSuite("s", listOf(EvalCase("a", EvalLevel.TOOLS, "q"), EvalCase("b", EvalLevel.TOOLS, "q")))
+        var asked = 0
+        val model = EvalModel { _, _ -> asked++; EvalReply("done") }
+        val before = CaseResult("a", EvalLevel.TOOLS, true, 1.0, "ok earlier")
+        val results = EvalRunner.run(suite, model, already = listOf(before))
+        assertEquals(listOf("a", "b"), results.map { it.id }); assertEquals("ok earlier", results[0].detail); assertEquals(1, asked)
+    }
+
+    @Test fun theJournalKeepsEachCaseAndSurvivesAHalfWrittenLine() {
+        val dir = Files.createTempDirectory("journal")
+        val j = EvalJournal(dir)
+        val f = j.begin(JournalHead("s", "m", "reasoning off", "2026-12-01T10-00-00", "off"))
+        j.append(f, CaseResult("a", EvalLevel.TOOLS, true, 1.0, "ok"))
+        Files.writeString(f, "{\"id\": \"b\", \"lev", java.nio.file.StandardOpenOption.APPEND)
+        val e = j.all().single()
+        assertEquals("off", e.head.thinking); assertEquals(listOf("a"), e.results.map { it.id })
+        val store = EvalStore(dir.resolve("runs")); store.save(j.asRun(e))
+        assertEquals(1, store.all().single().results.size)
+        assertTrue(Files.list(dir.resolve("runs")).use { s -> s.noneMatch { it.toString().endsWith(".part") } })
+        j.delete(f); assertTrue(j.all().isEmpty())
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

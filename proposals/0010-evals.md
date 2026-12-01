@@ -132,6 +132,9 @@ Still not done: cases made from real chats (tried as `/eval save-case` and remov
 
 A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `Enter` shows a suite's cases with the exact prompt of each and what it checks in plain words (`EvalExplain`), `r` prepares a run and `e` opens the folder for your own suites. **A run is never started for the user and never goes on in the background**: the Ready screen says what will be asked of which model and how long the last run took, Enter starts it, a live view shows the case under way, each round, tool call and result (`EvalListener`), and the user can pause, skip the case, stop after it or cancel (`EvalControl`); on the Evals screen the run survives leaving the screen (the tab shows its progress) and only cancel stops it, on the Settings page leaving cancels it; the result is saved only when the user says so. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).
 
+## Hardening (2026-12-01)
+- **No lost work.** A case that throws (Ollama unreachable, a time-out) becomes `error = true` (counted like a skipped case, detail `could not run, not counted: …`); three in a row stop the run. Each finished case is appended to `.arcana/evals/journal/<at>-<model>-<suite>.jsonl` (a `JournalHead` line, then `CaseResult` lines), so a run can be continued (`EvalRunner.run(already = …)`) or saved as it is; saving or discarding deletes the journal. `EvalStore.save` writes `<file>.part` and moves it in atomically.
+
 ## What shipped differs from the plan
 
 - The runner is `arcana --eval` (CLI) and `/eval` in Chat (a toast); there is no live pane.

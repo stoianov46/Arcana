@@ -510,6 +510,9 @@ fun EvalsScreen(app: AppContext) {
     val width = outputWidth()
     // a run belongs to the app (EvalRunHolder): leaving this screen does not cancel it; c cancels it, and asks first
     var confirmDiscard by remember { mutableStateOf(false) }
+    // runs not saved yet (Arcana closed, the run cancelled): their journals, to continue them or save them as they are
+    val unfinished = remember(tick, vaultRoot, session) { EvalCatalog.journal(vaultRoot)?.all().orEmpty().filter { e -> e.file != session?.journalFile } }
+    var confirmDropJournal by remember { mutableStateOf(false) }
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan): List<Step> {
@@ -533,6 +536,14 @@ fun EvalsScreen(app: AppContext) {
         )
     }
     fun runOne(name: String, caseId: String? = null, level: String? = null) = prepare(listOf(name), caseId, level)
+    /** Gets an unfinished run ready to go on: the cases it finished are kept, the ones that could not run and the ones never reached are asked. */
+    fun continueRun(e: com.arcana.brain.core.eval.EvalJournal.Entry) {
+        val loaded = runCatching { EvalCatalog.load(e.head.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
+        val kept = e.results.filter { r -> !r.error && loaded.cases.any { it.id == r.id } }
+        val model = e.head.model.takeIf { it != "none" }
+        plan = RunPlan(listOf(e.head.suite), null, null, listOfNotNull(model), e.head.thinking, false)
+        session = EvalSession(app, loaded, null, vaultRoot, save = true, modelOverride = model, thinkingOverride = e.head.thinking, resume = kept, resumeFile = e.file)
+    }
     /** After a run: the next step of the sequence, ready (not started), or the end of it. */
     fun afterRun(saved: String?) {
         val p = plan; val steps = p?.let { stepsOf(it) }.orEmpty()
@@ -548,7 +559,7 @@ fun EvalsScreen(app: AppContext) {
     val phaseNow = session?.phase
     LaunchedEffect(session, phaseNow) {
         val s = session; val p = plan
-        if (s != null && p != null && p.auto && phaseNow == EvalSession.Phase.Done && p.at < stepsOf(p).size - 1) {
+        if (s != null && p != null && p.auto && phaseNow == EvalSession.Phase.Done && s.stoppedEarly == null && p.at < stepsOf(p).size - 1) {
             delay(2000)
             if (session === s) {
                 val ok = s.saveRun(); tick++
@@ -677,7 +688,7 @@ fun EvalsScreen(app: AppContext) {
                 EvalSession.Phase.Done -> when {
                     confirmDiscard -> {
                         confirmDiscard = false
-                        if (key.char == 'y') { tick++; navigator.showToast("Discarded: this run was not saved." + if (plan?.let { stepsOf(it).size - it.at > 1 } == true) " The rest of the sequence was dropped." else ""); session = null; plan = null }
+                        if (key.char == 'y') { s.discard(); tick++; navigator.showToast("Discarded: this run was not saved." + if (plan?.let { stepsOf(it).size - it.at > 1 } == true) " The rest of the sequence was dropped." else ""); session = null; plan = null }
                         true
                     }
                     key == Key.Enter || key.char == 's' -> {
@@ -686,10 +697,13 @@ fun EvalsScreen(app: AppContext) {
                         afterRun(if (ok) "Saved: it is on Compare and History now." else if (!s.save) "A single case is not saved as a run." else "Nothing was saved (no vault is chosen).")
                         true
                     }
-                    key.char == 'd' -> { confirmDiscard = s.save; if (!s.save) { tick++; session = null; plan = null }; true }
+                    key.char == 'd' -> { confirmDiscard = s.save; if (!s.save) { s.discard(); tick++; session = null; plan = null }; true }
                     else -> false
                 }
-                else -> if (key == Key.Escape || key == Key.Enter) { tick++; session = null; plan = null; true } else false
+                else -> if (key == Key.Escape || key == Key.Enter) {
+                    if (s.journalFile != null && s.results.any { !it.error }) navigator.showToast("The ${s.results.count { !it.error }} finished cases are kept: the Run page offers to continue this run (u) or save it as it is (U).")
+                    tick++; session = null; plan = null; true
+                } else false
             }
             current == EvalsPage.Run && casesInfo != null -> {
                 val row = casePicker.selected(casesInfo.cases) { it.id }
@@ -701,6 +715,15 @@ fun EvalsScreen(app: AppContext) {
                     else -> false
                 }
             }
+            current == EvalsPage.Run && confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
+            current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'u' -> { continueRun(unfinished.first()); true }
+            current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'U' -> {
+                val e = unfinished.first(); val j = EvalCatalog.journal(vaultRoot)
+                if (e.results.isEmpty()) navigator.showToast("Nothing finished in that run: there is nothing to save.", true)
+                else { EvalCatalog.store(vaultRoot)?.save(j!!.asRun(e)); j!!.delete(e.file); tick++; navigator.showToast("Saved as it is: ${e.results.size} cases of ${e.head.suite} (marked * as a part of the suite).") }
+                true
+            }
+            current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'X' -> { confirmDropJournal = true; true }
             current == EvalsPage.Run && listKey(key) -> true
             current == EvalsPage.Results && runsNewest.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
             current == EvalsPage.Results && runsNewest.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
@@ -772,6 +795,17 @@ fun EvalsScreen(app: AppContext) {
         TabBar(pages.map { it.title }, page)
         VGap()
         if (current == EvalsPage.Run) {
+            if (casesInfo == null && unfinished.isNotEmpty()) {
+                Panel("Not saved yet · u continues the first · U saves it as it is · X throws it away") {
+                    unfinished.take(3).forEachIndexed { i, e ->
+                        val total = infos.firstOrNull { it.name == e.head.suite }?.cases?.size ?: 0
+                        val ok = e.results.count { !it.error }
+                        Label("${if (i == 0) "▶" else " "} ${e.head.suite} · ${modelLabel(e.head.model)}${e.head.thinking?.let { " · reasoning $it" } ?: ""} · started ${e.head.at.replace('T', ' ')} · $ok of $total cases finished" + (e.results.count { it.error }.let { if (it > 0) " · $it could not run (asked again)" else "" }), color = if (i == 0) Palette.Cta else Palette.Muted)
+                    }
+                    if (unfinished.size > 3) Label("  and ${unfinished.size - 3} more (the keys act on the first)", color = Palette.Dim)
+                    if (confirmDropJournal) Label("Throw the first one away for good?  y yes · any other key no", color = Palette.Orange)
+                }
+            }
             if (casesInfo == null) {
                 Panel("Suites · pick one, Enter gets it ready (nothing starts yet)") {
                     Picker(
