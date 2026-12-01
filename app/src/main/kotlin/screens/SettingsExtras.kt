@@ -231,7 +231,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     @Suppress("UNUSED_VARIABLE") val redraw = tick
     val name = session.suite.name + (if (session.suite.cases.size == 1 && session.cases.size == 1) " › ${session.cases.first().id}" else "")
     val phase = session.phase
-    ScreenHeader("$crumb › $name", when (phase) {
+    val whole = session.stepPlan
+    ScreenHeader(if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole sequence (${whole.size} runs, ${session.casesAll} cases) › run ${session.finished.size + 1}: $name", when (phase) {
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size} · ${clock(System.currentTimeMillis() - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
@@ -241,7 +242,18 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     })
     VGap()
     if (phase == EvalSession.Phase.Ready) {
-        Panel("Ready to run") {
+        if (whole.isNotEmpty()) Panel("The whole sequence · ${whole.size} runs · ${session.casesAll} cases · one after another") {
+            val room = (LocalContentHeight.current - 30).coerceIn(3, 16)
+            val at = session.finished.size
+            val first = if (whole.size > room) (at - room / 2).coerceIn(0, whole.size - room) else 0
+            whole.drop(first).take(room).forEachIndexed { k, st ->
+                val i = first + k
+                Label("  ${if (i < at) "✓" else if (i == at) "▶" else "○"} ${i + 1}. ${st.label}  ·  ${st.total} cases", color = if (i == at) Palette.Cta else if (i < at) Palette.Green else Palette.Muted)
+            }
+            if (whole.size > room) Label("  … ${whole.size - room} more runs", color = Palette.Dim)
+            Label("Only the first run is shown below; the others start by themselves once the one before is saved (c cancels the whole sequence).", color = Palette.Dim, wrap = true)
+        }
+        Panel(if (whole.isEmpty()) "Ready to run" else "Run ${session.finished.size + 1} of ${whole.size} · ready") {
             session.sequence?.let { Fact("Sequence", it, Palette.Cta) }
             Fact("Suite", name + (if (session.save) "" else "  (a part of a suite: the result is not saved as a run)"))
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
@@ -257,8 +269,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             VGap()
             Label("Nothing has started. Enter starts the run; you will see every step and can pause it, skip a case, stop after the case, or cancel. " + (if (crumb == "Evals") "You can visit other screens while it runs; the Evals tab shows its progress." else "Leaving this page cancels it."), color = Palette.Text, wrap = true)
         }
-        Panel("What will be asked") {
-            val askRows = (LocalContentHeight.current - 22).coerceIn(6, 40)
+        Panel(if (whole.isEmpty()) "What will be asked" else "What run ${session.finished.size + 1} will ask") {
+            val askRows = (LocalContentHeight.current - 22 - (if (whole.isEmpty()) 0 else whole.size.coerceAtMost((LocalContentHeight.current - 30).coerceIn(3, 16)) + 4)).coerceIn(3, 40)
             session.cases.take(askRows).forEachIndexed { i, c -> Label("${(i + 1).toString().padStart(2)}. ${c.id}  ${c.prompt.replace(Regex("\\s+"), " ")}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
             if (session.cases.size > askRows) Label("    … and ${session.cases.size - askRows} more", color = Palette.Dim)
         }

@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **The Ready screen of a sequence shows the whole sequence (1 December 2026):** choosing *all suites* no longer looks like a single suite: a panel lists every run (`1. basic · 8 cases` …) with the total, the title says `the whole sequence (8 runs, 91 cases) › run 1: basic`, and the rest is marked as the first run only.
 - **The end of a sequence is announced (1 December 2026):** when the last run of a sequence is saved, a message says the whole sequence is finished and the Evals screen opens on Compare.
 - **A chart of the whole sequence (1 December 2026):** under the progress bars, every run of the sequence is a horizontal bar (green passed, red failed, grey still to come) with its count, finished runs first, the run under way live, then the waiting ones; above them the totals so far (passed, failed, pass rate). Many runs: a window follows the one under way.
 - **Progress of the whole sequence (1 December 2026):** when several runs go one after another, the Progress panel shows a second bar for all of them (`112 of 340 cases in the whole sequence`), besides the bar of the run under way.
