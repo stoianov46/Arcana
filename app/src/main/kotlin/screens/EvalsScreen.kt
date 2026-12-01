@@ -37,7 +37,10 @@ import com.jakewharton.mosaic.ui.Row
 private class RunPlan(val suite: String, val caseId: String?, val level: String?, val queue: List<String>, val thinking: String?)
 
 /** The run setup popup: the installed models (Space ticks, each ticked one is run in turn) and the reasoning (`t` changes it). */
-private class SetupDialog(val models: List<String>, val ticked: SnapshotStateList<String>, val picker: PickerState, var thinking: Int)
+private class SetupDialog(val models: List<String>, val ticked: SnapshotStateList<String>, val picker: PickerState, thinking: Int) {
+    /** The index in [EvalSetup.THINKING]; state, so the screen redraws when `t` changes it. */
+    var thinking by mutableIntStateOf(thinking)
+}
 
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
@@ -439,7 +442,7 @@ fun EvalsScreen(app: AppContext) {
     })
     when {
         ses != null -> when (ses.phase) {
-            EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t  reasoning", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
+            EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t T  reasoning next / back", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "Esc  cancel")
             EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "Esc  cancel")
             EvalSession.Phase.Done -> Hints(if (ses.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
@@ -466,6 +469,7 @@ fun EvalsScreen(app: AppContext) {
             d != null -> when {
                 key.char == ' ' && !d.picker.filtering -> { d.picker.selected(d.models) { it }?.let { m -> if (m in d.ticked) d.ticked.remove(m) else d.ticked.add(m) }; true }
                 key.char == 't' && !d.picker.filtering -> { d.thinking = (d.thinking + 1) % EvalSetup.THINKING.size; true }
+                key.char == 'T' && !d.picker.filtering -> { d.thinking = (d.thinking - 1).mod(EvalSetup.THINKING.size); true }
                 d.picker.handle(key, d.models) { it } -> true
                 key == Key.Enter -> {
                     val chosen = d.models.filter { it in d.ticked }.ifEmpty { listOfNotNull(d.picker.selected(d.models) { it }) }
@@ -533,9 +537,8 @@ fun EvalsScreen(app: AppContext) {
             Panel("Models · Space ticks; each ticked model is run in turn, one after the other") {
                 Picker(dlg.models, dlg.picker, label = { (if (it in dlg.ticked) "[x] " else "[ ] ") + it }, rows = dlg.models.size.coerceIn(3, bodyRows(extra = 14)), meta = { if (it == app.config.model) "current chat model" else "" })
             }
-            Panel("Reasoning · t changes it") {
-                val choice = EvalSetup.THINKING[dlg.thinking]
-                Label("  ${if (choice.isEmpty()) "same as the Chat (${app.config.thinking.ifBlank { "default" }})" else choice}", color = Palette.Text)
+            Panel("Reasoning · t next, T back") {
+                Label("  " + EvalSetup.THINKING.withIndex().joinToString("   ") { (i, v) -> (if (i == dlg.thinking) "◉ " else "○ ") + (if (v.isEmpty()) "as Chat (${app.config.thinking.ifBlank { "default" }})" else v) }, color = Palette.Text, wrap = true)
                 Label("Reasoning changes what a model does, so the run keeps it and the screens show it. A level a model does not list (low, medium, high) is not sent: the model decides. Sampling and context come from Settings → Ollama.", color = Palette.Dim, wrap = true)
                 Label("${dlg.ticked.size} model${if (dlg.ticked.size == 1) "" else "s"} ticked. Enter uses them; each run still starts only when you press Enter on its Ready screen.", color = Palette.Muted, wrap = true)
             }
