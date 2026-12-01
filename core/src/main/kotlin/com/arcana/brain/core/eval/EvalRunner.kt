@@ -36,13 +36,13 @@ data class RecordedCall(val name: String, val arguments: String, val result: Str
 
 /** What the model spent on one case, summed over its runs and rounds. */
 class Spend {
-    val tokens = java.util.concurrent.atomic.AtomicLong(); val genTokens = java.util.concurrent.atomic.AtomicLong(); val genMillis = java.util.concurrent.atomic.AtomicLong()
+    val tokens = java.util.concurrent.atomic.AtomicLong(); val genTokens = java.util.concurrent.atomic.AtomicLong(); val genMillis = java.util.concurrent.atomic.AtomicLong(); val judgeMillis = java.util.concurrent.atomic.AtomicLong()
     fun add(r: EvalReply) { tokens.addAndGet(r.tokens); genTokens.addAndGet(r.genTokens); genMillis.addAndGet(r.genMillis) }
 }
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked or in an older run). */ val judgeMillis: Long = 0)
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -178,10 +178,10 @@ object EvalRunner {
             outcomes += outcome
             if (watch?.control?.skipCase != true) watch?.listener?.runFinished(case, n, runs, outcome.first.first, outcome.first.second)
         }
-        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get())
+        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get())
         val passes = outcomes.count { it.first.first }
         val detail = outcomes.firstOrNull { !it.first.first }?.first?.second ?: outcomes.first().first.second
-        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get())
+        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get())
     }
 
     private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList(), watch: EvalWatch? = null, spent: Spend = Spend()): Pair<Pair<Boolean, String>, Double> {
@@ -240,7 +240,8 @@ object EvalRunner {
             val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
             if (case.level != EvalLevel.ANSWER) return checked to (if (checked.first) 1.0 else 0.0)
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here)
-            val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, calls.joinToString("\n") { it.result }, it) } ?: return (false to "an answer case needs a judge model") to 0.0
+            val judgeStart = System.currentTimeMillis()
+            val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, calls.joinToString("\n") { it.result }, it) }.also { spent.judgeMillis.addAndGet(System.currentTimeMillis() - judgeStart) } ?: return (false to "an answer case needs a judge model") to 0.0
             val self = if (judge === model) " (the judge is the model that answered)" else ""
             return ((checked.first && verdict.score >= 1.0) to (listOf(checked.second.takeIf { !checked.first }, verdict.detail).filterNotNull().joinToString("; ") + self)) to verdict.score
         } finally { cleanup(dir); cleanup(backups) }

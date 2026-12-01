@@ -262,6 +262,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     }
     out += blank()
     out += timeBlock("Time by suite (latest runs)", mine.map { Triple(it.suite, it.millis, it.results.count { r -> !r.skipped }) }, 13, 16)
+    mine.sumOf { it.judgeMillis }.takeIf { it > 0 }?.let { j -> if (out.isNotEmpty() && out.last().isEmpty()) { out.removeAt(out.size - 1); out += note("  of which the judge grading answers: ${clock(j)} (${100 * j / mine.sumOf { it.millis }.coerceAtLeast(1)}% of the time)"); out += blank() } }
     // by kind
     val kinds = listOf("retrieval", "tools", "answer").mapNotNull { l -> s.byLevel[l]?.takeIf { it.second > 0 }?.let { l to it } }
     if (kinds.isNotEmpty()) {
@@ -335,7 +336,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val ran = run.results.filter { !it.skipped }
     val rate = if (ran.isEmpty()) 0.0 else ran.count { it.passed }.toDouble() / ran.size
     out += heading("${run.suite} · ${modelLabel(run.model)}")
-    out += note("  ${run.at.replace('T', ' ')} · ${clock(run.millis)} in all")
+    out += note("  ${run.at.replace('T', ' ')} · ${clock(run.millis)} in all" + (if (run.judgeMillis > 0) " · ${clock(run.judgeMillis)} of it the judge grading" else ""))
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(rate, 16) + listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${ran.count { it.passed }}/${ran.size} cases · mean score ${f2(run.score)}${run.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", Palette.Text))
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }

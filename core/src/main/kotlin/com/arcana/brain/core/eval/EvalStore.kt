@@ -18,6 +18,8 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     fun tally(): String = "$passed passed · $failed failed" + (if (skipped > 0) " · $skipped skipped" else "")
     val score: Double get() = if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size
     val millis: Long get() = results.sumOf { it.millis }
+    /** The part of [millis] the judge spent grading (0 in a run saved before this was measured). */
+    val judgeMillis: Long get() = results.sumOf { it.judgeMillis }
 }
 
 /** The runs of [folder] (`<vault>/.arcana/evals/runs`, or any folder): one JSON file per run, and the comparison of two runs. */

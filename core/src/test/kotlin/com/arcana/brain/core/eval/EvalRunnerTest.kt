@@ -528,6 +528,16 @@ class EvalJudgeAndStatsTest {
         assertEquals(0.0, EvalStats.summary(listOf(run.copy(results = run.results.takeLast(1))), "m").tokensPerSecond)
     }
 
+    @Test fun theTimeLeftComesFromTheLastRunAndTheJudgeIsCountedApart() {
+        val expected = mapOf("a" to 10_000L, "b" to 20_000L)
+        // on case a, 4 s in: 6 s of a, 20 s of b and the mean (15 s) for c, which that run did not have
+        assertEquals(41_000L, EvalStats.remainingMillis(expected, listOf("a", "b", "c"), 0, 4_000))
+        assertEquals(0L, EvalStats.remainingMillis(expected, listOf("a"), 0, 99_000))
+        assertEquals(null, EvalStats.remainingMillis(emptyMap(), listOf("a"), 0, 0))
+        val run = EvalRun("answers", "m", "2026-12-01T00-00-00", listOf(CaseResult("a", EvalLevel.ANSWER, true, 1.0, "", millis = 9000, judgeMillis = 3000), CaseResult("b", EvalLevel.ANSWER, true, 1.0, "", millis = 1000)))
+        assertEquals(3000L, run.judgeMillis)
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

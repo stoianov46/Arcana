@@ -10,6 +10,7 @@ import com.arcana.brain.core.OllamaClient
 import com.arcana.brain.core.eval.CaseResult
 import com.arcana.brain.core.eval.EvalCancelled
 import com.arcana.brain.core.eval.EvalCase
+import com.arcana.brain.core.eval.EvalStats
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalControl
 import com.arcana.brain.core.eval.EvalLevel
@@ -69,6 +70,21 @@ class EvalSession(
         val s = r.millis / 1000
         "the last saved run (${if (r.results.size == suite.cases.size) "all ${r.results.size} cases" else "${r.results.size} cases"}, ${r.model}) took ${s / 60}:${"%02d".format(s % 60)}"
     }
+
+    /** The time of each case in the last saved run of this suite by this model, to say how long the rest should take. */
+    private val expected: Map<String, Long> = if (!needsModel) emptyMap() else EvalCatalog.store(vaultRoot)?.runs(suite.name, model)?.lastOrNull()?.results?.filter { !it.skipped && it.millis > 0 }?.associate { it.id to it.millis }.orEmpty()
+    /** The time the runs after this one in a sequence took last time (`model › suite` from the store); the second is how many of them have no earlier run. */
+    val upNextEstimate: Pair<Long, Int> by lazy {
+        var total = 0L; var unknown = 0
+        upNext.forEach { label ->
+            val model = label.substringBefore(" › ").trim(); val suite = label.substringAfter(" › ").trim()
+            val ms = EvalCatalog.store(vaultRoot)?.runs(suite, model)?.lastOrNull()?.millis ?: 0L
+            if (ms > 0) total += ms else unknown++
+        }
+        total to unknown
+    }
+    /** How long this run still needs, by the last run of the same model (null when there is none, or the run has not started). */
+    fun remainingMillis(now: Long = System.currentTimeMillis()): Long? = if (phase != Phase.Running && phase != Phase.Paused) null else EvalStats.remainingMillis(expected, cases.map { it.id }, caseIndex, now - caseStartedAt)
 
     var phase by mutableStateOf(Phase.Ready); private set
     var current by mutableStateOf<EvalCase?>(null); private set

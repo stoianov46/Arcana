@@ -24,6 +24,16 @@ object EvalStats {
         Cell(r.suite, r.model, r.results.count { it.passed }, r.results.count { !it.skipped }, r.results.count { it.skipped }, suiteSizes[r.suite] ?: r.results.size, r.score, r.millis, r.at)
     }
 
+    /**
+     * How long the rest of a run should take, from the last saved run of the same suite and model: [expected] is the time of each case by id there.
+     * The case now running counts what is left of its usual time; a case that run did not have counts the mean of those it did. Null when nothing is known.
+     */
+    fun remainingMillis(expected: Map<String, Long>, caseIds: List<String>, caseIndex: Int, elapsedInCase: Long): Long? {
+        if (expected.isEmpty()) return null
+        val mean = expected.values.sum() / expected.size
+        return caseIds.drop(caseIndex).mapIndexed { i, id -> val e = expected[id] ?: mean; if (i == 0) (e - elapsedInCase).coerceAtLeast(0) else e }.sum()
+    }
+
     /** A model over the latest run of every suite it has run: cases, passes, mean score, time and the split by level and by kind of failure. */
     class ModelSummary(
         val model: String, val suites: Int, val cases: Int, val passed: Int, val score: Double, val millis: Long,

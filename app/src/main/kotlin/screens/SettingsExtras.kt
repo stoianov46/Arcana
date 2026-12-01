@@ -328,6 +328,10 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     val done = session.results.size
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
+    val eta: String? = session.remainingMillis()?.let { left ->
+        val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
+        "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model"
+    }
     @Composable fun progressPart(h: Int? = null, askH: Int? = null) {
     Panel("Progress", if (h != null) Modifier.height(h) else Modifier) {
         session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
@@ -337,6 +341,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
         }
         if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
+        if (session.running) eta?.let { Label(it, color = Palette.Cta, wrap = true) }
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
     }
     if (session.running) {
@@ -382,7 +387,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         val total = LocalContentWidth.current
         // both columns end on the same line: the window height less the header, the left column is the progress and the question at their own height and the tree takes the rest
         val tot = (LocalContentHeight.current - 4 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
-        val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0)
+        val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0) + (if (session.running && eta != null) (if (session.upNext.isNotEmpty()) 2 else 1) else 0)
         val askH = if (session.running) 6 else 0
         val treeH = (tot - progH - askH).coerceAtLeast(8)
         Row {
