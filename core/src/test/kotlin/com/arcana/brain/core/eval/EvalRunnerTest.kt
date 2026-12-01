@@ -366,6 +366,34 @@ class EvalControlTest {
     private fun call(name: String, vararg args: Pair<String, String>) = ToolCall(ToolFunction(name, buildJsonObject { args.forEach { (k, v) -> put(k, v) } }))
     private val reads = EvalModel { messages, _ -> if (messages.none { it.role == "tool" }) EvalReply("", listOf(call("read_note", "path" to "Inbox"))) else EvalReply("It says: Call the dentist.") }
 
+    @Test fun cancellingClosesTheStreamSoOllamaStopsGenerating() {
+        // a fake Ollama that streams a reply slowly; when the client goes away its next write fails, which is what makes the real Ollama stop
+        val closedAt = java.util.concurrent.atomic.AtomicLong(0)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/api/chat") { ex ->
+                ex.responseHeaders.add("Content-Type", "application/x-ndjson"); ex.sendResponseHeaders(200, 0)
+                try { repeat(200) { ex.responseBody.write("{\"message\":{\"role\":\"assistant\",\"content\":\"word \"},\"done\":false}\n".toByteArray()); ex.responseBody.flush(); Thread.sleep(100) } }
+                catch (e: java.io.IOException) { closedAt.set(System.currentTimeMillis()) }
+                runCatching { ex.close() }
+            }
+            createContext("/") { ex -> ex.sendResponseHeaders(404, -1); ex.close() }
+            executor = java.util.concurrent.Executors.newCachedThreadPool(); start()
+        }
+        try {
+            val model = OllamaEvalModel(com.arcana.brain.core.OllamaClient { com.arcana.brain.core.AppConfig(ollamaUrl = "http://127.0.0.1:${server.address.port}") })
+            val control = EvalControl()
+            val worker = Thread { runCatching { EvalRunner.run(EvalSuite("s", listOf(case("slow"))), model, watch = EvalWatch(control = control)) } }
+            control.thread = worker; worker.start()
+            Thread.sleep(1_000)
+            val cancelledAt = System.currentTimeMillis(); control.cancel()
+            worker.join(5_000)
+            val deadline = System.currentTimeMillis() + 5_000
+            while (closedAt.get() == 0L && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertTrue(closedAt.get() != 0L, "the stream to the server was never closed: it would keep generating")
+            assertTrue(closedAt.get() - cancelledAt < 3_000, "closed ${closedAt.get() - cancelledAt} ms after the cancel")
+        } finally { server.stop(0) }
+    }
+
     @Test fun aListenerSeesEveryStep() {
         val events = ArrayList<String>()
         val listener = object : EvalListener {
