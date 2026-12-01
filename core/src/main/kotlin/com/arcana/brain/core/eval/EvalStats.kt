@@ -21,6 +21,9 @@ object EvalStats {
     fun changedSuites(runs: List<EvalRun>): Set<String> =
         latest(runs).values.filter { it.suiteHash.isNotBlank() }.groupBy { it.suite }.filterValues { rs -> rs.map { it.suiteHash }.distinct().size > 1 }.keys
 
+    /** Suites that use servers on the internet (`mcp-open`): shown, but not in a model's totals. */
+    val ONLINE_SUITES = setOf("mcp-open")
+
     fun latest(runs: List<EvalRun>): Map<Pair<String, String>, EvalRun> = runs.sortedBy { it.at }.associateBy { it.suite to it.model }
 
     /** The models that have runs, the best first (by the share of cases passed in their latest runs); search-only runs are not a model. */
@@ -64,7 +67,8 @@ object EvalStats {
     }
 
     fun summary(runs: List<EvalRun>, model: String): ModelSummary {
-        val mine = latest(runs).filterKeys { it.second == model }.values
+        // a suite whose cases depend on services on the internet is left out of the totals: its score moves with the network, not the model
+        val mine = latest(runs).filterKeys { it.second == model && it.first !in ONLINE_SUITES }.values
         val results = mine.flatMap { it.results }.filter { !it.skipped }
         return ModelSummary(
             model, mine.size, results.size, results.count { it.passed }, if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size, mine.sumOf { it.millis },

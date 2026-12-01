@@ -6,9 +6,12 @@ enum class Actor { Worker, Oracul }
 /** The settings that decide whether a call asks: the tool mode and the *without asking* switches of Settings → Tools. */
 data class ApprovalSettings(val mode: String = "ask", val autoRead: Boolean = true, val autoShell: Boolean = false, val autoSearch: Boolean = false, val outsideAllowed: Set<String> = emptySet()) {
     companion object {
-        /** [outsideAllowed]: the outside tools (by the name the model sees) the user listed as running without asking, in each MCP server's allow list. */
-        fun of(config: AppConfig) = ApprovalSettings(config.toolMode, config.toolAutoRead, config.toolAutoShell, config.toolAutoSearch,
-            config.mcpServers.flatMap { s -> s.allow.map { com.arcana.brain.core.mcp.McpTools.specName(s.name, it) } }.toSet())
+        /**
+         * [outsideAllowed]: the outside tools (by the name the model sees) the user listed as running without asking, in each MCP server's allow list; a server whose tools changed since
+         * they were first seen ([changed], see `McpPins`) has none until the user accepts them.
+         */
+        fun of(config: AppConfig, changed: Set<String> = com.arcana.brain.core.mcp.McpRegistry.shared.changedServers()) = ApprovalSettings(config.toolMode, config.toolAutoRead, config.toolAutoShell, config.toolAutoSearch,
+            config.mcpServers.filter { it.name !in changed }.flatMap { s -> s.allow.map { com.arcana.brain.core.mcp.McpTools.specName(s.name, it) } }.toSet())
     }
 }
 

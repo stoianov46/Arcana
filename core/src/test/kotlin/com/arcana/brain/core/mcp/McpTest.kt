@@ -167,6 +167,26 @@ class McpTest {
         assertTrue(registry.tools(bad).isEmpty())
     }
 
+    @Test fun aServerWhoseToolsChangedGetsNoAllowedToolUntilAccepted() {
+        val pinsFile = Files.createTempFile("pins", ".json")
+        Files.writeString(pinsFile, """{"fake": "something else"}""")
+        val registry = McpRegistry(null, 15_000, 15_000, pins = McpPins(pinsFile)).also { open += AutoCloseable { it.stopAll() } }
+        val c = listOf(config(allow = listOf("echo")))
+        val cfg = com.arcana.brain.core.AppConfig(mcpServers = c)
+        val echo = registry.tools(c).first { it.name.endsWith("__echo") }
+        assertTrue(registry.status(c).single().changed); assertEquals(setOf("fake"), registry.changedServers())
+        assertTrue(ApprovalPolicy.mustAsk(echo, Actor.Worker, ApprovalSettings.of(cfg, registry.changedServers())), "changed: the allow list does not count")
+        registry.trust("fake")
+        assertFalse(registry.status(c).single().changed)
+        assertFalse(ApprovalPolicy.mustAsk(echo, Actor.Worker, ApprovalSettings.of(cfg, registry.changedServers())), "accepted: echo runs without asking again")
+        assertTrue(McpPins(pinsFile).check("fake", registry.status(c).single().listed))
+    }
+
+    @Test fun aStartedServerGetsOnlyWhatAProgramNeedsFromTheEnvironment() {
+        assertTrue(McpEnv.passes("PATH") && McpEnv.passes("LC_ALL") && McpEnv.passes("XDG_CONFIG_HOME") && McpEnv.passes("HTTPS_PROXY"))
+        assertFalse(McpEnv.passes("OPENAI_API_KEY") || McpEnv.passes("GITHUB_TOKEN") || McpEnv.passes("AWS_SECRET_ACCESS_KEY"))
+    }
+
     @Test fun silentServersStartTogether_soTheWaitIsTheSlowestNotTheSum() {
         val registry = McpRegistry(null, 2_000, 2_000).also { open += AutoCloseable { it.stopAll() } }
         val three = listOf(config("silent", "s1"), config("silent", "s2"), config("silent", "s3"))

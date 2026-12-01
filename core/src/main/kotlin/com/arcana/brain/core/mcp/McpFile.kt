@@ -18,7 +18,7 @@ import kotlinx.serialization.json.put
 /**
  * The MCP servers as a file in the format other tools use (`.mcp.json`, Claude Desktop): `{"mcpServers": {"name": {"command": …, "args": […], "env": {…}}}}`, or `{"url": …, "headers": {…}}`
  * for a server reached over HTTP. It is Arcana's one place for the servers (`mcp.json` beside `config.json`): the Settings page reads and writes it, and the user can edit it by hand.
- * Arcana's own extras sit in the same entries, where other tools ignore them: `"enabled": false` (also read: `"disabled": true`), `"allow": [tools that run without asking]`, `"off": [tools not offered]`.
+ * Arcana's own extras sit in the same entries, where other tools ignore them: `"enabled": false` (also read: `"disabled": true`), `"allow": [tools that run without asking]`, `"off": [tools not offered]`, `"timeout": seconds one tool call may take`.
  */
 object McpFile {
     private val json = Json { prettyPrint = true; prettyPrintIndent = "  " }
@@ -36,6 +36,7 @@ object McpFile {
                     if (!s.enabled) put("enabled", false)
                     if (s.allow.isNotEmpty()) put("allow", buildJsonArray { s.allow.forEach { add(JsonPrimitive(it)) } })
                     if (s.off.isNotEmpty()) put("off", buildJsonArray { s.off.forEach { add(JsonPrimitive(it)) } })
+                    if (s.timeoutSeconds > 0) put("timeout", s.timeoutSeconds)
                 })
             }
         })
@@ -61,6 +62,7 @@ object McpFile {
             McpServerConfig(
                 name, command = if (url.isNotBlank()) "" else command, args = list(e["args"], "$name args"), url = url, transport = transport, headers = map(e["headers"], "$name headers"), env = map(e["env"], "$name env"),
                 enabled = (e["enabled"] as? JsonPrimitive)?.booleanOrNull ?: !disabled, allow = list(e["allow"], "$name allow"), off = list(e["off"], "$name off"),
+                timeoutSeconds = (e["timeout"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.coerceIn(0, 3600) ?: 0,
             )
         }
     }

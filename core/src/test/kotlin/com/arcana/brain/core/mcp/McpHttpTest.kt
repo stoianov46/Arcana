@@ -34,6 +34,7 @@ class McpHttpTest {
                 // the answer comes in an event stream, after a progress notification that is not it
                 "tools/list" -> json("event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"tools\":[{\"name\":\"ping\",\"description\":\"d\",\"inputSchema\":{\"type\":\"object\"}}]}}\n\n", "text/event-stream")
                 "tools/call" -> if (((msg["params"] as JsonObject)["name"] as JsonPrimitive).content == "bad") { ex.sendResponseHeaders(500, -1); ex.close() }
+                    else if (((msg["params"] as JsonObject)["name"] as JsonPrimitive).content == "forget") { ex.sendResponseHeaders(404, -1); ex.close() }
                     else json("""{"jsonrpc":"2.0","id":$id,"result":{"content":[{"type":"text","text":"pong"}]}}""")
                 else -> json("""{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"no $method"}}""")
             }
@@ -43,6 +44,13 @@ class McpHttpTest {
     private val url get() = "http://127.0.0.1:${server.address.port}/mcp"
 
     @AfterTest fun stop() { server.stop(0) }
+
+    @Test fun aServerThatForgotTheSessionIsConnectedAgainOnTheNextUse() {
+        val c = McpClient(McpServerConfig("web", url = url), null, 5_000, 5_000)
+        c.start(); assertTrue(c.alive)
+        assertFailsWith<McpException> { c.callTool("forget", JsonObject(emptyMap())) }
+        assertFalse(c.alive, "a 404 on the session: no longer alive, so the registry starts it again")
+    }
 
     @Test fun talksToAServerOverHttp_withTheSessionAndTheKey() {
         val c = McpClient(McpServerConfig("web", url = url, headers = mapOf("Authorization" to "Bearer k1")), null, 5_000, 5_000)

@@ -76,6 +76,10 @@ Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-mod
 - The older HTTP+SSE transport (`"type": "sse"`) was added on 2026-12-01 (`SseTransport`): Claude Code's `.mcp.json` uses it for local servers such as Figma. The servers can be edited in an editor inside Arcana (Ink 0.6.0 `CodeEditor`).
 - Context cost is visible and controllable (added 2026-11-30): tokens per tool and per server are shown, a server that is off is stopped, and a master switch (`mcpEnabled`, `/mcp off`) turns all MCP tools off without losing the servers' settings.
 
+## Hardening (2026-12-01)
+
+Reconnect after a network failure or a lost HTTP session; tools pinned on first use (`McpPins`), a changed list asks for every tool until accepted; servers started in parallel with backoff; a filtered environment for started servers; cancel notice on time-out, `tools/list_changed`, text resources, the negotiated protocol version, a per-server `timeout`, log rotation. See docs/tools-and-agent.md.
+
 ## Risks
 
 - **Security** is the main one: a server runs as the user. Mitigation: nothing is started that the user did not add, every call asks by default, results are marked untrusted, and the dialog shows the real command line of the server. Arcana does not sandbox servers; the page says so.

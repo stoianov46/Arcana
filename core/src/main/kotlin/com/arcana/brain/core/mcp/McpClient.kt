@@ -49,6 +49,8 @@ data class McpServerConfig(
     val allow: List<String> = emptyList(),
     /** Tools switched off: not offered to the model at all (a long list hurts small models). */
     val off: List<String> = emptyList(),
+    /** How long one tool call may take, in seconds (0 = the default, 60): a slow server (a crawler, a long search) can be given more. */
+    val timeoutSeconds: Int = 0,
 ) {
     /** The server is reached with the older HTTP+SSE transport. */
     val sse: Boolean get() = remote && (transport.equals("sse", ignoreCase = true) || (transport.isBlank() && runCatching { java.net.URI(url).path.trimEnd('/').endsWith("/sse") }.getOrDefault(false)))
@@ -77,9 +79,37 @@ internal interface McpTransport : AutoCloseable {
     fun open()
     fun request(method: String, params: JsonObject, millis: Long): JsonElement
     fun notify(method: String)
+    /** The server said its list of tools changed (`notifications/tools/list_changed`): it is listed again before the next use. */
+    val toolsChanged: Boolean get() = false
+    fun clearToolsChanged() {}
+    /** The protocol version the server answered with, used on every later HTTP request. */
+    var protocol: String
 }
 
 private val rpc = Json { ignoreUnknownKeys = true }
+
+/** The notice that tells a server to stop working on request [id]. */
+internal fun cancelled(id: Long, reason: String): JsonObject = buildJsonObject {
+    put("jsonrpc", "2.0"); put("method", "notifications/cancelled"); putJsonObject("params") { put("requestId", id); put("reason", reason) }
+}
+
+/** What a started server is given of Arcana's environment, and its log kept small. */
+internal object McpEnv {
+    private val KEEP = setOf(
+        "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TERM", "TMPDIR", "TMP", "TEMP", "TZ",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
+        "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "JAVA_HOME", "NVM_DIR", "NVM_BIN", "PYENV_ROOT", "VIRTUAL_ENV", "CONDA_PREFIX",
+        "SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "PROGRAMFILES", "ProgramFiles", "HOMEDRIVE", "HOMEPATH",
+    )
+
+    /** A variable that passes to a started server: the ones a program needs to run, and the language and XDG folders. Keys and tokens do not, unless the server's own `env` names them. */
+    fun passes(name: String): Boolean = name in KEEP || name.startsWith("LC_") || name.startsWith("XDG_")
+
+    /** A log over 1 MB is moved to `<name>.1` (the one before is dropped), so a chatty server does not fill the disk. */
+    fun rotate(log: Path) {
+        runCatching { if (Files.isRegularFile(log) && Files.size(log) > 1_000_000) Files.move(log, log.resolveSibling(log.fileName.toString() + ".1"), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+    }
+}
 
 /** The JSON-RPC answer for [id] in [message]: its result, or the error it carries as an [McpException]; null when [message] is about another request. */
 internal fun answerTo(id: Long, message: JsonObject): JsonElement? {
@@ -102,6 +132,9 @@ class McpClient(val config: McpServerConfig, private val logFile: Path? = null, 
 
     val alive: Boolean get() = transport.alive
 
+    /** The server announced that its tools changed since they were listed. */
+    val toolsChanged: Boolean get() = transport.toolsChanged
+
     /** Starts the program (or connects) and does the handshake; throws [McpException] when it cannot or the server does not answer in time. */
     fun start() {
         transport.open()
@@ -111,6 +144,7 @@ class McpClient(val config: McpServerConfig, private val logFile: Path? = null, 
                 putJsonObject("capabilities") {}
                 putJsonObject("clientInfo") { put("name", "arcana"); put("version", "1") }
             }, startMillis)
+            ((init as? JsonObject)?.get("protocolVersion") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { transport.protocol = it }
             val info = (init as? JsonObject)?.get("serverInfo") as? JsonObject
             serverInfo = listOfNotNull((info?.get("name") as? JsonPrimitive)?.contentOrNull, (info?.get("version") as? JsonPrimitive)?.contentOrNull).joinToString(" ")
             transport.notify("notifications/initialized")
@@ -119,6 +153,7 @@ class McpClient(val config: McpServerConfig, private val logFile: Path? = null, 
 
     /** Every tool the server lists (following its pages). */
     fun listTools(): List<McpTool> {
+        transport.clearToolsChanged()
         val out = ArrayList<McpTool>()
         var cursor: String? = null
         repeat(MAX_PAGES) {
@@ -144,6 +179,9 @@ class McpClient(val config: McpServerConfig, private val logFile: Path? = null, 
             val o = c as? JsonObject
             when (val type = (o?.get("type") as? JsonPrimitive)?.contentOrNull) {
                 "text" -> (o["text"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                // an embedded resource that is text is passed on (its address first); a binary one is named like other content
+                "resource" -> ((o["resource"] as? JsonObject)?.let { r -> (r["text"] as? JsonPrimitive)?.contentOrNull?.let { t -> listOfNotNull((r["uri"] as? JsonPrimitive)?.contentOrNull?.let { "[$it]" }, t).joinToString("\n") } }) ?: "[resource content left out: Arcana passes on text only]"
+                "resource_link" -> "[link: ${(o["uri"] as? JsonPrimitive)?.contentOrNull.orEmpty()}${(o["name"] as? JsonPrimitive)?.contentOrNull?.let { " ($it)" }.orEmpty()}]"
                 null -> ""
                 else -> "[$type content left out: Arcana passes on text only]"
             }
@@ -164,6 +202,10 @@ class McpClient(val config: McpServerConfig, private val logFile: Path? = null, 
 /** A child process that speaks newline-delimited JSON-RPC on stdin and stdout; killed on [close]. */
 internal class StdioTransport(private val config: McpServerConfig, private val logFile: Path?) : McpTransport {
     private val pending = ConcurrentHashMap<Long, CompletableFuture<JsonElement>>()
+    @Volatile private var changed = false
+    override val toolsChanged: Boolean get() = changed
+    override fun clearToolsChanged() { changed = false }
+    override var protocol: String = McpClient.PROTOCOL
     private val ids = AtomicLong(1)
     private var process: Process? = null
     private var writer: BufferedWriter? = null
@@ -172,8 +214,9 @@ internal class StdioTransport(private val config: McpServerConfig, private val l
 
     override fun open() {
         val builder = ProcessBuilder(listOf(config.command) + config.args)
-        builder.environment().putAll(config.env)
-        if (logFile != null) { logFile.toAbsolutePath().parent?.let { runCatching { Files.createDirectories(it) } }; builder.redirectError(ProcessBuilder.Redirect.appendTo(logFile.toFile())) } else builder.redirectError(ProcessBuilder.Redirect.DISCARD)
+        // the server gets what a program needs to run (the path, the home, the language, proxies, certificates) and the variables its settings give, not every key Arcana was started with
+        builder.environment().let { env -> val keep = env.filterKeys { McpEnv.passes(it) }; env.clear(); env.putAll(keep); env.putAll(config.env) }
+        if (logFile != null) { logFile.toAbsolutePath().parent?.let { runCatching { Files.createDirectories(it) } }; McpEnv.rotate(logFile); builder.redirectError(ProcessBuilder.Redirect.appendTo(logFile.toFile())) } else builder.redirectError(ProcessBuilder.Redirect.DISCARD)
         val p = try { builder.start() } catch (e: Exception) { throw McpException("cannot start ${config.command}: ${(e.message ?: "").substringAfterLast(", ").lineSequence().first()}") }
         process = p
         writer = BufferedWriter(OutputStreamWriter(p.outputStream, Charsets.UTF_8))
@@ -189,6 +232,8 @@ internal class StdioTransport(private val config: McpServerConfig, private val l
             send(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params) })
             return future.get(millis, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
+            // the server is told to stop working on it, so a slow tool does not keep running for nothing
+            runCatching { send(cancelled(id, "timed out after ${millis / 1000}s")) }
             throw McpException("no answer to $method in ${millis / 1000}s")
         } catch (e: ExecutionException) {
             throw (e.cause as? McpException) ?: McpException(e.cause?.message ?: "failed")
@@ -211,7 +256,8 @@ internal class StdioTransport(private val config: McpServerConfig, private val l
                 val method = (message["method"] as? JsonPrimitive)?.contentOrNull
                 when {
                     method != null && message["id"] != null && message["id"] !is JsonNull -> reply(message["id"]!!, method)
-                    method != null -> Unit // a notification (progress, list changed…)
+                    method == "notifications/tools/list_changed" -> changed = true
+                    method != null -> Unit // a notification (progress, logging…)
                     id != null -> pending[id]?.let { f -> runCatching { answerTo(id, message) }.fold({ f.complete(it ?: JsonNull) }, { f.completeExceptionally(it) }) }
                 }
             }
@@ -244,6 +290,7 @@ internal class StdioTransport(private val config: McpServerConfig, private val l
  */
 internal class HttpTransport(private val config: McpServerConfig) : McpTransport {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    override var protocol: String = McpClient.PROTOCOL
     private val ids = AtomicLong(1)
     private var session: String? = null
     private var opened = false
@@ -258,18 +305,21 @@ internal class HttpTransport(private val config: McpServerConfig) : McpTransport
 
     private fun post(body: JsonObject, millis: Long): HttpResponse<java.io.InputStream> {
         val b = HttpRequest.newBuilder(URI(config.url.trim())).timeout(Duration.ofMillis(millis))
-            .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream").header("MCP-Protocol-Version", McpClient.PROTOCOL)
+            .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream").header("MCP-Protocol-Version", protocol)
         config.headers.forEach { (k, v) -> b.header(k, v) }
         session?.let { b.header("Mcp-Session-Id", it) }
         return try { http.send(b.POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(), HttpResponse.BodyHandlers.ofInputStream()) }
         catch (e: java.net.http.HttpTimeoutException) { throw McpException("no answer in ${millis / 1000}s") }
-        catch (e: Exception) { throw McpException("cannot reach ${config.url}: ${e.message}") }
+        // the server cannot be reached: the connection counts as gone, so the next use connects again (a server that restarted works again without restarting Arcana)
+        catch (e: Exception) { opened = false; throw McpException("cannot reach ${config.url}: ${e.message}") }
     }
 
     override fun request(method: String, params: JsonObject, millis: Long): JsonElement {
         if (!opened) throw McpException("the server is not connected")
         val id = ids.getAndIncrement()
         val response = post(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params) }, millis)
+        // 404 on a session: the server forgot it (it restarted); the client starts over on the next use
+        if (response.statusCode() == 404 && session != null) { response.body().close(); session = null; opened = false; throw McpException("the server ended the session; it is connected again on the next use") }
         response.headers().firstValue("Mcp-Session-Id").ifPresent { session = it }
         if (response.statusCode() !in 200..299) { val text = response.body().use { it.readNBytes(300).toString(Charsets.UTF_8) }; throw McpException("HTTP ${response.statusCode()} from the server${if (text.isBlank()) "" else ": ${text.trim().take(160)}"}") }
         val type = response.headers().firstValue("Content-Type").orElse("")
@@ -310,6 +360,10 @@ internal class HttpTransport(private val config: McpServerConfig) : McpTransport
  */
 internal class SseTransport(private val config: McpServerConfig) : McpTransport {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    @Volatile private var changed = false
+    override val toolsChanged: Boolean get() = changed
+    override fun clearToolsChanged() { changed = false }
+    override var protocol: String = McpClient.PROTOCOL
     private val pending = ConcurrentHashMap<Long, CompletableFuture<JsonElement>>()
     private val ids = AtomicLong(1)
     private val endpoint = CompletableFuture<URI>()
@@ -361,6 +415,7 @@ internal class SseTransport(private val config: McpServerConfig) : McpTransport 
             method != null && message["id"] != null && message["id"] !is JsonNull -> runCatching {
                 post(buildJsonObject { put("jsonrpc", "2.0"); put("id", message["id"]!!); if (method == "ping") putJsonObject("result") {} else putJsonObject("error") { put("code", -32601); put("message", "Method not found: $method") } }, 10_000).body().close()
             }
+            method == "notifications/tools/list_changed" -> changed = true
             method != null -> Unit
             id != null -> pending[id]?.let { f -> runCatching { answerTo(id, message) }.fold({ f.complete(it ?: JsonNull) }, { f.completeExceptionally(it) }) }
         }
@@ -385,7 +440,7 @@ internal class SseTransport(private val config: McpServerConfig) : McpTransport 
             if (response.statusCode() !in 200..299) { val text = response.body().use { it.readNBytes(300).toString(Charsets.UTF_8) }; throw McpException("HTTP ${response.statusCode()} from the server${if (text.isBlank()) "" else ": ${text.trim().take(160)}"}") }
             response.body().close()
             return future.get(millis, TimeUnit.MILLISECONDS)
-        } catch (e: TimeoutException) { throw McpException("no answer to $method in ${millis / 1000}s")
+        } catch (e: TimeoutException) { runCatching { post(cancelled(id, "timed out after ${millis / 1000}s"), 5_000).body().close() }; throw McpException("no answer to $method in ${millis / 1000}s")
         } catch (e: ExecutionException) { throw (e.cause as? McpException) ?: McpException(e.cause?.message ?: "failed")
         } finally { pending.remove(id) }
     }

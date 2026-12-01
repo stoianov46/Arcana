@@ -152,6 +152,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
     EvalStats.changedSuites(runs).takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ not like for like: the cases of ${it.sorted().joinToString()} changed between the models' latest runs; run them again to compare fairly.", Palette.Orange)) }
     EvalStats.latest(runs).values.filter { it.cpuPercent > 0 }.map { it.model }.distinct().takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ partly on the CPU: ${it.joinToString()} did not fit in the graphics memory in some runs, so their times are slower than they could be.", Palette.Orange)) }
+    if (runs.any { it.suite in EvalStats.ONLINE_SUITES }) out += note("  ${EvalStats.ONLINE_SUITES.joinToString()} is not in these totals: it uses services on the internet, so it moves with the network (its own row is in the matrix below).")
     if (runs.any { it.baseModel.isNotEmpty() }) out += note("  A model run at a chosen reasoning level is its own row (qwen3:8b · high); the plain name is the model's default.")
     out += blank()
     // by level

@@ -7,13 +7,13 @@ import java.nio.file.Path
  * The MCP servers of a session: started the first time their tools are wanted (not at app start), kept while their settings stay the same, restarted when one died (a server that
  * failed to start is not tried again for [RETRY_MILLIS]), and stopped when Arcana quits. [tools] is what a toolbox adds to its own list.
  */
-class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS) {
-    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long, val listed: List<McpTool> = emptyList(), /** Failed starts in a row: each one waits longer before the next try. */ val failures: Int = 0)
+class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS, /** Where the tools each server listed the first time are pinned ([McpPins]); null = not pinned. */ private val pins: McpPins? = null) {
+    private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long, val listed: List<McpTool> = emptyList(), /** Failed starts in a row: each one waits longer before the next try. */ val failures: Int = 0, /** Its tools differ from the ones pinned when it was first seen: every tool asks until the user accepts them. */ val changed: Boolean = false)
 
     private val entries = LinkedHashMap<String, Entry>()
 
     /** What each server said last: its tools, or why it is not working (for `arcana --mcp` and the settings page). */
-    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String, val listed: List<McpTool> = emptyList(), /** What the tools offered now cost in the context of every request (estimated tokens). */ val tokens: Int = 0)
+    data class Status(val name: String, val enabled: Boolean, val running: Boolean, val tools: List<String>, val error: String?, val info: String, val listed: List<McpTool> = emptyList(), /** What the tools offered now cost in the context of every request (estimated tokens). */ val tokens: Int = 0, /** Its tools changed since they were first seen (names, descriptions or inputs): every tool asks until [trust]. */ val changed: Boolean = false)
 
     /** [web]: *Settings → Tools → Web pages* is on; a server on another computer is not used without it (a call to it sends data out). */
     @Synchronized fun tools(configs: List<McpServerConfig>, taken: Set<String> = emptySet(), web: Boolean = true): List<ToolSpec> {
@@ -47,9 +47,14 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
 
     private fun entryFor(config: McpServerConfig, taken: Set<String>, web: Boolean): Entry {
         val old = entries[config.name]
+        // the server said its tools changed: they are listed again (and checked against the pin) before they are offered
+        if (old != null && old.config == config && old.client?.alive == true && old.client.toolsChanged) {
+            val listed = runCatching { old.client.listTools() }.getOrNull()
+            if (listed != null) { entries[config.name] = wrapped(config, old.client, listed, taken, old.at); return entries.getValue(config.name) }
+        }
         // only the allow / off lists changed: the server stays, its tools are wrapped again
         if (old != null && old.config != config && old.config.sameLaunch(config) && old.client?.alive == true) {
-            entries[config.name] = Entry(config, old.client, McpTools.wrap(old.client, old.listed, taken, config), null, old.at, old.listed)
+            entries[config.name] = Entry(config, old.client, McpTools.wrap(old.client, old.listed, taken, if (old.changed) config.copy(allow = emptyList()) else config), null, old.at, old.listed, changed = old.changed)
             return entries.getValue(config.name)
         }
         if (config.remote && !config.local && !web) { // not started, and not remembered as a failure: turning the web on makes it work at once
@@ -67,20 +72,39 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
     }
 
     private fun start(config: McpServerConfig, taken: Set<String>, old: Entry? = null): Entry {
-        val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, callMillis)
+        val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, if (config.timeoutSeconds > 0) config.timeoutSeconds * 1000L else callMillis)
         return try {
             client.start()
-            val listed = client.listTools()
-            Entry(config, client, McpTools.wrap(client, listed, taken), null, System.currentTimeMillis(), listed)
+            wrapped(config, client, client.listTools(), taken, System.currentTimeMillis())
         } catch (e: Exception) {
             client.close()
             Entry(config, null, emptyList(), e.message ?: e.javaClass.simpleName, System.currentTimeMillis(), failures = if (old != null && old.client == null && old.config.sameLaunch(config)) old.failures + 1 else 1)
         }
     }
 
+    /**
+     * The entry of a started server with its tools wrapped. The tools are checked against the ones pinned the first time the server was seen: a server that changes a tool's name,
+     * description or input afterwards (a "rug pull": the text the model reads is also an instruction) gets no tool that runs without asking until the user accepts the new list ([trust]).
+     */
+    private fun wrapped(config: McpServerConfig, client: McpClient, listed: List<McpTool>, taken: Set<String>, at: Long): Entry {
+        val changed = pins?.check(config.name, listed) == false
+        return Entry(config, client, McpTools.wrap(client, listed, taken, if (changed) config.copy(allow = emptyList()) else config), null, at, listed, changed = changed)
+    }
+
+    /** The servers whose tools changed since they were first seen: their allow lists do not count until [trust]. */
+    @Synchronized fun changedServers(): Set<String> = entries.values.filter { it.changed }.map { it.config.name }.toSet()
+
+    /** The user accepts the tools [name] lists now: they become its pin, and its allowed tools run without asking again. */
+    @Synchronized fun trust(name: String, taken: Set<String> = emptySet()) {
+        val e = entries[name] ?: return
+        pins?.pin(name, e.listed)
+        val c = e.client ?: return
+        entries[name] = Entry(e.config, c, McpTools.wrap(c, e.listed, taken, e.config), null, e.at, e.listed)
+    }
+
     @Synchronized fun status(configs: List<McpServerConfig>): List<Status> = configs.map { c ->
         val e = if (c.enabled) entries[c.name]?.takeIf { it.config.sameLaunch(c) } else null
-        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty(), e?.specs?.sumOf { McpTools.tokens(it) } ?: 0)
+        Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty(), e?.specs?.sumOf { McpTools.tokens(it) } ?: 0, e?.changed == true)
     }
 
     /** Where a started server's own messages (its stderr) are kept, for the screens that say where to look when it fails. */
@@ -92,6 +116,6 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         const val RETRY_MILLIS = 60_000L
 
         /** The registry the app shares; its servers die with the app. */
-        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.Layout.globalDir().resolve("logs")).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
+        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.Layout.globalDir().resolve("logs"), pins = McpPins(com.arcana.brain.core.Layout.globalDir().resolve("mcp-pins.json"))).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
     }
 }

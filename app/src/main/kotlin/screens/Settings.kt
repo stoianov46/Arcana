@@ -599,10 +599,11 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
         val meta = when {
             !s.enabled -> "off"
             err != null -> "⚠ ${err.take(70)}"
+            st?.changed == true -> "⚠ its tools changed since it was first seen: each one asks until you accept them (T)"
             st?.running == true -> "~${com.arcana.brain.core.UsageStats.compact((st.tokens).toLong())} tokens · ${st.tools.size} of ${st.listed.size} tools · connected${if (st.info.isNotBlank()) " (${st.info})" else ""}"
             else -> "not connected yet (c) · ${s.commandLine.take(50)}"
         }
-        McpRow(s, s.name, meta, st?.error != null && s.enabled)
+        McpRow(s, s.name, meta, (st?.error != null || st?.changed == true) && s.enabled)
     } + McpRow(null, "Add a server…", "name command arguments…   or   name https://address")
 }
 
@@ -955,7 +956,7 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EditList -> Hints("↑↓  move", "Enter / Space  switch on or off · remove · add", "x  remove a folder", "e  edit as text", "Esc  done")
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
-        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "t  tools", "x  remove", "Esc  done")
+        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "t  tools", "T  accept changed tools", "x  remove", "Esc  done")
         Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "K  keep failed cases as regressions", "e  open your suites folder", "Esc  back")
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
@@ -1116,6 +1117,12 @@ fun SettingsScreen(app: AppContext) {
                     }
                     row != null && row.server == null && (key == Key.Enter || key.char == ' ') -> { add(); true }
                     row?.server != null && (key == Key.Enter || key.char == ' ') -> { save(app.config.mcpServers.map { if (it.name == row.server.name) it.copy(enabled = !it.enabled) else it }, "MCP server ${row.server.name}"); true }
+                    row?.server != null && key.char == 'T' -> {
+                        val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(row.server)).single()
+                        if (!st.changed) notice = Notice("${row.server.name}: its tools are the ones first seen; nothing to accept.")
+                        else { com.arcana.brain.core.mcp.McpRegistry.shared.trust(row.server.name); mcpTick++; notice = Notice("${row.server.name}: its ${st.listed.size} tools as they are now are accepted; the allowed ones run without asking again.") }
+                        true
+                    }
                     row?.server != null && key.char == 't' -> {
                         if (com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(row.server)).single().listed.isEmpty()) notice = Notice("${row.server.name} is not connected: press c first", isError = true)
                         else { picker.reset(); editing = Editing.McpTools(row.server.name) }
