@@ -29,8 +29,10 @@ object EvalStats {
         val model: String, val suites: Int, val cases: Int, val passed: Int, val score: Double, val millis: Long,
         val byLevel: Map<String, Pair<Int, Int>>, val failures: Map<String, Int>, val latestAt: String,
         /** Every single run of every case counted (a case asked three times is three trials) and how many passed: the sample the range is worked out from. */
-        val trials: Int = 0, val trialPasses: Int = 0, val tokens: Long = 0,
+        val trials: Int = 0, val trialPasses: Int = 0, val tokens: Long = 0, val genTokens: Long = 0, val genMillis: Long = 0,
     ) {
+        /** Tokens written per second of generating, from the time Ollama reports; 0 when no run measured it. */
+        val tokensPerSecond: Double get() = if (genMillis <= 0) 0.0 else genTokens * 1000.0 / genMillis
         /** The range the true pass rate probably lies in (95%, Wilson), from the trials: wide when there are few. */
         val range: Pair<Double, Double> get() = wilson(trialPasses, trials)
         val tokensPerCase: Long get() = if (cases == 0) 0 else tokens / cases
@@ -45,7 +47,7 @@ object EvalStats {
             model, mine.size, results.size, results.count { it.passed }, if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size, mine.sumOf { it.millis },
             results.groupBy { it.level }.mapValues { (_, r) -> r.count { it.passed } to r.size },
             results.filter { !it.passed }.groupingBy { failureKind(it.detail) }.eachCount(), mine.maxOfOrNull { it.at }.orEmpty(),
-            results.sumOf { it.runs.coerceAtLeast(1) }, results.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }, results.sumOf { it.tokens },
+            results.sumOf { it.runs.coerceAtLeast(1) }, results.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }, results.sumOf { it.tokens }, results.filter { it.genMillis > 0 }.sumOf { it.genTokens }, results.sumOf { it.genMillis },
         )
     }
 

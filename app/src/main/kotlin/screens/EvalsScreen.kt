@@ -101,6 +101,8 @@ internal fun rateBar(rate: Double, width: Int, color: Color = passColor(rate)): 
 
 /** `78–96%`: the range the true pass rate probably lies in, from every single run counted; wide when there are few runs. */
 internal fun rangeText(s: EvalStats.ModelSummary): String = s.range.let { (lo, hi) -> "${Math.round(lo * 100)}–${Math.round(hi * 100)}%" }
+/** ` · 42 tokens/s` (tokens written per second of generating), or nothing when the run did not measure it. */
+internal fun tpsText(tps: Double): String = if (tps < 0.5) "" else " · ${"%.0f".format(java.util.Locale.ROOT, tps)} tokens/s"
 internal fun tokensText(n: Long): String = if (n >= 10_000) "${n / 1000}k" else if (n >= 1000) "%.1fk".format(java.util.Locale.ROOT, n / 1000.0) else "$n"
 
 private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
@@ -149,7 +151,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
         out += heading("Speed: seconds per case (shorter is faster)")
         val slowest = summaries.maxOf { it.perCaseMillis }.coerceAtLeast(1)
         summaries.sortedBy { it.perCaseMillis }.forEach { s ->
-            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}", Palette.Dim))
+            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}${tpsText(s.tokensPerSecond)}", Palette.Dim))
         }
         out += blank()
     }
@@ -219,7 +221,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     out += heading("$model · rank $rank of ${models.size}")
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(s.rate, 16) + listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run("${s.passed}/${s.cases} cases", Palette.Text))
     out += note("  95% range ${rangeText(s)}, from ${s.trials} runs counted · mean score ${f2(s.score)}")
-    out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + " · latest run ${s.latestAt.replace('T', ' ')}")
+    out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + tpsText(s.tokensPerSecond) + " · latest run ${s.latestAt.replace('T', ' ')}")
     val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
     val levels = mine.map { EvalSetup.reasoning(it.setup) }.filter { it.isNotBlank() }.distinct()
     out += listOf(run("  reasoning  ", Palette.Dim), run(when (levels.size) { 0 -> "not recorded (older runs)"; 1 -> levels[0]; else -> levels.joinToString(" / ") + "  (the runs differ: compare with care)" }, if (levels.size > 1) Palette.Orange else Palette.Accent))
@@ -302,7 +304,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
     val trialPasses = ran.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }
-    EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}") }
+    EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
     out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup).ifBlank { "not recorded" }, Palette.Accent))
     out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: not recorded (a run saved before it was kept)")
     val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }

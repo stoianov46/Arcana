@@ -521,6 +521,13 @@ class EvalJudgeAndStatsTest {
         assertEquals(6, s.trials); assertEquals(5, s.trialPasses); assertEquals(4000L, s.tokens); assertEquals(2000L, s.tokensPerCase)
     }
 
+    @Test fun tokensPerSecondComesFromTheTimeSpentWritingAndIsZeroInAnOldRun() {
+        val run = EvalRun("tools-core", "m", "2026-12-01T00-00-00", listOf(
+            CaseResult("a", EvalLevel.TOOLS, true, 1.0, "", genTokens = 300, genMillis = 5000), CaseResult("b", EvalLevel.TOOLS, true, 1.0, "", genTokens = 100, genMillis = 5000), CaseResult("old", EvalLevel.TOOLS, true, 1.0, "")))
+        assertEquals(40.0, EvalStats.summary(listOf(run), "m").tokensPerSecond, 0.001)
+        assertEquals(0.0, EvalStats.summary(listOf(run.copy(results = run.results.takeLast(1))), "m").tokensPerSecond)
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

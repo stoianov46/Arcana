@@ -23,7 +23,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /** What the model said in one round: its text and the tools it asked for. */
-data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "", /** Tokens read and written by this request, when the model says. */ val tokens: Long = 0)
+data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "", /** Tokens read and written by this request, when the model says. */ val tokens: Long = 0, /** Tokens written, and the milliseconds Ollama spent writing them: what a speed in tokens per second is worked out from (0 when not measured). */ val genTokens: Long = 0, val genMillis: Long = 0)
 
 /** The model an eval talks to; a test gives a scripted one, the app gives Ollama ([OllamaEvalModel]). */
 fun interface EvalModel {
@@ -34,9 +34,15 @@ fun interface EvalModel {
 @Serializable
 data class RecordedCall(val name: String, val arguments: String, val result: String, val approved: Boolean? = null, val unknown: Boolean = false, val failed: Boolean = false)
 
+/** What the model spent on one case, summed over its runs and rounds. */
+class Spend {
+    val tokens = java.util.concurrent.atomic.AtomicLong(); val genTokens = java.util.concurrent.atomic.AtomicLong(); val genMillis = java.util.concurrent.atomic.AtomicLong()
+    fun add(r: EvalReply) { tokens.addAndGet(r.tokens); genTokens.addAndGet(r.genTokens); genMillis.addAndGet(r.genMillis) }
+}
+
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0)
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -163,7 +169,7 @@ object EvalRunner {
 
     private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?): CaseResult {
         val outcomes = ArrayList<Pair<Pair<Boolean, String>, Double>>()
-        val spent = java.util.concurrent.atomic.AtomicLong()
+        val spent = Spend()
         for (n in 1..runs) {
             watch?.control?.checkpoint()
             if (watch?.control?.skipCase == true) break
@@ -172,13 +178,13 @@ object EvalRunner {
             outcomes += outcome
             if (watch?.control?.skipCase != true) watch?.listener?.runFinished(case, n, runs, outcome.first.first, outcome.first.second)
         }
-        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true, tokens = spent.get())
+        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get())
         val passes = outcomes.count { it.first.first }
         val detail = outcomes.firstOrNull { !it.first.first }?.first?.second ?: outcomes.first().first.second
-        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.get())
+        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get())
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList(), watch: EvalWatch? = null, spent: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong()): Pair<Pair<Boolean, String>, Double> {
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList(), watch: EvalWatch? = null, spent: Spend = Spend()): Pair<Pair<Boolean, String>, Double> {
         val (dir, vault) = build(case)
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
@@ -199,7 +205,7 @@ object EvalRunner {
                 watch?.listener?.round(rounds)
                 val reply = ask(model, messages, box.definitions(), watch?.control)
                 lastNote = reply.note
-                spent.addAndGet(reply.tokens)
+                spent.add(reply)
                 watch?.listener?.reply(reply.content, reply.calls.size, reply.note)
                 // as the chat does: a reply with neither text nor a tool call (a model that thought and then stopped) is asked again, twice, before it counts as the answer
                 if (reply.calls.isEmpty() && reply.content.isBlank() && emptyRetries < MAX_EMPTY_RETRIES) {
