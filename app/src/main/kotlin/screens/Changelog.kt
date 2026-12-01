@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Numbers in words, reasoning in view (1 December 2026):** run lists no longer say `13/16` (which reads as three missing): they say `13 passed · 3 failed` (and `· 1 skipped` when you skipped cases). Skipped cases are neither passed nor failed; a cancelled run is not saved at all. The reasoning level of a run (`thinking default/low/high…`) shows in the Results list, in Compare's details (orange when a model's runs differ) and in a run's details. In the run setup popup the reasoning now starts on **model default** (the model's own choice) and no longer on the Chat setting.
 - **The Ready screen of a sequence shows the whole sequence (1 December 2026):** choosing *all suites* no longer looks like a single suite: a panel lists every run (`1. basic · 8 cases` …) with the total, the title says `the whole sequence (8 runs, 91 cases) › run 1: basic`, and the rest is marked as the first run only.
 - **The end of a sequence is announced (1 December 2026):** when the last run of a sequence is saved, a message says the whole sequence is finished and the Evals screen opens on Compare.
 - **A chart of the whole sequence (1 December 2026):** under the progress bars, every run of the sequence is a horizontal bar (green passed, red failed, grey still to come) with its count, finished runs first, the run under way live, then the waiting ones; above them the totals so far (passed, failed, pass rate). Many runs: a window follows the one under way.

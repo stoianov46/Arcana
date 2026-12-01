@@ -1372,7 +1372,7 @@ fun SettingsScreen(app: AppContext) {
                     Picker(
                         infos, picker, label = { it.name }, rows = bodyRows(extra = 14),
                         icon = { suiteMark(it) }, iconColor = { suiteColor(it) },
-                        meta = { i -> (if (i.error != null) "cannot be read" else "${i.cases.size} cases · ${suiteNeeds(i)}") + " · " + (i.last?.let { r -> "${r.passed}/${r.results.size} · ${"%.2f".format(java.util.Locale.ROOT, r.score)}" } ?: "never run") },
+                        meta = { i -> (if (i.error != null) "cannot be read" else "${i.cases.size} cases · ${suiteNeeds(i)}") + " · " + (i.last?.let { r -> "${r.tally()} · ${"%.2f".format(java.util.Locale.ROOT, r.score)}" } ?: "never run") },
                     )
                     NoticeLine(notice)
                 }

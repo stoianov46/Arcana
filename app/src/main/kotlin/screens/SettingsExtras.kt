@@ -74,7 +74,7 @@ private fun SequenceChart(session: EvalSession, doneNow: Int) {
             Label("█".repeat(g), color = Palette.Green)
             Label("█".repeat(f), color = Palette.Orange)
             Label("░".repeat(cells - g - f), color = Palette.Dim)
-            Label("  " + if (i > at) "waiting" else "${r.passed}/${r.total}" + if (r.failed > 0) "  ${r.failed} failed" else "", color = if (r.failed > 0) Palette.Orange else Palette.Muted)
+            Label("  " + if (i > at) "waiting" else "${r.passed} passed" + (if (r.failed > 0) " · ${r.failed} failed" else "") + " of ${r.total}", color = if (r.failed > 0) Palette.Orange else Palette.Muted)
         }
     }
     if (rows.size > room) Label("  … ${rows.size - room} more runs (the window follows the one under way)", color = Palette.Dim)
@@ -140,7 +140,7 @@ internal fun McpOverview(app: AppContext) {
     }
 }
 
-private fun when4(info: EvalCatalog.SuiteInfo) = info.last?.let { r -> "${r.passed}/${r.results.size} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${r.model} · ${r.at.substringBefore('T')}" } ?: "never run"
+private fun when4(info: EvalCatalog.SuiteInfo) = info.last?.let { r -> "${r.tally()} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${r.model} · ${r.at.substringBefore('T')}" } ?: "never run"
 
 /** What a suite needs, in a few words: a model, an embedding model, the internet. */
 internal fun suiteNeeds(info: EvalCatalog.SuiteInfo): String = listOfNotNull("chat model".takeIf { info.needsModel }, "embedding model".takeIf { info.needsEmbedding }, "internet".takeIf { info.needsInternet }).joinToString(", ").ifEmpty { "nothing: runs offline" }
@@ -203,8 +203,8 @@ internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = fals
         if (info.cases.size > 3) Label(if (onRunPage) "  … c shows every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
         if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r prepares a run on the chat model (it starts only when you press Enter)", Palette.Dim); return@Panel }
-        Fact("Last run", "${last.passed}/${last.results.size} passed${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${last.model} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
-        info.before?.let { b -> Fact("Since before", "${b.passed}/${b.results.size} → ${last.passed}/${last.results.size}; mean ${"%.2f".format(java.util.Locale.ROOT, b.score)} → ${"%.2f".format(java.util.Locale.ROOT, last.score)}", Palette.Dim) }
+        Fact("Last run", "${last.tally()} of ${last.results.size}${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${last.model} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
+        info.before?.let { b -> Fact("Since before", "${b.passed} → ${last.passed} passed of ${b.results.size} → ${last.results.size}; mean ${"%.2f".format(java.util.Locale.ROOT, b.score)} → ${"%.2f".format(java.util.Locale.ROOT, last.score)}", Palette.Dim) }
         val failing = last.results.filter { !it.passed }
         if (failing.isNotEmpty()) {
             VGap()
@@ -329,7 +329,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         Panel("Result") {
             if (run != null) {
                 Label("${run.passed} of ${run.results.size} cases passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)}${session.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", color = if (run.passed == run.results.size) Palette.Green else Palette.Orange)
-                session.before()?.let { b -> Label("The run before on ${b.model}: ${b.passed}/${b.results.size}, mean ${"%.2f".format(java.util.Locale.ROOT, b.score)}", color = Palette.Dim) }
+                session.before()?.let { b -> Label("The run before on ${b.model}: ${b.tally()}, mean ${"%.2f".format(java.util.Locale.ROOT, b.score)}", color = Palette.Dim) }
                 run.results.filter { !it.passed && !it.skipped }.take((LocalContentHeight.current - 20).coerceIn(5, 30)).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
             }
             VGap()

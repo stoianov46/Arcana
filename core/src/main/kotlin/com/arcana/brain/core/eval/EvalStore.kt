@@ -11,6 +11,11 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "") {
     val passed: Int get() = results.count { it.passed }
+    /** Cases the model failed (a case skipped by the user is neither passed nor failed). */
+    val failed: Int get() = results.count { !it.passed && !it.skipped }
+    val skipped: Int get() = results.count { it.skipped }
+    /** Every number in words, so `13/16` is never read as three missing: `13 passed · 3 failed` (and `· 1 skipped`). */
+    fun tally(): String = "$passed passed · $failed failed" + (if (skipped > 0) " · $skipped skipped" else "")
     val score: Double get() = if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size
     val millis: Long get() = results.sumOf { it.millis }
 }

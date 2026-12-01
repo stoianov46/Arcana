@@ -221,6 +221,8 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     out += note("  95% range ${rangeText(s)}, from ${s.trials} runs counted · mean score ${f2(s.score)}")
     out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + " · latest run ${s.latestAt.replace('T', ' ')}")
     val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
+    val levels = mine.map { EvalSetup.reasoning(it.setup) }.filter { it.isNotBlank() }.distinct()
+    out += listOf(run("  reasoning  ", Palette.Dim), run(when (levels.size) { 0 -> "not recorded (older runs)"; 1 -> levels[0]; else -> levels.joinToString(" / ") + "  (the runs differ: compare with care)" }, if (levels.size > 1) Palette.Orange else Palette.Accent))
     out += listOf(run(when (setups.size) { 0 -> "  setup: not recorded (older runs)"; 1 -> "  setup: ${setups[0]}"; else -> "  setup: differs between suites (${setups.size} setups): compare with care" }, if (setups.size > 1) Palette.Orange else Palette.Dim))
     out += blank()
     // by suite, with the change since the run before
@@ -301,6 +303,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
     val trialPasses = ran.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }
     EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}") }
+    out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup).ifBlank { "not recorded" }, Palette.Accent))
     out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: not recorded (a run saved before it was kept)")
     val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }
     out += listOf(run(if (before == null) "  the first saved run of this suite on this model" else "  the run before (${before.at.replace('T', ' ')}): ${before.passed}/${before.results.size} → ${run.passed}/${run.results.size}", Palette.Dim))
@@ -388,7 +391,7 @@ internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     out += listOf(run("  ${"when".padEnd(19)} ${"suite".padEnd(12)} ${"model".padEnd(24)} passed       mean   time", Palette.Dim))
     runs.sortedByDescending { it.at }.take(20).forEach { r ->
         val rate = if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size
-        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${modelLabel(r.model).take(24).padEnd(24)} ", Palette.Muted), run("${r.passed}/${r.results.size}".padEnd(8), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
+        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${modelLabel(r.model).take(24).padEnd(24)} ", Palette.Muted), run(r.tally().padEnd(28), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
     }
     return out
 }
@@ -521,7 +524,7 @@ fun EvalsScreen(app: AppContext) {
         val installed = when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; is com.arcana.brain.app.Connection.ModelMissing -> c.models; else -> emptyList() }.filter { !it.lowercase().contains("embed") }
         if (installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
         val ticked = mutableStateListOf<String>().also { t -> (plan?.models?.ifEmpty { null } ?: listOf(s.model)).forEach { m -> if (m in installed) t += m } }
-        dialog = SetupDialog(installed, ticked, PickerState(), EvalSetup.THINKING.indexOf(plan?.thinking ?: "").coerceAtLeast(0), plan?.auto ?: true)
+        dialog = SetupDialog(installed, ticked, PickerState(), EvalSetup.THINKING.indexOf(plan?.thinking ?: "default").coerceAtLeast(0), plan?.auto ?: true)
     }
 
     // /eval from Chat: the suite is shown ready here; it starts only when the user presses Enter
@@ -705,7 +708,7 @@ fun EvalsScreen(app: AppContext) {
                 Row {
                     Label(" ")
                     EvalSetup.THINKING.withIndex().forEach { (i, v) ->
-                        val text = if (v.isEmpty()) "as Chat (${app.config.thinking.ifBlank { "default" }})" else v
+                        val text = if (v.isEmpty()) "as Chat (${app.config.thinking.ifBlank { "default" }})" else if (v == "default") "model default" else v
                         if (i == dlg.thinking) Label(" ◉ $text ", color = Palette.Ink, background = Palette.Cta, textStyle = TextStyle.Bold)
                         else Label(" ○ $text ", color = Palette.Dim)
                         Label(" ")
@@ -736,7 +739,7 @@ fun EvalsScreen(app: AppContext) {
                         listItems, picker, label = { it.name }, rows = listItems.size.coerceIn(3, bodyRows(extra = 24)),
                         icon = { if (it === allRow) "▶" else suiteMark(it) }, iconColor = { if (it === allRow) Palette.Cta else suiteColor(it) },
                         labelColor = { if (it === allRow) Palette.Cta else Palette.Text },
-                        meta = { i -> if (i === allRow) "${allNames.size} suites · ${allRow.cases.size} cases · one after another" else (if (i.error != null) "cannot be read" else "${i.cases.size} cases · ${suiteNeeds(i)}") + " · " + (i.last?.let { r -> "${r.passed}/${r.results.size} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${r.model}" } ?: "never run") },
+                        meta = { i -> if (i === allRow) "${allNames.size} suites · ${allRow.cases.size} cases · one after another" else (if (i.error != null) "cannot be read" else "${i.cases.size} cases · ${suiteNeeds(i)}") + " · " + (i.last?.let { r -> "${r.tally()} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${r.model}" } ?: "never run") },
                     )
                 }
                 val picked = picker.selected(listItems) { it.name }
@@ -770,7 +773,7 @@ fun EvalsScreen(app: AppContext) {
                         runsNewest, runPicker, label = { r -> r.at.substring(5, 10) + " " + r.at.substring(11, 16).replace('-', ':') + " " + r.suite }, rows = (if (split) bodyRows(extra = 14) else 8).coerceIn(3, 24),
                         icon = { r -> if (r.passed == r.results.size) "●" else "◐" },
                         iconColor = { r -> passColor(if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size) },
-                        meta = { r -> "${modelLabel(r.model).take(16)} · ${r.passed}/${r.results.size}" },
+                        meta = { r -> "${modelLabel(r.model).take(16)} · thinking ${EvalSetup.reasoning(r.setup).ifBlank { "?" }} · ${r.tally()}" },
                     )
                 }
             }
