@@ -17,6 +17,7 @@ import com.arcana.brain.core.eval.EvalJudges
 import com.arcana.brain.core.eval.EvalListener
 import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.core.eval.EvalRunner
+import com.arcana.brain.core.eval.EvalSetup
 import com.arcana.brain.core.eval.EvalStore
 import com.arcana.brain.core.eval.EvalSuite
 import com.arcana.brain.core.eval.EvalWatch
@@ -34,12 +35,19 @@ class EvalRequest(val suite: String, val level: String? = null, val caseId: Stri
  */
 class EvalSession(
     private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
+    /** The model for this run only (the chat model is not changed); null = the chat model. */ modelOverride: String? = null,
+    /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ thinkingOverride: String? = null,
+    /** The models that follow this one in a sequence (each is run in turn, and each starts only when the user says so). */ val upNext: List<String> = emptyList(),
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
 
     val cases: List<EvalCase> = suite.cases.filter { level == null || it.level == level }
-    val model: String = app.config.model
-    private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, app.config.model)
+    /** The settings of this run: the chat's, with the model and reasoning of the run when they were chosen. */
+    private val runConfig = app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking)
+    val model: String = runConfig.model
+    val setup: String = EvalSetup.describe(runConfig)
+    val setupChosen: Boolean = modelOverride != null || thinkingOverride != null
+    private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
     val judge: String = judgePick.model
     /** The judge says what it is, for the Ready screen: set in Settings → Evals, the backup that took over, or the tested model itself (which flatters it). */
     val judgeNote: Pair<String, Boolean> = when {
@@ -97,14 +105,14 @@ class EvalSession(
         if (phase != Phase.Ready) return
         phase = Phase.Running
         startedAt = System.currentTimeMillis()
-        val cfg = app.config
+        val cfg = runConfig
         val thread = Thread({
             try {
-                val chat = if (needsModel) OllamaEvalModel(app.client) else null
+                val chat = if (needsModel) OllamaEvalModel(OllamaClient { cfg }) else null
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { cfg.copy(model = judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat)
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done)
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "")
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed

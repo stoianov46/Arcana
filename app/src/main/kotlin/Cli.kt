@@ -38,6 +38,7 @@ Usage:
                                  model when left out).
       --level retrieval|tools|answer   run one level only
       --judge <name>             the model that judges the answer level (else Settings → Evals, else the --model one; the result says so)
+      --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else as set for the chat; the run keeps it)
       --repeat <n>               at least n runs of every tools and answer case (Settings → Evals → Runs per case)
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
@@ -132,7 +133,7 @@ Usage:
         val only = option("--case")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
         val suite = if (only == null) suite0 else suite0.copy(cases = suite0.cases.filter { it.id in only }).also { if (it.cases.isEmpty()) { out("No case of ${suite0.name} is called ${only.joinToString()}."); return 1 } }
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
-        val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }
+        val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
         val model = if (wantsModel) OllamaEvalModel(OllamaClient { config }) else null
         out("Running ${suite.name}${if (wantsModel) " with ${config.model}" else ""}…")
@@ -144,7 +145,7 @@ Usage:
         val embedName = (option("--embed") ?: config.embedModel).trim()
         val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
         val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
-        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results)
+        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) else "")
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
         EvalStore.table(run).forEach(out)

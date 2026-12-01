@@ -1,0 +1,16 @@
+package com.arcana.brain.core.eval
+
+import com.arcana.brain.core.AppConfig
+import com.arcana.brain.core.Sampling
+
+/** How the model was set up for a run (reasoning, sampling, context): they change what a model does, so a run keeps them and the screens show them. */
+object EvalSetup {
+    /** The reasoning choices of a run: blank = the same as in Chat; the others are what Chat's /effort takes. */
+    val THINKING = listOf("", "default", "off", "on", "low", "medium", "high")
+
+    fun describe(cfg: AppConfig): String = listOf(
+        "reasoning ${cfg.thinking.ifBlank { "default" }}",
+        "sampling " + if (cfg.samplingMode == Sampling.MODEL) "model defaults" else Sampling.options(cfg).entries.joinToString(" ") { "${it.key} ${it.value}" },
+        "context " + if (cfg.contextTokens > 0) "${cfg.contextTokens} tokens" else "model default",
+    ).joinToString(" · ")
+}

@@ -1,6 +1,8 @@
 package com.arcana.brain.app.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +18,7 @@ import com.arcana.brain.app.navigation.Hints
 import com.arcana.brain.core.UsageStats
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalRun
+import com.arcana.brain.core.eval.EvalSetup
 import com.arcana.brain.core.eval.EvalStats
 import com.idea.ink.chart.Chart
 import com.idea.ink.input.Key
@@ -29,6 +32,12 @@ import com.jakewharton.mosaic.ui.Row
 
 // The Evals screen: every saved eval run put side by side, so models and changes can be compared at a glance (proposal 0010). The pages are lines of coloured runs built by the pure
 // functions below, so the tables are tested; the screen only scrolls them.
+
+/** What is being run: the suite (a case alone, or one level), the models in turn (the first is running or ready) and the reasoning chosen for them. */
+private class RunPlan(val suite: String, val caseId: String?, val level: String?, val queue: List<String>, val thinking: String?)
+
+/** The run setup popup: the installed models (Space ticks, each ticked one is run in turn) and the reasoning (`t` changes it). */
+private class SetupDialog(val models: List<String>, val ticked: SnapshotStateList<String>, val picker: PickerState, var thinking: Int)
 
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
@@ -154,6 +163,8 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(s.rate, 16) + listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run("${s.passed}/${s.cases} cases", Palette.Text))
     out += note("  95% range ${rangeText(s)}, from ${s.trials} runs counted · mean score ${f2(s.score)}")
     out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + " · latest run ${s.latestAt.replace('T', ' ')}")
+    val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
+    out += listOf(run(when (setups.size) { 0 -> "  setup: not recorded (older runs)"; 1 -> "  setup: ${setups[0]}"; else -> "  setup: differs between suites (${setups.size} setups): compare with care" }, if (setups.size > 1) Palette.Orange else Palette.Dim))
     out += blank()
     // by suite, with the change since the run before
     out += heading("By suite (latest run, and the change since the run before)")
@@ -183,6 +194,8 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
             var better = 0; var worse = 0
             rows.forEach { (_, c) -> val a = c.perModel[model]; val b = c.perModel[o]; if (a != null && b != null && !a.skipped && !b.skipped) { if (a.passed && !b.passed) better++ else if (!a.passed && b.passed) worse++ } }
             out += listOf(run("  vs ${o.take(22).padEnd(22)}", Palette.Text), run(if (better == 0 && worse == 0) "no case differs" else "passes $better it fails · fails $worse it passes", if (better > worse) Palette.Green else if (worse > better) Palette.Orange else Palette.Muted))
+            val theirs = EvalStats.latest(runs).filterKeys { it.second == o }.values.map { it.setup }.filter { it.isNotBlank() }.distinct()
+            if (setups.size == 1 && theirs.size == 1 && setups[0] != theirs[0]) out += listOf(run("    ⚠ not like for like: ${o.take(22)} ran with ${theirs[0]}", Palette.Orange))
         }
         val only = rows.filter { (_, c) -> c.perModel[model]?.let { it.passed && !it.skipped } == true && c.perModel.filterKeys { it != model }.let { o -> o.isNotEmpty() && o.values.none { it.passed } } }
         val lacks = rows.filter { (_, c) -> c.perModel[model]?.let { !it.passed && !it.skipped } == true && c.perModel.filterKeys { it != model }.let { o -> o.isNotEmpty() && o.values.all { it.passed } } }
@@ -318,6 +331,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     para("95% range: where the true pass rate probably lies, counting every single run. Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
     para("n/a: the suite checks search, not a chat model. – : that model has no run of the suite. * : the run covered only part of the suite.")
     para("Search: first / top 5 / top 10 is the share of questions whose right note came that high. MRR is 1 when it is always first. nDCG@10 is like MRR with a gentler fall for a lower place.")
+    para("Setup: reasoning, sampling and context change what a model does; every run keeps them (Details shows them, and warns when two models were set up differently). m on the Ready screen sets the model(s) and reasoning for one run; ticking several models runs them one after another, each started by you.")
     para("Judge: answer cases are graded by the Eval judge model (Settings → Evals), which must quote its evidence; a model is not its own judge unless no other is set, and the Ready screen says so.")
     title("The suites that ship")
     para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), mcp-open (real MCP servers, needs internet).")
@@ -345,6 +359,9 @@ fun EvalsScreen(app: AppContext) {
     val modelPicker = remember { PickerState() }
     var casesOf by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<EvalSession?>(null) }
+    // what is being run and what follows it: a sequence of models runs one after another, each started by the user
+    var plan by remember { mutableStateOf<RunPlan?>(null) }
+    var dialog by remember { mutableStateOf<SetupDialog?>(null) }
     val pages = EvalsPage.entries
     val current = pages[page]
     val suites = runs.map { it.suite }.distinct().sorted()
@@ -353,11 +370,24 @@ fun EvalsScreen(app: AppContext) {
     // a run is foreground work: leaving the screen (or replacing it) cancels it, as on the Settings page
     DisposableEffect(session) { onDispose { session?.cancel() } }
 
-    fun prepare(name: String, caseId: String?, level: String?) {
+    fun prepare(name: String, caseId: String?, level: String?, queue: List<String> = emptyList(), thinking: String? = null) {
         val loaded = runCatching { EvalCatalog.load(name, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
         val chosen = if (caseId == null) loaded else loaded.copy(cases = loaded.cases.filter { it.id == caseId })
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("$name has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
-        session = EvalSession(app, chosen, level, vaultRoot, save = caseId == null && level == null)
+        plan = RunPlan(name, caseId, level, queue, thinking)
+        session = EvalSession(app, chosen, level, vaultRoot, save = caseId == null && level == null, modelOverride = queue.firstOrNull(), thinkingOverride = thinking, upNext = queue.drop(1))
+    }
+    /** After a run: the next model of the sequence, ready (not started), or the end of it. */
+    fun afterRun(saved: String?) {
+        val p = plan; val next = p?.queue?.drop(1).orEmpty()
+        if (p != null && next.isNotEmpty()) { navigator.showToast((saved ?: "") + " Next: ${next.first()}. Press Enter to start it."); prepare(p.suite, p.caseId, p.level, next, p.thinking) }
+        else { if (saved != null) navigator.showToast(saved); session = null; plan = null }
+    }
+    fun openSetup(s: EvalSession) {
+        val installed = when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; is com.arcana.brain.app.Connection.ModelMissing -> c.models; else -> emptyList() }.filter { !it.lowercase().contains("embed") }
+        if (installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
+        val ticked = mutableStateListOf<String>().also { t -> (plan?.queue?.ifEmpty { null } ?: listOf(s.model)).forEach { m -> if (m in installed) t += m } }
+        dialog = SetupDialog(installed, ticked, PickerState(), EvalSetup.THINKING.indexOf(plan?.thinking ?: "").coerceAtLeast(0))
     }
 
     // /eval from Chat: the suite is shown ready here; it starts only when the user presses Enter
@@ -394,6 +424,7 @@ fun EvalsScreen(app: AppContext) {
     val ses = session
     val casesInfo = casesOf?.let { n -> infos.firstOrNull { it.name == n } }
     com.arcana.brain.app.navigation.KeyHelp(when {
+        ses != null && dialog != null -> evalSetupHelp()
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> evalReadyHelp()
             EvalSession.Phase.Running -> evalRunningHelp(false)
@@ -408,7 +439,7 @@ fun EvalsScreen(app: AppContext) {
     })
     when {
         ses != null -> when (ses.phase) {
-            EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
+            EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t  reasoning", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "Esc  cancel")
             EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "Esc  cancel")
             EvalSession.Phase.Done -> Hints(if (ses.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
@@ -430,10 +461,25 @@ fun EvalsScreen(app: AppContext) {
     }
     KeyHandler { key ->
         val s = session
+        val d = dialog
         when {
+            d != null -> when {
+                key.char == ' ' && !d.picker.filtering -> { d.picker.selected(d.models) { it }?.let { m -> if (m in d.ticked) d.ticked.remove(m) else d.ticked.add(m) }; true }
+                key.char == 't' && !d.picker.filtering -> { d.thinking = (d.thinking + 1) % EvalSetup.THINKING.size; true }
+                d.picker.handle(key, d.models) { it } -> true
+                key == Key.Enter -> {
+                    val chosen = d.models.filter { it in d.ticked }.ifEmpty { listOfNotNull(d.picker.selected(d.models) { it }) }
+                    val p = plan
+                    dialog = null
+                    if (p != null && chosen.isNotEmpty()) prepare(p.suite, p.caseId, p.level, chosen, EvalSetup.THINKING[d.thinking].ifEmpty { null })
+                    true
+                }
+                key == Key.Escape -> { dialog = null; true }
+                else -> true
+            }
             // a run under way or ready: its own keys, as on the Settings page
             s != null -> when (s.phase) {
-                EvalSession.Phase.Ready -> when { key == Key.Enter -> { s.start(); true }; key == Key.Escape -> { session = null; true }; else -> false }
+                EvalSession.Phase.Ready -> when { key == Key.Enter -> { s.start(); true }; key.char == 'm' -> { openSetup(s); true }; key == Key.Escape -> { session = null; plan = null; true }; else -> false }
                 EvalSession.Phase.Running, EvalSession.Phase.Paused -> when {
                     s.confirmCancel -> { if (key.char == 'y') { s.cancel(); s.confirmCancel = false } else s.confirmCancel = false; true }
                     key.char == 'p' -> { s.togglePause(); true }
@@ -445,13 +491,14 @@ fun EvalsScreen(app: AppContext) {
                 EvalSession.Phase.Done -> when {
                     key == Key.Enter || key.char == 's' -> {
                         val ok = s.saveRun()
-                        navigator.showToast(if (ok) "Saved: it is on Compare and History now; arcana --eval ${s.suite.name} --compare compares it with the next run." else if (!s.save) "A single case is not saved as a run." else "Nothing was saved (no vault is chosen).", !ok && s.save)
-                        tick++; session = null; true
+                        tick++
+                        afterRun(if (ok) "Saved: it is on Compare and History now." else if (!s.save) "A single case is not saved as a run." else "Nothing was saved (no vault is chosen).")
+                        true
                     }
-                    key.char == 'd' || key == Key.Escape -> { tick++; navigator.showToast("Discarded: this run was not saved."); session = null; true }
+                    key.char == 'd' || key == Key.Escape -> { tick++; navigator.showToast("Discarded: this run was not saved." + if (plan?.queue.orEmpty().size > 1) " The rest of the sequence was dropped." else ""); session = null; plan = null; true }
                     else -> false
                 }
-                else -> if (key == Key.Escape || key == Key.Enter) { tick++; session = null; true } else false
+                else -> if (key == Key.Escape || key == Key.Enter) { tick++; session = null; plan = null; true } else false
             }
             current == EvalsPage.Run && casesInfo != null -> {
                 val row = casePicker.selected(casesInfo.cases) { it.id }
@@ -477,6 +524,23 @@ fun EvalsScreen(app: AppContext) {
             key.char == 'K' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             else -> false
         }
+    }
+    val dlg = dialog
+    if (ses != null && dlg != null) {
+        Stack {
+            ScreenHeader("Evals › Run setup", "Choose the models and the reasoning for this run only (the chat model and the Chat settings stay as they are).")
+            VGap()
+            Panel("Models · Space ticks; each ticked model is run in turn, one after the other") {
+                Picker(dlg.models, dlg.picker, label = { (if (it in dlg.ticked) "[x] " else "[ ] ") + it }, rows = dlg.models.size.coerceIn(3, bodyRows(extra = 14)), meta = { if (it == app.config.model) "current chat model" else "" })
+            }
+            Panel("Reasoning · t changes it") {
+                val choice = EvalSetup.THINKING[dlg.thinking]
+                Label("  ${if (choice.isEmpty()) "same as the Chat (${app.config.thinking.ifBlank { "default" }})" else choice}", color = Palette.Text)
+                Label("Reasoning changes what a model does, so the run keeps it and the screens show it. A level a model does not list (low, medium, high) is not sent: the model decides. Sampling and context come from Settings → Ollama.", color = Palette.Dim, wrap = true)
+                Label("${dlg.ticked.size} model${if (dlg.ticked.size == 1) "" else "s"} ticked. Enter uses them; each run still starts only when you press Enter on its Ready screen.", color = Palette.Muted, wrap = true)
+            }
+        }
+        return
     }
     if (ses != null) {
         Stack { EvalRunView(ses, "Evals") }

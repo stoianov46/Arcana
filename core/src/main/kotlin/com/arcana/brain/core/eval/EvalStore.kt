@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 
 /** One run of a suite: kept as a file so the next run can be compared with it. */
 @Serializable
-data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>) {
+data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "") {
     val passed: Int get() = results.count { it.passed }
     val score: Double get() = if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size
     val millis: Long get() = results.sumOf { it.millis }
@@ -48,6 +48,7 @@ class EvalStore(private val folder: Path) {
         /** The table of a run: one line per case, then the totals. */
         fun table(run: EvalRun): List<String> = buildList {
             add("${run.suite} · ${run.model} · ${run.at}")
+            if (run.setup.isNotBlank()) add("  setup: ${run.setup}")
             run.results.forEach { add("  ${if (it.passed) "pass" else "FAIL"}  ${it.id.padEnd(28)} ${"%.2f".format(java.util.Locale.ROOT, it.score)}  ${it.detail}") }
             add("  ${run.passed}/${run.results.size} passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.millis / 1000.0}s")
         }

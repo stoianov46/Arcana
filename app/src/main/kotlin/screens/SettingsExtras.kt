@@ -210,7 +210,9 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Fact("Suite", name + (if (session.save) "" else "  (a part of a suite: the result is not saved as a run)"))
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
             if (session.needsModel) {
-                Fact("Chat model", "${session.model}: every run is 2 to 8 requests to it, and a small model takes seconds for each")
+                Fact("Chat model", "${session.model}: every run is 2 to 8 requests to it, and a small model takes seconds for each" + if (session.setupChosen) "  (chosen for this run)" else "")
+                Fact("Setup", session.setup + "  " + (if (session.setupChosen) "(m changes it)" else "(as set for the chat in Settings → Ollama; m changes the model and reasoning for this run)"), Palette.Muted)
+                if (session.upNext.isNotEmpty()) Fact("Then", session.upNext.joinToString(", ") + ": each starts only when you press Enter", Palette.Muted)
                 if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judge + "  (" + session.judgeNote.first + ")", if (session.judgeNote.second) Palette.Orange else Palette.Text)
             } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
             if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && it.mode != "keywords" }) Fact("Embedding", session.embeddingModel.ifEmpty { "none set: meaning cases will fail with a message (Settings → Search)" })

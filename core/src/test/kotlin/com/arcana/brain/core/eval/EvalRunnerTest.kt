@@ -450,6 +450,19 @@ class EvalStatsTest {
     }
 }
 
+class EvalSetupTest {
+    @Test fun aRunSaysHowTheModelWasSetUp() {
+        val c = com.arcana.brain.core.AppConfig()
+        assertEquals("reasoning default · sampling model defaults · context model default", EvalSetup.describe(c))
+        assertEquals("reasoning high · sampling model defaults · context 8192 tokens", EvalSetup.describe(c.copy(thinking = "high", contextTokens = 8192)))
+        assertTrue("temperature" in EvalSetup.describe(c.copy(samplingMode = com.arcana.brain.core.Sampling.CUSTOM)))
+        assertEquals(listOf("", "default", "off", "on", "low", "medium", "high"), EvalSetup.THINKING)
+        val run = EvalRun("s", "m", "2026-12-01T00-00-00", emptyList(), setup = "x")
+        assertEquals("  setup: x", EvalStore.table(run)[1])
+        assertEquals("", kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(EvalRun.serializer(), """{"suite":"s","model":"m","at":"a","results":[]}""").setup)
+    }
+}
+
 class EvalJudgeAndStatsTest {
     @Test fun aModelDoesNotGradeItself() {
         assertEquals("inkling" to false, EvalJudges.pick("inkling", "qwen", "small").let { it.model to it.self })

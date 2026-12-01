@@ -138,5 +138,9 @@ class EvalsScreenTest {
         assertTrue("passes 1 it fails" in text(modelDetailLines(runs, mapOf("tools-core" to 3), "big", 90)).joinToString("\n"))
         assertTrue(text(modelDetailLines(runs, emptyMap(), "nobody", 90)).joinToString("\n").contains("No eval runs"))
         assertTrue(evalCompareHelp().size >= 2)
+        assertTrue("setup: not recorded" in t, t)
+        val tagged = runs.map { r -> r.copy(setup = if (r.model == "big") "reasoning high · sampling model defaults · context model default" else "reasoning off · sampling model defaults · context model default") }
+        val t2 = text(modelDetailLines(tagged, mapOf("tools-core" to 3), "small", 120)).joinToString("\n")
+        assertTrue("setup: reasoning off" in t2 && "not like for like: big ran with reasoning high" in t2, t2)
     }
 }
