@@ -249,19 +249,32 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     // against the others
     val others = models.filter { it != model }
     if (others.isNotEmpty()) {
-        out += heading("Against the others (the same cases, latest runs)")
+        out += heading("Head to head: ${model.take(24)} against each other model")
+        out += note("  Only cases both models ran. \"we\" = ${model.take(24)}, \"they\" = the other model.")
         val rows = mine.flatMap { r -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, r.suite).map { r.suite to it } }
+        val nameW = (others.maxOf { it.length }).coerceIn(10, 22)
+        out += listOf(run("  ${"against".padEnd(nameW)}  ${"cases".padStart(5)}  ${"both pass".padStart(9)}  ${"both fail".padStart(9)}  ${"only we pass".padStart(12)}  ${"only they pass".padStart(14)}  result", Palette.Dim))
         others.forEach { o ->
-            var better = 0; var worse = 0
-            rows.forEach { (_, c) -> val a = c.perModel[model]; val b = c.perModel[o]; if (a != null && b != null && !a.skipped && !b.skipped) { if (a.passed && !b.passed) better++ else if (!a.passed && b.passed) worse++ } }
-            out += listOf(run("  vs ${o.take(22).padEnd(22)}", Palette.Text), run(if (better == 0 && worse == 0) "no case differs" else "passes $better it fails · fails $worse it passes", if (better > worse) Palette.Green else if (worse > better) Palette.Orange else Palette.Muted))
+            var both = 0; var neither = 0; var better = 0; var worse = 0
+            rows.forEach { (_, c) -> val a = c.perModel[model]; val b = c.perModel[o]; if (a != null && b != null && !a.skipped && !b.skipped) { if (a.passed && b.passed) both++ else if (!a.passed && !b.passed) neither++ else if (a.passed) better++ else worse++ } }
+            val net = better - worse
+            val verdict = if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else if (better == 0) "same results" else "level"
+            out += listOf(run("  ${o.take(nameW).padEnd(nameW)}  ", Palette.Text), run("${both + neither + better + worse}".padStart(5) + "  ", Palette.Muted), run("$both".padStart(9) + "  ", Palette.Muted), run("$neither".padStart(9) + "  ", Palette.Muted),
+                run("$better".padStart(12) + "  ", if (better > 0) Palette.Green else Palette.Dim), run("$worse".padStart(14) + "  ", if (worse > 0) Palette.Orange else Palette.Dim), run(verdict, if (net > 0) Palette.Green else if (net < 0) Palette.Orange else Palette.Muted))
             val theirs = EvalStats.latest(runs).filterKeys { it.second == o }.values.map { it.setup }.filter { it.isNotBlank() }.distinct()
             if (setups.size == 1 && theirs.size == 1 && setups[0] != theirs[0]) out += listOf(run("    ⚠ not like for like: ${o.take(22)} ran with ${theirs[0]}", Palette.Orange))
         }
         val only = rows.filter { (_, c) -> c.perModel[model]?.let { it.passed && !it.skipped } == true && c.perModel.filterKeys { it != model }.let { o -> o.isNotEmpty() && o.values.none { it.passed } } }
         val lacks = rows.filter { (_, c) -> c.perModel[model]?.let { !it.passed && !it.skipped } == true && c.perModel.filterKeys { it != model }.let { o -> o.isNotEmpty() && o.values.all { it.passed } } }
-        if (only.isNotEmpty()) out += listOf(run("  only this model passes: ", Palette.Green), run(only.take(4).joinToString(", ") { "${it.first} › ${it.second.id}" } + if (only.size > 4) " … +${only.size - 4}" else "", Palette.Muted))
-        if (lacks.isNotEmpty()) out += listOf(run("  only this model fails: ", Palette.Orange), run(lacks.take(4).joinToString(", ") { "${it.first} › ${it.second.id}" } + if (lacks.size > 4) " … +${lacks.size - 4}" else "", Palette.Muted))
+        fun cases(title: String, color: Color, list: List<Pair<String, EvalStats.CaseRow>>) {
+            if (list.isEmpty()) return
+            out += blank()
+            out += listOf(run("  $title (${list.size})", color))
+            list.take(6).forEach { out += listOf(run("    ${it.first} › ${it.second.id}", Palette.Muted)) }
+            if (list.size > 6) out += note("    … and ${list.size - 6} more (the Cases page lists them all)")
+        }
+        cases("Passed only by this model: every other model fails them", Palette.Green, only)
+        cases("Failed only by this model: every other model passes them", Palette.Orange, lacks)
         out += blank()
     }
     // what fails
