@@ -276,7 +276,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(System.currentTimeMillis() - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
         EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
-        EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: nothing was saved"
+        EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: not saved" + session.results.count { !it.error }.let { n -> if (n > 0 && session.journalFile != null) "; the $n finished cases are kept: Evals → Run continues it (u) or saves it as it is (U)" else "" }
         EvalSession.Phase.Failed -> "The run failed: ${session.error}"
     })
     VGap()
@@ -306,6 +306,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         Panel(if (whole.isEmpty()) "Ready to run" else "Run ${session.finished.size + 1} of ${whole.size} · ready") {
             session.sequence?.let { Fact("Sequence", it, Palette.Cta) }
             Fact("Suite", name + (if (session.save) "" else "  (a part of a suite: the result is not saved as a run)"))
+            if (session.resume.isNotEmpty()) Fact("Continues", "an unfinished run: ${session.resume.size} case${if (session.resume.size == 1) "" else "s"} finished before ${if (session.resume.size == 1) "is" else "are"} kept, the other ${session.cases.size - session.resume.size} are asked now", Palette.Cta)
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
             if (session.needsModel) {
                 Fact("Chat model", "${session.model}: every run is 2 to 8 requests to it, and a small model takes seconds for each" + if (session.modelChosen) "  (chosen for this run)" else "")
