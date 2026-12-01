@@ -252,6 +252,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/skills" to "list your skills; /skills on and /skills off switch skills",
         "/mcp" to "MCP servers: status and token cost; /mcp off or on (all), /mcp off files (one server), /mcp connect, /mcp edit (the mcp.json file), /mcp reload",
         "/eval [suite] [level]" to "list the eval suites, or open one ready on Settings → Evals (nothing runs until you start it there)",
+        "/eval keep" to "keep the cases that failed in your latest runs as the regressions suite",
+        "/eval save-case …" to "your last question and answer become a case; say what a good answer must do",
         "/reindex" to "build or refresh the meaning-search index (needs an embedding model)",
     )),
     com.arcana.brain.app.navigation.KeySection("The message field", listOf(

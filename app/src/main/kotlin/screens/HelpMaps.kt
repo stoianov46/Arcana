@@ -1,0 +1,100 @@
+package com.arcana.brain.app.screens
+
+import com.arcana.brain.app.navigation.KeySection
+
+// The complete key maps (`?`) of the Evals screens and the MCP screens. Each is a few sections: what the screen is, its keys, and how to read or use it. A row with an empty key is a line
+// of plain explanation. Rows are short so that two columns of the map hold them.
+
+private fun about(title: String, vararg lines: String) = KeySection(title, lines.map { "" to it })
+
+/** The Evals screen (key 7), all of its pages. */
+internal fun evalsScreenHelp(): List<KeySection> = listOf(
+    about("What this is", "Every saved eval run side by side:", "which model is better, and where.", "Pages: Compare, Cases, Why it fails,", "History, Help."),
+    KeySection("Keys", listOf(
+        "← → Tab" to "next / previous page",
+        "↑ ↓ PgUp PgDn" to "scroll the page",
+        "n" to "run a suite (opens Settings → Evals)",
+        "s" to "Cases: the next suite",
+        "K" to "keep failed cases as regressions",
+        "r" to "reload the saved runs",
+    )),
+    about("Reading the numbers", "passed: cases passed, latest run of each suite.", "95% range: where the true pass rate probably", "lies. Ranges that overlap: no clear winner.", "n/a: the suite does not use a chat model.", "–: no run.  *: only part of the suite ran.", "Search: first / top 5 / top 10, MRR, nDCG@10."),
+    about("Nothing runs by itself", "A run starts only on the Ready screen", "(Settings → Evals) when you press Enter."),
+    KeySection("In Chat", listOf("/eval" to "list the suites", "/eval <suite>" to "get one ready", "/eval keep" to "keep failed cases", "/eval save-case …" to "last answer → a case")),
+)
+
+/** Settings → Evals: the list of suites. */
+internal fun evalListHelp(): List<KeySection> = listOf(
+    about("What this is", "The suites that ship with Arcana and your own", "(<vault>/.arcana/evals), each with how it went", "last time: ● all passed ◐ some failed ○ not run."),
+    KeySection("Keys", listOf(
+        "↑ ↓" to "choose a suite",
+        "Enter" to "its cases, with the exact prompts",
+        "r" to "prepare a run (nothing starts yet)",
+        "K" to "keep failed cases as regressions",
+        "e" to "open your suites folder",
+        "/" to "filter the list",
+        "Esc" to "back to Settings",
+    )),
+    about("Next to this list", "The rows under it set the Eval judge (the model", "that grades answers), its backup, and the runs", "per case. Esc, then move down to them."),
+    about("Nothing runs by itself", "r only prepares. The Ready screen says what", "will be asked of which model; Enter starts."),
+)
+
+/** Settings → Evals → a suite: its cases. */
+internal fun evalCasesHelp(): List<KeySection> = listOf(
+    about("What this is", "Every case of the suite with the exact prompt", "the model gets and what it checks.", "✓ passed, × failed in the last run."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a case", "r" to "prepare this case alone (not saved as a run)", "a" to "prepare the whole suite", "Esc" to "back to the suites")),
+)
+
+/** The Ready screen of a run. */
+internal fun evalReadyHelp(): List<KeySection> = listOf(
+    about("What this is", "A run that is ready and has NOT started.", "It says the suite, how many cases and runs,", "the chat model, the judge, the embedding model."),
+    KeySection("Keys", listOf("Enter" to "start the run", "Esc" to "back; nothing runs")),
+    about("Good to know", "Your notes are never touched: every case runs in", "its own temporary vault.", "Orange judge line: the tested model would grade", "itself. Set an Eval judge in Settings → Evals."),
+)
+
+/** A run that is going or paused. */
+internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
+    about("What this is", "The run in front of you: the case, its round,", "every tool call and result, the results so far."),
+    KeySection("Keys", listOf(
+        "p" to if (paused) "resume" else "pause (holds at the next step)",
+        "s" to "skip this case (counts as neither pass nor fail)",
+        "x" to "stop after this case",
+        "Esc" to "cancel the run now (asks y first)",
+    )),
+    about("Good to know", "Leaving the page cancels the run.", "At the end you choose to save or discard it."),
+)
+
+/** The end of a run. */
+internal fun evalDoneHelp(save: Boolean): List<KeySection> = listOf(
+    about("What this is", "The run is over; the result table is shown."),
+    KeySection("Keys", listOf("Enter" to if (save) "save this run" else "leave (one case is never saved)", "d" to "discard it", "Esc" to "discard and leave")),
+    about("Good to know", "A saved run goes to <vault>/.arcana/evals/runs", "and appears on the Evals screen (key 7)."),
+)
+
+/** Settings → Tools → MCP servers: the list. */
+internal fun mcpListHelp(): List<KeySection> = listOf(
+    about("What this is", "MCP: programs or web addresses that offer extra", "tools to the model. The servers live in mcp.json", "(the format other tools use)."),
+    KeySection("Keys", listOf(
+        "↑ ↓" to "choose a server",
+        "Space" to "switch it on or off (off: it does not run)",
+        "a" to "add: type name command args…  or  name https://…",
+        "e" to "edit mcp.json here, with highlighting",
+        "o" to "open mcp.json in another editor",
+        "r" to "reload the file",
+        "c" to "connect and list its tools",
+        "t" to "set each tool: asks / allowed / hidden",
+        "x" to "remove the server",
+        "Esc" to "done",
+    )),
+    about("Safety and cost", "Every MCP tool asks each time unless you allow it.", "What a tool returns is treated as untrusted text.", "Arcana does not sandbox a server: it runs with", "your rights.", "Every tool offered adds to each request: the token", "figures show it. Hidden tools cost nothing."),
+    KeySection("In the editor (e)", listOf("Ctrl+S" to "save exactly what you typed", "Esc" to "close (asks if unsaved)", "Tab" to "indent", "↑ ↓ ← →  PgUp PgDn" to "move")),
+    about("The file", "Standard format: { \"mcpServers\": { \"name\": { … } } }", "Arcana extras: enabled, allow, off, type (sse/http).", "A mistake marks its line; invalid JSON is not saved.", "(In the editor ? is a letter: press ? from this list.)"),
+    KeySection("Elsewhere", listOf("Settings → Tools" to "MCP tools: the master switch", "/mcp" to "status and cost in Chat", "/mcp off|on [server]" to "switch all or one", "/mcp edit" to "this editor", "arcana --mcp" to "check the servers")),
+)
+
+/** The tools of one MCP server. */
+internal fun mcpToolsHelp(): List<KeySection> = listOf(
+    about("What this is", "The tools this server offers and how each is", "treated, with its token cost."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a tool", "Space" to "asks → allowed → hidden → asks", "Esc" to "back")),
+    about("The three states", "asks: the model may call it; you confirm each time.", "allowed: runs without asking (use with care).", "hidden: not offered to the model: no context cost."),
+)

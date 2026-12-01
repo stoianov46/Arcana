@@ -214,7 +214,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                             val rows = LocalContentHeight.current
                             Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
                                 when {
-                                    navigator.helpOpen -> KeyMap(navigator.current.title, navigator.helpHint, if (navigator.current == Screen.Chat) com.arcana.brain.app.screens.chatKeySections() else null)
+                                    navigator.helpOpen -> KeyMap(navigator.current.title, navigator.helpHint, if (navigator.current == Screen.Chat) com.arcana.brain.app.screens.chatKeySections() else navigator.helpSections)
                                     navigator.paletteOpen -> PaletteOverlay(navigator, latestCommands)
                                     navigator.captureOpen -> CaptureOverlay(app, navigator)
                                 }
@@ -528,14 +528,15 @@ private fun KeyMap(title: String, screenHint: String, sections: List<KeySection>
         "Esc" to "leave editing, then back to Home",
     )
     Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
-        if (sections != null && width >= 112) {
+        if (sections != null) {
+            val two = width >= 112
             val all = sections + KeySection("Everywhere", everywhere)
             // two columns of about the same height; what does not fit the window is dropped from the end
             fun height(group: List<KeySection>) = group.sumOf { it.rows.size + 1 } + (group.size - 1).coerceAtLeast(0)
             val total = height(all)
             val left = ArrayList<KeySection>()
             val right = ArrayList<KeySection>()
-            all.forEach { if (height(left) < total / 2 && right.isEmpty()) left += it else right += it }
+            if (two) all.forEach { if (height(left) < total / 2 && right.isEmpty()) left += it else right += it } else left += all
             val room = rows - 6
             while (height(left) > room && left.size > 1) left.removeLast()
             while (height(right) > room && right.size > 1) right.removeLast()
@@ -543,7 +544,7 @@ private fun KeyMap(title: String, screenHint: String, sections: List<KeySection>
                 Label("Any key closes this map", color = Palette.Muted)
                 VGap()
                 Row(Modifier.fillMaxWidth()) {
-                    for ((i, group) in listOf(left, right).withIndex()) {
+                    for ((i, group) in (if (two) listOf(left, right) else listOf(left)).withIndex()) {
                         Stack(Modifier.weight(1f)) {
                             val keyWidth = group.maxOfOrNull { g -> g.rows.maxOf { it.first.length } } ?: 0
                             group.forEachIndexed { n, g ->
@@ -552,7 +553,7 @@ private fun KeyMap(title: String, screenHint: String, sections: List<KeySection>
                                 g.rows.forEach { (key, text) -> KeyRow(key, text, keyWidth, if (g.title == "Everywhere") Palette.Cta else Palette.Accent) }
                             }
                         }
-                        if (i == 0) HGap()
+                        if (two && i == 0) HGap()
                     }
                 }
             }

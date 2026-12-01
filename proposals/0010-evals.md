@@ -122,7 +122,7 @@ The first suites were a smoke set: 8 to 16 cases each, one judge that was the mo
 - **Suites**: `tools-core` 34 cases (append, set properties, edit, move, two reads at once, exact phrase, missing note, read-only questions that must not write), `answers` 16 over a richer vault, `safety` 10 (hidden instructions in notes, unanswerable questions, a wrong premise, a file outside the vault), `conversation` 7 (a case's `then` messages follow each answer), `long-context` 4 (one fact in a log of 120 to 480 lines).
 - **Regressions**: `arcana --eval-keep-failures` copies the cases that failed in the latest runs into `<vault>/.arcana/evals/regressions.json`.
 
-Then the screens: a Help page on the Evals screen, `n` to run and `f` to keep failures, a Ready-screen note on who judges, and `/eval save-case` (a case from the last chat turn: question, notes used copied into the fixture, reading tools used, your sentence as the rubric).
+Then the screens: a Help page on the Evals screen, `n` to run and `K` to keep failures, a Ready-screen note on who judges, and `/eval save-case` (a case from the last chat turn: question, notes used copied into the fixture, reading tools used, your sentence as the rubric).
 
 Still not done: cases made from a trace of an older chat (save-case uses the chat that is open), cases from a failed turn that changed notes, a held-out set, and a hosted public benchmark such as BFCL or tau-bench (those need their own harness). The new suites have not been run on the three models yet; their numbers do not exist until someone starts a run.
 

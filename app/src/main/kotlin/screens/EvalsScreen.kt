@@ -224,7 +224,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     title("2. Compare")
     para("Compare ranks the models and shows each suite per model. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
     title("3. Fix what fails")
-    para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. f keeps the cases that failed as the regressions suite (also /eval keep), so a fixed problem stays checked.")
+    para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. K keeps the cases that failed as the regressions suite (also /eval keep), so a fixed problem stays checked.")
     title("Reading the numbers")
     para("passed: cases passed in the latest run of each suite. mean: the average score, 0 to 1 (a half-passed case counts half).")
     para("95% range: where the true pass rate probably lies, counting every single run. Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
@@ -264,7 +264,8 @@ fun EvalsScreen(app: AppContext) {
             EvalsPage.Help -> helpLines(width)
         }.map { rs -> Line(rs.joinToString("") { it.text }, runs = rs) }
     }
-    Hints("←→  page", "↑↓  scroll", "n  run a suite", "s  next suite", "f  keep failed cases", "r  reload the runs")
+    com.arcana.brain.app.navigation.KeyHelp(evalsScreenHelp())
+    Hints("←→  page", "↑↓  scroll", "n  run a suite", "s  next suite", "K  keep failed cases", "r  reload the runs")
     KeyHandler { key ->
         when {
             output.handle(key, emptyList(), letters = false) -> true
@@ -273,7 +274,7 @@ fun EvalsScreen(app: AppContext) {
             key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.showTop(); true }
             key.char == 'r' -> { tick++; output.showTop(); true }
             key.char == 'n' -> { app.evalRequest = com.arcana.brain.app.EvalRequest(""); navigator.navigate(com.arcana.brain.app.navigation.Screen.Settings); true }
-            key.char == 'f' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
+            key.char == 'K' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             else -> false
         }
     }

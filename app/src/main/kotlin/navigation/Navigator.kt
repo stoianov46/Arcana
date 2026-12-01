@@ -134,6 +134,8 @@ class Navigator {
 
     /** The screen's key hints as they were when the key map opened (the screen itself is hidden behind it). */
     var helpHint by mutableStateOf("")
+    /** The key map of the screen on display, when it has more to say than its footer hints (see [KeyHelp]); `?` shows it. */
+    var helpSections by mutableStateOf<List<KeySection>?>(null)
 
     /** True after a first Ctrl+C: the footer then asks for a second one, and only that quits. */
     var quitPending by mutableStateOf(false)
@@ -178,6 +180,14 @@ fun Hints(vararg hints: String) {
     val text = Shortcuts.label(hints.joinToString("   "))
     SideEffect { navigator.hint = text }
     DisposableEffect(Unit) { onDispose { navigator.hint = "" } }
+}
+
+/** Publishes the complete key map of this screen (what `?` opens): sections of keys and, with an empty key, plain explaining lines. Renders nothing itself. */
+@Composable
+fun KeyHelp(sections: List<KeySection>?) {
+    val navigator = LocalNavigator.current
+    SideEffect { navigator.helpSections = sections }
+    DisposableEffect(Unit) { onDispose { navigator.helpSections = null } }
 }
 
 /** Tells the shell this screen has captured the keyboard (typing in a field): screen shortcuts pause, the footer says EDITING. */

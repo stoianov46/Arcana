@@ -4,7 +4,15 @@ import com.arcana.brain.app.screens.casesLines
 import com.arcana.brain.app.screens.compareLines
 import com.arcana.brain.app.screens.emptyEvalsLines
 import com.arcana.brain.app.screens.failureLines
+import com.arcana.brain.app.screens.evalCasesHelp
+import com.arcana.brain.app.screens.evalDoneHelp
+import com.arcana.brain.app.screens.evalListHelp
+import com.arcana.brain.app.screens.evalReadyHelp
+import com.arcana.brain.app.screens.evalRunningHelp
+import com.arcana.brain.app.screens.evalsScreenHelp
 import com.arcana.brain.app.screens.helpLines
+import com.arcana.brain.app.screens.mcpListHelp
+import com.arcana.brain.app.screens.mcpToolsHelp
 import com.arcana.brain.app.screens.historyLines
 import com.arcana.brain.app.screens.wrapText
 import com.arcana.brain.app.screens.trail
@@ -90,11 +98,25 @@ class EvalsScreenTest {
     @Test fun theHelpPageFitsTheWidthAndSaysHowToRunReadAndFix() {
         for (width in listOf(40, 80, 120)) text(helpLines(width)).forEach { assertTrue(it.length <= width, "$width: ${it.length} $it") }
         val t = text(helpLines(100)).joinToString("\n")
-        for (word in listOf("1. Run a suite", "Press n", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "/eval save-case", "f keeps")) assertTrue(word in t, "help mentions $word")
+        for (word in listOf("1. Run a suite", "Press n", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "/eval save-case", "K keeps")) assertTrue(word in t, "help mentions $word")
     }
 
     @Test fun wrapTextBreaksAtSpacesAndIndentsTheRest() {
         assertEquals(listOf("one two", "  three"), wrapText("one two three", 8, "  "))
         assertEquals(listOf("abc"), wrapText("abc", 10))
+    }
+
+    @Test fun everyEvalAndMcpScreenHasACompleteKeyMap() {
+        val maps = mapOf("evals" to evalsScreenHelp(), "list" to evalListHelp(), "cases" to evalCasesHelp(), "ready" to evalReadyHelp(), "running" to evalRunningHelp(false), "paused" to evalRunningHelp(true),
+            "done" to evalDoneHelp(true), "mcp" to mcpListHelp(), "tools" to mcpToolsHelp())
+        for ((name, sections) in maps) {
+            assertTrue(sections.size >= 2 && sections.any { s -> s.rows.any { it.first.isNotEmpty() } }, "$name has keys")
+            sections.forEach { s -> s.rows.forEach { (k, text) -> assertTrue(text.isNotBlank() && text.length <= 80, "$name: $k / $text") } }
+        }
+        val keys = { n: String -> maps.getValue(n).flatMap { it.rows }.map { it.first } }
+        assertTrue("K" in keys("evals") && "K" in keys("list") && "f" !in keys("evals") && "f" !in keys("list"))
+        assertTrue(listOf("Enter", "Esc").all { it in keys("ready") } && listOf("p", "s", "x", "Esc").all { it in keys("running") })
+        assertTrue(listOf("a", "e", "o", "r", "c", "t", "x", "Space").all { it in keys("mcp") })
+        assertEquals("resume", evalRunningHelp(true).first { it.title == "Keys" }.rows.first { it.first == "p" }.second)
     }
 }
