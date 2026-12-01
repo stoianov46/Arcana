@@ -8,6 +8,8 @@ import com.arcana.brain.core.ChatMessage
 import com.arcana.brain.core.EmbeddingIndex
 import com.arcana.brain.core.Embedder
 import com.arcana.brain.core.HybridSearch
+import com.arcana.brain.core.LoopGuard
+import com.arcana.brain.core.TextToolCalls
 import com.arcana.brain.core.LexicalIndex
 import com.arcana.brain.core.RetrievalMode
 import com.arcana.brain.core.TOOLS_PROMPT
@@ -201,6 +203,9 @@ object EvalRunner {
     /** How a failure starts its detail when the prompt filled the model's context (Ollama cut its start): a setup problem more than the model's. */
     const val CONTEXT_FULL = "context full (Ollama cut the start of the prompt): "
 
+    /** After how many repeated calls the model is warned (and at twice that its tools go off): the chat's default. */
+    const val LOOP_CALLS = 3
+
     /** How a case that could not be run starts its detail. */
     const val ERROR_PREFIX = "could not run, not counted: "
     /** After this many cases in a row that could not run, the run stops instead of failing every case left. */
@@ -307,14 +312,21 @@ object EvalRunner {
             var rounds = 0
             var emptyRetries = 0
             var contextFull = false
+            // as the chat does: calls that repeat with nothing changed are warned about, then the tools are switched off for the rest of the question
+            val loop = LoopGuard.Calls { LOOP_CALLS }
+            var toolsOff = false
+            var loopNote = ""
+            val names = box.specs.map { it.name }.toSet()
             val followUps = ArrayDeque(case.then)
             while (true) {
                 watch?.control?.checkpoint()
                 if (watch?.control?.skipCase == true) return Outcome(false, "skipped by you", 0.0)
-                if (rounds >= case.expect.maxRounds) return Outcome(false, "more than ${case.expect.maxRounds} rounds", 0.0, messages = messages.toList())
+                if (rounds >= case.expect.maxRounds) return Outcome(false, "more than ${case.expect.maxRounds} rounds" + (if (loopNote.isNotEmpty()) " ($loopNote)" else ""), 0.0, messages = messages.toList())
                 rounds++
                 watch?.listener?.round(rounds)
-                val reply = ask(model, messages, box.definitions(), watch?.control)
+                val asked = ask(model, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control)
+                // as the chat does: a call the model wrote as text at the end of its reply (a small model's habit) is run like a real one
+                val reply = if (asked.calls.isEmpty() && asked.content.isNotBlank() && !toolsOff) TextToolCalls.extract(asked.content, names).let { (found, rest) -> if (found.isEmpty()) asked else asked.copy(content = rest, calls = found, note = asked.note + "; its tool call was written as text") } else asked
                 lastNote = reply.note
                 if (reply.contextFull) contextFull = true
                 spent.add(reply)
@@ -335,8 +347,10 @@ object EvalRunner {
                     continue
                 }
                 messages += ChatMessage.assistantCalls(reply.content, reply.calls, thinking = reply.thinking)
+                var step = LoopGuard.Step.None
                 for (call in reply.calls) {
                     val spec = box.find(call.name)
+                    loop.note(call.name + " " + call.arguments).let { if (it > step) step = it }
                     val result: String
                     var approved: Boolean? = null
                     if (call.name == ASK_USER) result = "The user is not available: decide yourself."
@@ -348,10 +362,15 @@ object EvalRunner {
                     calls += RecordedCall(call.name, call.arguments.toString(), result.take(400), approved, unknown = spec == null && call.name != ASK_USER, failed = result.startsWith("Error:"))
                     watch?.listener?.toolCall(calls.last())
                     messages += ChatMessage.toolResult(call.name, result)
+                    // a call that changed something makes the earlier ones history: asking again is a new question
+                    if (spec != null && spec.risk != com.arcana.brain.core.ToolRisk.Read && approved != false && !result.startsWith("Error:")) loop.forget()
                 }
+                if (step == LoopGuard.Step.Warn) { messages += ChatMessage.user(LoopGuard.CALLS_NUDGE); loopNote = "it repeated the same calls (warned)" }
+                if (step == LoopGuard.Step.Halt) { messages += ChatMessage.user(LoopGuard.HALT_NUDGE); toolsOff = true; loopNote = "it kept repeating the same calls, so its tools were switched off" }
             }
             val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
                 .let { r -> if (!r.first && contextFull) false to "$CONTEXT_FULL${r.second}" else r }
+                .let { r -> if (!r.first && loopNote.isNotEmpty()) false to "${r.second} ($loopNote)" else r }
             if (!answer.isBlank()) messages += ChatMessage.assistant(answer)
             if (case.level != EvalLevel.ANSWER) return Outcome(checked.first, checked.second, if (checked.first) 1.0 else 0.0, messages = if (checked.first) emptyList() else messages.toList())
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here); now, or when every case is asked

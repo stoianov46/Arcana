@@ -645,6 +645,20 @@ class EvalJudgeAndStatsTest {
         assertEquals(EvalStats.mcnemar(11, 14), EvalStats.mcnemar(14, 11), 1e-12)
     }
 
+    @Test fun aCallWrittenAsTextRuns_andRepeatedCallsAreStoppedAsInTheChat() {
+        val fixture = mapOf("G.md" to "# Gradle\n\nThe wrapper script is gradlew.\n")
+        val case = EvalCase("text", EvalLevel.TOOLS, "What is the wrapper?", fixture, EvalExpect(tools = listOf(ExpectedCall("read_note")), answerContains = listOf("gradlew")))
+        var round = 0
+        val writer = EvalModel { _, _ -> if (round++ == 0) EvalReply("I will read it.\n\n{\"name\": \"read_note\", \"arguments\": {\"path\": \"G.md\"}}") else EvalReply("It is gradlew.") }
+        assertTrue(EvalRunner.tools(case, writer).passed)
+        // the same call again and again: warned at the 3rd repeat, tools off at the 6th, and the failure says so
+        val seen = ArrayList<Int>()
+        val stuck = EvalModel { _, tools -> seen += tools.size; EvalReply("", listOf(ToolCall(ToolFunction("read_note", buildJsonObject { put("path", "G.md") })))) }
+        val r = EvalRunner.tools(case.copy(expect = case.expect.copy(maxRounds = 9)), stuck)
+        assertFalse(r.passed); assertTrue("switched off" in r.detail, r.detail)
+        assertEquals(0, seen.last(), "no tools offered once halted")
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }
