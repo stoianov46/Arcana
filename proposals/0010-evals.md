@@ -134,6 +134,7 @@ A tab in Settings lists every suite (built in and yours) with its cases by level
 
 ## Hardening (2026-12-01)
 - **No lost work.** A case that throws (Ollama unreachable, a time-out) becomes `error = true` (counted like a skipped case, detail `could not run, not counted: …`); three in a row stop the run. Each finished case is appended to `.arcana/evals/journal/<at>-<model>-<suite>.jsonl` (a `JournalHead` line, then `CaseResult` lines), so a run can be continued (`EvalRunner.run(already = …)`) or saved as it is; saving or discarding deletes the journal. `EvalStore.save` writes `<file>.part` and moves it in atomically.
+- **A fairer judge.** `EvalJudge` gets every tool result whole (cut at 40 000 characters), accepts only quotes found in the answer (normalized: Markdown marks, bullets, links and wikilinks, curly quotes, dashes), asks twice and then throws `JudgeFailed` (the case becomes *could not run*). `EvalJudges.config` fixes the judge's settings (reasoning off, temperature 0, context at least 16 384); `EvalRun.judge` records it.
 
 ## What shipped differs from the plan
 

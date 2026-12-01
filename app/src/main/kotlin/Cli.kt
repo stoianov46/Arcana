@@ -139,13 +139,13 @@ Usage:
         out("Running ${suite.name}${if (wantsModel) " with ${config.model}" else ""}…")
         // the judge: --judge, else Settings → Evals (never the tested model itself when another is set), else the tested model, which the result says
         val judgePick = option("--judge")?.let { EvalJudges.Pick(it, it == config.model) } ?: EvalJudges.pick(config.evalJudge, config.evalJudgeBackup, config.model)
-        val judge = if (judgePick.self) model else OllamaEvalModel(OllamaClient { config.copy(model = judgePick.model) })
-        if (wantsModel && suite.cases.any { it.level == EvalLevel.ANSWER }) out("Judge: ${judgePick.model}${if (judgePick.self) " (the tested model grades itself)" else ""}")
+        val judge = if (judgePick.self) model else OllamaEvalModel(OllamaClient { EvalJudges.config(config, judgePick.model) })
+        if (wantsModel && suite.cases.any { it.level == EvalLevel.ANSWER }) out("Judge: ${if (judgePick.self) "${judgePick.model} (the tested model grades itself)" else EvalJudges.describe(judgePick.model)}")
         val minRepeat = option("--repeat")?.toIntOrNull() ?: config.evalRepeats
         val embedName = (option("--embed") ?: config.embedModel).trim()
         val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
         val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
-        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) else "")
+        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) else "", judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "")
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
         EvalStore.table(run).forEach(out)

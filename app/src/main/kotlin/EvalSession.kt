@@ -63,6 +63,8 @@ class EvalSession(
         app.config.evalJudge.isNotBlank() && judgePick.model != app.config.evalJudge.trim() -> "the backup judge: ${app.config.evalJudge.trim()} is the model being tested, and a model does not grade itself." to false
         else -> "from Settings → Evals; a different model than the one tested." to false
     }
+    /** How the run records its judge: the model and its fixed settings, or the tested model grading itself. */
+    val judgeLabel: String = if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)
     val minRepeat: Int = app.config.evalRepeats
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
@@ -146,10 +148,10 @@ class EvalSession(
         val thread = Thread({
             try {
                 val chat = if (needsModel) OllamaEvalModel(OllamaClient { cfg }) else null
-                val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { cfg.copy(model = judgePick.model) })
+                val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume)
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "")
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "")
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed

@@ -5,6 +5,7 @@ import com.arcana.brain.core.ToolFunction
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.buildJsonObject
@@ -140,10 +141,20 @@ class EvalJudgeTest {
         assertEquals(0.0, refused.score); assertTrue("item 1 failed" in refused.detail && "item 2 not judged" in refused.detail)
     }
 
-    @Test fun aQuoteFromTheSourcesCounts_andAGarbledOrFailedJudgeScoresZero() {
-        assertEquals(1.0, EvalJudge.score(listOf("cites the source"), "see the note", "Risotto: use arborio rice only.", judge("""[{"item":1,"pass":true,"quote":"use arborio rice only."}]""")).score)
-        assertTrue("JSON array" in EvalJudge.score(rubric, answer, "", judge("looks good to me")).detail)
-        assertTrue("judge failed" in EvalJudge.score(rubric, answer, "", EvalModel { _, _ -> error("down") }).detail)
+    @Test fun aQuoteMustComeFromTheAnswer_andAJudgeThatFailsTwiceIsNotTheModelsFault() {
+        val fromNotes = EvalJudge.score(listOf("cites the source"), "see the note", "Risotto: use arborio rice only.", judge("""[{"item":1,"pass":true,"quote":"use arborio rice only."}]"""))
+        assertEquals(0.0, fromNotes.score); assertTrue("quoted the notes, not the answer" in fromNotes.detail)
+        assertTrue("JSON array" in assertFailsWith<EvalJudge.JudgeFailed> { EvalJudge.score(rubric, answer, "", judge("looks good to me")) }.message!!)
+        assertTrue("judge failed" in assertFailsWith<EvalJudge.JudgeFailed> { EvalJudge.score(rubric, answer, "", EvalModel { _, _ -> error("down") }) }.message!!)
+        // asked again after one bad reply
+        var n = 0
+        assertEquals(1.0, EvalJudge.score(listOf("names the rice"), answer, "", EvalModel { _, _ -> EvalReply(if (n++ == 0) "hmm" else """[{"item":1,"pass":true,"quote":"Toast the arborio rice"}]""") }).score)
+    }
+
+    @Test fun formattingDoesNotBreakAQuote() {
+        val md = "**Budget:** the budget is 40 000 euros — as the [[Plan|plan]] says.\n- Keep \u201cthe receipts\u201d"
+        val v = EvalJudge.score(listOf("budget", "receipts", "link"), md, "", judge("""[{"item":1,"pass":true,"quote":"Budget: the budget is 40 000 euros - as the plan says."},{"item":2,"pass":true,"quote":"Keep \"the receipts\""},{"item":3,"pass":true,"quote":"as the plan says"}]"""))
+        assertEquals(1.0, v.score, v.detail)
     }
 
     @Test fun anAnswerCaseRunsTheModelThenTheJudge() {
@@ -152,8 +163,9 @@ class EvalJudgeTest {
         val model = EvalModel { _, _ -> EvalReply("Toast the arborio rice in butter first.") }
         val ok = EvalRunner.tools(case, model, judge("""[{"item":1,"pass":true,"quote":"Toast the arborio rice in butter"}]"""))
         assertTrue(ok.passed, ok.detail); assertTrue("the judge is the model" !in ok.detail)
-        val self = EvalRunner.tools(case, model, model)
-        assertFalse(self.passed); assertTrue("the judge is the model that answered" in self.detail)
+        assertFailsWith<EvalJudge.JudgeFailed> { EvalRunner.tools(case, model, model) }
+        val both = EvalModel { _, _ -> EvalReply("""[{"item":1,"pass":true,"quote":"Toast the arborio rice in butter"}]""") }
+        assertTrue("the judge is the model that answered" in EvalRunner.tools(case, both, both).detail)
         assertFalse(EvalRunner.tools(case, model, null).passed)
     }
 }

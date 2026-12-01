@@ -213,6 +213,8 @@ object EvalRunner {
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
             val messages = mutableListOf(ChatMessage.system("You are a research assistant." + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
             val calls = mutableListOf<RecordedCall>()
+            // what the tools gave back in full, for the judge (the calls keep a short version for the screens)
+            val sources = StringBuilder()
             var answer = ""
             var lastNote = ""
             var rounds = 0
@@ -253,6 +255,7 @@ object EvalRunner {
                         approved = call.name in case.expect.approve
                         result = if (approved) box.execute(call) else "The user declined."
                     } else result = box.execute(call)
+                    if (!result.startsWith("Error:") && approved != false) sources.append("[").append(call.name).append("]\n").append(result).append("\n\n")
                     calls += RecordedCall(call.name, call.arguments.toString(), result.take(400), approved, unknown = spec == null && call.name != ASK_USER, failed = result.startsWith("Error:"))
                     watch?.listener?.toolCall(calls.last())
                     messages += ChatMessage.toolResult(call.name, result)
@@ -262,7 +265,7 @@ object EvalRunner {
             if (case.level != EvalLevel.ANSWER) return checked to (if (checked.first) 1.0 else 0.0)
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here)
             val judgeStart = System.currentTimeMillis()
-            val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, calls.joinToString("\n") { it.result }, it) }.also { spent.judgeMillis.addAndGet(System.currentTimeMillis() - judgeStart) } ?: return (false to "an answer case needs a judge model") to 0.0
+            val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, sources.toString(), it) }.also { spent.judgeMillis.addAndGet(System.currentTimeMillis() - judgeStart) } ?: return (false to "an answer case needs a judge model") to 0.0
             val self = if (judge === model) " (the judge is the model that answered)" else ""
             return ((checked.first && verdict.score >= 1.0) to (listOf(checked.second.takeIf { !checked.first }, verdict.detail).filterNotNull().joinToString("; ") + self)) to verdict.score
         } finally { cleanup(dir); cleanup(backups) }

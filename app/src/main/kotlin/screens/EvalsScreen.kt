@@ -343,6 +343,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val trialPasses = ran.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }
     EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
     out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup).ifBlank { "not recorded" }, Palette.Accent))
+    if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
     out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: not recorded (a run saved before it was kept)")
     val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }
     out += listOf(run(if (before == null) "  the first saved run of this suite on this model" else "  the run before (${before.at.replace('T', ' ')}): ${before.passed}/${before.results.size} → ${run.passed}/${run.results.size}", Palette.Dim))

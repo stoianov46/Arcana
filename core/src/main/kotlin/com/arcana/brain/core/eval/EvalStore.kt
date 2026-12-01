@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 
 /** One run of a suite: kept as a file so the next run can be compared with it. */
 @Serializable
-data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "") {
+data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "", /** Which model graded the answers and how (`EvalJudges.describe`); blank when no case needed a judge or in an older run. */ val judge: String = "") {
     val passed: Int get() = results.count { it.passed }
     /** Cases the model failed (a case skipped by the user is neither passed nor failed). */
     val failed: Int get() = results.count { !it.passed && !it.skipped }
