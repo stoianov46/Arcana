@@ -36,6 +36,7 @@ internal fun evalRunPageHelp(): List<KeySection> = listOf(
     KeySection("Keys", listOf(
         "↑ ↓" to "choose a suite",
         "Enter" to "get it ready to run (nothing starts yet)",
+        "Enter on ▶" to "all suites: the whole set, one after another",
         "c" to "its cases, with the exact prompts",
         "← → Tab" to "other pages: Compare, Cases, History…",
         "K" to "keep failed cases as regressions",
@@ -77,8 +78,8 @@ internal fun evalReadyHelp(): List<KeySection> = listOf(
 /** The run setup popup. */
 internal fun evalSetupHelp(): List<KeySection> = listOf(
     about("What this is", "The models and the reasoning for this run only.", "The chat model and the Chat settings do not change."),
-    KeySection("Keys", listOf("↑ ↓" to "move", "Space" to "tick a model (each ticked one is run in turn)", "t  T" to "reasoning next / back: Chat's, default, off, on, low, medium, high", "Enter" to "use this; the run is ready, not started", "Esc" to "cancel")),
-    about("A sequence", "Several ticked models run one after another, each", "on its own Ready screen: Enter starts it, and when it", "finishes Enter saves it and readies the next."),
+    KeySection("Keys", listOf("↑ ↓" to "move", "Space" to "tick a model (each ticked one is run in turn)", "a" to "next runs: by themselves, or ask me each time", "t  T" to "reasoning next / back: Chat's, default, off, on, low, medium, high", "Enter" to "use this; the run is ready, not started", "Esc" to "cancel")),
+    about("A sequence", "Several ticked models (or all suites) run one after", "another. Starts by itself: each run is saved and the", "next starts 2 s later. Ask me: Enter saves it and", "readies the next. Esc cancels the whole sequence."),
     about("Why reasoning", "It changes what a model does, so the run keeps it", "and Compare shows it."),
 )
 

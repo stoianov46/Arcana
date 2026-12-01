@@ -12,6 +12,7 @@ import com.arcana.brain.app.screens.evalRunningHelp
 import com.arcana.brain.app.screens.evalsScreenHelp
 import com.arcana.brain.app.screens.evalCompareHelp
 import com.arcana.brain.app.screens.helpLines
+import com.arcana.brain.app.screens.runSteps
 import com.arcana.brain.app.screens.modelDetailLines
 import com.arcana.brain.app.screens.mcpListHelp
 import com.arcana.brain.app.screens.mcpToolsHelp
@@ -142,5 +143,12 @@ class EvalsScreenTest {
         val tagged = runs.map { r -> r.copy(setup = if (r.model == "big") "reasoning high · sampling model defaults · context model default" else "reasoning off · sampling model defaults · context model default") }
         val t2 = text(modelDetailLines(tagged, mapOf("tools-core" to 3), "small", 120)).joinToString("\n")
         assertTrue("setup: reasoning off" in t2 && "not like for like: big ran with reasoning high" in t2, t2)
+    }
+
+    @Test fun aSequenceGoesThroughEveryModelThenRunsTheSearchOnlySuitesOnce() {
+        val needs = { n: String -> n != "retrieval" }
+        assertEquals(listOf("basic" to "a", "tools-core" to "a", "basic" to "b", "tools-core" to "b", "retrieval" to null), runSteps(listOf("basic", "retrieval", "tools-core"), listOf("a", "b"), needs))
+        assertEquals(listOf("basic" to null, "retrieval" to null), runSteps(listOf("basic", "retrieval"), emptyList(), needs))
+        assertEquals(listOf("retrieval" to null), runSteps(listOf("retrieval"), listOf("a", "b", "c"), needs))
     }
 }
