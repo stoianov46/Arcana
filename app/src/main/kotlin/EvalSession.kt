@@ -51,6 +51,7 @@ class EvalSession(
     val model: String = runConfig.model
     val setup: String = EvalSetup.describe(runConfig)
     val setupChosen: Boolean = modelOverride != null || thinkingOverride != null
+    val modelChosen: Boolean = modelOverride != null
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
     val judge: String = judgePick.model
     /** The judge says what it is, for the Ready screen: set in Settings → Evals, the backup that took over, or the tested model itself (which flatters it). */

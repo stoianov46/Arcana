@@ -477,7 +477,7 @@ fun EvalsScreen(app: AppContext) {
         return runSteps(p.suites, p.models) { n -> infos.firstOrNull { it.name == n }?.needsModel != false }.map { (suite, model) -> Step(suite, model) }
     }
     /** Gets step [at] of a plan ready (not started). */
-    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinking: String? = null, auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList()) {
+    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinking: String? = "default", auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList()) {
         val p = RunPlan(suites, caseId, level, models, thinking, auto, at, tallies)
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
@@ -596,7 +596,7 @@ fun EvalsScreen(app: AppContext) {
         val row = picker.selected(listItems) { it.name }
         return when {
             picker.handle(key, listItems) { it.name } -> true
-            key == Key.Enter && row === allRow -> { if (allNames.isEmpty()) navigator.showToast("No suite can be read.", true) else prepare(allNames, null, null, emptyList(), null, auto = true); true }
+            key == Key.Enter && row === allRow -> { if (allNames.isEmpty()) navigator.showToast("No suite can be read.", true) else prepare(allNames, null, null, emptyList(), "default", auto = true); true }
             key == Key.Enter && row != null -> { if (row.cases.isEmpty()) navigator.showToast("${row.name} cannot be read: ${row.error ?: "it has no cases"}", true) else runOne(row.name); true }
             key.char == 'c' && row === allRow -> { navigator.showToast("Pick one suite to see its cases.", false); true }
             key.char == 'c' && row != null -> { if (row.cases.isEmpty()) navigator.showToast("${row.name} cannot be read: ${row.error ?: "it has no cases"}", true) else { casePicker.reset(); casesOf = row.name }; true }
