@@ -101,9 +101,9 @@ internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
         "s" to "skip this case (counts as neither pass nor fail)",
         "x" to "stop after this case",
         "c" to "cancel the run now (asks y first)",
-        "Esc, 1-0" to "do nothing here, so you cannot leave by accident",
+        "Esc, 1-0" to "leave this screen: the run goes on (the tab shows it)",
     )),
-    about("Good to know", "The run belongs to the app: you can visit other screens", "while it runs (the tab shows ▶ 3/34) and come back. Only", "c cancels it (asks first). At the end you save it (Enter)", "or discard it (d, asks first)."),
+    about("Good to know", "The run belongs to the app: you can visit other screens", "while it runs (the tab shows ▶ 3/34) and come back. Only", "c cancels it (asks first). At the end you save it (Enter)", "or discard it (d, asks first).", "Every finished case is kept in a journal: a cancelled", "or lost run can be continued from the Run page (u).", "With a separate judge, the answers are graded at the end."),
 )
 
 /** The end of a run. */
