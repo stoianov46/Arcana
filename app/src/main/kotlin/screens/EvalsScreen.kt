@@ -119,6 +119,22 @@ internal fun emptyEvalsLines(): List<List<Run>> = listOf(
     listOf(run("Runs are kept in <vault>/.arcana/evals/runs.", Palette.Dim)),
 )
 
+/** Where the time went: a bar per item scaled to the longest, its clock, its share of the total and the time per case; the total at the end. [items] are (label, millis, cases). */
+internal fun timeBlock(title: String, items: List<Triple<String, Long, Int>>, labelW: Int, barW: Int, withTotal: Boolean = true): List<List<Run>> {
+    val out = ArrayList<List<Run>>()
+    val timed = items.filter { it.second > 0 }.sortedByDescending { it.second }
+    if (timed.isEmpty()) return out
+    out += heading(title)
+    val longest = timed.first().second; val total = timed.sumOf { it.second }
+    timed.forEach { (label, ms, cases) ->
+        out += listOf(run("  ${label.take(labelW).padEnd(labelW)} ", Palette.Text)) + rateBar(ms.toDouble() / longest, barW, Palette.ChartA) +
+            listOf(run("  ${clock(ms).padStart(7)}", Palette.Text), run("  ${(ms * 100 / total).toString().padStart(3)}%", Palette.Muted), run(if (cases > 0) "  ${"%.1f".format(java.util.Locale.ROOT, ms / 1000.0 / cases)}s per case · $cases cases" else "", Palette.Dim))
+    }
+    if (withTotal) out += listOf(run("  ${"all together".padEnd(labelW)} ", Palette.Muted), run("${" ".repeat(barW)}  ${clock(total).padStart(7)}", Palette.Text), run("  (run them again and expect about this long)", Palette.Dim))
+    out += blank()
+    return out
+}
+
 /** The Compare page: a row per model (pass rate bar, cases, mean score, time), the split by level, speed, and the suite by model matrix. */
 internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: Int): List<List<Run>> {
     val models = EvalStats.models(runs)
@@ -154,6 +170,12 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
             out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}${tpsText(s.tokensPerSecond)}", Palette.Dim))
         }
         out += blank()
+    }
+    // where the time goes
+    run {
+        val timeCells = EvalStats.cells(runs, sizes).filter { it.model != EvalStats.SEARCH_ONLY }
+        out += timeBlock("Time by suite: average over the models (latest runs)", timeCells.groupBy { it.suite }.map { (suite, c) -> Triple(suite, c.sumOf { it.millis } / c.size, c.sumOf { it.ran } / c.size) }, 14, barW)
+        out += timeBlock("Time by model: all the suites it ran (a full run of them again takes about this long)", timeCells.groupBy { it.model }.map { (m, c) -> Triple(m, c.sumOf { it.millis }, c.sumOf { it.ran }) }.filter { it.second > 0 }, nameW, barW, withTotal = false)
     }
     // the matrix
     val cells = EvalStats.cells(runs, sizes)
@@ -239,6 +261,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
             listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${f2(r.score)}  ${clock(r.millis).padStart(7)}  ", Palette.Muted), run(change, if (change.startsWith("▼")) Palette.Orange else Palette.Dim))
     }
     out += blank()
+    out += timeBlock("Time by suite (latest runs)", mine.map { Triple(it.suite, it.millis, it.results.count { r -> !r.skipped }) }, 13, 16)
     // by kind
     val kinds = listOf("retrieval", "tools", "answer").mapNotNull { l -> s.byLevel[l]?.takeIf { it.second > 0 }?.let { l to it } }
     if (kinds.isNotEmpty()) {
