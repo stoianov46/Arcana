@@ -150,6 +150,9 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
             listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(11), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(9), Palette.Text), run("%.2f".format(java.util.Locale.ROOT, s.score).padStart(4), Palette.Muted), run(clock(s.millis).padStart(9), Palette.Muted), run("${s.perCaseMillis / 1000}s".padStart(10), Palette.Dim))
     }
     if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
+    EvalStats.changedSuites(runs).takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ not like for like: the cases of ${it.sorted().joinToString()} changed between the models' latest runs; run them again to compare fairly.", Palette.Orange)) }
+    EvalStats.latest(runs).values.filter { it.cpuPercent > 0 }.map { it.model }.distinct().takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ partly on the CPU: ${it.joinToString()} did not fit in the graphics memory in some runs, so their times are slower than they could be.", Palette.Orange)) }
+    if (runs.any { it.baseModel.isNotEmpty() }) out += note("  A model run at a chosen reasoning level is its own row (qwen3:8b · high); the plain name is the model's default.")
     out += blank()
     // by level
     val levels = listOf("retrieval", "tools", "answer")
@@ -255,7 +258,8 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
         val ran = r.results.count { !it.skipped }
         val rate = if (ran == 0) 0.0 else r.passed.toDouble() / ran
         val t = EvalStats.trend(runs, r.suite, model)
-        val change = if (t.size < 2) "first run" else Math.round((t.last().rate - t[t.size - 2].rate) * 100).toInt().let { d -> if (d > 0) "▲ +$d points" else if (d < 0) "▼ $d points" else "= same as before" }
+        val change = (if (t.size < 2) "first run" else Math.round((t.last().rate - t[t.size - 2].rate) * 100).toInt().let { d -> if (d > 0) "▲ +$d points" else if (d < 0) "▼ $d points" else "= same as before" }) +
+            (if (t.size >= 2 && t.last().suiteHash.isNotBlank() && t[t.size - 2].suiteHash.isNotBlank() && t.last().suiteHash != t[t.size - 2].suiteHash) "  (its cases changed since)" else "") + (if (r.cpuPercent > 0) "  · ${r.cpuPercent}% on CPU" else "")
         val partial = sizes[r.suite]?.let { ran < it } == true
         out += listOf(run("  ${r.suite.padEnd(13)}", Palette.Text), run("${r.passed}/$ran${if (partial) "*" else ""}".padEnd(8), passColor(rate))) + rateBar(rate, 8) +
             listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${f2(r.score)}  ${clock(r.millis).padStart(7)}  ", Palette.Muted), run(change, if (change.startsWith("▼")) Palette.Orange else Palette.Dim))
@@ -344,6 +348,8 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     EvalStats.wilson(trialPasses, trials).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from $trials runs counted${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
     out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup).ifBlank { "not recorded" }, Palette.Accent))
     if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
+    if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
+    if (run.suiteHash.isNotBlank()) out += listOf(run("  cases      ", Palette.Dim), run("fingerprint ${run.suiteHash}", Palette.Dim))
     out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: not recorded (a run saved before it was kept)")
     val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }
     out += listOf(run(if (before == null) "  the first saved run of this suite on this model" else "  the run before (${before.at.replace('T', ' ')}): ${before.passed}/${before.results.size} → ${run.passed}/${run.results.size}", Palette.Dim))
@@ -482,7 +488,8 @@ fun EvalsScreen(app: AppContext) {
     val navigator = com.arcana.brain.app.navigation.LocalNavigator.current
     val vaultRoot = remember(app.config.vaultPath) { app.openVault().getOrNull()?.root }
     var tick by remember { mutableIntStateOf(0) }
-    val runs = remember(tick, vaultRoot) { EvalCatalog.store(vaultRoot)?.all().orEmpty() }
+    // a model run at a chosen reasoning level is compared as its own entry (EvalStats.byVariant)
+    val runs = remember(tick, vaultRoot) { EvalStats.byVariant(EvalCatalog.store(vaultRoot)?.all().orEmpty()) }
     val infos = remember(tick, vaultRoot) { EvalCatalog.overview(vaultRoot) }
     val sizes = remember(infos) { infos.associate { it.name to it.cases.size } }
     // "all suites" runs every suite that ships with Arcana (and your regressions); your other suites are run one by one

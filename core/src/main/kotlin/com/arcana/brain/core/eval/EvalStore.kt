@@ -9,7 +9,11 @@ import kotlinx.serialization.json.Json
 
 /** One run of a suite: kept as a file so the next run can be compared with it. */
 @Serializable
-data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "", /** Which model graded the answers and how (`EvalJudges.describe`); blank when no case needed a judge or in an older run. */ val judge: String = "") {
+data class EvalRun(val suite: String, val model: String, val at: String, val results: List<CaseResult>, /** How the model was set up (reasoning, sampling, context): see [EvalSetup]; blank in a run saved before it was kept. */ val setup: String = "", /** Which model graded the answers and how (`EvalJudges.describe`); blank when no case needed a judge or in an older run. */ val judge: String = "",
+    /** The fingerprint of the cases that were run ([EvalSuite.fingerprint]); blank in an older run. */ val suiteHash: String = "",
+    /** The share of the tested model that ran on the CPU (did not fit in the graphics memory), in percent: its times are slower than they could be; -1 = not measured. */ val cpuPercent: Int = -1,
+    /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
+) {
     val passed: Int get() = results.count { it.passed }
     /** Cases the model failed (a case skipped by the user is neither passed nor failed). */
     val failed: Int get() = results.count { !it.passed && !it.skipped }
@@ -30,7 +34,7 @@ class EvalStore(private val folder: Path) {
 
     private fun fileOf(run: EvalRun): Path {
         val safe = { s: String -> s.replace(Regex("[^A-Za-z0-9._-]+"), "_") }
-        return folder.resolve("${run.at.replace(':', '-')}-${safe(run.model)}-${safe(run.suite)}.json")
+        return folder.resolve("${run.at.replace(':', '-')}-${safe(run.baseModel.ifEmpty { run.model })}-${safe(run.suite)}.json")
     }
 
     /** Removes a saved run; false when its file is not there. */
@@ -41,7 +45,7 @@ class EvalStore(private val folder: Path) {
         val file = fileOf(run)
         // written next to it first and then moved in one step: a save cut off half-way never leaves a broken file that would be skipped without a word
         val part = file.resolveSibling(file.fileName.toString() + ".part")
-        Files.writeString(part, json.encodeToString(EvalRun.serializer(), run))
+        Files.writeString(part, json.encodeToString(EvalRun.serializer(), if (run.baseModel.isEmpty()) run else run.copy(model = run.baseModel, baseModel = "")))
         try { Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
         catch (e: java.nio.file.AtomicMoveNotSupportedException) { Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
         return file

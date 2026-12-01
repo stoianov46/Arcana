@@ -144,8 +144,9 @@ Usage:
         val minRepeat = option("--repeat")?.toIntOrNull() ?: config.evalRepeats
         val embedName = (option("--embed") ?: config.embedModel).trim()
         val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
+        val ready = if (model != null) com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, setOf(config.model, judgePick.model)) { out("  $it") }.also { model.contextLimit = it.context } else null
         val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
-        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) else "", judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "")
+        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "")
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
         EvalStore.table(run).forEach(out)

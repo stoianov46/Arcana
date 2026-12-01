@@ -587,6 +587,27 @@ class EvalJudgeAndStatsTest {
         j.delete(f); assertTrue(j.all().isEmpty())
     }
 
+    @Test fun aReasoningLevelIsItsOwnEntry_andChangedCasesAreFlagged() {
+        val a = EvalRun("tools-core", "q", "2026-12-01T01-00-00", listOf(CaseResult("a", EvalLevel.TOOLS, true, 1.0, "")), setup = "reasoning high · sampling model defaults", suiteHash = "aaa")
+        val b = EvalRun("tools-core", "q", "2026-12-01T02-00-00", listOf(CaseResult("a", EvalLevel.TOOLS, false, 0.0, "")), setup = "reasoning default · sampling model defaults", suiteHash = "bbb")
+        val v = EvalStats.byVariant(listOf(a, b))
+        assertEquals(listOf("q · high", "q"), v.map { it.model }.let { m -> listOf(m[0], m[1]) })
+        assertEquals(2, EvalStats.latest(v).size)
+        assertEquals(setOf("tools-core"), EvalStats.changedSuites(v))
+        // a variant is saved and deleted under its real model
+        val dir = Files.createTempDirectory("runs"); val store = EvalStore(dir)
+        store.save(v[0]); assertEquals("q", store.all().single().model)
+        assertTrue(store.delete(v[0])); assertTrue(store.all().isEmpty())
+        assertEquals(EvalSuite.fingerprint(listOf(EvalCase("x", prompt = "p"))), EvalSuite.fingerprint(listOf(EvalCase("x", prompt = "p"))))
+        assertTrue(EvalSuite.fingerprint(listOf(EvalCase("x", prompt = "p"))) != EvalSuite.fingerprint(listOf(EvalCase("x", prompt = "p", expect = EvalExpect(maxRounds = 9)))))
+    }
+
+    @Test fun aFailureWhenThePromptFilledTheContextSaysSo() {
+        val case = EvalCase("c", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("yes")))
+        val r = EvalRunner.tools(case, EvalModel { _, _ -> EvalReply("no", contextFull = true) })
+        assertTrue(r.detail.startsWith(EvalRunner.CONTEXT_FULL), r.detail); assertEquals("context full", EvalStats.failureKind(r.detail))
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

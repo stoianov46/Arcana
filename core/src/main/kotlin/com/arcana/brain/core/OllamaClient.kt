@@ -608,6 +608,9 @@ class OllamaClient(private val config: () -> AppConfig) {
         ModelFit.toUnload(cfg.model, need, cfg.contextTokens, loaded, ModelFit.usable(ram, GpuMemory.current())).forEach { unload(cfg, it) }
     }
 
+    /** Asks Ollama to unload [model] now (what `ollama stop` does); failures are ignored. */
+    fun unloadModel(model: String) = unload(config(), model)
+
     /** Asks Ollama to unload [model] now (`keep_alive: 0`, what `ollama stop` does); failures are ignored. */
     private fun unload(cfg: AppConfig, model: String) {
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/generate"))

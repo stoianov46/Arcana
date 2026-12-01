@@ -23,7 +23,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /** What the model said in one round: its text and the tools it asked for. */
-data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "", /** Tokens read and written by this request, when the model says. */ val tokens: Long = 0, /** Tokens written, and the milliseconds Ollama spent writing them: what a speed in tokens per second is worked out from (0 when not measured). */ val genTokens: Long = 0, val genMillis: Long = 0)
+data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "", /** Tokens read and written by this request, when the model says. */ val tokens: Long = 0, /** Tokens written, and the milliseconds Ollama spent writing them: what a speed in tokens per second is worked out from (0 when not measured). */ val genTokens: Long = 0, val genMillis: Long = 0, /** The prompt filled the model's whole context, so Ollama cut its start (the system prompt and the tools go first): the reply may be wrong for that reason. */ val contextFull: Boolean = false)
 
 /** The model an eval talks to; a test gives a scripted one, the app gives Ollama ([OllamaEvalModel]). */
 fun interface EvalModel {
@@ -135,6 +135,9 @@ object EvalRunner {
         return done
     }
 
+    /** How a failure starts its detail when the prompt filled the model's context (Ollama cut its start): a setup problem more than the model's. */
+    const val CONTEXT_FULL = "context full (Ollama cut the start of the prompt): "
+
     /** How a case that could not be run starts its detail. */
     const val ERROR_PREFIX = "could not run, not counted: "
     /** After this many cases in a row that could not run, the run stops instead of failing every case left. */
@@ -219,6 +222,7 @@ object EvalRunner {
             var lastNote = ""
             var rounds = 0
             var emptyRetries = 0
+            var contextFull = false
             val followUps = ArrayDeque(case.then)
             while (true) {
                 watch?.control?.checkpoint()
@@ -228,6 +232,7 @@ object EvalRunner {
                 watch?.listener?.round(rounds)
                 val reply = ask(model, messages, box.definitions(), watch?.control)
                 lastNote = reply.note
+                if (reply.contextFull) contextFull = true
                 spent.add(reply)
                 watch?.listener?.reply(reply.content, reply.calls.size, reply.note)
                 // as the chat does: a reply with neither text nor a tool call (a model that thought and then stopped) is asked again, twice, before it counts as the answer
@@ -262,6 +267,7 @@ object EvalRunner {
                 }
             }
             val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
+                .let { r -> if (!r.first && contextFull) false to "$CONTEXT_FULL${r.second}" else r }
             if (case.level != EvalLevel.ANSWER) return checked to (if (checked.first) 1.0 else 0.0)
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here)
             val judgeStart = System.currentTimeMillis()

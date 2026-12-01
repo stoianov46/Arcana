@@ -11,6 +11,7 @@ import com.arcana.brain.core.eval.CaseResult
 import com.arcana.brain.core.eval.EvalCancelled
 import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalStats
+import com.arcana.brain.core.eval.EvalPrepare
 import com.arcana.brain.core.eval.JournalHead
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalControl
@@ -99,6 +100,8 @@ class EvalSession(
     var stopRequested by mutableStateOf(false); private set
     var confirmCancel by mutableStateOf(false)
     var startedAt = 0L; private set
+    /** How much of the model ran on the CPU, as Ollama said once it was loaded (-1 = not known). */
+    var cpuPercent = -1; private set
     var finishedAt = 0L; private set
     var runResult: EvalRun? = null; private set
     var error: String? = null; private set
@@ -147,14 +150,17 @@ class EvalSession(
         if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
         val thread = Thread({
             try {
-                val chat = if (needsModel) OllamaEvalModel(OllamaClient { cfg }) else null
+                val client = OllamaClient { cfg }
+                val chat = if (needsModel) OllamaEvalModel(client) else null
+                // the model is loaded before the first case is timed, with nothing else in the memory; what Ollama then says about it is kept with the run
+                if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOf(model, judgePick.model)) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context } }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume)
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "")
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
-            } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed
+            } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }
             } finally { finishedAt = System.currentTimeMillis(); current = null }
         }, "arcana-eval").apply { isDaemon = true }
         control.thread = thread

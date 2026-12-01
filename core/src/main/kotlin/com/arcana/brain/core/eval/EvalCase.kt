@@ -61,5 +61,11 @@ data class EvalSuite(val name: String, val cases: List<EvalCase>) {
 
         fun parse(text: String): EvalSuite = json.decodeFromString(serializer(), text)
         fun toJson(suite: EvalSuite): String = json.encodeToString(serializer(), suite)
+
+        /** A short fingerprint of [cases] (what is asked and expected): two runs with different ones did not answer the same questions, so the screens warn before comparing them. */
+        fun fingerprint(cases: List<EvalCase>): String {
+            val text = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), cases.sortedBy { it.id })
+            return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        }
     }
 }

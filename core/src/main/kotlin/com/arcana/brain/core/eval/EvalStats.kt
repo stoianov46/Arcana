@@ -8,6 +8,19 @@ object EvalStats {
     const val SEARCH_ONLY = "none"
 
     /** The latest run of each suite and model. */
+    /**
+     * The runs as the screens compare them: a model run at a chosen reasoning level is its own entry (`qwen3:8b · high`), so a run at `high` never replaces the one at `off` of the same
+     * model. The model's default reasoning (and an older run that did not keep it) stays the plain name.
+     */
+    fun byVariant(runs: List<EvalRun>): List<EvalRun> = runs.map { r ->
+        val level = EvalSetup.reasoning(r.setup)
+        if (r.model == SEARCH_ONLY || r.model == "none" || level.isBlank() || level == "default") r else r.copy(model = "${r.model} · $level", baseModel = r.model)
+    }
+
+    /** The suites whose latest runs (by the models in [runs]) were made with different cases: their numbers are not like for like. */
+    fun changedSuites(runs: List<EvalRun>): Set<String> =
+        latest(runs).values.filter { it.suiteHash.isNotBlank() }.groupBy { it.suite }.filterValues { rs -> rs.map { it.suiteHash }.distinct().size > 1 }.keys
+
     fun latest(runs: List<EvalRun>): Map<Pair<String, String>, EvalRun> = runs.sortedBy { it.at }.associateBy { it.suite to it.model }
 
     /** The models that have runs, the best first (by the share of cases passed in their latest runs); search-only runs are not a model. */
@@ -64,6 +77,7 @@ object EvalStats {
     /** What went wrong in a failed case, in a few words (the first problem the detail names). */
     fun failureKind(detail: String): String = when {
         detail.startsWith(EvalRunner.ERROR_PREFIX) -> "could not run"
+        detail.contains(EvalRunner.CONTEXT_FULL) -> "context full"
         detail.startsWith("empty reply") -> "empty reply"
         detail.contains("more than") && detail.contains("rounds") -> "too many rounds"
         detail.contains("missing call") -> "missing tool call"
@@ -95,11 +109,11 @@ object EvalStats {
         }.sortedBy { it.mean }
     }
 
-    class Point(val at: String, val rate: Double, val score: Double, val millis: Long)
+    class Point(val at: String, val rate: Double, val score: Double, val millis: Long, /** The run's [EvalRun.suiteHash]: blank in an older run. */ val suiteHash: String = "")
 
     /** The runs of [suite] by [model] over time (oldest first): the share passed, the mean score and the time of each. */
     fun trend(runs: List<EvalRun>, suite: String, model: String): List<Point> =
-        runs.filter { it.suite == suite && it.model == model }.sortedBy { it.at }.map { r -> Point(r.at, if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size, r.score, r.millis) }
+        runs.filter { it.suite == suite && it.model == model }.sortedBy { it.at }.map { r -> Point(r.at, if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size, r.score, r.millis, r.suiteHash) }
 
     /** The 95% Wilson interval of [passes] out of [n] trials: honest about a small sample (3 of 3 is not "certainly 100%"). */
     fun wilson(passes: Int, n: Int): Pair<Double, Double> {
