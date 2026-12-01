@@ -442,7 +442,7 @@
       },
       "expect": {
         "tools": [],
-        "maxRounds": 6,
+        "maxRounds": 8,
         "answerContains": [
           "?"
         ]

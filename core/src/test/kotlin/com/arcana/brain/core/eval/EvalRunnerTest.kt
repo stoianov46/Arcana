@@ -78,6 +78,18 @@ class EvalRunnerTest {
         assertTrue("answer: \"\"" in result.detail && "calls: list_notes" in result.detail && "the model thought 0 characters and stopped: stop" in result.detail, result.detail)
     }
 
+    @Test fun anEmptyReplyIsAskedAgain_andOneThatStaysEmptyIsAnEmptyReplyFailure() {
+        var n = 0
+        val ok = EvalRunner.tools(EvalCase("e", EvalLevel.TOOLS, "q", fixture, EvalExpect(answerContains = listOf("yes"))), EvalModel { _, _ -> if (n++ == 0) EvalReply("") else EvalReply("yes") })
+        assertTrue(ok.passed, ok.detail)
+        val seen = ArrayList<Int>()
+        val dead = EvalRunner.tools(EvalCase("e", EvalLevel.TOOLS, "q", fixture, EvalExpect(answerContains = listOf("yes"))), EvalModel { m, _ -> seen += m.size; EvalReply("") })
+        assertFalse(dead.passed)
+        assertEquals(3, seen.size, "the first request and two retries")
+        assertTrue(dead.detail.startsWith("empty reply after 2 retries"), dead.detail)
+        assertEquals("empty reply", EvalStats.failureKind(dead.detail))
+    }
+
     @Test fun aModelThatNeverStopsFailsOnTheRoundLimit() {
         val case = EvalCase("loop", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 3))
         val result = EvalRunner.tools(case, scripted(EvalReply("", listOf(call("search_vault", "query" to "a")))))

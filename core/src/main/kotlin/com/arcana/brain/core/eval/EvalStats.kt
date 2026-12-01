@@ -51,6 +51,7 @@ object EvalStats {
 
     /** What went wrong in a failed case, in a few words (the first problem the detail names). */
     fun failureKind(detail: String): String = when {
+        detail.startsWith("empty reply") -> "empty reply"
         detail.contains("more than") && detail.contains("rounds") -> "too many rounds"
         detail.contains("missing call") -> "missing tool call"
         detail.contains("forbidden tool") -> "forbidden tool"

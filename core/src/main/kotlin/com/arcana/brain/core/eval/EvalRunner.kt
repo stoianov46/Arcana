@@ -189,6 +189,7 @@ object EvalRunner {
             var answer = ""
             var lastNote = ""
             var rounds = 0
+            var emptyRetries = 0
             val followUps = ArrayDeque(case.then)
             while (true) {
                 watch?.control?.checkpoint()
@@ -200,6 +201,13 @@ object EvalRunner {
                 lastNote = reply.note
                 spent.addAndGet(reply.tokens)
                 watch?.listener?.reply(reply.content, reply.calls.size, reply.note)
+                // as the chat does: a reply with neither text nor a tool call (a model that thought and then stopped) is asked again, twice, before it counts as the answer
+                if (reply.calls.isEmpty() && reply.content.isBlank() && emptyRetries < MAX_EMPTY_RETRIES) {
+                    emptyRetries++
+                    watch?.listener?.reply("", 0, "retry $emptyRetries of $MAX_EMPTY_RETRIES: the reply was empty")
+                    messages += ChatMessage.user(EMPTY_NUDGE)
+                    continue
+                }
                 if (reply.calls.isEmpty()) {
                     answer = reply.content
                     // a conversation: the answer stands, the next message of the case follows it
@@ -223,7 +231,7 @@ object EvalRunner {
                     messages += ChatMessage.toolResult(call.name, result)
                 }
             }
-            val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank() && lastNote.isNotEmpty()) r.first to "${r.second} (the model ${lastNote})" else r }
+            val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
             if (case.level != EvalLevel.ANSWER) return checked to (if (checked.first) 1.0 else 0.0)
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here)
             val verdict = judge?.let { EvalJudge.score(case.expect.rubric, answer, calls.joinToString("\n") { it.result }, it) } ?: return (false to "an answer case needs a judge model") to 0.0
@@ -236,6 +244,9 @@ object EvalRunner {
      * One request to the model. With a [control] it runs on a helper thread that the waiting thread can abandon: cancelling a run whose model does not answer (or whose client swallows an
      * interrupt while it retries) ends the run at once instead of waiting for the request.
      */
+    private const val MAX_EMPTY_RETRIES = 2
+    private const val EMPTY_NUDGE = "Your last reply was empty. Answer the question now, or call a tool."
+
     private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?): EvalReply {
         if (control == null) return model.chat(messages, tools)
         val task = java.util.concurrent.FutureTask<EvalReply> { model.chat(messages, tools) }
