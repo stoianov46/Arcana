@@ -105,9 +105,11 @@ object EvalRunner {
         /** Cases already done in an earlier, unfinished run of the same suite (from its journal): they are not run again, only reported. */ already: List<CaseResult> = emptyList(),
         /** Where the conversations of failed cases are kept ([EvalTrace]); null = not kept. */ traceDir: Path? = null,
         /** The start of the system prompt, as the chat has it (Settings → Chat → System prompt); the tools' part follows. Null = [DEFAULT_PROMPT]. */ systemPrompt: String? = null,
+        /** Cases asked at the same time (`arcana --eval … --parallel n`); only without a [watch], since the live view follows one case at a time. Times per case are then not comparable. */ parallel: Int = 1,
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
+        if (parallel > 1 && watch == null) return runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, onCase)
         val known = already.associateBy { it.id }
         val done = ArrayList<CaseResult>()
         var errorsInRow = 0
@@ -167,6 +169,38 @@ object EvalRunner {
         return done
     }
 
+    /**
+     * The cases asked [n] at a time on a pool of threads (Ollama answers them together when its `OLLAMA_NUM_PARALLEL` allows; otherwise they queue there). Each answer is graded at once,
+     * and the results keep the order of the suite.
+     */
+    private fun runTogether(
+        wanted: List<EvalCase>, model: EvalModel?, judge: EvalModel?, embedding: Pair<Embedder, String>?, vaultRoot: Path?, minRepeat: Int, already: List<CaseResult>, traceDir: Path?,
+        prompt: String, n: Int, onCase: (CaseResult) -> Unit,
+    ): List<CaseResult> {
+        val known = already.associateBy { it.id }
+        val shared = Shared(traceDir, prompt)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(n) { r -> Thread(r, "arcana-eval-parallel").apply { isDaemon = true } }
+        try {
+            val futures = wanted.map { case ->
+                pool.submit<CaseResult> {
+                    known[case.id] ?: run {
+                        val started = System.currentTimeMillis()
+                        try {
+                            when (case.level) {
+                                EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot, shared)
+                                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else toolsCase(case, model, judge, null, minRepeat, shared, false, traceDir, prompt).first
+                                else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
+                            }
+                        } catch (e: Exception) {
+                            CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + (e.message ?: e.javaClass.simpleName).lineSequence().first().take(300), skipped = true, error = true)
+                        }.copy(millis = System.currentTimeMillis() - started)
+                    }.also { r -> synchronized(onCase) { onCase(r) } }
+                }
+            }
+            return futures.map { it.get() }
+        } finally { pool.shutdownNow(); shared.close() }
+    }
+
     /** What the cases of one run share, made the first time a case needs it and closed when the run ends. */
     private class Shared(val traceDir: Path?, val prompt: String) : AutoCloseable {
         /** One copy of the user's vault for every `source: vault` case, and its meaning index per embedding model. */
@@ -174,7 +208,11 @@ object EvalRunner {
         val indexes = HashMap<String, Pair<EmbeddingIndex, Path>>()
         /** The MCP servers of the run's cases: started once, reused by every case that names the same server. */
         val registry: McpRegistry by lazy { McpRegistry(startMillis = 30_000) }
-        var registryUsed = false
+        @Volatile var registryUsed = false
+
+        /** The run's one copy of the user's vault, made by [make] the first time (safe when cases run together). */
+        @Synchronized fun copy(make: () -> Pair<Path, Vault>): Pair<Path, Vault> = vaultCopy ?: make().also { vaultCopy = it }
+        @Synchronized fun index(name: String, make: () -> Pair<EmbeddingIndex, Path>): EmbeddingIndex = indexes.getOrPut(name, make).first
 
         override fun close() {
             indexes.values.forEach { runCatching { Files.deleteIfExists(it.second) } }
@@ -241,11 +279,11 @@ object EvalRunner {
         if (mode != RetrievalMode.Keywords && embedding == null) return CaseResult(case.id, case.level, false, 0.0, "${case.mode} search needs an embedding model: give one with --embed (or set it in Settings → Search)")
         // a case on the user's own vault reuses the run's one copy of it (and its index): copying and indexing the whole vault for every question is what made those runs slow
         val reuse = case.source == "vault" && shared != null
-        val (dir, vault) = try { if (reuse) shared!!.vaultCopy ?: build(case, vaultRoot).also { shared.vaultCopy = it } else build(case, vaultRoot) } catch (e: IllegalArgumentException) { return CaseResult(case.id, case.level, false, 0.0, e.message ?: "cannot build the vault") }
+        val (dir, vault) = try { if (reuse) shared!!.copy { build(case, vaultRoot) } else build(case, vaultRoot) } catch (e: IllegalArgumentException) { return CaseResult(case.id, case.level, false, 0.0, e.message ?: "cannot build the vault") }
         var indexFile: Path? = null
         try {
             val index = if (mode == RetrievalMode.Keywords || embedding == null) null
-                else if (reuse) shared!!.indexes.getOrPut(embedding.second) { Files.createTempFile("eval-index", ".bin").let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } to f } }.first
+                else if (reuse) shared!!.index(embedding.second) { Files.createTempFile("eval-index", ".bin").let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } to f } }
                 else Files.createTempFile("eval-index", ".bin").also { indexFile = it }.let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } }
             val found = HybridSearch(LexicalIndex(vault), index).search(case.prompt, 10, mode).found
             val rank = found.indexOfFirst { it.path == expected }

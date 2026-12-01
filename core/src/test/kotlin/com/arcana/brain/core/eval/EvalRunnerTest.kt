@@ -406,6 +406,15 @@ class EvalControlTest {
         assertEquals(3, writes.distinct().size, "a run that wrote leaves a fresh vault for the next")
     }
 
+    @Test fun casesAskedTogetherKeepTheirOrderAndResults() {
+        val inFlight = java.util.concurrent.atomic.AtomicInteger(); var most = 0
+        val model = EvalModel { m, _ -> val now = inFlight.incrementAndGet(); synchronized(this) { most = maxOf(most, now) }; Thread.sleep(150); inFlight.decrementAndGet(); reads.chat(m, kotlinx.serialization.json.JsonArray(emptyList())) }
+        val suite = EvalSuite("s", (1..6).map { case("c$it") })
+        val results = EvalRunner.run(suite, model, parallel = 3)
+        assertEquals((1..6).map { "c$it" }, results.map { it.id }); assertTrue(results.all { it.passed }, results.toString())
+        assertTrue(most in 2..3, "asked together, at most 3 at a time: $most")
+    }
+
     @Test fun aListenerSeesEveryStep() {
         val events = ArrayList<String>()
         val listener = object : EvalListener {
