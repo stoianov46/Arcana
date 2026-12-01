@@ -28,7 +28,12 @@ object EvalStats {
     class ModelSummary(
         val model: String, val suites: Int, val cases: Int, val passed: Int, val score: Double, val millis: Long,
         val byLevel: Map<String, Pair<Int, Int>>, val failures: Map<String, Int>, val latestAt: String,
+        /** Every single run of every case counted (a case asked three times is three trials) and how many passed: the sample the range is worked out from. */
+        val trials: Int = 0, val trialPasses: Int = 0, val tokens: Long = 0,
     ) {
+        /** The range the true pass rate probably lies in (95%, Wilson), from the trials: wide when there are few. */
+        val range: Pair<Double, Double> get() = wilson(trialPasses, trials)
+        val tokensPerCase: Long get() = if (cases == 0) 0 else tokens / cases
         val rate: Double get() = if (cases == 0) 0.0 else passed.toDouble() / cases
         val perCaseMillis: Long get() = if (cases == 0) 0 else millis / cases
     }
@@ -40,6 +45,7 @@ object EvalStats {
             model, mine.size, results.size, results.count { it.passed }, if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size, mine.sumOf { it.millis },
             results.groupBy { it.level }.mapValues { (_, r) -> r.count { it.passed } to r.size },
             results.filter { !it.passed }.groupingBy { failureKind(it.detail) }.eachCount(), mine.maxOfOrNull { it.at }.orEmpty(),
+            results.sumOf { it.runs.coerceAtLeast(1) }, results.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }, results.sumOf { it.tokens },
         )
     }
 
@@ -80,4 +86,25 @@ object EvalStats {
     /** The runs of [suite] by [model] over time (oldest first): the share passed, the mean score and the time of each. */
     fun trend(runs: List<EvalRun>, suite: String, model: String): List<Point> =
         runs.filter { it.suite == suite && it.model == model }.sortedBy { it.at }.map { r -> Point(r.at, if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size, r.score, r.millis) }
+
+    /** The 95% Wilson interval of [passes] out of [n] trials: honest about a small sample (3 of 3 is not "certainly 100%"). */
+    fun wilson(passes: Int, n: Int): Pair<Double, Double> {
+        if (n <= 0) return 0.0 to 1.0
+        val z = 1.96; val p = passes.toDouble() / n; val z2 = z * z
+        val centre = (p + z2 / (2 * n)) / (1 + z2 / n)
+        val half = z * Math.sqrt(p * (1 - p) / n + z2 / (4.0 * n * n)) / (1 + z2 / n)
+        return (centre - half).coerceIn(0.0, 1.0) to (centre + half).coerceIn(0.0, 1.0)
+    }
+
+    /** How search did, the way retrieval benchmarks report it: [mrr] (mean reciprocal rank), [recall1]/[recall5]/[recall10] (the share of questions whose note came in the top k) and [ndcg10]. With one right note per question nDCG is 1/log2(rank+1). */
+    class Retrieval(val suite: String, val questions: Int, val mrr: Double, val recall1: Double, val recall5: Double, val recall10: Double, val ndcg10: Double)
+
+    /** The retrieval numbers of the latest run of each retrieval suite (a run with only retrieval cases). */
+    fun retrieval(runs: List<EvalRun>): List<Retrieval> = latest(runs).values.filter { r -> r.results.isNotEmpty() && r.results.all { it.level == EvalLevel.RETRIEVAL } }.map { r ->
+        // runs saved before the rank was kept: the rank is what the reciprocal rank says
+        val ranks = r.results.map { c -> if (c.rank > 0) c.rank else if (c.score > 0) Math.round(1 / c.score).toInt() else 0 }
+        val n = ranks.size.toDouble()
+        fun at(k: Int) = ranks.count { it in 1..k } / n
+        Retrieval(r.suite, ranks.size, ranks.sumOf { if (it > 0) 1.0 / it else 0.0 } / n, at(1), at(5), at(10), ranks.sumOf { if (it in 1..10) 1 / (Math.log(it + 1.0) / Math.log(2.0)) else 0.0 } / n)
+    }
 }

@@ -9,7 +9,9 @@ import com.arcana.brain.app.screens.trail
 import com.arcana.brain.app.screens.passColor
 import com.arcana.brain.app.screens.rateBar
 import com.arcana.brain.core.eval.CaseResult
+import com.arcana.brain.core.eval.EvalLevel
 import com.arcana.brain.core.eval.EvalRun
+import com.arcana.brain.core.eval.EvalStats
 import com.idea.ink.ui.Palette
 import com.idea.ink.ui.Run
 import kotlin.test.Test
@@ -69,5 +71,17 @@ class EvalsScreenTest {
     @Test fun trailMarksUseAFixedZeroToHundredScale() {
         assertEquals("█", trail(listOf(1.0)))
         assertEquals("▁▅█", trail(listOf(0.0, 0.5, 1.0)))
+    }
+
+    @Test fun compareShowsTheRangeAndHowSearchDid() {
+        fun r(id: String, rank: Int) = CaseResult(id, EvalLevel.RETRIEVAL, rank in 1..5, if (rank > 0) 1.0 / rank else 0.0, "", rank = rank)
+        val runs = listOf(
+            EvalRun("retrieval", EvalStats.SEARCH_ONLY, "2026-12-01T00-00-00", listOf(r("a", 1), r("b", 2))),
+            EvalRun("tools-core", "m", "2026-12-01T01-00-00", listOf(CaseResult("x", EvalLevel.TOOLS, true, 1.0, "", runs = 3, passes = 3, millis = 1000, tokens = 3000))),
+        )
+        val t = text(compareLines(runs, emptyMap(), 120)).joinToString("\n")
+        assertTrue("95% range" in t && "%" in t.substringAfter("95% range"), t)
+        assertTrue("Search quality" in t && "MRR 0.75" in t && "top5 100%" in t, t)
+        assertTrue("1.0k tokens per case" in t || "3.0k tokens per case" in t, t)
     }
 }

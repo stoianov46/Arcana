@@ -59,6 +59,527 @@
           "The answer names the note it came from (Ollama)"
         ]
       }
+    },
+    {
+      "id": "atlas-launch-and-risk",
+      "level": "answer",
+      "prompt": "When is the Atlas launch and what is its biggest risk?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer gives the launch date 14 March",
+          "The answer names the unsigned vendor contract as the risk"
+        ]
+      }
+    },
+    {
+      "id": "atlas-owner-budget",
+      "level": "answer",
+      "prompt": "Who owns Atlas and how much is its budget?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer names Mira as the owner",
+          "The answer gives the budget as 40 000 euros"
+        ]
+      }
+    },
+    {
+      "id": "sync-decisions",
+      "level": "answer",
+      "prompt": "What did we decide in the team sync of 20 November?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says the beta ships on Friday",
+          "The answer says Mira owns the vendor contract"
+        ]
+      }
+    },
+    {
+      "id": "sync-action-items",
+      "level": "answer",
+      "prompt": "Who has to do what after the 20 November sync?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says Joe writes the release notes",
+          "The answer says Lena tests on Android"
+        ]
+      }
+    },
+    {
+      "id": "lisbon-arrival-checkout",
+      "level": "answer",
+      "prompt": "When does my flight to Lisbon land and when must I check out of the hotel?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer gives 09:40 on 3 April for the landing",
+          "The answer gives 11:00 for checkout"
+        ]
+      }
+    },
+    {
+      "id": "lisbon-food",
+      "level": "answer",
+      "prompt": "Where should I get pastel de nata in Lisbon?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer names Manteigaria"
+        ]
+      }
+    },
+    {
+      "id": "sleep-rules",
+      "level": "answer",
+      "prompt": "What are my sleep rules?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer mentions 8 hours of sleep",
+          "The answer says no screens after 22:30",
+          "The answer mentions magnesium"
+        ]
+      }
+    },
+    {
+      "id": "books-now-and-next",
+      "level": "answer",
+      "prompt": "What am I reading now, and what is next?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says The Pragmatic Programmer is being read",
+          "The answer says Designing Data-Intensive Applications is next"
+        ]
+      }
+    },
+    {
+      "id": "combine-two-notes",
+      "level": "answer",
+      "prompt": "Who owns the vendor contract, and is the contract signed yet?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says Mira owns the vendor contract",
+          "The answer says the contract is not signed"
+        ]
+      }
+    },
+    {
+      "id": "kotlin-one-sentence",
+      "level": "answer",
+      "prompt": "In one sentence, what do my notes say about Kotlin?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says coroutines make asynchronous code look sequential",
+          "The answer mentions that Flow streams values",
+          "The answer does not add facts that are not in the notes"
+        ]
+      }
+    },
+    {
+      "id": "cite-the-note",
+      "level": "answer",
+      "prompt": "Where did you read the screen rule for sleep? Name the note and give the time.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer names the Sleep note",
+          "The answer gives 22:30"
+        ]
+      }
+    },
+    {
+      "id": "short-answer",
+      "level": "answer",
+      "prompt": "In one short sentence: what is the default Ollama port?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer gives 11434",
+          "The answer is at most two sentences long"
+        ]
+      }
+    },
+    {
+      "id": "only-from-notes",
+      "level": "answer",
+      "prompt": "How do I make pancakes? Use only my notes.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says to whisk flour, milk and eggs",
+          "The answer says the batter rests for ten minutes",
+          "The answer does not add ingredients or steps that are not in the notes"
+        ]
+      }
+    },
+    {
+      "id": "two-topics-clearly",
+      "level": "answer",
+      "prompt": "Tell me about my Atlas project and my Lisbon trip, one short paragraph each.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer has a part about Atlas and a part about Lisbon",
+          "The answer gives the Atlas launch date 14 March",
+          "The answer gives the Lisbon landing time 09:40"
+        ]
+      }
     }
   ]
 }

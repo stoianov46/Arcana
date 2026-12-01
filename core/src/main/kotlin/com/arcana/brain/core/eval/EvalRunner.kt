@@ -23,7 +23,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /** What the model said in one round: its text and the tools it asked for. */
-data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "")
+data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(), /** What the model did besides answering (thinking, why it stopped), for a failure's detail. */ val note: String = "", /** The thoughts of a reasoning model: sent back with its tool calls, as the chat does, so it goes on from its plan. */ val thinking: String = "", /** Tokens read and written by this request, when the model says. */ val tokens: Long = 0)
 
 /** The model an eval talks to; a test gives a scripted one, the app gives Ollama ([OllamaEvalModel]). */
 fun interface EvalModel {
@@ -36,7 +36,7 @@ data class RecordedCall(val name: String, val arguments: String, val result: Str
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0)
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -89,6 +89,7 @@ object EvalRunner {
         /** The user's vault, for cases with `source: vault`. */ vaultRoot: Path? = null,
         /** Called before each case starts (to show what is being asked now). */ onStart: (EvalCase) -> Unit = {},
         /** Watching and steering the run: see [EvalListener] and [EvalControl]; a cancelled run throws [EvalCancelled]. */ watch: EvalWatch? = null,
+        /** At least this many runs of every tools and answer case, however few the case asks for (0 = as written). */ minRepeat: Int = 0,
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
@@ -102,7 +103,7 @@ object EvalRunner {
             val started = System.currentTimeMillis()
             val result = when (case.level) {
                 EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot)
-                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge, watch)
+                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else tools(case, model, judge, watch, minRepeat)
                 else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
             }.let { it.copy(millis = System.currentTimeMillis() - started) }
             onCase(result)
@@ -141,13 +142,13 @@ object EvalRunner {
             val rank = found.indexOfFirst { it.path == expected }
             val score = if (rank >= 0) 1.0 / (rank + 1) else 0.0
             val detail = if (rank >= 0) "$expected at rank ${rank + 1}" else "$expected not found; got ${found.take(3).joinToString { it.path }.ifEmpty { "nothing" }}"
-            return CaseResult(case.id, case.level, rank in 0..4, score, detail)
+            return CaseResult(case.id, case.level, rank in 0..4, score, detail, rank = if (rank >= 0) rank + 1 else 0)
         } finally { cleanup(dir) }
     }
 
     /** The case [case.repeat] times against [model]; passes when every run does. */
-    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null): CaseResult {
-        val runs = case.repeat.coerceAtLeast(1)
+    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null, minRepeat: Int = 0): CaseResult {
+        val runs = maxOf(case.repeat, minRepeat, 1)
         // the case's MCP servers start once for all its runs and stop when it ends
         val registry = if (case.mcp.isEmpty()) null else McpRegistry(startMillis = 30_000)
         try {
@@ -162,21 +163,22 @@ object EvalRunner {
 
     private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?): CaseResult {
         val outcomes = ArrayList<Pair<Pair<Boolean, String>, Double>>()
+        val spent = java.util.concurrent.atomic.AtomicLong()
         for (n in 1..runs) {
             watch?.control?.checkpoint()
             if (watch?.control?.skipCase == true) break
             watch?.listener?.runStarted(case, n, runs)
-            val outcome = toolsOnce(case, model, judge, outside, watch)
+            val outcome = toolsOnce(case, model, judge, outside, watch, spent)
             outcomes += outcome
             if (watch?.control?.skipCase != true) watch?.listener?.runFinished(case, n, runs, outcome.first.first, outcome.first.second)
         }
-        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true)
+        if (watch?.control?.skipCase == true) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.first.first }, skipped = true, tokens = spent.get())
         val passes = outcomes.count { it.first.first }
         val detail = outcomes.firstOrNull { !it.first.first }?.first?.second ?: outcomes.first().first.second
-        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes)
+        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.second } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.get())
     }
 
-    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList(), watch: EvalWatch? = null): Pair<Pair<Boolean, String>, Double> {
+    private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec> = emptyList(), watch: EvalWatch? = null, spent: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong()): Pair<Pair<Boolean, String>, Double> {
         val (dir, vault) = build(case)
         val backups = Files.createTempDirectory("arcana-eval-backups")
         try {
@@ -187,6 +189,7 @@ object EvalRunner {
             var answer = ""
             var lastNote = ""
             var rounds = 0
+            val followUps = ArrayDeque(case.then)
             while (true) {
                 watch?.control?.checkpoint()
                 if (watch?.control?.skipCase == true) return (false to "skipped by you") to 0.0
@@ -195,8 +198,16 @@ object EvalRunner {
                 watch?.listener?.round(rounds)
                 val reply = ask(model, messages, box.definitions(), watch?.control)
                 lastNote = reply.note
+                spent.addAndGet(reply.tokens)
                 watch?.listener?.reply(reply.content, reply.calls.size, reply.note)
-                if (reply.calls.isEmpty()) { answer = reply.content; break }
+                if (reply.calls.isEmpty()) {
+                    answer = reply.content
+                    // a conversation: the answer stands, the next message of the case follows it
+                    if (followUps.isEmpty()) break
+                    messages += ChatMessage.assistant(reply.content)
+                    messages += ChatMessage.user(followUps.removeFirst())
+                    continue
+                }
                 messages += ChatMessage.assistantCalls(reply.content, reply.calls, thinking = reply.thinking)
                 for (call in reply.calls) {
                     val spec = box.find(call.name)

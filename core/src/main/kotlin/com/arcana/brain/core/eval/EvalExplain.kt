@@ -22,6 +22,7 @@ object EvalExplain {
     /** What the case checks, one plain sentence each. */
     fun expectations(case: EvalCase): List<String> = buildList {
         val e = case.expect
+        if (case.then.isNotEmpty()) add("A conversation: after each answer, the next message is sent: " + case.then.joinToString(", then ") { "\"$it\"" } + ". The checks cover all of it; the answer checked is the last one.")
         if (case.level == EvalLevel.RETRIEVAL) e.notes.firstOrNull()?.let { add("The note $it must be among the first 5 results for the query (the score is 1 divided by its rank).") }
         for (call in e.tools) {
             val names = call.name.split('|').joinToString(" or ")

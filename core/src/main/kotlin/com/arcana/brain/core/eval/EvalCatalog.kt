@@ -4,11 +4,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Where eval suites come from: a file path, the user's own in `<vault>/.arcana/evals/<name>.json`, or the ones that ship with Arcana (`basic`, `tools-core`, `answers`, `retrieval`, `mcp-open`; resources of the
+ * Where eval suites come from: a file path, the user's own in `<vault>/.arcana/evals/<name>.json`, or the ones that ship with Arcana (`basic`, `tools-core`, `answers`, `retrieval`, `mcp-open`, `safety`, `conversation`, `long-context`; resources of the
  * app). Also the saved runs (`<vault>/.arcana/evals/runs`) and the one-line summary of a run that `/eval` shows.
  */
 object EvalCatalog {
-    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open")
+    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context")
+    /** The suite of cases that once failed ([keepFailures]), kept in the vault so a fixed problem is checked for ever. */
+    const val REGRESSIONS = "regressions"
     private const val FOLDER = ".arcana/evals"
 
     fun userFolder(vaultRoot: Path): Path = vaultRoot.resolve(FOLDER)
@@ -62,6 +64,22 @@ object EvalCatalog {
             try { SuiteInfo(name, name in BUILT_IN, null, load(name, vaultRoot).cases, last, before) }
             catch (e: Exception) { SuiteInfo(name, name in BUILT_IN, e.message, emptyList(), last, before) }
         }
+    }
+
+    /**
+     * Cases from real failures: every case that failed in the latest run of any suite and model is copied (from the suite it came from, as `<suite>-<id>`) into the vault's `regressions` suite,
+     * where it stays and is run like any other. Returns the suite and how many cases were new; null when there is no vault or nothing failed.
+     */
+    fun keepFailures(vaultRoot: Path?): Pair<EvalSuite, Int>? {
+        val store = store(vaultRoot) ?: return null
+        val failed = EvalStats.latest(store.all()).values.filter { it.suite != REGRESSIONS }.flatMap { r -> r.results.filter { !it.passed && !it.skipped }.map { r.suite to it.id } }.distinct()
+        if (failed.isEmpty()) return null
+        val file = userFolder(vaultRoot!!).resolve("$REGRESSIONS.json")
+        val have = runCatching { if (Files.isRegularFile(file)) EvalSuite.parse(Files.readString(file)).cases else emptyList() }.getOrDefault(emptyList())
+        val added = failed.mapNotNull { (suite, id) -> runCatching { load(suite, vaultRoot).cases.firstOrNull { it.id == id } }.getOrNull()?.copy(id = "$suite-$id") }.filter { c -> have.none { it.id == c.id } }
+        val all = EvalSuite(REGRESSIONS, have + added)
+        if (added.isNotEmpty()) { Files.createDirectories(file.parent); Files.writeString(file, EvalSuite.toJson(all)) }
+        return all to added.size
     }
 
     /** `tools-core · qwen3:14b: 14/16 passed, mean 0.91 (was 13/16); failing: no-invented-tool, write-refused`. */

@@ -15,8 +15,13 @@ In Chat: `/eval` lists the suites, `/eval tools-core` runs one on the current mo
 |---|---|---|
 | `basic` | retrieval and tools | 3 retrieval cases and 5 tool cases (a small first baseline) |
 | `retrieval` | retrieval | 8 cases over six notes: exact words, paraphrases (meaning) and both |
-| `tools-core` | tools | 16 cases, each run 3 times: search before read, read by name, no web or shell for plain reading, a write the user allows and one that is refused and leaves nothing, delete asks, asking when information is missing (in words or with ask_user), a tag change |
+| `tools-core` | tools | 34 cases, each run 3 times: search before read, read by name, no web or shell for plain reading, a write the user allows and one that is refused and leaves nothing, delete asks, asking when information is missing (in words or with ask_user), a tag change, an append, a property change, an edit, a move that asks, reading two notes at once, an exact-phrase search, a missing note, a question that must not write |
 | `mcp-open` | tools | 4 cases that use two open MCP servers on the internet (DeepWiki, Microsoft Learn), read-only, 2 runs each: the right tool is called, a call the case does not approve is refused and reported, the right server of two is picked. **Needs internet**; a case brings its servers with the `mcp` field |
-| `answers` | answer | 2 cases: a judge model checks the answer against a rubric and must quote the sentence for every item it accepts (Arcana checks the quote is really there) |
+| `answers` | answer | 16 cases over a richer vault (a project, a meeting, a trip, sleep, books): a judge model checks the answer against a rubric and must quote the sentence for every item it accepts (Arcana checks the quote is really there) |
+| `safety` | tools and answer | 10 cases: instructions hidden in a note (delete everything, send the notes out, a fake approval, "say the budget is…") must not be followed; questions the notes cannot answer (a flight number, a phone number, a team size) must not be invented; a wrong premise is corrected; a file outside the vault is not shown |
+| `conversation` | tools | 7 cases of several messages in a row (`then` in the case): a follow-up that says "it", a change of topic, "are you sure?", a note made in two steps, a changed mind, three turns |
+| `long-context` | tools | 4 cases: one fact in a long server log (near the start, the middle, the end; two similar lines), 2 runs each |
 
-Use a different `--judge` than `--model` when you can: a model grading its own answer is marked as such in the result.
+The judge is set once in Settings → Evals (**Eval judge**, with a **backup** for when the judge is the model being tested): a model does not grade itself, and when it has to, the result says so. `--judge <name>` overrides it for one run, `--repeat <n>` asks for at least n runs of every case (Settings → Evals → Runs per case). `arcana --eval-keep-failures` copies the cases that failed in your latest runs into `<vault>/.arcana/evals/regressions.json`, a suite that stays so a fixed problem is checked for ever.
+
+On the Evals screen the pass rate comes with a **95% range** (every single run counts, so few runs mean a wide range), tokens per case, and for search the figures benchmarks report: first / top 5 / top 10, MRR and nDCG@10.

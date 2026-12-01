@@ -171,6 +171,12 @@ data class AppConfig(
     val oraculUrl: String = "",
     /** The model that judges a comparison; blank = the Oracul model. */
     val judgeModel: String = "",
+    /** The model that grades the answers of an eval (Settings → Evals); blank = the model being tested grades itself, which the result says. Another model than the tested one is fairer. */
+    val evalJudge: String = "",
+    /** The judge used instead when [evalJudge] is the model being tested (a model should not grade itself); blank = it grades itself then. */
+    val evalJudgeBackup: String = "",
+    /** At least this many runs of every tools and answer case (0 = as each case says); more runs smooth out a small model's luck. */
+    val evalRepeats: Int = 0,
     /** When a second opinion is asked for without being asked: `off`, `problems` (failed tool calls, skipped skill steps) or `always`. */
     val oraculAuto: String = "problems",
     /** When an automatic second opinion is due, run a full comparison instead (the Oracul answers too, the judge compares). Slower: three model runs. Off by default. */

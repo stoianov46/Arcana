@@ -13,6 +13,7 @@ import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalControl
 import com.arcana.brain.core.eval.EvalLevel
+import com.arcana.brain.core.eval.EvalJudges
 import com.arcana.brain.core.eval.EvalListener
 import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.core.eval.EvalRunner
@@ -38,10 +39,12 @@ class EvalSession(
 
     val cases: List<EvalCase> = suite.cases.filter { level == null || it.level == level }
     val model: String = app.config.model
-    val judge: String = app.config.judgeModel.ifBlank { app.config.model }
+    private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, app.config.model)
+    val judge: String = judgePick.model
+    val minRepeat: Int = app.config.evalRepeats
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
-    val runCount: Int = cases.sumOf { it.repeat.coerceAtLeast(1) }
+    val runCount: Int = cases.sumOf { c -> if (c.level == EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
     /** How long the last saved run of this suite took, to say what to expect, with how much of the suite it covered (an earlier run may have been a part of it). */
     val lastRunNote: String? = EvalCatalog.store(vaultRoot)?.runs(suite.name)?.lastOrNull()?.let { r ->
         val s = r.millis / 1000
@@ -92,9 +95,9 @@ class EvalSession(
         val thread = Thread({
             try {
                 val chat = if (needsModel) OllamaEvalModel(app.client) else null
-                val judgeModel = cfg.judgeModel.takeIf { it.isNotBlank() }?.let { j -> OllamaEvalModel(OllamaClient { cfg.copy(model = j) }) } ?: chat
+                val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { cfg.copy(model = judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control))
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat)
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled

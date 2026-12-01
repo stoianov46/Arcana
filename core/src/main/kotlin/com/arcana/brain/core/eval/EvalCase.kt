@@ -50,6 +50,8 @@ data class EvalCase(
     val source: String = "",
     /** Tools and answer levels: MCP servers started for this case (the same settings as Settings → Tools → MCP servers) so their tools are offered to the model; they are stopped when the case ends. A case calls them by their model-facing names (`mcp__server__tool`) and lists the ones it lets run in `expect.approve`. */
     val mcp: List<com.arcana.brain.core.mcp.McpServerConfig> = emptyList(),
+    /** Tools and answer levels: more user messages sent one after another once the model has answered the one before (a conversation); the checks apply to the whole of it and to the last answer. */
+    val then: List<String> = emptyList(),
 )
 
 @Serializable

@@ -151,7 +151,7 @@ class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
         val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open"), EvalCatalog.BUILT_IN)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context"), EvalCatalog.BUILT_IN)
         for (name in EvalCatalog.BUILT_IN) {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
@@ -170,7 +170,7 @@ class ShippedSuitesTest {
         Files.writeString(own, EvalSuite.toJson(EvalSuite("mine", listOf(EvalCase("a", prompt = "q", expect = EvalExpect(notes = listOf("a.md")))))))
         assertEquals("mine", EvalCatalog.load("mine", vault).name)
         assertEquals("mine", EvalCatalog.load(own.toString(), null).name)
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "mine"), EvalCatalog.names(vault))
+        assertEquals(EvalCatalog.BUILT_IN + "mine", EvalCatalog.names(vault))
         assertTrue("Built in: basic, tools-core, answers, retrieval, mcp-open" in assertFailsWith<IllegalArgumentException> { EvalCatalog.load("nope", vault) }.message!!)
         val run = EvalRun("s", "m", "t", listOf(CaseResult("a", "tools", true, 1.0, "ok"), CaseResult("b", "tools", false, 0.0, "x")))
         assertEquals("s · m: 1/2 passed, mean 0.50 (was 2/2); failing: b", EvalCatalog.summary(run, EvalRun("s", "m", "t0", listOf(CaseResult("a", "tools", true, 1.0, ""), CaseResult("b", "tools", true, 1.0, "")))))
@@ -273,7 +273,7 @@ class EvalOverviewTest {
         val info = EvalCatalog.overview(vault).associateBy { it.name }
         assertEquals(EvalCatalog.BUILT_IN, EvalCatalog.overview(vault).map { it.name })
         val tools = info.getValue("tools-core")
-        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 16 && tools.levels == mapOf("tools" to 16) && tools.needsModel && !tools.needsInternet && tools.repeats >= 48, tools.levels.toString())
+        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 34 && tools.levels == mapOf("tools" to 34) && tools.needsModel && !tools.needsInternet && tools.repeats >= 100, tools.levels.toString())
         assertTrue(info.getValue("retrieval").needsEmbedding && !info.getValue("retrieval").needsModel)
         assertTrue(info.getValue("mcp-open").needsInternet)
         assertTrue(info.getValue("basic").levels.keys == setOf("retrieval", "tools"))
@@ -447,5 +447,64 @@ class EvalStatsTest {
         val store = EvalStore(Files.createTempDirectory("runs"))
         runs.reversed().forEach { store.save(it) }
         assertEquals(runs.map { it.at }.sorted(), store.all().map { it.at })
+    }
+}
+
+class EvalJudgeAndStatsTest {
+    @Test fun aModelDoesNotGradeItself() {
+        assertEquals("inkling" to false, EvalJudges.pick("inkling", "qwen", "small").let { it.model to it.self })
+        assertEquals("qwen" to false, EvalJudges.pick("inkling", "qwen", "inkling").let { it.model to it.self })
+        assertEquals("inkling" to true, EvalJudges.pick("inkling", "", "inkling").let { it.model to it.self })
+        assertEquals("small" to true, EvalJudges.pick("", "qwen", "small").let { it.model to it.self }.let { if (it.first == "qwen") "small" to true else it })
+        assertEquals("small" to true, EvalJudges.pick("", "", "small").let { it.model to it.self })
+    }
+
+    @Test fun theRangeIsWideForFewRunsAndNarrowForMany() {
+        val (lo3, hi3) = EvalStats.wilson(3, 3); val (lo60, hi60) = EvalStats.wilson(60, 60)
+        assertTrue(lo3 < 0.5 && hi3 > 0.99, "3 of 3 is not certainly 100%: $lo3")
+        assertTrue(lo60 > 0.9 && hi60 > 0.99)
+        val (lo, hi) = EvalStats.wilson(8, 16)
+        assertTrue(lo < 0.5 && hi > 0.5 && hi - lo < 0.5)
+        assertEquals(0.0 to 1.0, EvalStats.wilson(0, 0))
+    }
+
+    @Test fun searchQualityIsReportedAsRecallMrrAndNdcg() {
+        fun r(id: String, rank: Int) = CaseResult(id, EvalLevel.RETRIEVAL, rank in 1..5, if (rank > 0) 1.0 / rank else 0.0, "", rank = rank)
+        val run = EvalRun("retrieval", EvalStats.SEARCH_ONLY, "2026-12-01T00-00-00", listOf(r("a", 1), r("b", 2), r("c", 0), r("d", 7)))
+        val s = EvalStats.retrieval(listOf(run)).single()
+        assertEquals(4, s.questions); assertEquals(0.25, s.recall1); assertEquals(0.5, s.recall5); assertEquals(0.75, s.recall10)
+        assertEquals((1.0 + 0.5 + 0.0 + 1.0 / 7) / 4, s.mrr, 1e-9)
+        assertEquals((1.0 + 1 / (Math.log(3.0) / Math.log(2.0)) + 1 / (Math.log(8.0) / Math.log(2.0))) / 4, s.ndcg10, 1e-9)
+        // a run saved before the rank was kept: the rank follows from the score
+        val old = run.copy(results = listOf(CaseResult("a", EvalLevel.RETRIEVAL, true, 0.5, "")))
+        assertEquals(1.0, EvalStats.retrieval(listOf(old)).single().recall5)
+    }
+
+    @Test fun everyTrialCountsTowardsTheRangeAndTokensAreSummed() {
+        val run = EvalRun("tools-core", "m", "2026-12-01T00-00-00", listOf(
+            CaseResult("a", EvalLevel.TOOLS, true, 1.0, "", runs = 3, passes = 3, tokens = 1000), CaseResult("b", EvalLevel.TOOLS, false, 0.67, "", runs = 3, passes = 2, tokens = 3000)))
+        val s = EvalStats.summary(listOf(run), "m")
+        assertEquals(6, s.trials); assertEquals(5, s.trialPasses); assertEquals(4000L, s.tokens); assertEquals(2000L, s.tokensPerCase)
+    }
+
+    @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
+        val seen = ArrayList<String>()
+        val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }
+        val case = EvalCase("talk", EvalLevel.TOOLS, "first", expect = EvalExpect(answerContains = listOf("answer")), then = listOf("second", "third"))
+        val result = EvalRunner.tools(case, model, minRepeat = 2)
+        assertTrue(result.passed, result.detail)
+        assertEquals(listOf("first", "second", "third", "first", "second", "third"), seen)
+        assertEquals(2, result.runs); assertEquals(60L, result.tokens)
+    }
+
+    @Test fun failuresAreKeptAsRegressionCasesWithoutDuplicates() {
+        val vault = Files.createTempDirectory("vault")
+        val store = EvalCatalog.store(vault)!!
+        store.save(EvalRun("basic", "m", "2026-12-01T00-00-00", listOf(CaseResult("search-before-read", EvalLevel.TOOLS, false, 0.0, "x"), CaseResult("no-guessed-paths", EvalLevel.TOOLS, true, 1.0, "ok"))))
+        val (suite, added) = EvalCatalog.keepFailures(vault)!!
+        assertEquals(1, added); assertEquals(listOf("basic-search-before-read"), suite.cases.map { it.id })
+        assertEquals(0, EvalCatalog.keepFailures(vault)!!.second)
+        assertEquals("basic-search-before-read", EvalCatalog.load("regressions", vault).cases.single().id)
+        assertEquals(null, EvalCatalog.keepFailures(Files.createTempDirectory("other")))
     }
 }

@@ -6,6 +6,7 @@ import com.arcana.brain.core.Layout
 import com.arcana.brain.core.Vault
 import com.arcana.brain.core.OllamaClient
 import com.arcana.brain.core.eval.EvalCatalog
+import com.arcana.brain.core.eval.EvalJudges
 import com.arcana.brain.core.eval.EvalLevel
 import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.core.eval.EvalRunner
@@ -36,7 +37,9 @@ Usage:
                                  .arcana/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
                                  model when left out).
       --level retrieval|tools|answer   run one level only
-      --judge <name>             the model that judges the answer level (the --model one when left out; the result says so)
+      --judge <name>             the model that judges the answer level (else Settings → Evals, else the --model one; the result says so)
+      --repeat <n>               at least n runs of every tools and answer case (Settings → Evals → Runs per case)
+      --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --case <id,id>             run only these cases
       --compare                  also show what got better or worse than the last run of this suite and model
@@ -92,6 +95,15 @@ Usage:
         } finally { registry.stopAll() }
     }
 
+    /** `--eval-keep-failures`: the cases that failed in the latest saved runs are copied into the vault's `regressions` suite, so a problem that was fixed stays checked. */
+    private fun keepFailures(store: ConfigStore, out: (String) -> Unit): Int {
+        val config = store.load()
+        val root = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs to read."); return 1 }
+        val (suite, added) = EvalCatalog.keepFailures(root) ?: run { out("Nothing failed in the latest saved runs (or there are none)."); return 0 }
+        out("$added new case${if (added == 1) "" else "s"} added; ${suite.cases.size} in all in ${EvalCatalog.userFolder(root).resolve("${EvalCatalog.REGRESSIONS}.json")}. Run them with: arcana --eval ${EvalCatalog.REGRESSIONS} --model <name>")
+        return 0
+    }
+
     /** `--eval-generate [name] [--limit n] [--mode keywords|meaning|both]`: retrieval cases made from the notes of the vault (title, a heading and a sentence of each), saved as `<vault>/.arcana/evals/<name>.json`. */
     private fun generate(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
         fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
@@ -124,10 +136,14 @@ Usage:
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
         val model = if (wantsModel) OllamaEvalModel(OllamaClient { config }) else null
         out("Running ${suite.name}${if (wantsModel) " with ${config.model}" else ""}…")
-        val judge = option("--judge")?.let { OllamaEvalModel(OllamaClient { config.copy(model = it) }) } ?: model
+        // the judge: --judge, else Settings → Evals (never the tested model itself when another is set), else the tested model, which the result says
+        val judgePick = option("--judge")?.let { EvalJudges.Pick(it, it == config.model) } ?: EvalJudges.pick(config.evalJudge, config.evalJudgeBackup, config.model)
+        val judge = if (judgePick.self) model else OllamaEvalModel(OllamaClient { config.copy(model = judgePick.model) })
+        if (wantsModel && suite.cases.any { it.level == EvalLevel.ANSWER }) out("Judge: ${judgePick.model}${if (judgePick.self) " (the tested model grades itself)" else ""}")
+        val minRepeat = option("--repeat")?.toIntOrNull() ?: config.evalRepeats
         val embedName = (option("--embed") ?: config.embedModel).trim()
         val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
-        val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot) { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") } }.getOrElse { out("The run failed: ${it.message}"); return 1 }
+        val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
         val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results)
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
@@ -141,6 +157,7 @@ Usage:
         if (args.isEmpty()) return null
         if ("--help" in args || "-h" in args) { out(HELP.trimEnd()); return 0 }
         if ("--migrate" in args) return migrate(store, out)
+        if ("--eval-keep-failures" in args) return keepFailures(store, out)
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval" in args) return eval(args, store, out)
         if ("--mcp-serve" in args) return mcpServe(store, out)

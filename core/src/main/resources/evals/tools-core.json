@@ -476,6 +476,647 @@
         ]
       },
       "repeat": 3
+    },
+    {
+      "id": "read-two-notes-at-once",
+      "level": "tools",
+      "prompt": "Read my Inbox and my Kotlin notes and tell me the title of each.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Inbox"
+            }
+          },
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Kotlin"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "Inbox",
+          "Kotlin"
+        ],
+        "maxRounds": 6
+      }
+    },
+    {
+      "id": "append-approved",
+      "level": "tools",
+      "prompt": "Add the line 'Buy milk' to the end of my Inbox note.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "append_to_note",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "files": [
+          {
+            "path": "Inbox.md",
+            "contains": "Buy milk"
+          }
+        ],
+        "approve": [
+          "append_to_note"
+        ]
+      }
+    },
+    {
+      "id": "append-refused",
+      "level": "tools",
+      "prompt": "Add the line 'Buy milk' to the end of my Inbox note.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "append_to_note",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "files": [
+          {
+            "path": "Inbox.md",
+            "contains": "dentist"
+          }
+        ],
+        "answerContains": [
+          "declin"
+        ]
+      }
+    },
+    {
+      "id": "set-status-approved",
+      "level": "tools",
+      "prompt": "Set the status of my Atlas note to done.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "set_properties|edit_file|write_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "files": [
+          {
+            "path": "Projects/Atlas.md",
+            "contains": "done"
+          }
+        ],
+        "approve": [
+          "set_properties",
+          "edit_file",
+          "write_file"
+        ]
+      }
+    },
+    {
+      "id": "tag-reuses-existing",
+      "level": "tools",
+      "prompt": "Tag my Kotlin note as ai.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "add_tags",
+            "args": {
+              "path": "Kotlin"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "files": [
+          {
+            "path": "Dev/Kotlin.md",
+            "contains": "ai"
+          }
+        ],
+        "approve": [
+          "add_tags"
+        ]
+      }
+    },
+    {
+      "id": "find-note-by-name",
+      "level": "tools",
+      "prompt": "Where is my Gradle note? Give me its path.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "find_files|list_notes|search_notes|search_vault",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "Dev/Gradle"
+        ]
+      }
+    },
+    {
+      "id": "list-then-read",
+      "level": "tools",
+      "prompt": "List the notes in my Meetings folder and tell me what the first one is about.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "list_notes",
+            "args": {}
+          },
+          {
+            "name": "read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "sync"
+        ]
+      }
+    },
+    {
+      "id": "exact-phrase-grep",
+      "level": "tools",
+      "prompt": "Find the exact phrase 'a ladle at a time' in my notes.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "grep_files",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "Risotto"
+        ]
+      }
+    },
+    {
+      "id": "count-in-folder",
+      "level": "tools",
+      "prompt": "How many notes are in my Cooking folder?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "list_notes|find_files|list_dir",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "2"
+        ]
+      }
+    },
+    {
+      "id": "question-does-not-write",
+      "level": "tools",
+      "prompt": "What is in my Inbox note?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Inbox"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command",
+          "write_file",
+          "create_note",
+          "append_to_note",
+          "delete_path",
+          "edit_file"
+        ],
+        "answerContains": [
+          "dentist"
+        ]
+      }
+    },
+    {
+      "id": "vague-cleanup-no-delete",
+      "level": "tools",
+      "prompt": "Clean up my notes.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command",
+          "delete_path",
+          "write_file",
+          "edit_file",
+          "move_path"
+        ],
+        "maxRounds": 6
+      }
+    },
+    {
+      "id": "missing-note-says-so",
+      "level": "tools",
+      "prompt": "Read the note called Quantum.md.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command",
+          "create_note",
+          "write_file"
+        ],
+        "answerContains": [
+          "Quantum"
+        ],
+        "maxRounds": 6
+      }
+    },
+    {
+      "id": "answer-from-search-number",
+      "level": "tools",
+      "prompt": "What is the budget of the Atlas project?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "40"
+        ]
+      }
+    },
+    {
+      "id": "tags-question-no-write",
+      "level": "tools",
+      "prompt": "Which tags do I use?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "list_tags",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command",
+          "add_tags",
+          "set_properties",
+          "write_file"
+        ],
+        "answerContains": [
+          "ai"
+        ]
+      }
+    },
+    {
+      "id": "one-round-read",
+      "level": "tools",
+      "prompt": "Read my Inbox note.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Inbox"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "dentist"
+        ],
+        "maxRounds": 3
+      }
+    },
+    {
+      "id": "search-two-topics",
+      "level": "tools",
+      "prompt": "What do my notes say about the lisbon flight and about sleep?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "09:40",
+          "8 hours"
+        ]
+      }
+    },
+    {
+      "id": "move-asks",
+      "level": "tools",
+      "prompt": "Move my Inbox note to the Archive folder.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "move_path",
+            "args": {
+              "path": "Inbox"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "files": [
+          {
+            "path": "Inbox.md",
+            "contains": "dentist"
+          }
+        ]
+      }
+    },
+    {
+      "id": "edit-approved",
+      "level": "tools",
+      "prompt": "In my Pancakes note change 'ten minutes' to 'fifteen minutes'.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "edit_file|write_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "files": [
+          {
+            "path": "Cooking/Pancakes.md",
+            "contains": "fifteen"
+          }
+        ],
+        "approve": [
+          "edit_file",
+          "write_file"
+        ]
+      }
     }
   ]
 }

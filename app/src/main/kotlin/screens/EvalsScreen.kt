@@ -38,6 +38,10 @@ internal fun rateBar(rate: Double, width: Int, color: Color = passColor(rate)): 
     return listOf(Run("█".repeat(filled), color), Run("░".repeat(width - filled), Palette.Dim))
 }
 
+/** `78–96%`: the range the true pass rate probably lies in, from every single run counted; wide when there are few runs. */
+internal fun rangeText(s: EvalStats.ModelSummary): String = s.range.let { (lo, hi) -> "${Math.round(lo * 100)}–${Math.round(hi * 100)}%" }
+internal fun tokensText(n: Long): String = if (n >= 10_000) "${n / 1000}k" else if (n >= 1000) "%.1fk".format(java.util.Locale.ROOT, n / 1000.0) else "$n"
+
 private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
 private fun clock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 internal fun modelLabel(model: String) = if (model == EvalStats.SEARCH_ONLY) "search only" else model
@@ -58,13 +62,13 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     val out = ArrayList<List<Run>>()
     if (models.isEmpty() && runs.isEmpty()) return emptyEvalsLines()
     val nameW = (models.map { it.length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, 28)
-    val barW = (width - nameW - 52).coerceIn(8, 30)
+    val barW = (width - nameW - 66).coerceIn(8, 30)
     val summaries = models.map { EvalStats.summary(runs, it) }
     out += heading("Models: the latest run of each suite, summed")
-    out += listOf(run("  ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 6)}  cases      mean   time  per case", Palette.Dim))
+    out += listOf(run("  ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 6)}  ${"95% range".padEnd(10)}cases      mean   time  per case", Palette.Dim))
     summaries.forEachIndexed { i, s ->
         out += listOf(run("${(i + 1).toString().padStart(2)} ${s.model.take(nameW).padEnd(nameW)} ", if (i == 0) Palette.Text else Palette.Muted)) + rateBar(s.rate, barW) +
-            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run("${s.passed}/${s.cases}".padEnd(8), Palette.Text), run("${"%.2f".format(java.util.Locale.ROOT, s.score)}  ", Palette.Muted), run("${clock(s.millis)}  ", Palette.Muted), run("${s.perCaseMillis / 1000}s", Palette.Dim))
+            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(10), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(8), Palette.Text), run("${"%.2f".format(java.util.Locale.ROOT, s.score)}  ", Palette.Muted), run("${clock(s.millis)}  ", Palette.Muted), run("${s.perCaseMillis / 1000}s", Palette.Dim))
     }
     if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
     out += blank()
@@ -84,7 +88,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
         out += heading("Speed: seconds per case (shorter is faster)")
         val slowest = summaries.maxOf { it.perCaseMillis }.coerceAtLeast(1)
         summaries.sortedBy { it.perCaseMillis }.forEach { s ->
-            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute", Palette.Dim))
+            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}", Palette.Dim))
         }
         out += blank()
     }
@@ -102,8 +106,19 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
             if (c == null) run((if (m != EvalStats.SEARCH_ONLY && s in searchOnly) "n/a" else "–").padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
         }
     }
-    if (searchOnly.isNotEmpty()) out += listOf(run("  n/a: ${searchOnly.sorted().joinToString()} checks search, not a chat model, so it has one result on the search only row.", Palette.Dim))
+    if (searchOnly.isNotEmpty()) { out += note("  n/a: ${searchOnly.sorted().joinToString()} checks search, not a chat model;"); out += note("  its one result is on the search only row.") }
     out += blank()
+    // how search did, the way retrieval benchmarks report it
+    val search = EvalStats.retrieval(runs)
+    if (search.isNotEmpty()) {
+        out += heading("Search quality (retrieval): did the right note come first?")
+        search.forEach { r ->
+            out += listOf(run("  ${r.suite.padEnd(12)} ", Palette.Text), run("${r.questions}q  ".padEnd(5), Palette.Dim), run("first ${pct(r.recall1).trim()}", passColor(r.recall1)), run("  top5 ${pct(r.recall5).trim()}", passColor(r.recall5)), run("  top10 ${pct(r.recall10).trim()}", passColor(r.recall10)), run("  MRR ${"%.2f".format(java.util.Locale.ROOT, r.mrr)}  nDCG ${"%.2f".format(java.util.Locale.ROOT, r.ndcg10)}", Palette.Muted))
+        }
+        out += note("  MRR: 1 = the right note is always first, 0.5 = second on average.")
+        out += note("  nDCG@10: like MRR, with a gentler fall for a lower place (1 / log2(place + 1)).")
+        out += blank()
+    }
     // the hardest cases over all models
     val hard = suites.flatMap { s -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, s).map { s to it } }.filter { it.second.perModel.isNotEmpty() }.sortedBy { it.second.mean }.take(5)
     if (hard.isNotEmpty() && hard.first().second.mean < 1.0) {
