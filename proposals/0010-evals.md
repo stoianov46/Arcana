@@ -144,6 +144,7 @@ A tab in Settings lists every suite (built in and yours) with its cases by level
 - **The chat's prompt.** `EvalRunner.run(systemPrompt = config.systemPrompt)`; `EvalSetup.describe` adds `prompt <fingerprint>`. Date, memory and skills are left out on purpose (they change by day and by vault).
 - **Lighter.** `CaseVault` keeps a case's temporary vault across repeats until a run makes a successful call of a tool that is not read-only. `EvalRunView` keeps the time in one `mutableLongStateOf` read only by its header and progress parts (local composables), so the half-second tick does not recompose the whole view.
 - **Parallel cases (terminal only).** `EvalRunner.run(parallel = n)` without a watch runs the cases on a pool (`runTogether`), grading each answer at once, results in suite order; `Shared` gives the vault copy and index under a lock. The CLI's `--parallel n` adds `parallel n` to the setup.
+- **Per-run choices.** `RunPlan.repeat`/`parallel` from the setup popup (`r`, `c`) reach `EvalSession(repeatOverride, parallel)`; `runTogether` now takes the watch (start and finish of each case, the control for pause, stop and cancel).
 
 ## What shipped differs from the plan
 

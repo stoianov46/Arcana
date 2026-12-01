@@ -352,7 +352,10 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     if (session.running) {
         val c = session.current
         Panel("Asking now", if (askH != null) Modifier.height(askH) else Modifier) {
-            if (c == null) Label("starting…", color = Palette.Dim) else {
+            if (session.parallel > 1) {
+                Label("${session.inFlight.size} of up to ${session.parallel} cases at once · their steps are not shown one by one; each line on the right is a case that finished", color = Palette.Muted, wrap = true)
+                Label(session.inFlight.joinToString("  ·  ").ifEmpty { "starting…" }, color = Palette.Text, wrap = true)
+            } else if (c == null) Label("starting…", color = Palette.Dim) else {
                 Label("${c.id} · ${c.level}${if (session.runsOfCase > 1) " · run ${session.runNo} of ${session.runsOfCase}" else ""}${if (session.round > 0) " · round ${session.round}" else ""} · ${clock(now.longValue - session.caseStartedAt)} on this case", color = Palette.Dim)
                 Label(c.prompt, color = Palette.Text, wrap = true)
             }

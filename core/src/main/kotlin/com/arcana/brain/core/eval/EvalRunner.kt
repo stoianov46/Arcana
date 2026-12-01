@@ -105,11 +105,11 @@ object EvalRunner {
         /** Cases already done in an earlier, unfinished run of the same suite (from its journal): they are not run again, only reported. */ already: List<CaseResult> = emptyList(),
         /** Where the conversations of failed cases are kept ([EvalTrace]); null = not kept. */ traceDir: Path? = null,
         /** The start of the system prompt, as the chat has it (Settings → Chat → System prompt); the tools' part follows. Null = [DEFAULT_PROMPT]. */ systemPrompt: String? = null,
-        /** Cases asked at the same time (`arcana --eval … --parallel n`); only without a [watch], since the live view follows one case at a time. Times per case are then not comparable. */ parallel: Int = 1,
+        /** Cases asked at the same time (`--parallel n`, or *cases at once* on the Evals screen). Times per case are then not comparable; the [watch] sees each case start and finish (not every step), and skipping one case is not offered. */ parallel: Int = 1,
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
-        if (parallel > 1 && watch == null) return runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, onCase)
+        if (parallel > 1) return runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, watch, onCase)
         val known = already.associateBy { it.id }
         val done = ArrayList<CaseResult>()
         var errorsInRow = 0
@@ -175,29 +175,42 @@ object EvalRunner {
      */
     private fun runTogether(
         wanted: List<EvalCase>, model: EvalModel?, judge: EvalModel?, embedding: Pair<Embedder, String>?, vaultRoot: Path?, minRepeat: Int, already: List<CaseResult>, traceDir: Path?,
-        prompt: String, n: Int, onCase: (CaseResult) -> Unit,
+        prompt: String, n: Int, watch: EvalWatch?, onCase: (CaseResult) -> Unit,
     ): List<CaseResult> {
         val known = already.associateBy { it.id }
         val shared = Shared(traceDir, prompt)
+        val control = watch?.control
+        // the cases' own steps are not reported (they would interleave); the control still holds, pauses and cancels each of them
+        val quiet = control?.let { EvalWatch(null, it) }
+        val lock = Any()
         val pool = java.util.concurrent.Executors.newFixedThreadPool(n) { r -> Thread(r, "arcana-eval-parallel").apply { isDaemon = true } }
         try {
-            val futures = wanted.map { case ->
-                pool.submit<CaseResult> {
-                    known[case.id] ?: run {
+            val futures = wanted.withIndex().map { (index, case) ->
+                pool.submit<CaseResult?> {
+                    known[case.id]?.let { prior -> synchronized(lock) { watch?.listener?.caseStarted(case, index, wanted.size); onCase(prior); watch?.listener?.caseFinished(prior) }; return@submit prior }
+                    control?.checkpoint()
+                    if (control?.stopAfterCase == true) return@submit null
+                    synchronized(lock) { watch?.listener?.caseStarted(case, index, wanted.size) }
+                    run {
                         val started = System.currentTimeMillis()
                         try {
                             when (case.level) {
                                 EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot, shared)
-                                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else toolsCase(case, model, judge, null, minRepeat, shared, false, traceDir, prompt).first
+                                EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else toolsCase(case, model, judge, quiet, minRepeat, shared, false, traceDir, prompt).first
                                 else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")
                             }
+                        } catch (e: EvalCancelled) { throw e
+                        } catch (e: InterruptedException) { throw if (control?.cancelled == true) EvalCancelled() else e
                         } catch (e: Exception) {
+                            if (control?.cancelled == true) throw EvalCancelled()
                             CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + (e.message ?: e.javaClass.simpleName).lineSequence().first().take(300), skipped = true, error = true)
                         }.copy(millis = System.currentTimeMillis() - started)
-                    }.also { r -> synchronized(onCase) { onCase(r) } }
+                    }.also { r -> synchronized(lock) { onCase(r); watch?.listener?.caseFinished(r) } }
                 }
             }
-            return futures.map { it.get() }
+            return try { futures.mapNotNull { it.get() } }
+            catch (e: InterruptedException) { if (control?.cancelled == true) throw EvalCancelled() else throw e }
+            catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
         } finally { pool.shutdownNow(); shared.close() }
     }
 

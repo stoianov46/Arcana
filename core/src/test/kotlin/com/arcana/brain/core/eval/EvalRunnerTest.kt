@@ -415,6 +415,24 @@ class EvalControlTest {
         assertTrue(most in 2..3, "asked together, at most 3 at a time: $most")
     }
 
+    @Test fun casesAtOnceAreWatchedAndCanBeCancelled() {
+        val started = java.util.concurrent.CopyOnWriteArrayList<String>(); val finished = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val listener = object : EvalListener {
+            override fun caseStarted(case: EvalCase, index: Int, total: Int) { started += case.id }
+            override fun caseFinished(result: CaseResult) { finished += result.id }
+        }
+        val quick = EvalRunner.run(EvalSuite("s", (1..4).map { case("q$it") }), reads, parallel = 2, watch = EvalWatch(listener, EvalControl()))
+        assertEquals(4, quick.size); assertEquals(setOf("q1", "q2", "q3", "q4"), started.toSet()); assertEquals(started.toSet(), finished.toSet())
+        // a cancel while cases are asked at once ends the run at once
+        val control = EvalControl()
+        val slow = EvalModel { _, _ -> Thread.sleep(30_000); EvalReply("late") }
+        var outcome: Throwable? = null
+        val worker = Thread { outcome = runCatching { EvalRunner.run(EvalSuite("s", (1..4).map { case("s$it") }), slow, parallel = 2, watch = EvalWatch(null, control)) }.exceptionOrNull() }
+        control.thread = worker; worker.start(); Thread.sleep(500)
+        val t0 = System.currentTimeMillis(); control.cancel(); worker.join(5_000)
+        assertTrue(outcome is EvalCancelled, "$outcome"); assertTrue(System.currentTimeMillis() - t0 < 3_000)
+    }
+
     @Test fun aListenerSeesEveryStep() {
         val events = ArrayList<String>()
         val listener = object : EvalListener {

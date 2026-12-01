@@ -45,6 +45,8 @@ class EvalSession(
     /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
     /** In a sequence: every run of it (label and number of cases) and how the finished ones went, for the chart of the whole. */ val stepPlan: List<StepTally> = emptyList(), val finished: List<StepTally> = emptyList(),
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
+    /** Runs per case for this run only (at least that many); null = Settings → Evals → Runs per case. */ repeatOverride: Int? = null,
+    /** Cases asked at the same time (1 = one after another). */ val parallel: Int = 1,
     /** Continuing an unfinished run: the cases it already finished (they are not asked again) and its journal, which goes on being written. */ val resume: List<CaseResult> = emptyList(), private val resumeFile: java.nio.file.Path? = null,
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
@@ -53,7 +55,7 @@ class EvalSession(
     /** The settings of this run: the chat's, with the model and reasoning of the run when they were chosen. */
     private val runConfig = app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking)
     val model: String = runConfig.model
-    val setup: String = EvalSetup.describe(runConfig)
+    val setup: String = EvalSetup.describe(runConfig) + (if (parallel > 1) " · parallel $parallel" else "")
     val setupChosen: Boolean = modelOverride != null || thinkingOverride != null
     val modelChosen: Boolean = modelOverride != null
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
@@ -66,7 +68,7 @@ class EvalSession(
     }
     /** How the run records its judge: the model and its fixed settings, or the tested model grading itself. */
     val judgeLabel: String = if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)
-    val minRepeat: Int = app.config.evalRepeats
+    val minRepeat: Int = repeatOverride ?: app.config.evalRepeats
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
     val runCount: Int = cases.sumOf { c -> if (c.level == EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
@@ -115,6 +117,8 @@ class EvalSession(
     fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped }, results.filter { !it.passed && !it.skipped }.map { it.id })
 
     val log = mutableStateListOf<String>()
+    /** With cases asked at once: the ones under way now. */
+    val inFlight = mutableStateListOf<String>()
     val results = mutableStateListOf<CaseResult>()
     private val control = EvalControl()
     /** The reasoning chosen for this run, kept in the journal so a continued run asks the same way. */
@@ -137,7 +141,7 @@ class EvalSession(
     private fun brief(text: String, n: Int = 110) = text.replace(Regex("\\s+"), " ").trim().let { if (it.length > n) it.take(n - 1) + "…" else it }
 
     private val listener = object : EvalListener {
-        override fun caseStarted(case: EvalCase, index: Int, total: Int) { current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
+        override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
         override fun runStarted(case: EvalCase, run: Int, runs: Int) { runNo = run; runsOfCase = runs; round = 0; if (runs > 1) note("  run $run of $runs") }
         override fun round(round: Int) { this@EvalSession.round = round; note("    round $round: asking $model…") }
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
@@ -145,7 +149,7 @@ class EvalSession(
         override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "run $run: " else ""}${brief(detail, 120)}") }
         override fun judging(case: EvalCase, n: Int, total: Int) { judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
-        override fun caseFinished(result: CaseResult) { results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
+        override fun caseFinished(result: CaseResult) { inFlight.remove(result.id); results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
     }
 
     /** Starts the run on its own thread (the screen stays responsive and shows what it does). Only from the Ready phase, and only because the user pressed the key. */
@@ -165,7 +169,7 @@ class EvalSession(
                 if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOf(model, judgePick.model)) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context } }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt)
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
@@ -177,7 +181,7 @@ class EvalSession(
     }
 
     fun togglePause() { if (!running) return; control.paused = !control.paused; phase = if (control.paused) Phase.Paused else Phase.Running; note(if (control.paused) "‖ paused: it holds at the next step" else "▶ resumed") }
-    fun skipCase() { if (running) { control.skipCase = true; control.paused = false; phase = Phase.Running; note("↷ skipping this case…") } }
+    fun skipCase() { if (running && parallel > 1) { note("↷ skipping one case is not offered while ${parallel} cases run at once (x stops after them, c cancels)"); return }; if (running) { control.skipCase = true; control.paused = false; phase = Phase.Running; note("↷ skipping this case…") } }
     fun stopAfterCase() { if (running) { control.stopAfterCase = true; stopRequested = true; note("■ it will stop when this case is done") } }
     fun cancel() { if (running) { control.cancel(); note("✕ cancelling…") } }
 
