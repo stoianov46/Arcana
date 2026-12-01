@@ -121,6 +121,14 @@ Bigger lines of improvement that are planned in `proposals/` (index: [proposals/
 | [0001](../proposals/0001-retrieval-and-rag.md) | One retrieval layer for notes, code, documents, chats and web pages (keywords + meaning) | phases 1, 3 and 4 shipped ([retrieval.md](retrieval.md)) |
 | [0002](../proposals/0002-work-items-and-provenance.md) | Work items with an event log and provenance of every note | phases 1 and 2 shipped ([research-backlog.md](research-backlog.md)) |
 | [0003](../proposals/0003-strata-and-openai-compatible-providers.md) | Run the strongest local model on a 32 GB Mac: a client interface, then an OpenAI-compatible client for Strata and Qwen3.8-Flash-Next (replaces the local part of N4; hosted providers are not planned: local only for now) | proposed, phases 0 to 5 (6 not planned); phase 0 partly measured on the M5 (tool calls work at `Q2_0`, about 9 tok/s), waiting for the Ollama comparison; nothing built |
+| [0004](../proposals/0004-steady-status-bars.md) | The block under the conversation keeps one height and never wraps | proposed |
+| [0005](../proposals/0005-adopt-ink.md) | Design and input layers from the Ink library | shipped |
+| [0006](../proposals/0006-task-based-tool-sets.md) | A smaller tool set per task, judged by the tool-use evals | proposed (**next**: the evals it needs now exist) |
+| [0007](../proposals/0007-architecture-cleanup.md) | Smaller units with one job each | done |
+| [0008](../proposals/0008-turn-trace-and-docked-panes.md) | Turn trace, argument check, docked panes | done |
+| [0009](../proposals/0009-mcp-client.md) | MCP client (and Arcana as a read-only MCP server) | done (OAuth for HTTP servers not built) |
+| [0010](../proposals/0010-evals.md) | Evals: retrieval, tool use, answers; the Evals screen | done |
+| [0011](../proposals/0011-storage-layout.md) | One place for every path, atomic private writes, secrets out of `config.json`, XDG layout | proposed |
 
 ## Skipped
 
