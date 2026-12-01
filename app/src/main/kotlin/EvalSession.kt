@@ -159,7 +159,7 @@ class EvalSession(
         startedAt = System.currentTimeMillis()
         val cfg = runConfig
         traceDir?.parent?.let { runCatching { com.arcana.brain.core.eval.EvalTrace.prune(it) } }
-        if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen)) }.getOrNull()
+        if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel)) }.getOrNull()
         if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
         val thread = Thread({
             try {

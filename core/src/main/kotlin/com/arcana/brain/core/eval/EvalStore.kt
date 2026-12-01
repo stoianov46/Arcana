@@ -101,7 +101,7 @@ class EvalStore(private val folder: Path) {
 
 /** What a journal says about its run, on its first line. [thinking] is the reasoning chosen for the run (null = as in Chat). */
 @Serializable
-data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null)
+data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String = "", val judge: String = "")
 
 /**
  * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<vault>/.arcana/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was
@@ -140,5 +140,5 @@ class EvalJournal(private val folder: Path) {
     fun delete(file: Path) { runCatching { Files.deleteIfExists(file) } }
 
     /** The run as it stands, to be saved as it is (a part of the suite). */
-    fun asRun(entry: Entry): EvalRun = EvalRun(entry.head.suite, entry.head.model, entry.head.at, entry.results, setup = entry.head.setup)
+    fun asRun(entry: Entry): EvalRun = EvalRun(entry.head.suite, entry.head.model, entry.head.at, entry.results, setup = entry.head.setup, judge = if (entry.results.any { it.level == EvalLevel.ANSWER }) entry.head.judge else "", suiteHash = entry.head.suiteHash)
 }

@@ -56,7 +56,7 @@ private fun Fact(key: String, value: String, color: Color = Palette.Text) {
 private fun CaseLine(session: EvalSession, i: Int, indent: String) {
     val c = session.cases[i]
     val r = session.results.firstOrNull { it.id == c.id }
-    val (mark, color) = when { r == null && session.running && i == session.caseIndex -> "▶" to Palette.Cta; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
+    val (mark, color) = when { r == null && session.running && (if (session.parallel > 1) c.id in session.inFlight else i == session.caseIndex) -> "▶" to Palette.Cta; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
     val tail = if (r == null) "" else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
     Label("$indent$mark ${c.id}$tail".take(LocalContentWidth.current - 6) + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else ""), color = color)
 }

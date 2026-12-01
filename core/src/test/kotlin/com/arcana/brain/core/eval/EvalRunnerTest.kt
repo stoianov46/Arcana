@@ -645,13 +645,13 @@ class EvalJudgeAndStatsTest {
     @Test fun theJournalKeepsEachCaseAndSurvivesAHalfWrittenLine() {
         val dir = Files.createTempDirectory("journal")
         val j = EvalJournal(dir)
-        val f = j.begin(JournalHead("s", "m", "reasoning off", "2026-12-01T10-00-00", "off"))
+        val f = j.begin(JournalHead("s", "m", "reasoning off", "2026-12-01T10-00-00", "off", suiteHash = "abc"))
         j.append(f, CaseResult("a", EvalLevel.TOOLS, true, 1.0, "ok"))
         Files.writeString(f, "{\"id\": \"b\", \"lev", java.nio.file.StandardOpenOption.APPEND)
         val e = j.all().single()
         assertEquals("off", e.head.thinking); assertEquals(listOf("a"), e.results.map { it.id })
         val store = EvalStore(dir.resolve("runs")); store.save(j.asRun(e))
-        assertEquals(1, store.all().single().results.size)
+        assertEquals(1, store.all().single().results.size); assertEquals("abc", store.all().single().suiteHash)
         assertTrue(Files.list(dir.resolve("runs")).use { s -> s.noneMatch { it.toString().endsWith(".part") } })
         j.delete(f); assertTrue(j.all().isEmpty())
     }
@@ -726,6 +726,12 @@ class EvalJudgeAndStatsTest {
         val r = EvalRunner.tools(case.copy(expect = case.expect.copy(maxRounds = 9)), stuck)
         assertFalse(r.passed); assertTrue("switched off" in r.detail, r.detail)
         assertEquals(0, seen.last(), "no tools offered once halted")
+    }
+
+    @Test fun aTitleGivenWithItsExtensionMakesOneNote() {
+        val v = com.arcana.brain.core.Vault(Files.createTempDirectory("v"))
+        assertEquals("Shopping.md", v.create("", "Shopping.md", "milk", "m").path)
+        assertEquals("Plan", com.arcana.brain.core.Vault.sanitizeTitle("Plan.MD"))
     }
 
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
