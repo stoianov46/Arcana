@@ -627,6 +627,15 @@ class EvalJudgeAndStatsTest {
         assertTrue(results[2].error, results[2].detail)
     }
 
+    @Test fun aFailedCaseKeepsItsWholeConversation() {
+        val dir = Files.createTempDirectory("traces")
+        val suite = EvalSuite("s", listOf(EvalCase("good", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("yes"))), EvalCase("bad", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("no")))))
+        val results = EvalRunner.run(suite, EvalModel { _, _ -> EvalReply("yes", thinking = "hmm") }, traceDir = dir)
+        assertEquals("", results[0].trace)
+        val text = Files.readString(java.nio.file.Path.of(results[1].trace))
+        assertTrue("# bad" in text && "answer lacks \"no\"" in text && "## User" in text && "## Model" in text, text)
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

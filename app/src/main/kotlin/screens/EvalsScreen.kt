@@ -359,6 +359,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     failed.forEach { c ->
         out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs" else ""} · ${clock(c.millis)}", Palette.Dim))
         wrapText(c.detail, w, "    ").forEach { out += listOf(run("    $it", Palette.Muted)) }
+        if (c.trace.isNotBlank()) out += listOf(run("    the whole conversation: ", Palette.Dim), run(c.trace, Palette.Accent))
     }
     val passed = run.results.filter { it.passed }
     if (passed.isNotEmpty()) {

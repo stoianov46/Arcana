@@ -42,7 +42,7 @@ class Spend {
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked or in an older run). */ val judgeMillis: Long = 0, /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ val rank: Int = 0, /** Tokens the model read and wrote in this case (0 when not measured). */ val tokens: Long = 0, /** Tokens the model wrote and the milliseconds it took to write them, summed over the case (0 in a run saved before this was measured). */ val genTokens: Long = 0, val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked or in an older run). */ val judgeMillis: Long = 0, /** Where the whole conversation of a failed run of this case was kept (a Markdown file, see [EvalTrace]); blank when it passed or nothing was kept. */ val trace: String = "", /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false)
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -101,6 +101,7 @@ object EvalRunner {
         /** Watching and steering the run: see [EvalListener] and [EvalControl]; a cancelled run throws [EvalCancelled]. */ watch: EvalWatch? = null,
         /** At least this many runs of every tools and answer case, however few the case asks for (0 = as written). */ minRepeat: Int = 0,
         /** Cases already done in an earlier, unfinished run of the same suite (from its journal): they are not run again, only reported. */ already: List<CaseResult> = emptyList(),
+        /** Where the conversations of failed cases are kept ([EvalTrace]); null = not kept. */ traceDir: Path? = null,
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
@@ -108,7 +109,7 @@ object EvalRunner {
         val done = ArrayList<CaseResult>()
         var errorsInRow = 0
         // what the cases of this run share: one copy of the user's vault and its index, one set of MCP servers; and the answers that wait for the judge
-        val shared = Shared()
+        val shared = Shared(traceDir)
         // a judge that is another model grades every answer at the end, so the two models are not swapped in and out of memory for each case
         val deferJudge = judge != null && judge !== model
         val waiting = ArrayList<Waiting>()
@@ -126,7 +127,7 @@ object EvalRunner {
                 when (case.level) {
                     EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot, shared)
                     EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else {
-                        val (result, later) = toolsCase(case, model, judge, watch, minRepeat, shared, deferJudge)
+                        val (result, later) = toolsCase(case, model, judge, watch, minRepeat, shared, deferJudge, traceDir)
                         if (later != null) { waiting += Waiting(later, done.size, System.currentTimeMillis() - started); done += result; continue }
                         result
                     }
@@ -149,7 +150,7 @@ object EvalRunner {
             watch?.control?.checkpoint()
             watch?.listener?.judging(w.later.case, i + 1, waiting.size)
             val started = System.currentTimeMillis()
-            val result = try { grade(w.later, judge!!) } catch (e: EvalCancelled) { throw e
+            val result = try { grade(w.later, judge!!, traceDir) } catch (e: EvalCancelled) { throw e
             } catch (e: InterruptedException) { if (watch?.control?.cancelled == true) throw EvalCancelled() else throw e
             } catch (e: Exception) {
                 if (watch?.control?.cancelled == true) throw EvalCancelled()
@@ -164,7 +165,7 @@ object EvalRunner {
     }
 
     /** What the cases of one run share, made the first time a case needs it and closed when the run ends. */
-    private class Shared : AutoCloseable {
+    private class Shared(val traceDir: Path?) : AutoCloseable {
         /** One copy of the user's vault for every `source: vault` case, and its meaning index per embedding model. */
         var vaultCopy: Pair<Path, Vault>? = null
         val indexes = HashMap<String, Pair<EmbeddingIndex, Path>>()
@@ -183,19 +184,19 @@ object EvalRunner {
     private class Later(val case: EvalCase, val runs: Int, val outcomes: List<Outcome>, val spent: Spend)
     private class Waiting(val later: Later, val at: Int, val millis: Long)
 
-    /** How one run of a case ended; [judge] is set while its answer still waits to be graded. */
-    private class Outcome(val passed: Boolean, val detail: String, val score: Double, val judge: Pending? = null)
-    private class Pending(val rubric: List<String>, val answer: String, val sources: String, val checked: Pair<Boolean, String>, val self: String)
+    /** How one run of a case ended; [judge] is set while its answer still waits to be graded; [messages] is the conversation, kept when the run failed. */
+    private class Outcome(val passed: Boolean, val detail: String, val score: Double, val judge: Pending? = null, val messages: List<ChatMessage> = emptyList())
+    private class Pending(val rubric: List<String>, val answer: String, val sources: String, val checked: Pair<Boolean, String>, val self: String, val messages: List<ChatMessage>)
 
     /** The verdict of [judge] on a waiting answer, made into the outcome of that run. */
     private fun judged(p: Pending, judge: EvalModel, spent: Spend): Outcome {
         val started = System.currentTimeMillis()
         val verdict = try { EvalJudge.score(p.rubric, p.answer, p.sources, judge) } finally { spent.judgeMillis.addAndGet(System.currentTimeMillis() - started) }
-        return Outcome(p.checked.first && verdict.score >= 1.0, listOfNotNull(p.checked.second.takeIf { !p.checked.first }, verdict.detail).joinToString("; ") + p.self, verdict.score)
+        return Outcome(p.checked.first && verdict.score >= 1.0, listOfNotNull(p.checked.second.takeIf { !p.checked.first }, verdict.detail).joinToString("; ") + p.self, verdict.score, messages = p.messages)
     }
 
-    private fun grade(later: Later, judge: EvalModel): CaseResult =
-        result(later.case, later.runs, later.outcomes.map { o -> o.judge?.let { judged(it, judge, later.spent) } ?: o }, later.spent, skipped = false)
+    private fun grade(later: Later, judge: EvalModel, traceDir: Path?): CaseResult =
+        result(later.case, later.runs, later.outcomes.map { o -> o.judge?.let { judged(it, judge, later.spent) } ?: o }, later.spent, skipped = false, traceDir)
 
     /** How a failure starts its detail when the prompt filled the model's context (Ollama cut its start): a setup problem more than the model's. */
     const val CONTEXT_FULL = "context full (Ollama cut the start of the prompt): "
@@ -247,10 +248,10 @@ object EvalRunner {
 
     /** The case [case.repeat] times against [model]; passes when every run does. The judge grades at once. */
     fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null, minRepeat: Int = 0): CaseResult =
-        toolsCase(case, model, judge, watch, minRepeat, null, false).first
+        toolsCase(case, model, judge, watch, minRepeat, null, false, null).first
 
     /** The case, and (with [deferJudge]) what still waits for the judge; its MCP servers come from the run's [shared] registry when there is one. */
-    private fun toolsCase(case: EvalCase, model: EvalModel, judge: EvalModel?, watch: EvalWatch?, minRepeat: Int, shared: Shared?, deferJudge: Boolean): Pair<CaseResult, Later?> {
+    private fun toolsCase(case: EvalCase, model: EvalModel, judge: EvalModel?, watch: EvalWatch?, minRepeat: Int, shared: Shared?, deferJudge: Boolean, traceDir: Path?): Pair<CaseResult, Later?> {
         val runs = maxOf(case.repeat, minRepeat, 1)
         // the case's MCP servers: the run's, started once for all its cases; or, for a case run alone, started for it and stopped when it ends
         val own = if (case.mcp.isEmpty() || shared != null) null else McpRegistry(startMillis = 30_000)
@@ -261,19 +262,21 @@ object EvalRunner {
                 return CaseResult(case.id, case.level, false, 0.0, "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0) to null
             }
             if (registry != null && outside.isEmpty()) return CaseResult(case.id, case.level, false, 0.0, "the case's MCP servers offer no tool", runs, 0) to null
-            return toolsRuns(case, model, judge, runs, outside, watch, deferJudge)
+            return toolsRuns(case, model, judge, runs, outside, watch, deferJudge, traceDir)
         } finally { own?.stopAll() }
     }
 
     /** The CaseResult of [outcomes] (every one graded). */
-    private fun result(case: EvalCase, runs: Int, outcomes: List<Outcome>, spent: Spend, skipped: Boolean): CaseResult {
+    private fun result(case: EvalCase, runs: Int, outcomes: List<Outcome>, spent: Spend, skipped: Boolean, traceDir: Path? = null): CaseResult {
         if (skipped) return CaseResult(case.id, case.level, false, 0.0, "skipped by you", runs, outcomes.count { it.passed }, skipped = true, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get())
         val passes = outcomes.count { it.passed }
         val detail = outcomes.firstOrNull { !it.passed }?.detail ?: outcomes.first().detail
-        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.score } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get())
+        // the conversations of the failed runs are kept, so the failure can be read
+        val traces = if (traceDir == null) emptyList() else outcomes.withIndex().filter { !it.value.passed && it.value.messages.isNotEmpty() }.mapNotNull { (i, o) -> EvalTrace.write(traceDir, case, i + 1, runs, o.messages, o.detail) }
+        return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.score } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get(), trace = traces.firstOrNull()?.toString().orEmpty())
     }
 
-    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, deferJudge: Boolean): Pair<CaseResult, Later?> {
+    private fun toolsRuns(case: EvalCase, model: EvalModel, judge: EvalModel?, runs: Int, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, deferJudge: Boolean, traceDir: Path?): Pair<CaseResult, Later?> {
         val outcomes = ArrayList<Outcome>()
         val spent = Spend()
         for (n in 1..runs) {
@@ -286,7 +289,7 @@ object EvalRunner {
         }
         if (watch?.control?.skipCase == true) return result(case, runs, outcomes, spent, skipped = true) to null
         if (outcomes.any { it.judge != null }) return CaseResult(case.id, case.level, false, 0.0, "waiting for the judge", runs, 0) to Later(case, runs, outcomes, spent)
-        return result(case, runs, outcomes, spent, skipped = false) to null
+        return result(case, runs, outcomes, spent, skipped = false, traceDir) to null
     }
 
     private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean): Outcome {
@@ -308,7 +311,7 @@ object EvalRunner {
             while (true) {
                 watch?.control?.checkpoint()
                 if (watch?.control?.skipCase == true) return Outcome(false, "skipped by you", 0.0)
-                if (rounds >= case.expect.maxRounds) return Outcome(false, "more than ${case.expect.maxRounds} rounds", 0.0)
+                if (rounds >= case.expect.maxRounds) return Outcome(false, "more than ${case.expect.maxRounds} rounds", 0.0, messages = messages.toList())
                 rounds++
                 watch?.listener?.round(rounds)
                 val reply = ask(model, messages, box.definitions(), watch?.control)
@@ -349,10 +352,11 @@ object EvalRunner {
             }
             val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
                 .let { r -> if (!r.first && contextFull) false to "$CONTEXT_FULL${r.second}" else r }
-            if (case.level != EvalLevel.ANSWER) return Outcome(checked.first, checked.second, if (checked.first) 1.0 else 0.0)
+            if (!answer.isBlank()) messages += ChatMessage.assistant(answer)
+            if (case.level != EvalLevel.ANSWER) return Outcome(checked.first, checked.second, if (checked.first) 1.0 else 0.0, messages = if (checked.first) emptyList() else messages.toList())
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here); now, or when every case is asked
             if (judge == null) return Outcome(false, "an answer case needs a judge model", 0.0)
-            val pending = Pending(case.expect.rubric, answer, sources.toString(), checked, if (judge === model) " (the judge is the model that answered)" else "")
+            val pending = Pending(case.expect.rubric, answer, sources.toString(), checked, if (judge === model) " (the judge is the model that answered)" else "", messages.toList())
             return if (deferJudge) Outcome(checked.first, checked.second, 0.0, pending) else judged(pending, judge, spent)
         } finally { cleanup(dir); cleanup(backups) }
     }

@@ -119,6 +119,8 @@ class EvalSession(
     private val journal = EvalCatalog.journal(vaultRoot)
     /** Where the cases of this run are written as they finish (only for a run that is saved: a whole suite, and a vault); null otherwise. */
     var journalFile: java.nio.file.Path? = resumeFile; private set
+    /** Where the conversations of this run's failed cases are kept ([com.arcana.brain.core.eval.EvalTrace]); null without a vault. */
+    val traceDir: java.nio.file.Path? = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }
     private val resumedIds = resume.map { it.id }.toSet()
     /** Why the run stopped by itself before its end (several cases in a row could not run), or null. */
     var stoppedEarly by mutableStateOf<String?>(null); private set
@@ -149,6 +151,7 @@ class EvalSession(
         phase = Phase.Running
         startedAt = System.currentTimeMillis()
         val cfg = runConfig
+        traceDir?.parent?.let { runCatching { com.arcana.brain.core.eval.EvalTrace.prune(it) } }
         if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen)) }.getOrNull()
         if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
         val thread = Thread({
@@ -159,7 +162,7 @@ class EvalSession(
                 if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOf(model, judgePick.model)) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context } }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume)
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir)
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
@@ -186,7 +189,7 @@ class EvalSession(
     }
 
     /** The run is thrown away: its journal goes too, so it is not offered to be continued. */
-    fun discard() { journalFile?.let { journal?.delete(it) } }
+    fun discard() { journalFile?.let { journal?.delete(it) }; traceDir?.let { com.arcana.brain.core.eval.EvalTrace.delete(it) } }
 
     /** The run before this one on the same model, to say what changed. */
     fun before(): EvalRun? = runResult?.let { r -> EvalCatalog.store(vaultRoot)?.runs(suite.name, r.model)?.lastOrNull() }
