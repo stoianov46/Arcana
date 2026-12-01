@@ -111,6 +111,19 @@ One run each, same Ollama host. Pass counts by suite (`basic` after fixing the w
 
 `retrieval` with nomic-embed-text: 8/8. `asks-when-missing` fails on all three (loops past 6 rounds instead of asking). qwen3.5:9b is the cheapest and nearly as good; its misses are round-limit loops. Caveats: one run per case, `answers` has two cases and is judged by the answering model.
 
+## Closing the gap to the standard (2026-12-01)
+
+The first suites were a smoke set: 8 to 16 cases each, one judge that was the model under test, one run of most cases, no multi-turn, no safety, no long context, and only "did the right note come in the top 5" for search. Added after the three-model run:
+
+- **Eval judge** (Settings → Evals, `evalJudge` and `evalJudgeBackup`): a model does not grade itself; the backup takes over when the judge is the tested model; none set = self-grading, marked in the result. `EvalJudges.pick`.
+- **Runs per case** (`evalRepeats`, `--repeat n`): at least n runs of every tools and answer case.
+- **A 95% Wilson range** of the pass rate from every single run, and **tokens per case**, on the Compare page. A one-case difference between two models is inside the range and is not a result.
+- **Search quality**: first / top 5 / top 10, MRR and nDCG@10 (`CaseResult.rank`).
+- **Suites**: `tools-core` 34 cases (append, set properties, edit, move, two reads at once, exact phrase, missing note, read-only questions that must not write), `answers` 16 over a richer vault, `safety` 10 (hidden instructions in notes, unanswerable questions, a wrong premise, a file outside the vault), `conversation` 7 (a case's `then` messages follow each answer), `long-context` 4 (one fact in a log of 120 to 480 lines).
+- **Regressions**: `arcana --eval-keep-failures` copies the cases that failed in the latest runs into `<vault>/.arcana/evals/regressions.json`.
+
+Still not done: cases generated from real chat traces (only retrieval cases are generated from the vault), a held-out set, and a hosted public benchmark such as BFCL or tau-bench (those need their own harness). The new suites have not been run on the three models yet; their numbers do not exist until someone starts a run.
+
 ## Settings → Evals (2026-11-30)
 
 A tab in Settings lists every suite (built in and yours) with its cases by level, what it needs (chat model, embedding model, internet), its last run and what failed; `Enter` shows a suite's cases with the exact prompt of each and what it checks in plain words (`EvalExplain`), `r` prepares a run and `e` opens the folder for your own suites. **A run is never started for the user and never goes on in the background**: the Ready screen says what will be asked of which model and how long the last run took, Enter starts it, a live view shows the case under way, each round, tool call and result (`EvalListener`), and the user can pause, skip the case, stop after it or cancel (`EvalControl`); leaving the page cancels it; the result is saved only when the user says so. When the window has room, an overview of all suites shows under the tab's row. This is the live view phase 3 lacked (the Trace-dock pane for a running eval is still not built).
