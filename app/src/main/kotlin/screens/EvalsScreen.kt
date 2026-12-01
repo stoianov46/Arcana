@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.arcana.brain.app.AppContext
 import com.arcana.brain.app.EvalSession
+import com.arcana.brain.app.StepTally
 import com.arcana.brain.app.design.*
 import com.arcana.brain.app.navigation.Hints
 import com.arcana.brain.core.UsageStats
@@ -49,7 +50,7 @@ private class Step(val suite: String, val model: String?) { fun label() = (model
  * What is being run: the [suites] (a case alone, or one level of them), the [models] each is run with in turn (empty = the chat model), the reasoning chosen for them and whether the next
  * run [auto]matically starts when one is saved. [at] is the step under way or ready. A suite that only searches is run once, not once per model.
  */
-internal class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, val thinking: String?, val auto: Boolean, val at: Int = 0)
+internal class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, val thinking: String?, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList())
 
 /** The run under way (and the plan it belongs to), kept by the app: leaving the Evals screen does not cancel it, and the tab bar shows it. */
 class EvalRunHolder {
@@ -473,8 +474,8 @@ fun EvalsScreen(app: AppContext) {
         return runSteps(p.suites, p.models) { n -> infos.firstOrNull { it.name == n }?.needsModel != false }.map { (suite, model) -> Step(suite, model) }
     }
     /** Gets step [at] of a plan ready (not started). */
-    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinking: String? = null, auto: Boolean = false, at: Int = 0) {
-        val p = RunPlan(suites, caseId, level, models, thinking, auto, at)
+    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinking: String? = null, auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList()) {
+        val p = RunPlan(suites, caseId, level, models, thinking, auto, at, tallies)
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
@@ -483,6 +484,7 @@ fun EvalsScreen(app: AppContext) {
         plan = p
         session = EvalSession(
             app, chosen, level, vaultRoot, save = caseId == null && level == null, modelOverride = step.model, thinkingOverride = thinking, upNext = steps.drop(at + 1).map { it.label() },
+            stepPlan = if (steps.size > 1) steps.map { st -> StepTally(st.label(), infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0) } else emptyList(), finished = tallies,
             casesBefore = if (steps.size > 1) steps.take(at).sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
             casesAll = if (steps.size > 1) steps.sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
             sequence = if (steps.size > 1) "run ${at + 1} of ${steps.size} · ${step.label()}" else null, sequenceAuto = auto && steps.size > 1,
@@ -492,7 +494,7 @@ fun EvalsScreen(app: AppContext) {
     /** After a run: the next step of the sequence, ready (not started), or the end of it. */
     fun afterRun(saved: String?) {
         val p = plan; val steps = p?.let { stepsOf(it) }.orEmpty()
-        if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseId, p.level, p.models, p.thinking, p.auto, p.at + 1) }
+        if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseId, p.level, p.models, p.thinking, p.auto, p.at + 1, p.tallies + session!!.tally(steps[p.at].label())) }
         else { if (saved != null) navigator.showToast(saved); session = null; plan = null }
     }
     // a sequence that was started with "the next run starts by itself": when a run is done it is saved and the next one starts, in front of the user, who can cancel at any time
@@ -505,7 +507,7 @@ fun EvalsScreen(app: AppContext) {
                 val ok = s.saveRun(); tick++
                 val next = stepsOf(p)[p.at + 1]
                 navigator.showToast((if (ok) "Saved. " else "") + "Starting ${next.label()}.")
-                prepare(p.suites, p.caseId, p.level, p.models, p.thinking, true, p.at + 1)
+                prepare(p.suites, p.caseId, p.level, p.models, p.thinking, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()))
                 session?.start()
             }
         }

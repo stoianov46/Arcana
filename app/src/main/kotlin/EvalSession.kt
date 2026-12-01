@@ -40,6 +40,7 @@ class EvalSession(
     /** The runs that follow this one in a sequence (`model › suite`). */ val upNext: List<String> = emptyList(),
     /** Which run of a sequence this is (`run 3 of 24 · model › suite`), or null for a run on its own. */ val sequence: String? = null,
     /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
+    /** In a sequence: every run of it (label and number of cases) and how the finished ones went, for the chart of the whole. */ val stepPlan: List<StepTally> = emptyList(), val finished: List<StepTally> = emptyList(),
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
@@ -82,6 +83,9 @@ class EvalSession(
     var error: String? = null; private set
     var saved by mutableStateOf(false); private set
     var caseStartedAt by mutableStateOf(0L); private set
+
+    /** How this run stands (or ended), as a row of the sequence chart. */
+    fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped })
 
     val log = mutableStateListOf<String>()
     val results = mutableStateListOf<CaseResult>()
@@ -142,3 +146,6 @@ class EvalSession(
     /** The run before this one on the same model, to say what changed. */
     fun before(): EvalRun? = runResult?.let { r -> EvalCatalog.store(vaultRoot)?.runs(suite.name, r.model)?.lastOrNull() }
 }
+
+/** One run of a sequence for the chart: [passed] and [failed] cases of [total]; the rest is skipped or still to come. */
+data class StepTally(val label: String, val total: Int, val passed: Int = 0, val failed: Int = 0)

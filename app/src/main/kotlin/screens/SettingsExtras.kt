@@ -45,6 +45,41 @@ private fun Fact(key: String, value: String, color: Color = Palette.Text) {
     }
 }
 
+/** The runs of a sequence as horizontal bars: green passed, red failed, grey still to come; finished runs first, the one under way live, then the waiting ones (a window around the one under way when they do not all fit). */
+@Composable
+private fun SequenceChart(session: EvalSession, doneNow: Int) {
+    val plan = session.stepPlan
+    val at = session.finished.size
+    val live = session.tally(plan[at].label)
+    val rows = plan.indices.map { i -> if (i < at) session.finished[i] else if (i == at) live else plan[i] }
+    val room = (LocalContentHeight.current - 36).coerceIn(3, 14)
+    val first = if (rows.size > room) (at - room / 2).coerceIn(0, rows.size - room) else 0
+    val labelW = (rows.maxOf { it.label.length }).coerceAtMost(34)
+    val cells = 24
+    VGap()
+    val passed = rows.sumOf { it.passed }; val failed = rows.sumOf { it.failed }
+    Row {
+        Label("Passed so far ", color = Palette.Dim); Label("$passed", color = Palette.Green)
+        Label("  failed ", color = Palette.Dim); Label("$failed", color = if (failed > 0) Palette.Orange else Palette.Dim)
+        val judged = passed + failed
+        if (judged > 0) Label("  pass rate ${100 * passed / judged}%", color = Palette.Muted)
+    }
+    rows.drop(first).take(room).forEachIndexed { k, r ->
+        val i = first + k
+        val g = if (r.total > 0) Math.round(cells * r.passed.toDouble() / r.total).toInt().coerceIn(if (r.passed > 0) 1 else 0, cells) else 0
+        val f = if (r.total > 0) Math.round(cells * r.failed.toDouble() / r.total).toInt().coerceIn(if (r.failed > 0) 1 else 0, cells - g) else 0
+        val mark = if (i < at) "✓" else if (i == at) "▶" else "○"
+        Row {
+            Label("$mark ${r.label.take(labelW).padEnd(labelW)} ", color = if (i == at) Palette.Cta else if (i < at) Palette.Text else Palette.Dim)
+            Label("█".repeat(g), color = Palette.Green)
+            Label("█".repeat(f), color = Palette.Orange)
+            Label("░".repeat(cells - g - f), color = Palette.Dim)
+            Label("  " + if (i > at) "waiting" else "${r.passed}/${r.total}" + if (r.failed > 0) "  ${r.failed} failed" else "", color = if (r.failed > 0) Palette.Orange else Palette.Muted)
+        }
+    }
+    if (rows.size > room) Label("  … ${rows.size - room} more runs (the window follows the one under way)", color = Palette.Dim)
+}
+
 /** The highlighted MCP server in full: how it starts, how it is doing, what it offers and costs, what runs without asking, and where to look when it fails. */
 @Composable
 internal fun McpDetails(app: AppContext, server: McpServerConfig?, totalTokens: Int) {
@@ -237,6 +272,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             val all = session.casesBefore + done
             Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
         }
+        if (session.stepPlan.isNotEmpty()) SequenceChart(session, done)
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
     }
     if (session.running) {
@@ -249,7 +285,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         }
     }
     // the window is used: a status line for every case (the ones around the case under way when they do not all fit), and a log that takes what is left
-    val avail = (LocalContentHeight.current - 14).coerceAtLeast(8)
+    val chartRows = if (session.stepPlan.isEmpty()) 0 else 2 + session.stepPlan.size.coerceAtMost((LocalContentHeight.current - 36).coerceIn(3, 14)) + (if (session.stepPlan.size > (LocalContentHeight.current - 36).coerceIn(3, 14)) 1 else 0)
+    val avail = (LocalContentHeight.current - 14 - chartRows).coerceAtLeast(8)
     val showCases = session.running || phase == EvalSession.Phase.Done
     val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
     if (showCases) Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting") {
