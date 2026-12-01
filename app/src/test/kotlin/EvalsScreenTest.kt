@@ -98,7 +98,7 @@ class EvalsScreenTest {
     @Test fun theHelpPageFitsTheWidthAndSaysHowToRunReadAndFix() {
         for (width in listOf(40, 80, 120)) text(helpLines(width)).forEach { assertTrue(it.length <= width, "$width: ${it.length} $it") }
         val t = text(helpLines(100)).joinToString("\n")
-        for (word in listOf("1. Run a suite", "Press n", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "/eval save-case", "K keeps")) assertTrue(word in t, "help mentions $word")
+        for (word in listOf("1. Run a suite", "Press n", "Enter", "pause", "95% range", "n/a", "MRR", "Eval judge", "Your own suites", "K keeps")) assertTrue(word in t, "help mentions $word")
     }
 
     @Test fun wrapTextBreaksAtSpacesAndIndentsTheRest() {

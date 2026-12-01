@@ -224,7 +224,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     title("2. Compare")
     para("Compare ranks the models and shows each suite per model. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
     title("3. Fix what fails")
-    para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. K keeps the cases that failed as the regressions suite (also /eval keep), so a fixed problem stays checked.")
+    para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. K keeps the cases that failed as the regressions suite, so a fixed problem stays checked.")
     title("Reading the numbers")
     para("passed: cases passed in the latest run of each suite. mean: the average score, 0 to 1 (a half-passed case counts half).")
     para("95% range: where the true pass rate probably lies, counting every single run. Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
@@ -234,7 +234,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     title("The suites that ship")
     para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), mcp-open (real MCP servers, needs internet).")
     title("Your own cases")
-    para("In Chat, /eval save-case <what a good answer must do> turns your last question, the notes it used and the tools into a case in the chat-cases suite (without a sentence it checks the tools). Your own suites are JSON files in <vault>/.arcana/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
+    para("Your own suites are JSON files in <vault>/.arcana/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
     title("From a terminal")
     para("arcana --eval <suite> --model <name> [--judge <name>] [--repeat n] [--compare] · arcana --eval-keep-failures · arcana --eval-generate [name]", Palette.Muted)
     return out

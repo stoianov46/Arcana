@@ -82,15 +82,6 @@ object EvalCatalog {
         return all to added.size
     }
 
-    /** [case] added to the user's suite [suite] (created when it does not exist; a case with the same id is replaced). Returns the file. */
-    fun addCase(vaultRoot: Path, suite: String, case: EvalCase): Path {
-        val file = userFolder(vaultRoot).resolve("$suite.json")
-        val have = runCatching { if (Files.isRegularFile(file)) EvalSuite.parse(Files.readString(file)).cases else emptyList() }.getOrDefault(emptyList())
-        Files.createDirectories(file.parent)
-        Files.writeString(file, EvalSuite.toJson(EvalSuite(suite, have.filter { it.id != case.id } + case)))
-        return file
-    }
-
     /** What [keepFailures] did, in a sentence for a toast: `(message, isError)`. */
     fun keepFailuresMessage(vaultRoot: Path?): Pair<String, Boolean> {
         if (vaultRoot == null) return "Choose a vault first (Settings → Vault): the saved runs live in it." to true

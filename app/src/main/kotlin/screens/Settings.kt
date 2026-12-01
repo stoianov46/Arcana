@@ -409,7 +409,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r prepares a run (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. /eval save-case in Chat turns your last question and answer into a case. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r prepares a run (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),

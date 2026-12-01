@@ -22,8 +22,6 @@ In Chat: `/eval` lists the suites, `/eval tools-core` runs one on the current mo
 | `conversation` | tools | 7 cases of several messages in a row (`then` in the case): a follow-up that says "it", a change of topic, "are you sure?", a note made in two steps, a changed mind, three turns |
 | `long-context` | tools | 4 cases: one fact in a long server log (near the start, the middle, the end; two similar lines), 2 runs each |
 
-The judge is set once in Settings → Evals (**Eval judge**, with a **backup** for when the judge is the model being tested): a model does not grade itself, and when it has to, the result says so. `--judge <name>` overrides it for one run, `--repeat <n>` asks for at least n runs of every case (Settings → Evals → Runs per case). `arcana --eval-keep-failures` (or `K`, or `/eval keep`) copies the cases that failed in your latest runs into `<vault>/.arcana/evals/regressions.json`, a suite that stays so a fixed problem is checked for ever.
+The judge is set once in Settings → Evals (**Eval judge**, with a **backup** for when the judge is the model being tested): a model does not grade itself, and when it has to, the result says so. `--judge <name>` overrides it for one run, `--repeat <n>` asks for at least n runs of every case (Settings → Evals → Runs per case). `arcana --eval-keep-failures` (or `K`) copies the cases that failed in your latest runs into `<vault>/.arcana/evals/regressions.json`, a suite that stays so a fixed problem is checked for ever.
 
 On the Evals screen the pass rate comes with a **95% range** (every single run counts, so few runs mean a wide range), tokens per case, and for search the figures benchmarks report: first / top 5 / top 10, MRR and nDCG@10.
-
-In Chat, `/eval save-case <what a good answer must do>` turns your last question, the notes its answer used and the tools it used into a case in `<vault>/.arcana/evals/chat-cases.json` (run it with `/eval chat-cases`).

@@ -20,7 +20,7 @@ internal fun evalsScreenHelp(): List<KeySection> = listOf(
     )),
     about("Reading the numbers", "passed: cases passed, latest run of each suite.", "95% range: where the true pass rate probably", "lies. Ranges that overlap: no clear winner.", "n/a: the suite does not use a chat model.", "–: no run.  *: only part of the suite ran.", "Search: first / top 5 / top 10, MRR, nDCG@10."),
     about("Nothing runs by itself", "A run starts only on the Ready screen", "(Settings → Evals) when you press Enter."),
-    KeySection("In Chat", listOf("/eval" to "list the suites", "/eval <suite>" to "get one ready", "/eval keep" to "keep failed cases", "/eval save-case …" to "last answer → a case")),
+    KeySection("In Chat", listOf("/eval" to "list the suites", "/eval <suite>" to "get one ready")),
 )
 
 /** Settings → Evals: the list of suites. */

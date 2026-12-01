@@ -134,7 +134,7 @@ internal val SlashCommands = listOf(
     SlashItem("/skills", "List your skills: what each does and how to run it; on / off switches skills", false, usage = "/skills   or   /skills off   or   /skills on   (to run one: type / and its name)"),
     SlashItem("/reindex", "Build or refresh the meaning-search index of the vault (needs an embedding model)", false),
     SlashItem("/mcp", "MCP servers: status and token cost; off / on for all or one server; connect; edit the file", false, usage = "/mcp   or   /mcp off  (all)   or   /mcp off files  (one server)   or   /mcp connect   or   /mcp edit  (the mcp.json file)   or   /mcp reload"),
-    SlashItem("/eval", "Open an eval suite ready on Settings → Evals: you start it, watch it live, can pause or cancel", false, usage = "/eval  (lists the suites)   or   /eval tools-core   or   /eval answers answer  (one level)   or   /eval keep  (failed cases kept as regressions)   or   /eval save-case The answer must give the date  (your last question and answer become a case)"),
+    SlashItem("/eval", "Open an eval suite ready on Settings → Evals: you start it, watch it live, can pause or cancel", false, usage = "/eval  (lists the suites)   or   /eval tools-core   or   /eval answers answer  (one level)"),
     SlashItem("/helpers", "On/off: all helper models (Oracul, judge, flow, specialists, router); off = only the chat model works", false),
     SlashItem("/roles", "On/off: the worker, planner and reviewer roles a skill names; off = the chat model runs the skill alone", false),
     SlashItem("/flow", "Flow: every message goes analyst, planner, worker, reviewer, controller (toggle)", false, usage = "e.g. /flow careful   or   /flow off   (without a name it switches)"),
@@ -252,8 +252,6 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/skills" to "list your skills; /skills on and /skills off switch skills",
         "/mcp" to "MCP servers: status and token cost; /mcp off or on (all), /mcp off files (one server), /mcp connect, /mcp edit (the mcp.json file), /mcp reload",
         "/eval [suite] [level]" to "list the eval suites, or open one ready on Settings → Evals (nothing runs until you start it there)",
-        "/eval keep" to "keep the cases that failed in your latest runs as the regressions suite",
-        "/eval save-case …" to "your last question and answer become a case; say what a good answer must do",
         "/reindex" to "build or refresh the meaning-search index (needs an embedding model)",
     )),
     com.arcana.brain.app.navigation.KeySection("The message field", listOf(
