@@ -70,6 +70,7 @@ The config directory is derived from `ConfigStore.defaultPath().parent`; tests a
 | `toolAutoShell` | false | shell commands run without asking (`/autorun`, Settings → Tools); `ShellPolicy.blockedReason` still refuses; Chat status bar shows red `▶ auto-run` |
 | `mcpEnabled` | `true` | the master switch of MCP tools (Settings → Tools → *MCP tools*, `/mcp on` / `/mcp off`): off = no outside tool is offered and no server runs; the servers keep their own settings |
 | `mcpServers` | (in `mcp.json`) | not in `config.json` any more: the MCP servers live in `~/.config/arcana/mcp.json` (`{"mcpServers": {"name": {"command": …, "args": […], "env": {…}}}}`, or `"url"` and `"headers"`; Arcana's `enabled`, `allow`, `off`), written owner-only; an older settings file is migrated at the first start; see [tools-and-agent.md](tools-and-agent.md) |
+| `mcp-pins.json` | (file) | beside `mcp.json`: a fingerprint of each MCP server's tools from the first time it was seen (`McpPins`); a server whose list changed gets no allowed tool until the user accepts it (`T` on the MCP page). In `mcp.json` an entry may also say `"timeout": seconds` (one tool call's limit). |
 | `toolShell` / `toolWeb` | false / false | `run_command` / `fetch_url` and `web_search` may be used (each call still asks) |
 | `embedModel` | `""` | the Ollama embedding model of the semantic search (`semantic_search` tool, `/reindex`); blank = off. The index is the file `~/.config/arcana/embeddings/<hash of vault and model>/index.bin`; see [semantic-search.md](semantic-search.md) |
 | `searchBackend` | `duckduckgo` | `duckduckgo` / `ollama` / `searxng` / `brave`: where `web_search` looks |
@@ -144,3 +145,5 @@ Adding a field: give it a default (old config files must still load), add a Sett
 - `StoredChat { id, title, updated, model, messages: [ChatMessage] }`; `ChatMessage` fields as in
   [core-module.md](core-module.md) (images omitted on disk; `files`, `toolCalls`, `toolName` kept; a reply keeps `model`, the model that wrote it).
 - `UsageRecord { time, feature, model, promptTokens, completionTokens, millis }`; `feature` ∈ `Chat`, `Generate` (AI notes), `Session`
+
+**Evals in the vault:** `<vault>/.arcana/evals/` holds your own suites (`<name>.json`, and `regressions.json`), `runs/` (one JSON file per saved run, written atomically: setup, judge, cases fingerprint, CPU share, every case with tokens, judge time and trace path), `journal/` (one `.jsonl` per run not saved yet: a head line, then a line per finished case) and `traces/` (one folder per run, a Markdown file per failed case; the newest 20 runs are kept).
