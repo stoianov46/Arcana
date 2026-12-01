@@ -154,12 +154,12 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     // by level
     val levels = listOf("retrieval", "tools", "answer")
     if (summaries.isNotEmpty()) {
-        out += heading("By kind of case (passed / cases run; \"not run\" = that model has no such cases in its latest runs)")
+        out += heading("By kind of case (passed / cases run; n/a = no such cases run yet, e.g. a sequence still in progress)")
         out += listOf(run("  ${"model".padEnd(nameW)} " + levels.joinToString("") { it.padEnd(26) }, Palette.Dim))
         summaries.forEach { s ->
             out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + levels.flatMap { l ->
                 val v = s.byLevel[l]
-                if (v == null || v.second == 0) listOf(run("not run".padEnd(26), Palette.Dim)) else rateBar(v.first.toDouble() / v.second, 8) + listOf(run(" ${pct(v.first.toDouble() / v.second)} ", passColor(v.first.toDouble() / v.second)), run("${v.first}/${v.second}".padEnd(9), Palette.Muted))
+                if (v == null || v.second == 0) listOf(run("n/a".padEnd(26), Palette.Dim)) else rateBar(v.first.toDouble() / v.second, 8) + listOf(run(" ${pct(v.first.toDouble() / v.second)} ", passColor(v.first.toDouble() / v.second)), run("${v.first}/${v.second}".padEnd(9), Palette.Muted))
             }
         }
         out += blank()
