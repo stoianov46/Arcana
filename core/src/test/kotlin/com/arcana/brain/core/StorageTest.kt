@@ -45,8 +45,9 @@ class StorageTest {
         Files.writeString(config.resolve("usage.jsonl"), "{}\n")
         Files.createDirectories(vault.resolve(".trash")); Files.writeString(vault.resolve(".trash/gone.md"), "old")
         val areas = Storage.areas(config, vault)
-        assertEquals(listOf("backups", "trash", "vault-trash", "chats", "usage", "tool-usage", "events"), areas.map { it.id })
-        assertEquals(listOf("backups", "trash", "chats", "usage", "tool-usage", "events"), Storage.areas(config).map { it.id }, "no vault, no vault trash")
+        assertEquals(listOf("backups", "trash", "vault-trash", "chats", "usage", "tool-usage", "events", "eval-temp", "eval-runs", "eval-journal", "eval-traces"), areas.map { it.id })
+        assertEquals(listOf("backups", "trash", "chats", "usage", "tool-usage", "events", "eval-temp"), Storage.areas(config).map { it.id }, "no vault: no vault trash and no eval runs")
+        assertEquals(vault.resolve(".arcana/evals/runs"), areas.first { it.id == "eval-runs" }.path)
         fun area(id: String) = areas.first { it.id == id }
         assertEquals(StorageUse(2, 2049), Storage.use(area("backups")))
         assertEquals(StorageUse(1, 3), Storage.use(area("usage")))

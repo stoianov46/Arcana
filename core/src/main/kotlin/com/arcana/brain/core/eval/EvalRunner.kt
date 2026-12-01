@@ -109,6 +109,8 @@ object EvalRunner {
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
+        // what a killed run left behind goes before this one makes its own
+        EvalTemp.sweep()
         if (parallel > 1) return runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, watch, onCase)
         val known = already.associateBy { it.id }
         val done = ArrayList<CaseResult>()
@@ -272,7 +274,7 @@ object EvalRunner {
             val root = vaultRoot ?: throw IllegalArgumentException("${case.id} searches your vault, and no vault is chosen")
             return EvalGenerate.copyVault(root).let { it.root to it }
         }
-        val dir = Files.createTempDirectory("arcana-eval")
+        val dir = EvalTemp.dir("case-")
         case.fixture.forEach { (path, text) ->
             val target = dir.resolve(path).normalize()
             require(target.startsWith(dir)) { "fixture path $path leaves the vault" }
@@ -296,8 +298,8 @@ object EvalRunner {
         var indexFile: Path? = null
         try {
             val index = if (mode == RetrievalMode.Keywords || embedding == null) null
-                else if (reuse) shared!!.index(embedding.second) { Files.createTempFile("eval-index", ".bin").let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } to f } }
-                else Files.createTempFile("eval-index", ".bin").also { indexFile = it }.let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } }
+                else if (reuse) shared!!.index(embedding.second) { EvalTemp.file("index-", ".bin").let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } to f } }
+                else EvalTemp.file("index-", ".bin").also { indexFile = it }.let { f -> EmbeddingIndex(f, vault, embedding.second, embedding.first).also { it.refresh() } }
             val found = HybridSearch(LexicalIndex(vault), index).search(case.prompt, 10, mode).found
             val rank = found.indexOfFirst { it.path == expected }
             val score = if (rank >= 0) 1.0 / (rank + 1) else 0.0
@@ -372,7 +374,7 @@ object EvalRunner {
 
     private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean, prompt: String, caseVault: CaseVault): Outcome {
         val (dir, vault) = caseVault.take()
-        val backups = Files.createTempDirectory("arcana-eval-backups")
+        val backups = EvalTemp.dir("backups-")
         try {
             val box = ToolBox(vault, emptyList(), backups, outside = outside)
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())

@@ -146,6 +146,7 @@ A tab in Settings lists every suite (built in and yours) with its cases by level
 - **Parallel cases (terminal only).** `EvalRunner.run(parallel = n)` without a watch runs the cases on a pool (`runTogether`), grading each answer at once, results in suite order; `Shared` gives the vault copy and index under a lock. The CLI's `--parallel n` adds `parallel n` to the setup.
 - **Per-run choices.** `RunPlan.repeat`/`parallel` from the setup popup (`r`, `c`) reach `EvalSession(repeatOverride, parallel)`; `runTogether` now takes the watch (start and finish of each case, the control for pause, stop and cancel).
 - **No legacy reading.** `EvalRun` (setup, judge, suiteHash, cpuPercent) and `CaseResult` (millis, rank, tokens, genTokens, genMillis, judgeMillis) are `@Required` in the file; the "not recorded" branches and the rank-from-score fallback are gone. The owner's earlier runs were archived to `runs-archive-2026-12-02`.
+- **One temp folder.** `EvalTemp` puts every temporary file of a run under `<tmp>/arcana-evals` and sweeps leftovers older than 24 h at the start of a run; `Storage` has `eval-runs`, `eval-journal`, `eval-traces` and `eval-temp`.
 
 ## What shipped differs from the plan
 

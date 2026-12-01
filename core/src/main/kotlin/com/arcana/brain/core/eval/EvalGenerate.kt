@@ -11,7 +11,7 @@ object EvalGenerate {
 
     /** A copy of the Markdown notes of [source] (hidden folders left out), so an index built for a check never touches the real vault. The caller deletes the folder. */
     fun copyVault(source: Path): Vault {
-        val copy = Files.createTempDirectory("eval-vault")
+        val copy = EvalTemp.dir("vault-copy-")
         Files.walk(source).use { paths ->
             paths.filter { Files.isRegularFile(it) && it.toString().endsWith(".md") && source.relativize(it).none { p -> p.toString().startsWith(".") } }.forEach {
                 val target = copy.resolve(source.relativize(it).toString()); Files.createDirectories(target.parent); Files.copy(it, target)

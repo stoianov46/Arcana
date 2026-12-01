@@ -28,6 +28,10 @@ object Storage {
     const val TOOL_USAGE = "tool-usage"
     const val EVENTS = "events"
     const val VAULT_TRASH = "vault-trash"
+    const val EVAL_TEMP = "eval-temp"
+    const val EVAL_RUNS = "eval-runs"
+    const val EVAL_JOURNAL = "eval-journal"
+    const val EVAL_TRACES = "eval-traces"
 
     /** The areas under [root] (the folder that holds `config.json`), and the vault's own `.trash` when a vault is given. */
     fun areas(root: Path, vaultRoot: Path? = null): List<StorageArea> = buildList {
@@ -38,6 +42,13 @@ object Storage {
         add(StorageArea(USAGE, "Usage history", "tokens and timing of every request (the Usage screen)", root.resolve("usage.jsonl")))
         add(StorageArea(TOOL_USAGE, "Tool usage history", "every tool call (the Usage screen's Tools page)", root.resolve("tool-usage.jsonl")))
         add(StorageArea(EVENTS, "Event history", "redos, verdicts, routed messages, goals (the Usage screen's Team page)", root.resolve("events.jsonl")))
+        add(StorageArea(EVAL_TEMP, "Eval temporary files", "the temporary vaults, backups and indexes of eval runs (in the system's temp folder); a run removes its own, this is what killed runs left", com.arcana.brain.core.eval.EvalTemp.root(), prunable = true))
+        if (vaultRoot != null) {
+            val evals = vaultRoot.resolve(".arcana/evals")
+            add(StorageArea(EVAL_RUNS, "Eval runs", "every saved eval run (the Evals screen compares them)", evals.resolve("runs")))
+            add(StorageArea(EVAL_JOURNAL, "Unsaved eval runs", "the finished cases of runs not saved yet (Evals → Run → Not saved yet)", evals.resolve("journal")))
+            add(StorageArea(EVAL_TRACES, "Eval traces", "the whole conversation of each failed eval case (the last 20 runs)", evals.resolve("traces"), prunable = true))
+        }
     }
 
     fun use(area: StorageArea): StorageUse {

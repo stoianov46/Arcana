@@ -737,6 +737,20 @@ class EvalJudgeAndStatsTest {
         assertEquals("Plan", com.arcana.brain.core.Vault.sanitizeTitle("Plan.MD"))
     }
 
+    @Test fun aRunsTemporaryFilesLiveInOneFolderAndOldLeftoversGo() {
+        val case = EvalCase("t", EvalLevel.TOOLS, "q", mapOf("A.md" to "# A\n"))
+        var vault = ""
+        EvalRunner.tools(case, EvalModel { m, _ -> vault = Regex("The vault is (\\S+?)\\.\\s").find(m.first().content)!!.groupValues[1]; EvalReply("done") })
+        assertTrue(java.nio.file.Path.of(vault).startsWith(EvalTemp.root()), vault)
+        assertFalse(Files.exists(java.nio.file.Path.of(vault)), "removed when the case ends")
+        val left = EvalTemp.dir("case-"); Files.writeString(left.resolve("x.md"), "x")
+        Files.setLastModifiedTime(left, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 48 * 3_600_000L))
+        val fresh = EvalTemp.dir("case-")
+        EvalTemp.sweep()
+        assertFalse(Files.exists(left)); assertTrue(Files.exists(fresh), "a live run's files stay")
+        Files.delete(fresh)
+    }
+
     @Test fun aConversationSendsTheNextMessageAfterEachAnswerAndEveryRunCanBeRepeated() {
         val seen = ArrayList<String>()
         val model = EvalModel { messages, _ -> seen += messages.last().content; EvalReply("answer ${seen.size}", tokens = 10) }

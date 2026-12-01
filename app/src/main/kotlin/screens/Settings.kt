@@ -507,6 +507,10 @@ private val declared: List<Setting> = listOf(
     storageSetting(com.arcana.brain.core.Storage.CHATS),
     storageSetting(com.arcana.brain.core.Storage.USAGE),
     storageSetting(com.arcana.brain.core.Storage.TOOL_USAGE),
+    storageSetting(com.arcana.brain.core.Storage.EVAL_RUNS),
+    storageSetting(com.arcana.brain.core.Storage.EVAL_JOURNAL),
+    storageSetting(com.arcana.brain.core.Storage.EVAL_TRACES),
+    storageSetting(com.arcana.brain.core.Storage.EVAL_TEMP),
     choice(Group.Accessibility, "Interface scale", "A terminal sets its own font size, so this is the layout density: Spacious keeps the roomy screens for longer, Compact packs more in. Change your terminal's font size for bigger text.", listOf("compact" to "Compact", "normal" to "Normal", "spacious" to "Spacious"), { it.uiScale }, { c, v -> c.copy(uiScale = v) }),
     toggle(Group.Accessibility, "Screen-reader output", "Drops decorative symbols (▌ ✓ ✕ → • and the rounded frames) in favour of plain words and ASCII that read cleanly in a screen reader.", { it.plainGlyphs }, { c, v -> c.copy(plainGlyphs = v) }),
 )
