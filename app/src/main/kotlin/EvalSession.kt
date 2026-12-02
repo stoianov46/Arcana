@@ -80,6 +80,8 @@ class EvalSession(
     /** The saved runs of [suite] by [model] at this run's reasoning, oldest first: a run is only compared with these (reasoning changes the score and the time). */
     private fun likeThis(suite: String, model: String): List<EvalRun> =
         EvalCatalog.store(vaultRoot)?.runs(suite).orEmpty().let { EvalStats.sameVariant(it, suite, model, if (needsModel) setup else "") }
+    /** What this run is, model and reasoning, as the run screen names it: `qwen3:8b · off`, `qwen3:8b · default`; `search only` when no chat model is used. */
+    val runLabel: String = if (!needsModel) "search only" else "$model · ${EvalSetup.reasoning(setup).ifBlank { "default" }}"
     /** What this run is, as the comparisons name it: `qwen3:8b · reasoning high` (the model's default reasoning is the plain name). */
     private val variantName: String = if (!needsModel) "search only" else model + EvalStats.variantLevel(setup).let { if (it.isBlank()) "" else " · reasoning $it" }
 
@@ -221,7 +223,8 @@ class EvalSession(
     fun discard() { journalFile?.let { journal?.delete(it) }; traceDir?.let { com.arcana.brain.core.eval.EvalTrace.delete(it) } }
 
     /** The run before this one on the same model, to say what changed. */
-    fun before(): EvalRun? = runResult?.let { r -> EvalCatalog.store(vaultRoot)?.runs(suite.name, r.model)?.lastOrNull() }
+    /** The run before this one of the same suite, model and reasoning (a run at another level is not "the run before"). */
+    fun before(): EvalRun? = runResult?.let { r -> EvalStats.sameVariant(EvalCatalog.store(vaultRoot)?.runs(suite.name).orEmpty(), suite.name, r.model, r.setup).lastOrNull { it.at != r.at } }
 }
 
 /** One run of a sequence for the chart: [passed] and [failed] cases of [total]; the rest is skipped or still to come. */

@@ -54,9 +54,12 @@ internal fun runSteps(suites: List<String>, models: List<String>, levels: List<S
     return (models.ifEmpty { listOf(null) }).flatMap { m -> lv.flatMap { t -> chat.map { PlannedStep(it, m, t) } } } + free.map { PlannedStep(it, null, null) }
 }
 
-/** One run of a sequence; [showLevel] when the sequence runs more than one reasoning level, so each run says which. */
-private class Step(val suite: String, val model: String?, val thinking: String?, val showLevel: Boolean, val needsModel: Boolean) {
-    fun label() = listOfNotNull(model, if (showLevel && needsModel) "reasoning ${thinking ?: "as Chat"}" else null).joinToString(" · ").let { if (it.isEmpty()) suite else "$it › $suite" }
+/**
+ * One run of a sequence. Its label always says the model and the reasoning it runs with (`qwen3:8b · off › basic`; [shownModel] and [shownLevel] are the chat's when the step
+ * leaves them to it), because reasoning changes the score; a suite that only searches is `search only › retrieval`.
+ */
+private class Step(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, val shownModel: String, val shownLevel: String) {
+    fun label() = if (needsModel) "$shownModel · $shownLevel › $suite" else "search only › $suite"
 }
 
 /**
@@ -619,7 +622,9 @@ fun EvalsScreen(app: AppContext) {
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan): List<Step> {
         val needs = { n: String -> infos.firstOrNull { it.name == n }?.needsModel != false }
-        return runSteps(p.suites, p.models, p.thinkings, needs).map { Step(it.suite, it.model, it.thinking, p.thinkings.size > 1, needs(it.suite)) }
+        return runSteps(p.suites, p.models, p.thinkings, needs).map {
+            Step(it.suite, it.model, it.thinking, needs(it.suite), it.model ?: app.config.model, (it.thinking ?: app.config.thinking).ifBlank { "default" })
+        }
     }
     /** Gets step [at] of a plan ready (not started). */
     fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "") {

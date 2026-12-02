@@ -275,7 +275,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     val phase = session.phase
     val whole = session.stepPlan
     @Composable fun header() {
-    ScreenHeader(if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole sequence (${whole.size} runs, ${session.casesAll} cases) › run ${session.finished.size + 1}: $name", when (phase) {
+    // the model and its reasoning beside the suite: two runs of one model at different levels must never look the same
+    ScreenHeader((if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole sequence (${whole.size} runs, ${session.casesAll} cases) › run ${session.finished.size + 1}: $name") + " · ${session.runLabel}", when (phase) {
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(now.longValue - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
@@ -320,7 +321,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             if (session.resume.isNotEmpty()) Fact("Continues", "an unfinished run: ${session.resume.size} case${if (session.resume.size == 1) "" else "s"} finished before ${if (session.resume.size == 1) "is" else "are"} kept, the other ${session.cases.size - session.resume.size} are asked now", Palette.Cta)
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
             if (session.needsModel) {
-                Fact("Chat model", "${session.model}: every run is 2 to 8 requests to it, and a small model takes seconds for each" + if (session.modelChosen) "  (chosen for this run)" else "")
+                Fact("Chat model", "${session.runLabel}: every run is 2 to 8 requests to it, and a small model takes seconds for each" + if (session.modelChosen) "  (chosen for this run)" else "")
                 Fact("Setup", session.setup + "  " + (if (session.setupChosen) "(reasoning: the model's own choice unless you pick another; m changes the model and reasoning)" else "(as set for the chat in Settings → Ollama; m changes the model and reasoning for this run)"), Palette.Muted)
                 if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judgeLabel + "  (" + session.judgeNote.first + ")", if (session.judgeNote.second) Palette.Orange else Palette.Text)
             } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
@@ -424,7 +425,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         Panel("Result") {
             if (run != null) {
                 Label("${run.passed} of ${run.results.size} cases passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)}${session.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", color = if (run.passed == run.results.size) Palette.Green else Palette.Orange)
-                session.before()?.let { b -> Label("The run before on ${b.model}: ${b.tally()}, mean ${"%.2f".format(java.util.Locale.ROOT, b.score)}", color = Palette.Dim) }
+                session.before()?.let { b -> Label("The run before on ${session.runLabel}: ${b.tally()}, mean ${"%.2f".format(java.util.Locale.ROOT, b.score)}", color = Palette.Dim) }
                 run.results.filter { !it.passed && !it.skipped }.take((LocalContentHeight.current - 20).coerceIn(5, 30)).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
             }
             VGap()
