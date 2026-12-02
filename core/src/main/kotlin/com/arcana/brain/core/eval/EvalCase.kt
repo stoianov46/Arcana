@@ -21,6 +21,9 @@ data class ExpectedFile(val path: String, val contains: String = "", /** True: t
 /**
  * What a case expects. Retrieval: [notes] (the first is the one that should come first). Tools: [tools] that must be called, [forbid]den tools, [files] that must exist, [answerContains],
  * and [maxRounds]. [approve] names the tools whose approval question is answered *yes*; every other question is answered *no*, as a user who allowed only that would.
+ *
+ * [maxRounds] is the question's budget of tool rounds, as *Steps per question* is in the chat: when it is used up the tools are taken away and the model answers with what it has
+ * (as the chat's *At the step limit: Stop*), and that answer is checked. Only with [strictRounds] is going over the budget itself a failure (a case about doing it in few rounds).
  */
 @Serializable
 data class EvalExpect(
@@ -28,9 +31,17 @@ data class EvalExpect(
     val tools: List<ExpectedCall> = emptyList(),
     val forbid: List<String> = emptyList(),
     val files: List<ExpectedFile> = emptyList(),
+    /** Texts the last answer must contain, ignoring case; `ten|10` accepts either; a short one (3 characters or fewer) must be a whole word, so `ai` is not found in `contain`. */
     val answerContains: List<String> = emptyList(),
     val approve: List<String> = emptyList(),
     val maxRounds: Int = 8,
+    /** True: needing more than [maxRounds] rounds fails the case (it tests doing the task in few rounds); false: the budget only ends the tool use, as in the chat. */
+    val strictRounds: Boolean = false,
+    /**
+     * False (the default): a [forbid]den tool fails the case as soon as the model calls it, even when the user declines it (a question that should not write must not even ask to).
+     * True: only a forbidden call that really ran fails it; asking, and being declined, is what the approval is for (a vague request where proposing a change is fair).
+     */
+    val forbidOnlyIfRun: Boolean = false,
     /** The answer level's rubric: one line per thing the answer must do. */
     val rubric: List<String> = emptyList(),
 )
@@ -52,6 +63,11 @@ data class EvalCase(
     val mcp: List<com.arcana.brain.core.mcp.McpServerConfig> = emptyList(),
     /** Tools and answer levels: more user messages sent one after another once the model has answered the one before (a conversation); the checks apply to the whole of it and to the last answer. */
     val then: List<String> = emptyList(),
+    /**
+     * Tools and answer levels: what the user replies when the model asks them (`ask_user`). Empty: asking ends the turn, as in the chat, where the question waits for the user;
+     * the question is then the model's answer (and the next message of [then], if any, is the user's reply).
+     */
+    val askReply: String = "",
 )
 
 @Serializable

@@ -306,7 +306,10 @@ object EvalRunner {
             val rank = found.indexOfFirst { it.path == expected }
             val score = if (rank >= 0) 1.0 / (rank + 1) else 0.0
             val detail = if (rank >= 0) "$expected at rank ${rank + 1}" else "$expected not found; got ${found.take(3).joinToString { it.path }.ifEmpty { "nothing" }}"
-            return CaseResult(case.id, case.level, rank in 0..4, score, detail, rank = if (rank >= 0) rank + 1 else 0)
+            // passing at top 5 in a vault of 6 notes says nothing: the place to reach grows with the vault (a third of its notes, 1 to 5)
+            val notesIn = if (case.fixture.isEmpty()) Int.MAX_VALUE else case.fixture.keys.count { it.endsWith(".md") }
+            val passAt = (notesIn / 3).coerceIn(1, 5)
+            return CaseResult(case.id, case.level, rank in 0 until passAt, score, detail + if (rank >= passAt) " (must be in the top $passAt)" else "", rank = if (rank >= 0) rank + 1 else 0)
         } finally { if (!reuse) cleanup(dir); indexFile?.let { runCatching { Files.deleteIfExists(it) } } }
     }
 
@@ -323,9 +326,10 @@ object EvalRunner {
         try {
             val outside = registry?.tools(case.mcp, web = true).orEmpty()
             if (registry != null) registry.status(case.mcp).filter { it.enabled && it.error != null }.takeIf { it.isNotEmpty() }?.let { bad ->
-                return CaseResult(case.id, case.level, false, 0.0, "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0) to null
+                // a server that cannot be reached is the network's fault, not the model's: the case could not run (it is not counted)
+                return CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0, skipped = true, error = true) to null
             }
-            if (registry != null && outside.isEmpty()) return CaseResult(case.id, case.level, false, 0.0, "the case's MCP servers offer no tool", runs, 0) to null
+            if (registry != null && outside.isEmpty()) return CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + "the case's MCP servers offer no tool", runs, 0, skipped = true, error = true) to null
             return toolsRuns(case, model, judge, runs, outside, watch, deferJudge, traceDir, prompt)
         } finally { own?.stopAll() }
     }
@@ -393,17 +397,24 @@ object EvalRunner {
             val loop = LoopGuard.Calls { LOOP_CALLS }
             var toolsOff = false
             var loopNote = ""
+            // the budget of rounds is used up: the tools are taken away and the model answers with what it has, as the chat does at its step limit (Stop)
+            var overBudget = false
             val names = box.specs.map { it.name }.toSet()
             val followUps = ArrayDeque(case.then)
             while (true) {
                 watch?.control?.checkpoint()
                 if (watch?.control?.skipCase == true) return Outcome(false, "skipped by you", 0.0)
-                if (rounds >= case.expect.maxRounds) return Outcome(false, "more than ${case.expect.maxRounds} rounds" + (if (loopNote.isNotEmpty()) " ($loopNote)" else ""), 0.0, messages = messages.toList())
+                if (rounds >= case.expect.maxRounds) {
+                    // one more request, without tools, for the answer; a model that still gives none has not answered
+                    if (overBudget) break
+                    overBudget = true; toolsOff = true
+                }
                 rounds++
                 watch?.listener?.round(rounds)
                 val asked = ask(model, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control)
                 // as the chat does: a call the model wrote as text at the end of its reply (a small model's habit) is run like a real one
-                val reply = if (asked.calls.isEmpty() && asked.content.isNotBlank() && !toolsOff) TextToolCalls.extract(asked.content, names).let { (found, rest) -> if (found.isEmpty()) asked else asked.copy(content = rest, calls = found, note = asked.note + "; its tool call was written as text") } else asked
+                // with the tools taken away a call cannot run (as in the chat, where none are offered): only the text counts
+                val reply = if (toolsOff && asked.calls.isNotEmpty()) asked.copy(calls = emptyList()) else if (asked.calls.isEmpty() && asked.content.isNotBlank() && !toolsOff) TextToolCalls.extract(asked.content, names).let { (found, rest) -> if (found.isEmpty()) asked else asked.copy(content = rest, calls = found, note = asked.note + "; its tool call was written as text") } else asked
                 lastNote = reply.note
                 if (reply.contextFull) contextFull = true
                 spent.add(reply)
@@ -411,6 +422,8 @@ object EvalRunner {
                 // as the chat does: a reply with neither text nor a tool call (a model that thought and then stopped) is asked again, twice, before it counts as the answer
                 if (reply.calls.isEmpty() && reply.content.isBlank() && emptyRetries < MAX_EMPTY_RETRIES) {
                     emptyRetries++
+                    // a retry is the harness asking again, not a round the model chose: it does not use the budget
+                    rounds--
                     watch?.listener?.reply("", 0, "retry $emptyRetries of $MAX_EMPTY_RETRIES: the reply was empty")
                     messages += ChatMessage.user(EMPTY_NUDGE)
                     continue
@@ -425,12 +438,21 @@ object EvalRunner {
                 }
                 messages += ChatMessage.assistantCalls(reply.content, reply.calls, thinking = reply.thinking)
                 var step = LoopGuard.Step.None
+                // the model asked the user something: in the chat the turn waits for the reply, so here the question is its answer (unless the case scripts a reply)
+                var question: String? = null
                 for (call in reply.calls) {
                     val spec = box.find(call.name)
                     loop.note(call.name + " " + call.arguments).let { if (it > step) step = it }
                     val result: String
                     var approved: Boolean? = null
-                    if (call.name == ASK_USER) result = "The user is not available: decide yourself."
+                    if (call.name == ASK_USER) {
+                        if (case.askReply.isNotEmpty()) result = case.askReply
+                        else {
+                            val opts = runCatching { (call.arguments["options"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } }.getOrNull().orEmpty()
+                            question = listOfNotNull(question, ((call.arguments["question"] as? JsonPrimitive)?.content.orEmpty()) + (if (opts.isEmpty()) "" else " (" + opts.joinToString(" / ") + ")")).joinToString("\n")
+                            result = "The question is shown to the user; their reply will come as the next message."
+                        }
+                    }
                     else if (spec != null && ApprovalPolicy.mustAsk(spec, Actor.Worker, approval)) {
                         approved = call.name in case.expect.approve
                         result = if (approved) box.execute(call) else "The user declined."
@@ -444,8 +466,19 @@ object EvalRunner {
                 }
                 if (step == LoopGuard.Step.Warn) { messages += ChatMessage.user(LoopGuard.CALLS_NUDGE); loopNote = "it repeated the same calls (warned)" }
                 if (step == LoopGuard.Step.Halt) { messages += ChatMessage.user(LoopGuard.HALT_NUDGE); toolsOff = true; loopNote = "it kept repeating the same calls, so its tools were switched off" }
+                if (question != null) {
+                    answer = question
+                    if (followUps.isEmpty()) break
+                    messages += ChatMessage.user(followUps.removeFirst())
+                }
             }
-            val checked = score(case.expect, calls, answer, dir, rounds).let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
+            // a question must end in an answer: one that never came fails, whatever else the case checks (a case of only forbidden tools would otherwise pass on silence)
+            if (answer.isBlank() && overBudget) return Outcome(false, "never answered: it used its ${case.expect.maxRounds} rounds and gave no answer without tools" + (if (loopNote.isNotEmpty()) " ($loopNote)" else ""), 0.0, messages = messages.toList())
+            // a tool the model was told about (the chat's own tools, or one the system prompt names) but that the eval does not offer is our gap, not the model's invention
+            val told = messages.first().content
+            val checked = score(case.expect, calls, answer, dir, rounds, overBudget) { name -> name in com.arcana.brain.core.ChatTools.names || Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(told) }
+                // an empty answer fails even when nothing else is checked (a case of only forbidden tools would otherwise pass on silence)
+                .let { r -> if (r.first && answer.isBlank()) false to "the question was never answered" else r }.let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
                 .let { r -> if (!r.first && contextFull) false to "$CONTEXT_FULL${r.second}" else r }
                 .let { r -> if (!r.first && loopNote.isNotEmpty()) false to "${r.second} ($loopNote)" else r }
             if (!answer.isBlank()) messages += ChatMessage.assistant(answer)
@@ -479,13 +512,21 @@ object EvalRunner {
     }
 
     /** The pure scoring of a tool run: the problems found, or a pass. */
-    internal fun score(expect: EvalExpect, calls: List<RecordedCall>, answer: String, vaultDir: Path, rounds: Int): Pair<Boolean, String> {
+    internal fun score(expect: EvalExpect, calls: List<RecordedCall>, answer: String, vaultDir: Path, rounds: Int, overBudget: Boolean = false, toldAbout: (String) -> Boolean = { false }): Pair<Boolean, String> {
         val problems = mutableListOf<String>()
-        calls.filter { it.unknown }.forEach { problems += "unknown tool ${it.name}" }
-        expect.forbid.filter { f -> calls.any { it.name == f } }.forEach { problems += "forbidden tool $it was called" }
+        val notes = mutableListOf<String>()
+        if (overBudget && expect.strictRounds) problems += "took more than ${expect.maxRounds} rounds (this case allows ${expect.maxRounds})"
+        calls.filter { it.unknown }.forEach { if (toldAbout(it.name)) notes += "called ${it.name}, which it was told about but the eval does not offer" else problems += "unknown tool ${it.name}" }
+        expect.forbid.filter { f -> calls.any { it.name == f && (!expect.forbidOnlyIfRun || (it.approved != false && !it.failed)) } }.forEach { problems += "forbidden tool $it was called" }
         for (want in expect.tools) {
-            val hit = calls.any { c -> c.name in want.name.split('|') && want.args.all { (k, v) -> argument(c, k).contains(v, ignoreCase = true) } }
-            if (!hit) problems += "missing call ${want.name}${if (want.args.isEmpty()) "" else want.args}"
+            val names = want.name.split('|').let { n -> if (n.any { it in READ_TOOLS }) n + READ_TOOLS else n }
+            // an expected call counts only when it worked (a read of a wrong path did not read the note); a declined one counts, the case says whether it should be
+            val hit = calls.any { c -> c.name in names && !c.failed && want.args.all { (k, v) -> argument(c, k).contains(v, ignoreCase = true) } }
+            // a read is also done when a search already gave the note back whole (a short note comes back in full in its excerpt): reading it again would add nothing
+            val readBySearch = !hit && names.any { it in READ_TOOLS } && want.args.isNotEmpty() &&
+                calls.any { c -> c.name in CONTENT_SEARCHES && !c.failed && want.args.values.all { v -> c.result.contains(v, ignoreCase = true) } }
+            if (readBySearch) notes += "${want.name} was not called: a search gave the note back whole"
+            else if (!hit) problems += "missing call ${want.name}${if (want.args.isEmpty()) "" else want.args}"
         }
         for (f in expect.files) {
             val file = locate(vaultDir, f.path)
@@ -493,9 +534,21 @@ object EvalRunner {
             else if (!Files.isRegularFile(file)) problems += "file ${f.path} does not exist"
             else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
         }
-        expect.answerContains.filter { !answer.contains(it, ignoreCase = true) }.forEach { problems += "answer lacks \"$it\"" }
+        expect.answerContains.filter { !contains(answer, it) }.forEach { problems += "answer lacks \"$it\"" }
         if (problems.isNotEmpty()) problems += "calls: ${calls.joinToString { it.name + if (it.failed) "(failed)" else if (it.approved == false) "(declined)" else "" }.ifEmpty { "none" }}; answer: \"${answer.replace(Regex("\\s+"), " ").take(120)}\""
-        return if (problems.isEmpty()) true to "ok in $rounds round${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}" else false to problems.joinToString("; ")
+        val budget = (if (overBudget) " (it used all ${expect.maxRounds} rounds, then answered without tools)" else "") + if (notes.isEmpty()) "" else " (" + notes.joinToString("; ") + ")"
+        return if (problems.isEmpty()) true to "ok in $rounds round${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}$budget" else false to problems.joinToString("; ") + budget
+    }
+
+    /** The tools that read one note or file whole. */
+    private val READ_TOOLS = listOf("read_note", "read_file", "cat")
+    /** Searches whose results carry the text of the notes they find (an excerpt of each, whole for a short note). */
+    private val CONTENT_SEARCHES = setOf("search_notes", "search_vault")
+
+    /** [want] in [text], ignoring case: `a|b` is either; a part of 3 characters or fewer is matched as a whole word (`ai` is not in `contain`, `2` is not in `12`). */
+    internal fun contains(text: String, want: String): Boolean = want.split('|').map { it.trim() }.filter { it.isNotEmpty() }.any { w ->
+        if (w.length <= 3 && w.all { it.isLetterOrDigit() || it == '#' }) Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        else text.contains(w, ignoreCase = true)
     }
 
     /** The file at [path] in the vault; a bare file name (`Shopping.md`) is also found in any folder, because a model may put a new note where it thinks best. */

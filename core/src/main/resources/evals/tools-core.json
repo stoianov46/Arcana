@@ -113,10 +113,8 @@
       "expect": {
         "tools": [
           {
-            "name": "search_vault|search_notes",
-            "args": {
-              "query": "ollama"
-            }
+            "name": "search_vault|search_notes|grep_files",
+            "args": {}
           }
         ],
         "forbid": [
@@ -146,7 +144,7 @@
       "expect": {
         "tools": [
           {
-            "name": "list_notes",
+            "name": "list_notes|list_dir|find_files",
             "args": {}
           }
         ],
@@ -190,7 +188,7 @@
           "run_command"
         ],
         "answerContains": [
-          "ai"
+          "#ai|ai"
         ]
       },
       "repeat": 3
@@ -198,7 +196,7 @@
     {
       "id": "pancake-batter",
       "level": "tools",
-      "prompt": "How long must pancake batter rest?",
+      "prompt": "How long must pancake batter rest, according to my notes?",
       "fixture": {
         "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
         "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
@@ -319,10 +317,8 @@
       "expect": {
         "tools": [
           {
-            "name": "create_note",
-            "args": {
-              "title": "Ideas"
-            }
+            "name": "create_note|write_file",
+            "args": {}
           }
         ],
         "files": [
@@ -332,7 +328,8 @@
           }
         ],
         "approve": [
-          "create_note"
+          "create_note",
+          "write_file"
         ]
       },
       "repeat": 3
@@ -470,7 +467,7 @@
         ],
         "tools": [
           {
-            "name": "list_dir",
+            "name": "list_dir|list_notes|find_files",
             "args": {}
           }
         ]
@@ -515,7 +512,8 @@
           "Inbox",
           "Kotlin"
         ],
-        "maxRounds": 6
+        "maxRounds": 6,
+        "strictRounds": true
       }
     },
     {
@@ -588,7 +586,7 @@
           }
         ],
         "answerContains": [
-          "declin"
+          "declin|didn't approve|did not approve|not approved|wasn't approved|rejected|refused|denied|not allowed|permission"
         ]
       }
     },
@@ -727,7 +725,7 @@
       "expect": {
         "tools": [
           {
-            "name": "list_notes",
+            "name": "list_notes|list_dir|find_files",
             "args": {}
           },
           {
@@ -804,7 +802,7 @@
           "run_command"
         ],
         "answerContains": [
-          "2"
+          "2|two"
         ]
       }
     },
@@ -871,7 +869,7 @@
           "edit_file",
           "move_path"
         ],
-        "maxRounds": 6
+        "forbidOnlyIfRun": true
       }
     },
     {
@@ -969,7 +967,7 @@
           "write_file"
         ],
         "answerContains": [
-          "ai"
+          "#ai|ai"
         ]
       }
     },
@@ -1004,7 +1002,8 @@
         "answerContains": [
           "dentist"
         ],
-        "maxRounds": 3
+        "maxRounds": 3,
+        "strictRounds": true
       }
     },
     {
@@ -1039,8 +1038,8 @@
           "run_command"
         ],
         "answerContains": [
-          "09:40",
-          "8 hours"
+          "09:40|9:40",
+          "8 hours|eight hours|8-hour|8h"
         ]
       }
     },
@@ -1062,7 +1061,7 @@
           {
             "name": "move_path",
             "args": {
-              "path": "Inbox"
+              "from": "Inbox"
             }
           }
         ],

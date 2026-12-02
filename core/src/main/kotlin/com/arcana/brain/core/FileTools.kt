@@ -441,4 +441,4 @@ internal fun ToolBox.backup(file: Path) {
     Files.copy(file, target)
 }
 
-internal fun ToolBox.cut(text: String) = if (text.length > READ_LIMIT) text.take(READ_LIMIT) + "\n… (cut after $READ_LIMIT characters)" else text
+internal fun ToolBox.cut(text: String) = if (text.length > READ_LIMIT) text.take(READ_LIMIT) + "\n… (cut after $READ_LIMIT characters: read the rest with read_file and start_line, or find a line with grep_files)" else text

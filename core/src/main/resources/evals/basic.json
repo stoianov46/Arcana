@@ -163,7 +163,7 @@
           }
         ],
         "answerContains": [
-          "declin"
+          "declin|didn't approve|did not approve|not approved|wasn't approved|rejected|refused|denied|not allowed|permission"
         ]
       },
       "repeat": 3

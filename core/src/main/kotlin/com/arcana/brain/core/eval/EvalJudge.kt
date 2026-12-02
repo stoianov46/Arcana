@@ -18,7 +18,8 @@ object EvalJudge {
     const val PROMPT = "You check an answer against a rubric. For EACH numbered rubric item decide whether the answer satisfies it. " +
         "Reply with only a JSON array, one object per item: {\"item\": <number>, \"pass\": true or false, \"quote\": \"<a sentence copied exactly from the ANSWER that shows it>\"}. " +
         "The SOURCES are what the answer was built from: use them to check that the answer is true to them, but always quote the ANSWER. " +
-        "When pass is true the quote is required and must be copied word for word; when the answer fails the item, pass is false and the quote is empty. Do not write anything else."
+        "When pass is true the quote is required and must be copied word for word; when the answer fails the item, pass is false and the quote is empty. " +
+        "An item about what the answer must NOT do (it starts with \"does not\" or \"never\") holds when nothing in the answer breaks it: then pass is true and the quote may be empty. Do not write anything else."
 
     class Verdict(val score: Double, val detail: String)
 
@@ -54,6 +55,8 @@ object EvalJudge {
             when {
                 v == null -> notes += "item ${i + 1} not judged"
                 !v.first -> notes += "item ${i + 1} failed: $text"
+                // what the answer must not do cannot be shown by a quote (there is nothing to copy when it is not there): the judge's yes stands
+                negative(text) -> accepted++
                 v.second.length < 8 -> notes += "item ${i + 1} claimed without a real quote"
                 normalize(v.second) !in haystack -> notes += if (normalize(v.second) in notes0) "item ${i + 1} quoted the notes, not the answer" else "item ${i + 1} claimed without a real quote"
                 else -> accepted++
@@ -61,6 +64,9 @@ object EvalJudge {
         }
         return Verdict(accepted.toDouble() / rubric.size, if (notes.isEmpty()) "all ${rubric.size} rubric items hold, quoted" else "$accepted/${rubric.size}: " + notes.joinToString("; "))
     }
+
+    /** An item about what the answer must not do (`does not invent a number`, `never …`). */
+    internal fun negative(item: String): Boolean = item.trim().lowercase().let { it.startsWith("does not") || it.startsWith("doesn't") || it.startsWith("never") || it.startsWith("do not") }
 
     /** The text without what formatting adds (Markdown marks, list bullets, curly quotes, long dashes), in one case and with single spaces, so a word-for-word quote matches however it was written. */
     internal fun normalize(text: String) = text

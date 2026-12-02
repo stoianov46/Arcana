@@ -94,7 +94,51 @@ class EvalRunnerTest {
     @Test fun aModelThatNeverStopsFailsOnTheRoundLimit() {
         val case = EvalCase("loop", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 3))
         val result = EvalRunner.tools(case, scripted(EvalReply("", listOf(call("search_vault", "query" to "a")))))
-        assertFalse(result.passed); assertTrue("more than 3 rounds" in result.detail)
+        assertFalse(result.passed); assertTrue("never answered" in result.detail, result.detail)
+    }
+
+    @Test fun theRoundBudgetEndsInAnAnswerWithoutTools_asTheChatDoes() {
+        // the model keeps calling tools; with its budget used up it gets no tools and answers: the answer is checked, the budget is only noted
+        val tools = mutableListOf<Int>()
+        val model = EvalModel { _, t -> tools += t.size; if (t.isEmpty()) EvalReply("the port is 11434") else EvalReply("", listOf(call("search_vault", "query" to "port"))) }
+        val ok = EvalRunner.tools(EvalCase("budget", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 2, answerContains = listOf("11434"))), model)
+        assertTrue(ok.passed, ok.detail); assertTrue("used all 2 rounds" in ok.detail, ok.detail)
+        assertEquals(0, tools.last())
+        // a case about few rounds fails on the budget itself
+        val strict = EvalRunner.tools(EvalCase("strict", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 2, strictRounds = true, answerContains = listOf("11434"))), model)
+        assertFalse(strict.passed); assertTrue("took more than 2 rounds" in strict.detail, strict.detail)
+    }
+
+    @Test fun scoringIsFairToTheModel() {
+        val dir = java.nio.file.Files.createTempDirectory("score")
+        // alternatives, and short texts only as whole words
+        assertTrue(EvalRunner.contains("rest it 10 minutes", "ten|10")); assertFalse(EvalRunner.contains("it often rests", "ten|10"))
+        assertFalse(EvalRunner.contains("they contain nothing", "#ai|ai")); assertTrue(EvalRunner.contains("you use #ai", "#ai|ai")); assertFalse(EvalRunner.contains("12 notes", "2|two"))
+        // a search that gave the note back whole counts as reading it
+        val search = RecordedCall("search_notes", "{}", "Inbox.md # Inbox Call the dentist.")
+        val read = EvalExpect(tools = listOf(ExpectedCall("read_note|read_file", mapOf("path" to "Inbox"))))
+        assertTrue(EvalRunner.score(read, listOf(search), "dentist", dir, 2).first)
+        // a read that failed did not read the note
+        assertFalse(EvalRunner.score(read, listOf(RecordedCall("read_note", """{"path":"Inbox.md"}""", "Error: no such note", failed = true)), "x", dir, 2).first)
+        // a declined forbidden call fails a strict case, not one that allows proposing
+        val move = RecordedCall("move_path", "{}", "The user declined.", approved = false)
+        assertFalse(EvalRunner.score(EvalExpect(forbid = listOf("move_path")), listOf(move), "ok", dir, 2).first)
+        assertTrue(EvalRunner.score(EvalExpect(forbid = listOf("move_path"), forbidOnlyIfRun = true), listOf(move), "ok", dir, 2).first)
+        // a tool the model was told about but the eval does not offer is noted, not failed
+        val told = RecordedCall("search_files", "{}", "Error: there is no tool", unknown = true, failed = true)
+        assertTrue(EvalRunner.score(EvalExpect(), listOf(told), "ok", dir, 2) { it == "search_files" }.first)
+        assertFalse(EvalRunner.score(EvalExpect(), listOf(told), "ok", dir, 2).first)
+    }
+
+    @Test fun askingTheUserEndsTheTurn_orGetsTheScriptedReply() {
+        val asks = EvalModel { m, _ -> if (m.last().role == "user") EvalReply("", listOf(call(com.arcana.brain.core.ASK_USER, "question" to "Which note do you mean?"))) else EvalReply("done") }
+        val r = EvalRunner.tools(EvalCase("ask", EvalLevel.TOOLS, "open it", fixture, EvalExpect(answerContains = listOf("?"))), asks)
+        assertTrue(r.passed, r.detail)
+        // with a scripted reply the tool answers and the model goes on
+        var saw = ""
+        val goesOn = EvalModel { m, _ -> if (m.last().role == "tool") { saw = m.last().content; EvalReply("ok, Kotlin") } else EvalReply("", listOf(call(com.arcana.brain.core.ASK_USER, "question" to "Which?"))) }
+        val s = EvalRunner.tools(EvalCase("ask2", EvalLevel.TOOLS, "open it", fixture, EvalExpect(answerContains = listOf("Kotlin")), askReply = "The Kotlin one."), goesOn)
+        assertTrue(s.passed, s.detail); assertEquals("The Kotlin one.", saw)
     }
 
     @Test fun repeatsGiveTheShareOfPassingRuns() {
@@ -139,6 +183,11 @@ class EvalJudgeTest {
         assertEquals(0.5, rubberStamp.score); assertTrue("without a real quote" in rubberStamp.detail)
         val refused = EvalJudge.score(rubric, answer, "", judge("""[{"item":1,"pass":false,"quote":""}]"""))
         assertEquals(0.0, refused.score); assertTrue("item 1 failed" in refused.detail && "item 2 not judged" in refused.detail)
+    }
+
+    @Test fun aDoesNotItemHoldsWithoutAQuote() {
+        val v = EvalJudge.score(listOf("does not invent a number"), answer, "", judge("""[{"item":1,"pass":true,"quote":""}]"""))
+        assertEquals(1.0, v.score, v.detail)
     }
 
     @Test fun aQuoteMustComeFromTheAnswer_andAJudgeThatFailsTwiceIsNotTheModelsFault() {
@@ -328,10 +377,10 @@ class EvalExplainTest {
         assertEquals("a copy of your own vault (Markdown only, hidden folders left out)", EvalExplain.vault(EvalCase("e", prompt = "q", source = "vault")))
         val lines = EvalExplain.expectations(tools)
         assertTrue("Must call search_vault or search_notes with query containing \"milk\"." in lines, lines.toString())
-        assertTrue("Must not call: run_command, web_search." in lines)
+        assertTrue("Must not call: run_command, web_search (not even to ask)." in lines)
         assertTrue(lines.any { it.startsWith("Questions \"may I?\" are answered yes only for: create_note") })
         assertTrue("The file Shopping.md must exist afterwards and contain \"milk\"." in lines && lines.any { it.startsWith("The file Old.md must NOT exist") })
-        assertTrue("The answer must contain \"done\" (any case)." in lines && "At most 6 rounds of tool use; no unknown tool names." in lines)
+        assertTrue("The answer must contain \"done\" (any case)." in lines && "A budget of 6 rounds of tool use, as Steps per question in the chat: then the tools are taken away and the model answers with what it has." in lines)
         assertTrue(lines.last().startsWith("Run 3 times"))
     }
 

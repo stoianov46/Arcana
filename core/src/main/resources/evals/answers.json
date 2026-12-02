@@ -471,7 +471,7 @@
     {
       "id": "short-answer",
       "level": "answer",
-      "prompt": "In one short sentence: what is the default Ollama port?",
+      "prompt": "In one short sentence, from my notes: what is the default Ollama port?",
       "fixture": {
         "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
         "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
