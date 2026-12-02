@@ -113,6 +113,22 @@ private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
 private fun clock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 internal fun modelLabel(model: String) = if (model == EvalStats.SEARCH_ONLY) "search only" else model
 
+/** A compared entry always names its reasoning (`qwen3:8b · off`, `qwen3:8b · default`), so two entries of one model never look the same. */
+internal fun variantLabel(model: String) = when {
+    model == EvalStats.SEARCH_ONLY -> "search only"
+    " · " in model -> model
+    else -> "$model · default"
+}
+/** The model of a compared entry and its reasoning, apart (for a table whose columns are too narrow for both). */
+internal fun variantParts(model: String): Pair<String, String> = variantLabel(model).let { if (" · " in it) it.substringBefore(" · ") to it.substringAfter(" · ") else it to "" }
+/** [variantLabel] cut to [w] columns, cutting the model's name and keeping the reasoning whole. */
+internal fun variantShort(model: String, w: Int): String {
+    val full = variantLabel(model); if (full.length <= w) return full
+    val (name, level) = variantParts(model); if (level.isEmpty()) return full.take(w)
+    val room = w - level.length - 4
+    return if (room < 3) full.take(w) else name.take(room) + "… · " + level
+}
+
 private fun heading(text: String) = listOf(run(text, Palette.Accent))
 private fun blank() = emptyList<Run>()
 private fun note(text: String) = listOf(run(text, Palette.Dim))
@@ -144,13 +160,13 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     val models = EvalStats.models(runs)
     val out = ArrayList<List<Run>>()
     if (models.isEmpty() && runs.isEmpty()) return emptyEvalsLines()
-    val nameW = (models.map { it.length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, 28)
+    val nameW = (models.map { variantLabel(it).length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, 28)
     val barW = (width - nameW - 66).coerceIn(8, 30)
     val summaries = models.map { EvalStats.summary(runs, it) }
     out += heading("Models: the latest run of each suite, summed")
     out += listOf(run("   ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 7)}${"95% range".padEnd(11)}${"cases".padEnd(9)}${"mean".padStart(4)}${"time".padStart(9)}${"per case".padStart(10)}", Palette.Dim))
     summaries.forEachIndexed { i, s ->
-        out += listOf(run("${(i + 1).toString().padStart(2)} ${s.model.take(nameW).padEnd(nameW)} ", if (i == 0) Palette.Text else Palette.Muted)) + rateBar(s.rate, barW) +
+        out += listOf(run("${(i + 1).toString().padStart(2)} ${variantShort(s.model, nameW).padEnd(nameW)} ", if (i == 0) Palette.Text else Palette.Muted)) + rateBar(s.rate, barW) +
             listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(11), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(9), Palette.Text), run("%.2f".format(java.util.Locale.ROOT, s.score).padStart(4), Palette.Muted), run(clock(s.millis).padStart(9), Palette.Muted), run("${s.perCaseMillis / 1000}s".padStart(10), Palette.Dim))
     }
     if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
@@ -194,7 +210,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     out += listOf(run("  ${"".padEnd(nameW)} " + suites.joinToString("") { it.take(colW - 2).padEnd(colW) }, Palette.Dim))
     val searchOnly = cells.filter { it.model == EvalStats.SEARCH_ONLY }.map { it.suite }.toSet()
     rows.forEach { m ->
-        out += listOf(run("  ${modelLabel(m).take(nameW).padEnd(nameW)} ", Palette.Muted)) + suites.map { s ->
+        out += listOf(run("  ${variantShort(m, nameW).padEnd(nameW)} ", Palette.Muted)) + suites.map { s ->
             val c = cells.firstOrNull { it.suite == s && it.model == m }
             if (c == null) run((if (m != EvalStats.SEARCH_ONLY && s in searchOnly) "n/a" else "–").padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
         }
@@ -228,7 +244,9 @@ internal fun miniMatrixLines(runs: List<EvalRun>, sizes: Map<String, Int>, model
     if (suites.isEmpty() || models.isEmpty()) return emptyList()
     val colW = ((width - 14) / models.size).coerceIn(6, 12)
     val out = ArrayList<List<Run>>()
-    out += listOf(run(" ${"suite".padEnd(13)}" + models.joinToString("") { it.take(colW - 1).padEnd(colW) }, Palette.Dim))
+    // the model on the first header row, its reasoning on the second: a narrow column must never hide which reasoning it is
+    out += listOf(run(" ${"suite".padEnd(13)}" + models.joinToString("") { variantParts(it).first.take(colW - 1).padEnd(colW) }, Palette.Dim))
+    out += listOf(run(" ${"".padEnd(13)}" + models.joinToString("") { variantParts(it).second.take(colW - 1).padEnd(colW) }, Palette.Dim))
     suites.forEach { s ->
         out += listOf(run(" ${s.take(12).padEnd(13)}", Palette.Text)) + models.map { m ->
             val c = cells.firstOrNull { it.suite == s && it.model == m }
@@ -248,7 +266,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     val mine = EvalStats.latest(runs).filterKeys { it.second == model }.values.sortedBy { it.suite }
     val out = ArrayList<List<Run>>()
     fun f2(x: Double) = "%.2f".format(java.util.Locale.ROOT, x)
-    out += heading("$model · rank $rank of ${models.size}")
+    out += heading("${variantLabel(model)} · rank $rank of ${models.size}")
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(s.rate, 16) + listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run("${s.passed}/${s.cases} cases", Palette.Text))
     out += note("  95% range ${rangeText(s)}, from ${s.cases} cases (${s.trials} runs) · mean score ${f2(s.score)}")
     out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + tpsText(s.tokensPerSecond) + " · latest run ${s.latestAt.replace('T', ' ')}")
@@ -282,10 +300,10 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     // against the others
     val others = models.filter { it != model }
     if (others.isNotEmpty()) {
-        out += heading("Head to head: ${model.take(24)} against each other model")
-        out += note("  Only cases both models ran. \"we\" = ${model.take(24)}, \"they\" = the other model.")
+        out += heading("Head to head: ${variantShort(model, 30)} against each other model")
+        out += note("  Only cases both models ran. \"we\" = ${variantShort(model, 30)}, \"they\" = the other model.")
         val rows = mine.flatMap { r -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, r.suite).map { r.suite to it } }
-        val nameW = (others.maxOf { it.length }).coerceIn(10, 22)
+        val nameW = (others.maxOf { variantLabel(it).length }).coerceIn(10, 26)
         out += listOf(run("  ${"against".padEnd(nameW)}  ${"cases".padStart(5)}  ${"both pass".padStart(9)}  ${"both fail".padStart(9)}  ${"only we pass".padStart(12)}  ${"only they pass".padStart(14)}  result", Palette.Dim))
         others.forEach { o ->
             var both = 0; var neither = 0; var better = 0; var worse = 0
@@ -293,7 +311,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
             val net = better - worse
             val p = EvalStats.mcnemar(better, worse)
             val verdict = (if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else if (better == 0) "same results" else "level") + if (net != 0) (if (p < 0.05) " (clear)" else " (could be chance)") else ""
-            out += listOf(run("  ${o.take(nameW).padEnd(nameW)}  ", Palette.Text), run("${both + neither + better + worse}".padStart(5) + "  ", Palette.Muted), run("$both".padStart(9) + "  ", Palette.Muted), run("$neither".padStart(9) + "  ", Palette.Muted),
+            out += listOf(run("  ${variantShort(o, nameW).padEnd(nameW)}  ", Palette.Text), run("${both + neither + better + worse}".padStart(5) + "  ", Palette.Muted), run("$both".padStart(9) + "  ", Palette.Muted), run("$neither".padStart(9) + "  ", Palette.Muted),
                 run("$better".padStart(12) + "  ", if (better > 0) Palette.Green else Palette.Dim), run("$worse".padStart(14) + "  ", if (worse > 0) Palette.Orange else Palette.Dim), run(verdict, if (net > 0) Palette.Green else if (net < 0) Palette.Orange else Palette.Muted))
             val theirs = EvalStats.latest(runs).filterKeys { it.second == o }.values.map { it.setup }.filter { it.isNotBlank() }.distinct()
             if (setups.size == 1 && theirs.size == 1 && setups[0] != theirs[0]) out += listOf(run("    ⚠ not like for like: ${o.take(22)} ran with ${theirs[0]}", Palette.Orange))
@@ -434,7 +452,7 @@ internal fun casesLines(runs: List<EvalRun>, suite: String?, width: Int): List<L
     val colW = (models.maxOfOrNull { it.length } ?: 8).coerceIn(9, 16) + 2
     val out = ArrayList<List<Run>>()
     out += heading("Suite ${suite}: ${table.size} cases, ${models.size} model${if (models.size == 1) "" else "s"}   (s switches suite)")
-    out += listOf(run("   ${"case".padEnd(idW)} " + models.joinToString("") { modelLabel(it).take(colW - 2).padEnd(colW) } + " mean", Palette.Dim))
+    out += listOf(run("   ${"case".padEnd(idW)} " + models.joinToString("") { variantShort(it, colW - 2).padEnd(colW) } + " mean", Palette.Dim))
     table.forEach { c ->
         out += listOf(run(" ${if (c.disagreement) "≠" else " "} ", Palette.Orange), run("${c.id.take(idW).padEnd(idW)} ", Palette.Text)) + models.map { m ->
             val r = c.perModel[m]
@@ -482,7 +500,7 @@ internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
         val t = EvalStats.trend(runs, suite, model)
         val last = t.last()
         val filled = Math.round(last.rate * 10).toInt().coerceIn(0, 10)
-        out += listOf(run("  ${suite.padEnd(12)} ${modelLabel(model).take(24).padEnd(24)} ", Palette.Text), run("█".repeat(filled), passColor(last.rate)), run("░".repeat(10 - filled) + "  ", Palette.Dim),
+        out += listOf(run("  ${suite.padEnd(12)} ${variantShort(model, 24).padEnd(24)} ", Palette.Text), run("█".repeat(filled), passColor(last.rate)), run("░".repeat(10 - filled) + "  ", Palette.Dim),
             run(trail(t.map { it.rate }.takeLast(12)).padEnd(14), Palette.ChartA), run("${t.size} run${if (t.size == 1) " " else "s"} · now ${pct(last.rate)}", passColor(last.rate)),
             run(if (t.size > 1) "  (${if (last.rate > t.first().rate) "+" else ""}${Math.round((last.rate - t.first().rate) * 100)} points since the first)" else "", Palette.Dim))
     }
@@ -491,7 +509,7 @@ internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     out += listOf(run("  ${"when".padEnd(19)} ${"suite".padEnd(12)} ${"model".padEnd(24)} passed       mean   time", Palette.Dim))
     runs.sortedByDescending { it.at }.take(20).forEach { r ->
         val rate = if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size
-        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${modelLabel(r.model).take(24).padEnd(24)} ", Palette.Muted), run(r.tally().padEnd(28), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
+        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${variantShort(r.model, 24).padEnd(24)} ", Palette.Muted), run(r.tally().padEnd(28), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
     }
     return out
 }
@@ -980,7 +998,7 @@ fun EvalsScreen(app: AppContext) {
                 if (split && matrix.isNotEmpty()) Stack {
                     Panel("Models · best first") {
                         Picker(
-                            models, modelPicker, label = { it }, rows = models.size.coerceIn(2, 12),
+                            models, modelPicker, label = { variantLabel(it) }, rows = models.size.coerceIn(2, 12),
                             icon = { m -> "${models.indexOf(m) + 1}" }, iconColor = { Palette.Muted },
                             meta = { m -> EvalStats.summary(runs, m).let { sm -> "${Math.round(sm.rate * 100)}%" } },
                             metaColor = { m -> passColor(EvalStats.summary(runs, m).rate) },
@@ -989,14 +1007,14 @@ fun EvalsScreen(app: AppContext) {
                     Panel("Suite by model") { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
                 } else Panel("Models · best first") {
                     Picker(
-                        models, modelPicker, label = { it }, rows = models.size.coerceIn(2, 12),
+                        models, modelPicker, label = { variantLabel(it) }, rows = models.size.coerceIn(2, 12),
                         icon = { m -> "${models.indexOf(m) + 1}" }, iconColor = { Palette.Muted },
                         meta = { m -> EvalStats.summary(runs, m).let { sm -> "${Math.round(sm.rate * 100)}%" } },
                         metaColor = { m -> passColor(EvalStats.summary(runs, m).rate) },
                     )
                 }
             }
-            val detailPanel: @Composable () -> Unit = { Panel("Details · $chosenModel") { ScrollView(lines, rowsOf, output) } }
+            val detailPanel: @Composable () -> Unit = { Panel("Details · ${variantLabel(chosenModel)}") { ScrollView(lines, rowsOf, output) } }
             if (split) {
                 val total = LocalContentWidth.current
                 Row(Modifier.fillMaxWidth()) {

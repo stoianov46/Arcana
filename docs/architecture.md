@@ -55,7 +55,7 @@ One instance, created in `ArcanaApp` with `remember { AppContext() }`. It owns:
 | `chat: ChatSession` | the one persistent chat (survives screen switches) |
 | `captureAttachments` | attachments of the capture overlay (files copied into the vault) |
 | `scope` | the Compose coroutine scope (set by `ArcanaApp`) used for app-level jobs |
-| `busy`, `revision` | `busy` counts running generations (drives logo animation + sidebar badge); `revision` forces screens to rebuild (`key(app.revision)`) |
+| `busy`, `revision` | `busy` counts running generations (drives logo animation, with a running eval, + sidebar badge); `revision` forces screens to rebuild (`key(app.revision)`) |
 | `openVault()` | `Result<Vault>` from `config.vaultPath` (`~` expanded) |
 | `attachments(forModel)` | factory for an `Attachments` set wired to model capabilities and last picker dir |
 | `capture(text, files)` | writes to today's thought file (the daily note, in the `Thoughts` folder) via `Vault.capture`, which also lists a new day in `Thoughts Index` (as does a thought saved as a note into that folder: `Vault.listThought`), copies attached files |

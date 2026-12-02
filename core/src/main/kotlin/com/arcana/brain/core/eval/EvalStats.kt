@@ -47,11 +47,23 @@ object EvalStats {
     /** The latest run of each suite and model. */
     /**
      * The runs as the screens compare them: a model run at a chosen reasoning level is its own entry (`qwen3:8b · high`), so a run at `high` never replaces the one at `off` of the same
-     * model. The model's default reasoning stays the plain name; a search-only run has no reasoning.
+     * model. The model's default reasoning stays the plain name (the screens add `· default`); a run saved without its setup is `· not recorded`; a search-only run has no reasoning.
      */
     fun byVariant(runs: List<EvalRun>): List<EvalRun> = runs.map { r ->
-        val level = EvalSetup.reasoning(r.setup)
-        if (r.model == SEARCH_ONLY || r.model == "none" || level.isBlank() || level == "default") r else r.copy(model = "${r.model} · $level", baseModel = r.model)
+        val level = variantLevel(r.setup)
+        if (r.model == SEARCH_ONLY || r.model == "none" || level.isBlank()) r else r.copy(model = "${r.model} · $level", baseModel = r.model)
+    }
+
+    /** What a run saved before its setup was kept is called: its reasoning is not known, so it is not taken for any level (nor the default). */
+    const val NOT_RECORDED = "not recorded"
+
+    /** The reasoning level that makes a run its own variant: blank for the model's default; [NOT_RECORDED] for a run saved without its setup. */
+    fun variantLevel(setup: String): String = EvalSetup.reasoning(setup).let { if (it == "default") "" else it.ifBlank { NOT_RECORDED } }
+
+    /** The saved runs of [suite] by [model] at the same reasoning as [setup]: the only runs a new run may be compared with (reasoning changes both the score and the time). */
+    fun sameVariant(runs: List<EvalRun>, suite: String, model: String, setup: String): List<EvalRun> {
+        val level = variantLevel(setup)
+        return runs.filter { it.suite == suite && it.model == model && variantLevel(it.setup) == level }
     }
 
     /** The suites whose latest runs (by the models in [runs]) were made with different cases: their numbers are not like for like. */

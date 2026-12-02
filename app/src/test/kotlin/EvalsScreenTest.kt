@@ -134,7 +134,7 @@ class EvalsScreenTest {
             EvalRun("tools-core", "small", "2026-12-01T02-00-00", listOf(c("a", true), c("b", true), c("only-big", false, 9000))),
         )
         val t = text(modelDetailLines(runs, mapOf("tools-core" to 3), "small", 90)).joinToString("\n")
-        assertTrue("small · rank 2 of 2" in t && "95% range" in t && "tokens per case" in t, t)
+        assertTrue("small · default · rank 2 of 2" in t && "95% range" in t && "tokens per case" in t, t)
         assertTrue("tools-core" in t && "▲ +33 points" in t, t)
         assertTrue("Head to head" in t && "they win by 1" in t && "Failed only by this model" in t && "tools-core › only-big" in t, t)
         assertTrue("What fails (1)" in t && "missing tool call 1" in t && "Slowest cases" in t && "Over time" in t, t)

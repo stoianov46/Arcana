@@ -659,6 +659,22 @@ class EvalJudgeAndStatsTest {
         j.delete(f); assertTrue(j.all().isEmpty())
     }
 
+    @Test fun aRunIsComparedOnlyWithRunsAtTheSameReasoning() {
+        fun run(at: String, setup: String, model: String = "q") = EvalRun("basic", model, at, listOf(CaseResult("a", EvalLevel.TOOLS, true, 1.0, "")), setup = setup)
+        val off = run("2026-12-01T01-00-00", "reasoning off · sampling model defaults")
+        val high = run("2026-12-01T02-00-00", "reasoning high · sampling model defaults")
+        val dflt = run("2026-12-01T03-00-00", "reasoning default · sampling model defaults")
+        val old = run("2026-11-01T03-00-00", "")
+        val other = run("2026-12-01T04-00-00", "reasoning off · sampling model defaults", model = "g")
+        val all = listOf(old, off, high, dflt, other)
+        assertEquals(listOf(off), EvalStats.sameVariant(all, "basic", "q", "reasoning off · context 4096"))
+        assertEquals(listOf(high), EvalStats.sameVariant(all, "basic", "q", "reasoning high"))
+        // a run saved before the setup was kept is not taken for the default: its reasoning is not known
+        assertEquals(listOf(dflt), EvalStats.sameVariant(all, "basic", "q", "reasoning default"))
+        assertEquals(listOf("q · not recorded", "q · off", "q · high", "q", "g · off"), EvalStats.byVariant(all).map { it.model })
+        assertTrue(EvalStats.sameVariant(all, "basic", "q", "reasoning low").isEmpty())
+    }
+
     @Test fun aReasoningLevelIsItsOwnEntry_andChangedCasesAreFlagged() {
         val a = EvalRun("tools-core", "q", "2026-12-01T01-00-00", listOf(CaseResult("a", EvalLevel.TOOLS, true, 1.0, "")), setup = "reasoning high · sampling model defaults", suiteHash = "aaa")
         val b = EvalRun("tools-core", "q", "2026-12-01T02-00-00", listOf(CaseResult("a", EvalLevel.TOOLS, false, 0.0, "")), setup = "reasoning default · sampling model defaults", suiteHash = "bbb")

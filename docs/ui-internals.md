@@ -112,7 +112,7 @@ override derived values (`entry`, `selected`, `focus`, `codeFg`, `promptBand`, `
 
 ## Logo and status
 
-`Shell` animates the sidebar/top-bar logo while `app.busy > 0` (a counter incremented per running generation). `ReplyStatus`
+`Shell` animates the sidebar/top-bar logo while `app.busy > 0` (a counter incremented per running generation) or an eval run is in `Phase.Running` (`app.evalRun.session`; paused holds it still), when `animateLogo` is on. `ReplyStatus`
 shows spinner/thinking/elapsed/tokens while generating; `replyFooter` prints the closing stats line.
 
 ## Chat layout: what sits under the conversation

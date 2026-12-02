@@ -342,7 +342,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
     fun etaText(t: Long): String? = session.remainingMillis(t)?.let { left ->
         val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
-        "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model"
+        "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
     }
     @Composable fun progressPart(h: Int? = null, askH: Int? = null) {
     Panel("Progress", if (h != null) Modifier.height(h) else Modifier) {

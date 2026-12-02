@@ -199,10 +199,12 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
             }
             return@CompositionLocalProvider
         }
+        // the logo sweeps while any model works: a reply, a helper model, or an eval run (a paused run holds it still)
+        val logoBusy = app.config.animateLogo && (app.busy > 0 || app.evalRun.session?.phase == com.arcana.brain.app.EvalSession.Phase.Running)
         Column(Modifier.size(size.columns, viewRows).background(Palette.Background).onKeyEvent(onKey)) {
-            if (topBar) TopBar(navigator, size.columns, busy = app.busy > 0 && app.config.animateLogo, badge = badge)
+            if (topBar) TopBar(navigator, size.columns, busy = logoBusy, badge = badge)
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                if (nav == "left") Sidebar(navigator, sidebarWidth, collapsed, viewRows, busy = app.busy > 0 && app.config.animateLogo, badge = badge)
+                if (nav == "left") Sidebar(navigator, sidebarWidth, collapsed, viewRows, busy = logoBusy, badge = badge)
                 // Breathing room above the content, but none below it: the last row belongs to the content, right above the footer.
                 Box(Modifier.weight(1f).fillMaxHeight().padding(left = Dimens.ContentPadding, top = vPad, right = Dimens.ContentPadding, bottom = 0)) {
                     CompositionLocalProvider(
@@ -223,7 +225,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                         }
                     }
                 }
-                if (nav == "right") Sidebar(navigator, sidebarWidth, collapsed, viewRows, busy = app.busy > 0 && app.config.animateLogo, badge = badge)
+                if (nav == "right") Sidebar(navigator, sidebarWidth, collapsed, viewRows, busy = logoBusy, badge = badge)
             }
             Footer(app, navigator, hint, size.columns)
         }

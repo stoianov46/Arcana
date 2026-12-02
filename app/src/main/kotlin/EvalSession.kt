@@ -73,20 +73,26 @@ class EvalSession(
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
     val runCount: Int = cases.sumOf { c -> if (c.level == EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
-    /** How long the last saved run of this suite took, to say what to expect, with how much of the suite it covered (an earlier run may have been a part of it). */
-    val lastRunNote: String? = EvalCatalog.store(vaultRoot)?.runs(suite.name)?.lastOrNull()?.let { r ->
+    /** The saved runs of [suite] by [model] at this run's reasoning, oldest first: a run is only compared with these (reasoning changes the score and the time). */
+    private fun likeThis(suite: String, model: String): List<EvalRun> =
+        EvalCatalog.store(vaultRoot)?.runs(suite).orEmpty().let { EvalStats.sameVariant(it, suite, model, if (needsModel) setup else "") }
+    /** What this run is, as the comparisons name it: `qwen3:8b · reasoning high` (the model's default reasoning is the plain name). */
+    private val variantName: String = if (!needsModel) "search only" else model + EvalStats.variantLevel(setup).let { if (it.isBlank()) "" else " · reasoning $it" }
+
+    /** How long the last saved run of this suite by the same model at the same reasoning took, to say what to expect, with how much of the suite it covered (an earlier run may have been a part of it). */
+    val lastRunNote: String? = likeThis(suite.name, if (needsModel) model else EvalStats.SEARCH_ONLY).lastOrNull()?.let { r ->
         val s = r.millis / 1000
-        "the last saved run (${if (r.results.size == suite.cases.size) "all ${r.results.size} cases" else "${r.results.size} cases"}, ${r.model}) took ${s / 60}:${"%02d".format(s % 60)}"
+        "the last saved run of $variantName (${if (r.results.size == suite.cases.size) "all ${r.results.size} cases" else "${r.results.size} cases"}) took ${s / 60}:${"%02d".format(s % 60)}"
     }
 
-    /** The time of each case in the last saved run of this suite by this model, to say how long the rest should take. */
-    private val expected: Map<String, Long> = if (!needsModel) emptyMap() else EvalCatalog.store(vaultRoot)?.runs(suite.name, model)?.lastOrNull()?.results?.filter { !it.skipped && it.millis > 0 }?.associate { it.id to it.millis }.orEmpty()
+    /** The time of each case in the last saved run of this suite by this model at this reasoning, to say how long the rest should take. */
+    private val expected: Map<String, Long> = if (!needsModel) emptyMap() else likeThis(suite.name, model).lastOrNull()?.results?.filter { !it.skipped && it.millis > 0 }?.associate { it.id to it.millis }.orEmpty()
     /** The time the runs after this one in a sequence took last time (`model › suite` from the store); the second is how many of them have no earlier run. */
     val upNextEstimate: Pair<Long, Int> by lazy {
         var total = 0L; var unknown = 0
         upNext.forEach { label ->
             val model = label.substringBefore(" › ").trim(); val suite = label.substringAfter(" › ").trim()
-            val ms = EvalCatalog.store(vaultRoot)?.runs(suite, model)?.lastOrNull()?.millis ?: 0L
+            val ms = likeThis(suite, model).lastOrNull()?.millis ?: 0L
             if (ms > 0) total += ms else unknown++
         }
         total to unknown
