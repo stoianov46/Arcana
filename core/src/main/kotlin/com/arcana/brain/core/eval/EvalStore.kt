@@ -13,6 +13,7 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     /** Which model graded the answers and how (`EvalJudges.describe`); blank when no case needed a judge. */ @kotlinx.serialization.Required val judge: String = "",
     /** The fingerprint of the cases that were run ([EvalSuite.fingerprint]). */ @kotlinx.serialization.Required val suiteHash: String = "",
     /** The share of the tested model that ran on the CPU (did not fit in the graphics memory), in percent: its times are slower than they could be; -1 = Ollama did not say (or no model was asked). */ @kotlinx.serialization.Required val cpuPercent: Int = -1,
+    /** The sequence this run was a part of (several suites or models run one after another): the time it started ([EvalStore.now]); blank for a run on its own. */ val sequence: String = "",
     /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
 ) {
     val passed: Int get() = results.count { it.passed }

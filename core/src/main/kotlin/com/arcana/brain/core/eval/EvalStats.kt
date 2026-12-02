@@ -7,6 +7,43 @@ package com.arcana.brain.core.eval
 object EvalStats {
     const val SEARCH_ONLY = "none"
 
+    /** Runs that were made together: a sequence (several runs, oldest first) or a run on its own (one run). */
+    data class RunGroup(val id: String, val runs: List<EvalRun>) {
+        val sequence: Boolean get() = runs.size > 1
+        val startedAt: String get() = runs.first().at
+        val passed: Int get() = runs.sumOf { it.passed }
+        val failed: Int get() = runs.sumOf { it.failed }
+        val millis: Long get() = runs.sumOf { it.millis }
+        val models: List<String> get() = runs.map { it.model }.filter { it != SEARCH_ONLY }.distinct()
+    }
+
+    /** How long after one run ended the next may start and still count as the same sequence, for the runs saved before runs said which sequence they belong to. */
+    const val SEQUENCE_GAP_SECONDS = 30L
+
+    /**
+     * The runs grouped as they were made, the newest group first: the runs with the same [EvalRun.sequence] are one group; a run saved without one joins the run before it when it
+     * started (its time minus its cases' time) within [SEQUENCE_GAP_SECONDS] of that run's end, as the runs of a sequence do (they follow each other after 2 seconds; sequences started by hand were minutes apart).
+     */
+    fun groups(runs: List<EvalRun>): List<RunGroup> {
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss")
+        fun seconds(at: String): Long? = runCatching { java.time.LocalDateTime.parse(at, fmt).toEpochSecond(java.time.ZoneOffset.UTC) }.getOrNull()
+        val out = ArrayList<MutableList<EvalRun>>()
+        val byId = HashMap<String, MutableList<EvalRun>>()
+        var loose: MutableList<EvalRun>? = null
+        for (r in runs.sortedBy { it.at }) {
+            if (r.sequence.isNotBlank()) {
+                loose = null
+                byId.getOrPut(r.sequence) { ArrayList<EvalRun>().also { out += it } } += r
+                continue
+            }
+            val prev = loose?.last()
+            val end = prev?.let { seconds(it.at) }; val start = seconds(r.at)?.minus(r.millis / 1000)
+            if (loose != null && end != null && start != null && start - end in -60..SEQUENCE_GAP_SECONDS) loose += r
+            else loose = arrayListOf(r).also { out += it }
+        }
+        return out.map { g -> RunGroup(g.first().sequence.ifBlank { g.first().at }, g) }.sortedByDescending { it.runs.last().at }
+    }
+
     /** The latest run of each suite and model. */
     /**
      * The runs as the screens compare them: a model run at a chosen reasoning level is its own entry (`qwen3:8b · high`), so a run at `high` never replaces the one at `off` of the same

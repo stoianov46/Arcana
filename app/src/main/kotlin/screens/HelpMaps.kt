@@ -32,9 +32,9 @@ internal fun evalCompareHelp(): List<KeySection> = listOf(
 
 /** The Results page of the Evals screen: every saved run. */
 internal fun evalResultsHelp(): List<KeySection> = listOf(
-    about("What this is", "Every run saved in the vault, newest first (left).", "The one you pick is shown in full (right): its setup,", "totals, change since the run before, what failed", "and why, and every case that passed."),
-    KeySection("Keys", listOf("↑ ↓" to "choose a run", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
-    about("Marks", "● every case passed, ◐ some failed.", "Runs live in <vault>/.arcana/evals/runs."),
+    about("What this is", "Every run saved in the vault, newest first (left);", "a sequence is a node with its runs inside, in the", "order they ran. A sequence picked: its totals, each", "model and every run (right). A run picked: its setup,", "totals, what failed and why, every case that passed."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a sequence or a run", "Enter, Space" to "open or close the sequence", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
+    about("Marks", "▾ open sequence, ▸ closed; ● every case passed, ◐ some failed.", "Runs live in <vault>/.arcana/evals/runs."),
 )
 
 /** The Run page of the Evals screen: pick a suite and run it. */

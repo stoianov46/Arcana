@@ -47,6 +47,7 @@ class EvalSession(
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
     /** Runs per case for this run only (at least that many); null = Settings → Evals → Runs per case. */ repeatOverride: Int? = null,
     /** Cases asked at the same time (1 = one after another). */ val parallel: Int = 1,
+    /** The sequence this run belongs to, saved with it ([EvalRun.sequence]); blank for a run on its own. */ private val sequenceId: String = "",
     /** Continuing an unfinished run: the cases it already finished (they are not asked again) and its journal, which goes on being written. */ val resume: List<CaseResult> = emptyList(), private val resumeFile: java.nio.file.Path? = null,
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
@@ -180,7 +181,7 @@ class EvalSession(
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1)
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }
