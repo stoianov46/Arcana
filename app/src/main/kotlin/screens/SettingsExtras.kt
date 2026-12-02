@@ -289,15 +289,17 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     if (session.autoNext) Panel("Next: ${session.upNext.first()}") {
         Label("This run is saved by itself and the next one starts in about 2 seconds.", color = Palette.Dim, wrap = true)
     }
-    else if (phase == EvalSession.Phase.Done && session.save) Panel("NOT SAVED YET") {
+    else if (phase == EvalSession.Phase.Done && session.save) Panel("⚠ NOT SAVED: press Enter to save this run", accent = Palette.Red) {
+        // the one step that must not be missed: a run takes a long time to make again, so this is red, bold and first
         Row {
-            Label(" Enter ", color = Palette.Ink, background = Palette.Cta, textStyle = TextStyle.Bold); Label(" save this run in the vault    ", color = Palette.Text)
-            Label(" d ", color = Palette.Ink, background = Palette.Orange, textStyle = TextStyle.Bold); Label(" throw it away (asks first)", color = Palette.Text)
+            Label(" ⏎ Enter ", color = Palette.Ink, background = Palette.Red, textStyle = TextStyle.Bold); Label(" SAVE this run in the vault", color = Palette.Red, textStyle = TextStyle.Bold)
+            Label("      ", color = Palette.Text)
+            Label(" d ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" throw it away (asks first)", color = Palette.Dim)
         }
         Label(
             (if (session.sequenceAuto && session.upNext.isNotEmpty()) "This sequence saves each run by itself after 2 seconds and starts the next one. " else "") +
-                (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ✓ save?), but closing Arcana loses it." else "Until it is saved the result exists only in memory: Esc discards it and leaves this page, and closing Arcana loses it."),
-            color = Palette.Dim, wrap = true,
+                (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ● NOT SAVED in red), but closing Arcana loses it (Ctrl+C warns first)." else "Until it is saved the result exists only in memory: Esc asks to throw it away, and closing Arcana loses it (Ctrl+C warns first)."),
+            color = Palette.Text, wrap = true,
         )
     }
     if (phase == EvalSession.Phase.Ready) {
@@ -415,6 +417,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         if (showCases) { if (session.stepPlan.isEmpty()) casesPart(caseRows) else treePart(avail - 8) }
         logPart(rows)
     }
+    if (session.confirmDiscard) Warning("Throw this finished run away for good? It is not saved, and running it again takes as long.   y throw away · any other key keep it")
     if (session.confirmCancel) Warning("Cancel the run? The model request is interrupted and nothing is saved.   y cancel · any other key keep going")
     if (phase == EvalSession.Phase.Done) {
         val run = session.runResult

@@ -170,13 +170,13 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                 app.chat.gen.state == com.arcana.brain.app.GenState.Running -> "…" to Palette.Accent
                 else -> null
             }
-            Screen.Evals -> app.evalRun.badge()?.let { it to Palette.Accent }
+            Screen.Evals -> app.evalRun.badge()?.let { it to if (app.evalRun.session?.unsaved == true) Palette.Red else Palette.Accent }
             else -> null
         }
     }
     // With an action bar on screen the footer keeps only what the bar does not show: the key map and quitting.
     val hint = when {
-        navigator.quitPending -> quitPrompt(size.columns - app.badgeWidth(navigator, size.columns) - 2)
+        navigator.quitPending -> quitPrompt(size.columns - app.badgeWidth(navigator, size.columns) - 2, app.evalRun.session)
         navigator.overlayOpen -> overlayHint(navigator)
         navigator.actionBars > 0 -> Shortcuts.label("Ctrl+P  commands   Ctrl+N  capture   ?  keys")
         // the two global keys come first, so they are always seen
@@ -436,9 +436,13 @@ private fun Footer(app: AppContext, navigator: Navigator, hint: String, columns:
 }
 
 /** The second-press question, shortened when the footer is narrow so it never runs off the edge. */
-private fun quitPrompt(room: Int): String {
-    val full = "Press Ctrl+C again to quit (any other key cancels)"
-    val short = "Press Ctrl+C again to quit"
+private fun quitPrompt(room: Int, eval: com.arcana.brain.app.EvalSession? = null): String {
+    // an eval run takes long to make again: quitting says what it would lose
+    val (full, short) = when {
+        eval?.unsaved == true -> "An eval run is NOT SAVED: Ctrl+C again quits and loses it (any other key cancels, then Enter on Evals saves it)" to "Eval run NOT SAVED: Ctrl+C again loses it"
+        eval?.running == true -> "An eval run is under way: Ctrl+C again quits and stops it (its finished cases are kept)" to "Eval run under way: Ctrl+C again stops it"
+        else -> "Press Ctrl+C again to quit (any other key cancels)" to "Press Ctrl+C again to quit"
+    }
     return if (full.length <= room) full else short.take(room.coerceAtLeast(0))
 }
 

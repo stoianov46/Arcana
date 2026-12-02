@@ -104,6 +104,8 @@ class EvalSession(
     var round by mutableIntStateOf(0); private set
     var stopRequested by mutableStateOf(false); private set
     var confirmCancel by mutableStateOf(false)
+    /** Settings asks before a finished, unsaved run is thrown away (`d` or Esc): a run takes long to make again. */
+    var confirmDiscard by mutableStateOf(false)
     var startedAt = 0L; private set
     /** How much of the model ran on the CPU, as Ollama said once it was loaded (-1 = not known). */
     var cpuPercent = -1; private set
@@ -137,6 +139,9 @@ class EvalSession(
     var judgingNow by mutableStateOf<String?>(null); private set
     /** Done, and the sequence saves it and starts the next run by itself in a moment: nothing for the user to do. */
     val autoNext: Boolean get() = phase == Phase.Done && save && sequenceAuto && upNext.isNotEmpty() && stoppedEarly == null
+
+    /** Finished, worth saving, and not saved yet: closing Arcana or throwing it away loses it. */
+    val unsaved: Boolean get() = phase == Phase.Done && save && !saved
 
     val running: Boolean get() = phase == Phase.Running || phase == Phase.Paused
 

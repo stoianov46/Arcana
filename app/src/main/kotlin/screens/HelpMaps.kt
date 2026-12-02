@@ -109,7 +109,7 @@ internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
 /** The end of a run. */
 internal fun evalDoneHelp(save: Boolean): List<KeySection> = listOf(
     about("What this is", "The run is over; the result table is shown."),
-    KeySection("Keys", listOf("Enter" to if (save) "save this run" else "leave (one case is never saved)", "d" to "discard it (asks y first)", "Esc, 1-0" to "do nothing until it is saved or discarded")),
+    KeySection("Keys", listOf("Enter" to if (save) "save this run" else "leave (one case is never saved)", "d" to "throw it away (asks y first)", "Esc" to "Evals: leave, it keeps waiting · Settings: throw it away (asks)")),
     about("Good to know", "A saved run goes to <vault>/.arcana/evals/runs", "and appears on the Evals screen (key 7)."),
 )
 

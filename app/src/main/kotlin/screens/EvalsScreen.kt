@@ -62,7 +62,7 @@ class EvalRunHolder {
         when (s.phase) {
             EvalSession.Phase.Running -> "▶ ${s.results.size}/${s.cases.size}"
             EvalSession.Phase.Paused -> "⏸ ${s.results.size}/${s.cases.size}"
-            EvalSession.Phase.Done -> "✓ save?"
+            EvalSession.Phase.Done -> if (s.unsaved) "● NOT SAVED" else null
             else -> null
         }
     }
@@ -649,7 +649,7 @@ fun EvalsScreen(app: AppContext) {
             EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t T  reasoning", "a  next runs", "r  runs per case", "c  cases at once", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
             EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
-            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  save this run" else "Enter  leave", "d  discard it (asks first)")
+            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  SAVE this run" else "Enter  leave", "d  discard it (asks first)")
             else -> Hints("Esc  back")
         }
         current == EvalsPage.Run && casesInfo != null -> Hints("↑↓  choose a case", "Enter  run this case alone", "a  run the whole suite", "Esc  back to the suites")

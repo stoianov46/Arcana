@@ -967,7 +967,7 @@ fun SettingsScreen(app: AppContext) {
             com.arcana.brain.app.EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
             com.arcana.brain.app.EvalSession.Phase.Running -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
             com.arcana.brain.app.EvalSession.Phase.Paused -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
-            com.arcana.brain.app.EvalSession.Phase.Done -> Hints(if (mode.session.save) "Enter  save this run" else "Enter  leave", "d  discard it", "Esc  discard and leave")
+            com.arcana.brain.app.EvalSession.Phase.Done -> if (mode.session.confirmDiscard) Hints("y  throw it away", "any other key  keep it") else if (mode.session.save) Hints("Enter  SAVE this run", "d  discard it (asks first)", "Esc  leave (asks first)") else Hints("Enter  leave")
             else -> Hints("Esc  back")
         }
         is Editing.McpEdit -> if (mode.confirmClose) Hints("y  discard the changes", "any other key  keep editing") else Hints("Ctrl+S  save", "Esc  close", "Tab  indent", "↑↓←→  move", "PgUp PgDn  page")
@@ -1191,7 +1191,8 @@ fun SettingsScreen(app: AppContext) {
                             notice = if (ok) Notice("Saved in .arcana/evals/runs: arcana --eval ${ses.suite.name} --compare compares it with the next run") else if (!ses.save) Notice("A single case is not saved as a run.") else Notice("Nothing was saved (no vault chosen).", isError = true)
                             evalTick++; editing = mode.back; true
                         }
-                        key.char == 'd' || key == Key.Escape -> { evalTick++; notice = Notice("Discarded: this run was not saved."); editing = mode.back; true }
+                        ses.confirmDiscard -> { ses.confirmDiscard = false; if (key.char == 'y') { evalTick++; notice = Notice("Discarded: this run was not saved."); editing = mode.back }; true }
+                        key.char == 'd' || key == Key.Escape -> { if (ses.save) ses.confirmDiscard = true else { evalTick++; editing = mode.back }; true }
                         else -> false
                     }
                     else -> if (key == Key.Escape || key == Key.Enter) { evalTick++; editing = mode.back; true } else false
