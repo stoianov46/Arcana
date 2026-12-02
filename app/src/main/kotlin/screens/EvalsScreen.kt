@@ -37,20 +37,33 @@ import com.jakewharton.mosaic.ui.TextStyle
 // functions below, so the tables are tested; the screen only scrolls them.
 
 /** The (suite, model) runs in order: every model (or the chat model, when none is chosen) through every suite that needs a chat model, then the suites that only search, once. */
-internal fun runSteps(suites: List<String>, models: List<String>, needsModel: (String) -> Boolean): List<Pair<String, String?>> {
+internal fun runSteps(suites: List<String>, models: List<String>, needsModel: (String) -> Boolean): List<Pair<String, String?>> =
+    runSteps(suites, models, listOf(null), needsModel).map { it.suite to it.model }
+
+/** One run of a sequence: a suite, the model that runs it (null: the chat model, or none because the suite only searches) and the reasoning (null: as the Chat). */
+internal data class PlannedStep(val suite: String, val model: String?, val thinking: String?)
+
+/**
+ * The runs of a sequence in order: every model, at every reasoning level in [levels], through every suite that needs a chat model (model by model, and level by level within a model),
+ * then the suites that only search, once (reasoning means nothing to them).
+ */
+internal fun runSteps(suites: List<String>, models: List<String>, levels: List<String?>, needsModel: (String) -> Boolean): List<PlannedStep> {
     val chat = suites.filter(needsModel)
     val free = suites - chat.toSet()
-    return (if (models.isEmpty()) chat.map { it to null } else models.flatMap { m -> chat.map { it to m } }) + free.map { it to null }
+    val lv = levels.ifEmpty { listOf(null) }
+    return (models.ifEmpty { listOf(null) }).flatMap { m -> lv.flatMap { t -> chat.map { PlannedStep(it, m, t) } } } + free.map { PlannedStep(it, null, null) }
 }
 
-/** One run of a sequence: a suite, and the model that runs it (null: the chat model, or none because the suite only searches). */
-private class Step(val suite: String, val model: String?) { fun label() = (model?.let { "$it › " } ?: "") + suite }
+/** One run of a sequence; [showLevel] when the sequence runs more than one reasoning level, so each run says which. */
+private class Step(val suite: String, val model: String?, val thinking: String?, val showLevel: Boolean, val needsModel: Boolean) {
+    fun label() = listOfNotNull(model, if (showLevel && needsModel) "reasoning ${thinking ?: "as Chat"}" else null).joinToString(" · ").let { if (it.isEmpty()) suite else "$it › $suite" }
+}
 
 /**
  * What is being run: the [suites] (a case alone, or one level of them), the [models] each is run with in turn (empty = the chat model), the reasoning chosen for them and whether the next
  * run [auto]matically starts when one is saved. [at] is the step under way or ready. A suite that only searches is run once, not once per model.
  */
-internal class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, val thinking: String?, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList(), /** Runs per case chosen for this plan (0 = as in Settings) and cases at once. */ val repeat: Int = 0, val parallel: Int = 1, /** Every run of a sequence is saved with this id ([EvalRun.sequence]), so Results shows them together; blank for a single run. */ val sequenceId: String = "")
+internal class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, /** The reasoning levels, each model is run at every one (null: as the Chat). */ val thinkings: List<String?>, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList(), /** Runs per case chosen for this plan (0 = as in Settings) and cases at once. */ val repeat: Int = 0, val parallel: Int = 1, /** Every run of a sequence is saved with this id ([EvalRun.sequence]), so Results shows them together; blank for a single run. */ val sequenceId: String = "")
 
 /** The run under way (and the plan it belongs to), kept by the app: leaving the Evals screen does not cancel it, and the tab bar shows it. */
 class EvalRunHolder {
@@ -72,6 +85,10 @@ class EvalRunHolder {
 private class SetupDialog(val models: List<String>, val ticked: SnapshotStateList<String>, val picker: PickerState, thinking: Int, auto: Boolean, repeat: Int = 0, parallel: Int = 1) {
     /** The index in [EvalSetup.THINKING]; state, so the screen redraws when `t` changes it. */
     var thinking by mutableIntStateOf(thinking)
+    /** The reasoning levels ticked with `l` (indexes in [EvalSetup.THINKING]): each model is run at every one. None ticked = the one under [thinking]. */
+    val levels = mutableStateListOf<Int>()
+    /** The levels Enter uses, in the order of [EvalSetup.THINKING]. */
+    fun chosenLevels(): List<String?> = (if (levels.isEmpty()) listOf(thinking) else levels.sorted()).map { EvalSetup.THINKING[it].ifEmpty { null } }
     var auto by mutableStateOf(auto)
     /** Runs per case for this run: 0 = as set in Settings → Evals, else at least that many (`r`). */
     var repeat by mutableIntStateOf(repeat)
@@ -601,12 +618,13 @@ fun EvalsScreen(app: AppContext) {
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan): List<Step> {
-        return runSteps(p.suites, p.models) { n -> infos.firstOrNull { it.name == n }?.needsModel != false }.map { (suite, model) -> Step(suite, model) }
+        val needs = { n: String -> infos.firstOrNull { it.name == n }?.needsModel != false }
+        return runSteps(p.suites, p.models, p.thinkings, needs).map { Step(it.suite, it.model, it.thinking, p.thinkings.size > 1, needs(it.suite)) }
     }
     /** Gets step [at] of a plan ready (not started). */
-    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinking: String? = "default", auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "") {
-        val p0 = RunPlan(suites, caseId, level, models, thinking, auto, at, tallies, repeat, parallel, sequenceId)
-        val p = if (sequenceId.isEmpty() && stepsOf(p0).size > 1) RunPlan(suites, caseId, level, models, thinking, auto, at, tallies, repeat, parallel, com.arcana.brain.core.eval.EvalStore.now()) else p0
+    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "") {
+        val p0 = RunPlan(suites, caseId, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId)
+        val p = if (sequenceId.isEmpty() && stepsOf(p0).size > 1) RunPlan(suites, caseId, level, models, thinkings, auto, at, tallies, repeat, parallel, com.arcana.brain.core.eval.EvalStore.now()) else p0
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
@@ -614,7 +632,8 @@ fun EvalsScreen(app: AppContext) {
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
         plan = p
         session = EvalSession(
-            app, chosen, level, vaultRoot, save = caseId == null && level == null, modelOverride = step.model, thinkingOverride = thinking, upNext = steps.drop(at + 1).map { it.label() },
+            app, chosen, level, vaultRoot, save = caseId == null && level == null, modelOverride = step.model, thinkingOverride = step.thinking, upNext = steps.drop(at + 1).map { it.label() },
+            upNextRuns = steps.drop(at + 1).map { com.arcana.brain.app.NextRun(it.suite, it.model, it.thinking, it.needsModel) },
             stepPlan = if (steps.size > 1) steps.map { st -> StepTally(st.label(), infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0) } else emptyList(), finished = tallies,
             casesBefore = if (steps.size > 1) steps.take(at).sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
             casesAll = if (steps.size > 1) steps.sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
@@ -628,13 +647,13 @@ fun EvalsScreen(app: AppContext) {
         val loaded = runCatching { EvalCatalog.load(e.head.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
         val kept = e.results.filter { r -> !r.error && loaded.cases.any { it.id == r.id } }
         val model = e.head.model.takeIf { it != "none" }
-        plan = RunPlan(listOf(e.head.suite), null, null, listOfNotNull(model), e.head.thinking, false)
+        plan = RunPlan(listOf(e.head.suite), null, null, listOfNotNull(model), listOf(e.head.thinking), false)
         session = EvalSession(app, loaded, null, vaultRoot, save = true, modelOverride = model, thinkingOverride = e.head.thinking, resume = kept, resumeFile = e.file)
     }
     /** After a run: the next step of the sequence, ready (not started), or the end of it. */
     fun afterRun(saved: String?) {
         val p = plan; val steps = p?.let { stepsOf(it) }.orEmpty()
-        if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseId, p.level, p.models, p.thinking, p.auto, p.at + 1, repeat = p.repeat, parallel = p.parallel, tallies = p.tallies + session!!.tally(steps[p.at].label()), sequenceId = p.sequenceId) }
+        if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseId, p.level, p.models, p.thinkings, p.auto, p.at + 1, repeat = p.repeat, parallel = p.parallel, tallies = p.tallies + session!!.tally(steps[p.at].label()), sequenceId = p.sequenceId) }
         else {
             val many = p?.let { steps.size > 1 } == true
             if (many) { navigator.showToast("The whole sequence is finished: ${steps.size} runs, all saved. Here is the comparison.", false); page = EvalsPage.Compare.ordinal }
@@ -652,7 +671,7 @@ fun EvalsScreen(app: AppContext) {
                 val ok = s.saveRun(); tick++
                 val next = stepsOf(p)[p.at + 1]
                 navigator.showToast((if (ok) "Saved. " else "") + "Starting ${next.label()}.")
-                prepare(p.suites, p.caseId, p.level, p.models, p.thinking, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId)
+                prepare(p.suites, p.caseId, p.level, p.models, p.thinkings, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId)
                 session?.start()
             }
         }
@@ -661,7 +680,9 @@ fun EvalsScreen(app: AppContext) {
         val installed = when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; is com.arcana.brain.app.Connection.ModelMissing -> c.models; else -> emptyList() }.filter { !it.lowercase().contains("embed") }
         if (installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
         val ticked = mutableStateListOf<String>().also { t -> (plan?.models?.ifEmpty { null } ?: listOf(s.model)).forEach { m -> if (m in installed) t += m } }
-        dialog = SetupDialog(installed, ticked, PickerState(), EvalSetup.THINKING.indexOf(plan?.thinking ?: "default").coerceAtLeast(0), plan?.auto ?: true, plan?.repeat ?: 0, plan?.parallel ?: 1)
+        val levels = plan?.thinkings.orEmpty().map { EvalSetup.THINKING.indexOf(it ?: "").coerceAtLeast(0) }
+        dialog = SetupDialog(installed, ticked, PickerState(), levels.firstOrNull() ?: EvalSetup.THINKING.indexOf("default"), plan?.auto ?: true, plan?.repeat ?: 0, plan?.parallel ?: 1)
+            .also { d -> if (levels.size > 1) d.levels += levels }
     }
 
     // /eval from Chat: the suite is shown ready here; it starts only when the user presses Enter
@@ -728,7 +749,7 @@ fun EvalsScreen(app: AppContext) {
     })
     when {
         ses != null -> when (ses.phase) {
-            EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t T  reasoning", "a  next runs", "r  runs per case", "c  cases at once", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
+            EvalSession.Phase.Ready -> if (dialog != null) Hints("↑↓  move", "Space  tick a model", "t T  reasoning", "l  tick a level", "a  next runs", "r  runs per case", "c  cases at once", "Enter  use this", "Esc  cancel") else Hints("Enter  start the run", "m  model and reasoning", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
             EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
             EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  SAVE this run" else "Enter  leave", "d  discard it (asks first)")
@@ -744,7 +765,7 @@ fun EvalsScreen(app: AppContext) {
         val row = picker.selected(listItems) { it.name }
         return when {
             picker.handle(key, listItems) { it.name } -> true
-            key == Key.Enter && row === allRow -> { if (allNames.isEmpty()) navigator.showToast("No suite can be read.", true) else prepare(allNames, null, null, emptyList(), "default", auto = true); true }
+            key == Key.Enter && row === allRow -> { if (allNames.isEmpty()) navigator.showToast("No suite can be read.", true) else prepare(allNames, null, null, emptyList(), listOf("default"), auto = true); true }
             key == Key.Enter && row != null -> { if (row.cases.isEmpty()) navigator.showToast("${row.name} cannot be read: ${row.error ?: "it has no cases"}", true) else runOne(row.name); true }
             key.char == 'c' && row === allRow -> { navigator.showToast("Pick one suite to see its cases.", false); true }
             key.char == 'c' && row != null -> { if (row.cases.isEmpty()) navigator.showToast("${row.name} cannot be read: ${row.error ?: "it has no cases"}", true) else { casePicker.reset(); casesOf = row.name }; true }
@@ -760,6 +781,7 @@ fun EvalsScreen(app: AppContext) {
                 key.char == ' ' && !d.picker.filtering -> { d.picker.selected(d.models) { it }?.let { m -> if (m in d.ticked) d.ticked.remove(m) else d.ticked.add(m) }; true }
                 key.char == 't' && !d.picker.filtering -> { d.thinking = (d.thinking + 1) % EvalSetup.THINKING.size; true }
                 key.char == 'a' && !d.picker.filtering -> { d.auto = !d.auto; true }
+                key.char == 'l' && !d.picker.filtering -> { if (!d.levels.remove(d.thinking)) d.levels += d.thinking; true }
                 key.char == 'r' && !d.picker.filtering -> { d.repeat = (d.repeat + 1) % 4; true }
                 key.char == 'c' && !d.picker.filtering -> { d.parallel = d.parallel % 4 + 1; true }
                 key.char == 'T' && !d.picker.filtering -> { d.thinking = (d.thinking - 1).mod(EvalSetup.THINKING.size); true }
@@ -768,7 +790,7 @@ fun EvalsScreen(app: AppContext) {
                     val chosen = d.models.filter { it in d.ticked }.ifEmpty { listOfNotNull(d.picker.selected(d.models) { it }) }
                     val p = plan
                     dialog = null
-                    if (p != null && chosen.isNotEmpty()) prepare(p.suites, p.caseId, p.level, chosen, EvalSetup.THINKING[d.thinking].ifEmpty { null }, d.auto, repeat = d.repeat, parallel = d.parallel)
+                    if (p != null && chosen.isNotEmpty()) prepare(p.suites, p.caseId, p.level, chosen, d.chosenLevels(), d.auto, repeat = d.repeat, parallel = d.parallel)
                     true
                 }
                 key == Key.Escape -> { dialog = null; true }
@@ -889,19 +911,23 @@ fun EvalsScreen(app: AppContext) {
                 }
                 Label("More runs per case make a score steadier (a model varies, and the answers suite asks once by default) but take that many times as long. Several cases at once are faster only when Ollama allows it (OLLAMA_NUM_PARALLEL); their times per case are then not comparable, the run says so, and a single case cannot be skipped.", color = Palette.Dim, wrap = true)
             }
-            Panel("Reasoning · t next, T back") {
+            Panel("Reasoning · t next, T back · l ticks a level: each model runs at every ticked one") {
                 // the chosen option is a filled, bold chip; the others are dim, so a change is seen at once
                 Row {
                     Label(" ")
                     EvalSetup.THINKING.withIndex().forEach { (i, v) ->
                         val text = if (v.isEmpty()) "as Chat (${app.config.thinking.ifBlank { "default" }})" else if (v == "default") "model default" else v
-                        if (i == dlg.thinking) Label(" ◉ $text ", color = Palette.Ink, background = Palette.Cta, textStyle = TextStyle.Bold)
-                        else Label(" ○ $text ", color = Palette.Dim)
+                        // with levels ticked: each ticked one is a filled chip with ✓, and the cursor (t T) is lit; with none, the cursor is the one level used
+                        val on = if (dlg.levels.isEmpty()) i == dlg.thinking else i in dlg.levels
+                        val mark = if (dlg.levels.isEmpty()) (if (on) "◉" else "○") else (if (on) "✓" else "○")
+                        if (on) Label(" $mark $text ", color = Palette.Ink, background = if (i == dlg.thinking && dlg.levels.isNotEmpty()) Palette.Accent else Palette.Cta, textStyle = TextStyle.Bold)
+                        else Label(" $mark $text ", color = if (i == dlg.thinking) Palette.Accent else Palette.Dim, textStyle = if (i == dlg.thinking) TextStyle.Bold else TextStyle.Unspecified)
                         Label(" ")
                     }
                 }
                 Label("Reasoning changes what a model does, so the run keeps it and the screens show it. A level a model does not list (low, medium, high) is not sent: the model decides. Sampling and context come from Settings → Ollama.", color = Palette.Dim, wrap = true)
-                Label("${dlg.ticked.size} model${if (dlg.ticked.size == 1) "" else "s"} ticked. Enter uses them: the first run is then ready, and it starts when you press Enter on its Ready screen.", color = Palette.Muted, wrap = true)
+                val nLevels = dlg.chosenLevels().size
+                Label("${dlg.ticked.size} model${if (dlg.ticked.size == 1) "" else "s"} ticked" + (if (nLevels > 1) " × $nLevels reasoning levels (${dlg.chosenLevels().joinToString { it ?: "as Chat" }}): each model runs at each level, and Compare shows every pair as its own entry" else "") + ". Enter uses them: the first run is then ready, and it starts when you press Enter on its Ready screen.", color = Palette.Muted, wrap = true)
             }
         }
         return

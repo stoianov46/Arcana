@@ -15,6 +15,7 @@ import com.arcana.brain.app.screens.evalResultsHelp
 import com.arcana.brain.app.screens.helpLines
 import com.arcana.brain.app.screens.runDetailLines
 import com.arcana.brain.app.screens.runSteps
+import com.arcana.brain.app.screens.PlannedStep
 import com.arcana.brain.app.screens.modelDetailLines
 import com.arcana.brain.app.screens.mcpListHelp
 import com.arcana.brain.app.screens.mcpToolsHelp
@@ -151,6 +152,11 @@ class EvalsScreenTest {
         assertEquals(listOf("basic" to "a", "tools-core" to "a", "basic" to "b", "tools-core" to "b", "retrieval" to null), runSteps(listOf("basic", "retrieval", "tools-core"), listOf("a", "b"), needs))
         assertEquals(listOf("basic" to null, "retrieval" to null), runSteps(listOf("basic", "retrieval"), emptyList(), needs))
         assertEquals(listOf("retrieval" to null), runSteps(listOf("retrieval"), listOf("a", "b", "c"), needs))
+        // several reasoning levels: each model at each level through the chat suites (model by model), the search-only suite once
+        assertEquals(
+            listOf(PlannedStep("basic", "a", "off"), PlannedStep("basic", "a", "high"), PlannedStep("basic", "b", "off"), PlannedStep("basic", "b", "high"), PlannedStep("retrieval", null, null)),
+            runSteps(listOf("basic", "retrieval"), listOf("a", "b"), listOf("off", "high"), needs),
+        )
     }
 
     @Test fun aSavedRunIsShownInFullWithWhatFailedAndTheRunBefore() {

@@ -36,11 +36,15 @@ class EvalRequest(val suite: String, val level: String? = null, val caseId: Stri
  * skipped, be stopped after the case or cancelled, and ends by asking whether to save. It is never started by itself, and closing its page cancels it. [save] false (a single case) never
  * writes a run.
  */
+/** A run that follows in a sequence: its suite, model (null: the chat model) and reasoning (null: as the Chat). */
+data class NextRun(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean)
+
 class EvalSession(
     private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
     /** The model for this run only (the chat model is not changed); null = the chat model. */ modelOverride: String? = null,
     /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ thinkingOverride: String? = null,
     /** The runs that follow this one in a sequence (`model › suite`). */ val upNext: List<String> = emptyList(),
+    /** The same runs as [upNext], as what they will run (to estimate their time from earlier runs of the same model at the same reasoning). */ private val upNextRuns: List<NextRun> = emptyList(),
     /** Which run of a sequence this is (`run 3 of 24 · model › suite`), or null for a run on its own. */ val sequence: String? = null,
     /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
     /** In a sequence: every run of it (label and number of cases) and how the finished ones went, for the chart of the whole. */ val stepPlan: List<StepTally> = emptyList(), val finished: List<StepTally> = emptyList(),
@@ -90,9 +94,10 @@ class EvalSession(
     /** The time the runs after this one in a sequence took last time (`model › suite` from the store); the second is how many of them have no earlier run. */
     val upNextEstimate: Pair<Long, Int> by lazy {
         var total = 0L; var unknown = 0
-        upNext.forEach { label ->
-            val model = label.substringBefore(" › ").trim(); val suite = label.substringAfter(" › ").trim()
-            val ms = likeThis(suite, model).lastOrNull()?.millis ?: 0L
+        upNextRuns.forEach { n ->
+            val cfg = app.config.copy(model = n.model ?: app.config.model, thinking = n.thinking ?: app.config.thinking)
+            val (model, setup) = if (n.needsModel) cfg.model to EvalSetup.describe(cfg) else EvalStats.SEARCH_ONLY to ""
+            val ms = EvalStats.sameVariant(EvalCatalog.store(vaultRoot)?.runs(n.suite).orEmpty(), n.suite, model, setup).lastOrNull()?.millis ?: 0L
             if (ms > 0) total += ms else unknown++
         }
         total to unknown
