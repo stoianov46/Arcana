@@ -243,7 +243,7 @@ internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = fals
         info.cases.take(3).forEach { c -> Label("  • ${com.arcana.brain.core.eval.EvalExplain.title(c, LocalContentWidth.current - 10 - c.id.length)}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
         if (info.cases.size > 3) Label(if (onRunPage) "  … c shows every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
-        if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r prepares a run on the chat model (it starts only when you press Enter)", Palette.Dim); return@Panel }
+        if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r sets up a run on the Evals screen (the models and reasoning; it starts only when you press Enter)", Palette.Dim); return@Panel }
         Fact("Last run", "${last.tally()} of ${last.results.size}${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${last.model} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
         info.before?.let { b -> Fact("Since before", "${b.passed} → ${last.passed} passed of ${b.results.size} → ${last.results.size}; mean ${"%.2f".format(java.util.Locale.ROOT, b.score)} → ${"%.2f".format(java.util.Locale.ROOT, last.score)}", Palette.Dim) }
         val failing = last.results.filter { !it.passed }
@@ -322,7 +322,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
             if (session.needsModel) {
                 Fact("Chat model", "${session.runLabel}: every run is 2 to 8 requests to it, and a small model takes seconds for each" + if (session.modelChosen) "  (chosen for this run)" else "")
-                Fact("Setup", session.setup + "  " + (if (session.setupChosen) "(reasoning: the model's own choice unless you pick another; m changes the model and reasoning)" else "(as set for the chat in Settings → Ollama; m changes the model and reasoning for this run)"), Palette.Muted)
+                Fact("Setup", session.setup, Palette.Muted)
                 if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judgeLabel + "  (" + session.judgeNote.first + ")", if (session.judgeNote.second) Palette.Orange else Palette.Text)
             } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
             if (session.upNext.isNotEmpty()) Fact("Then", session.upNext.take(3).joinToString(", ") + (if (session.upNext.size > 3) " … and ${session.upNext.size - 3} more" else "") + if (session.sequenceAuto) ": each starts by itself once the one before is saved (c cancels the whole sequence)" else ": each starts only when you press Enter", Palette.Muted)

@@ -42,7 +42,7 @@ internal fun evalRunPageHelp(): List<KeySection> = listOf(
     about("What this is", "Every suite (the ones that ship with Arcana and", "yours) with how it went last time:", "● all passed ◐ some failed ○ not run yet."),
     KeySection("Keys", listOf(
         "↑ ↓" to "choose a suite",
-        "Enter" to "get it ready to run (nothing starts yet)",
+        "Enter" to "set up the run: models, reasoning, options (nothing starts yet)",
         "Enter on ▶" to "all suites: the whole set, one after another",
         "c" to "its cases, with the exact prompts",
         "u" to "continue the first unfinished run (Not saved yet)",
@@ -81,16 +81,15 @@ internal fun evalCasesHelp(): List<KeySection> = listOf(
 /** The Ready screen of a run. */
 internal fun evalReadyHelp(): List<KeySection> = listOf(
     about("What this is", "A run that is ready and has NOT started.", "It says the suite, how many cases and runs,", "the chat model, the judge, the embedding model."),
-    KeySection("Keys", listOf("Enter" to "start the run", "m" to "choose the model(s) and reasoning for this run", "Esc" to "back; nothing runs")),
+    KeySection("Keys", listOf("Enter" to "start the run", "Esc" to "back; nothing runs")),
     about("Good to know", "Your notes are never touched: every case runs in", "its own temporary vault.", "Orange judge line: the tested model would grade", "itself. Set an Eval judge in Settings → Evals."),
 )
 
 /** The run setup popup. */
 internal fun evalSetupHelp(): List<KeySection> = listOf(
-    about("What this is", "The models and the reasoning for this run only.", "The chat model and the Chat settings do not change."),
-    KeySection("Keys", listOf("↑ ↓" to "move", "Space" to "tick a model (each ticked one is run in turn)", "a" to "next runs: by themselves, or ask me each time", "t  T" to "reasoning next / back: Chat's, default, off, on, low, medium, high", "l" to "tick that level: each model runs at every ticked one", "Enter" to "use this; the run is ready, not started", "Esc" to "cancel")),
-    about("A sequence", "Several ticked models or levels (or all suites) run one after", "another. Starts by itself: each run is saved and the", "next starts 2 s later. Ask me: Enter saves it and", "readies the next. c cancels the whole sequence."),
-    about("Why reasoning", "It changes what a model does, so the run keeps it", "and Compare shows it."),
+    about("What this is", "The setup of a new run: the models, the reasoning", "levels and the options. The chat model and the", "Chat settings do not change. Right: what will run."),
+    KeySection("Keys", listOf("↑ ↓" to "move over every row", "Space" to "tick a model or a level; change an option", "← →" to "change an option", "Enter" to "start it", "Esc" to "back, nothing runs")),
+    about("Several", "Each ticked model runs at each ticked level, through", "every suite, one run after another (a suite that only", "searches runs once). Compare shows each model and", "level as its own entry."),
 )
 
 /** A run that is going or paused. */

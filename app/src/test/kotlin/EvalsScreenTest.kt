@@ -170,3 +170,23 @@ class EvalsScreenTest {
         assertTrue(evalResultsHelp().size >= 2)
     }
 }
+
+class EvalRunFormTest {
+    @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
+        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), null, null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true))
+        // rows: a, b, the levels row, then the three options
+        assertEquals(6, f.rows.size)
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
+        assertEquals(listOf("a", "b"), f.chosenModels())
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right); f.handle(com.idea.ink.input.Key.Text(' '))
+        assertEquals(listOf("default", "off"), f.chosenLevels())
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
+        assertEquals(1, f.repeat)
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Left)
+        assertEquals(4, f.parallel, "Left from one at a time goes round to the most")
+        // the choice is kept for the next setup
+        assertEquals(listOf("a", "b"), f.choice().models)
+        // a suite that only searches has no model or reasoning rows
+        assertEquals(3, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), null, null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+    }
+}

@@ -480,7 +480,7 @@ fun ChatScreen(app: AppContext) {
         val suite = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(parts[0], vaultRoot) }.getOrElse { return toast(it.message ?: "Cannot read the suite.", error = true) }
         app.evalRequest = com.arcana.brain.app.EvalRequest(parts[0].removeSuffix(".json"), level)
         navigator.navigate(com.arcana.brain.app.navigation.Screen.Evals)
-        toast("${suite.name} is ready on the Evals screen. Press Enter there to start it; you can pause, skip a case or cancel.")
+        toast("${suite.name} is open on the Evals screen: choose the models and reasoning there, then Enter starts it; you can pause, skip a case or cancel.")
     }
 
     fun skillsCommand(args: String) = when (args.trim().lowercase()) {

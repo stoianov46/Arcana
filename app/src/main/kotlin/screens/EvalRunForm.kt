@@ -1,0 +1,222 @@
+package com.arcana.brain.app.screens
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.arcana.brain.app.design.*
+import com.idea.ink.input.Key
+import com.idea.ink.theme.*
+import com.idea.ink.ui.*
+import com.jakewharton.mosaic.layout.fillMaxWidth
+import com.jakewharton.mosaic.modifier.Modifier
+import com.jakewharton.mosaic.ui.Box
+import com.jakewharton.mosaic.ui.Color
+import com.jakewharton.mosaic.ui.Row
+import com.jakewharton.mosaic.ui.TextStyle
+
+/**
+ * The run setup (proposal 0010): one screen between picking a suite and the run, with one cursor. `↑↓` move over every row, `Space` ticks a model or a
+ * reasoning level, `←→` change an option, Enter starts. Beside it, what will run (models × levels × suites, the runs in order, the cases, the time
+ * it took before) and a line about the row under the cursor, so nothing has to be learnt first.
+ */
+
+/** The reasoning levels a run can be made at, in the order shown. `default` sends nothing: the model decides. */
+internal val RUN_LEVELS = listOf("default", "off", "on", "low", "medium", "high")
+
+private val LEVEL_NOTES = mapOf(
+    "default" to "nothing is sent: the model decides whether to think (its own default)",
+    "off" to "no thinking: the fastest, and what most chats with tools use",
+    "on" to "thinking on, for a model that has no levels",
+    "low" to "a short think, for a model with levels; one without them decides itself",
+    "medium" to "a middle think, for a model with levels; one without them decides itself",
+    "high" to "a long think, for a model with levels; one without them decides itself",
+)
+
+/** What the user chose last time, so the next setup opens the same way. */
+internal class RunChoice(val models: List<String>, val levels: List<String>, val repeat: Int, val parallel: Int, val auto: Boolean)
+
+/** One row of the setup: a model, a reasoning level or an option; the cursor goes over all of them in this order. */
+internal sealed interface FormRow {
+    data class Model(val name: String) : FormRow
+    /** The reasoning levels: one row of chips, `←→` move along it and `Space` ticks the one under the cursor. */
+    data object Levels : FormRow
+    enum class Option : FormRow { Repeat, Parallel, Auto }
+}
+
+/** The setup of one run (or sequence): [suites] (or one [caseId], or one [level] of cases), [what] to call it, the installed [models]. */
+internal class RunForm(
+    val suites: List<String>, val caseId: String?, val level: String?, val what: String, val models: List<String>,
+    /** False when every suite only searches: no chat model is asked, so there is no model or reasoning to choose. */
+    val usesModel: Boolean, choice: RunChoice,
+) {
+    val ticked = mutableStateListOf<String>().apply { addAll(choice.models.filter { it in models }) }
+    val levels = mutableStateListOf<String>().apply { addAll(choice.levels.filter { it in RUN_LEVELS }.ifEmpty { listOf("default") }) }
+    /** Runs per case: 0 = as set in Settings → Evals, else at least that many. */
+    var repeat by mutableIntStateOf(choice.repeat)
+    /** Cases asked at the same time: 1 = one after another. */
+    var parallel by mutableIntStateOf(choice.parallel)
+    /** The next run of a sequence starts by itself once the one before is saved; false: it waits for Enter. */
+    var auto by mutableStateOf(choice.auto)
+    var focus by mutableIntStateOf(0)
+    /** The level under the cursor on the reasoning row. */
+    var levelAt by mutableIntStateOf(0)
+
+    val rows: List<FormRow> = (if (usesModel) models.map { FormRow.Model(it) } + FormRow.Levels else emptyList()) + FormRow.Option.entries
+    val row: FormRow get() = rows[focus.coerceIn(0, rows.size - 1)]
+    /** The chosen models and levels in the order shown (the order they run in). */
+    fun chosenModels(): List<String> = models.filter { it in ticked }
+    fun chosenLevels(): List<String> = RUN_LEVELS.filter { it in levels }
+    fun choice() = RunChoice(chosenModels(), chosenLevels(), repeat, parallel, auto)
+
+    /** The keys of the setup; Enter and Esc are the screen's. */
+    fun handle(key: Key): Boolean {
+        val r = row
+        return when {
+            key == Key.Up -> { focus = (focus - 1).coerceAtLeast(0); true }
+            key == Key.Down -> { focus = (focus + 1).coerceAtMost(rows.size - 1); true }
+            key == Key.Home -> { focus = 0; true }
+            key == Key.End -> { focus = rows.size - 1; true }
+            key.char == ' ' && r is FormRow.Model -> { if (!ticked.remove(r.name)) ticked += r.name; true }
+            key.char == ' ' && r is FormRow.Levels -> { val l = RUN_LEVELS[levelAt]; if (!levels.remove(l)) levels += l; true }
+            key == Key.Right && r is FormRow.Levels -> { levelAt = (levelAt + 1).coerceAtMost(RUN_LEVELS.size - 1); true }
+            key == Key.Left && r is FormRow.Levels -> { levelAt = (levelAt - 1).coerceAtLeast(0); true }
+            (key.char == ' ' || key == Key.Right) && r is FormRow.Option -> { change(r, +1); true }
+            key == Key.Left && r is FormRow.Option -> { change(r, -1); true }
+            else -> false
+        }
+    }
+
+    private fun change(o: FormRow.Option, by: Int) = when (o) {
+        FormRow.Option.Repeat -> repeat = (repeat + by).mod(4)
+        FormRow.Option.Parallel -> parallel = (parallel - 1 + by).mod(4) + 1
+        FormRow.Option.Auto -> auto = !auto
+    }
+}
+
+/** What the setup would run, worked out by the screen: the runs in order, how many case runs, the time known from earlier runs, and things to know. */
+internal class FormPlan(
+    val runs: List<String>, val caseRuns: Int, val knownMillis: Long, val unknownRuns: Int, val judge: String?, val warnings: List<String>,
+)
+
+@Composable
+internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, configRepeats: Int, width: Int) {
+    Stack {
+        ScreenHeader("Evals › New run · ${form.what}", "Choose who runs it and how. Nothing starts until you press Enter; the chat's own model and settings do not change.")
+        VGap()
+        val wide = width >= 110
+        if (wide) {
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (width * 55 / 100 - 1)) { FormColumn(form, chatModel, configRepeats, reserved = 20) } }
+                HGap()
+                Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (width * 45 / 100 - 1)) { PlanColumn(form, plan) } }
+            }
+        } else {
+            // a narrow window: what will run (in short) and the Enter button first, so they are never pushed off the bottom
+            PlanColumn(form, plan, compact = true); FormColumn(form, chatModel, configRepeats, reserved = 27)
+        }
+    }
+}
+
+@Composable
+private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, reserved: Int) = Stack {
+    val focused = form.row
+    @Composable fun line(row: FormRow, mark: String, markColor: Color, text: String, meta: String = "", on: Boolean = false) {
+        val here = row == focused
+        Row {
+            Label(if (here) "▌" else " ", color = Palette.Accent)
+            Label(" $mark ", color = markColor, textStyle = if (here) TextStyle.Bold else TextStyle.Unspecified)
+            Label(text, color = if (here) Palette.Text else if (on) Palette.Green else Palette.Muted, textStyle = if (here || on) TextStyle.Bold else TextStyle.Unspecified)
+            if (meta.isNotEmpty()) Label("   $meta", color = Palette.Dim)
+        }
+    }
+    if (form.usesModel) {
+        Panel("Models · Space ticks · each ticked one runs in turn  (${form.ticked.size} ticked)") {
+            // many models: a window that follows the cursor, so the levels and options below stay on screen
+            // a "… 1 more" line would take the row the model itself needs: then it is shown instead
+            val room = (LocalContentHeight.current - reserved).coerceIn(3, form.models.size.coerceAtLeast(3)).let { if (form.models.size - it <= 1) form.models.size else it }
+            val at = (focused as? FormRow.Model)?.let { form.models.indexOf(it.name) } ?: 0
+            val from = if (form.models.size <= room) 0 else (at - room / 2).coerceIn(0, form.models.size - room)
+            if (from > 0) Label("     … $from more above", color = Palette.Dim)
+            form.models.drop(from).take(if (form.models.size <= room) form.models.size else room).forEach { m ->
+                val on = m in form.ticked
+                line(FormRow.Model(m), if (on) "☑" else "☐", if (on) Palette.Green else Palette.Dim, m, if (m == chatModel) "the chat's model" else "", on)
+            }
+            (form.models.size - from - room).takeIf { it > 0 && form.models.size > room }?.let { Label("     … $it more below", color = Palette.Dim) }
+        }
+        Panel("Reasoning · ←→ move, Space ticks · each model runs at every ticked level") {
+            val here = focused == FormRow.Levels
+            Row {
+                Label(if (here) "▌" else " ", color = Palette.Accent)
+                Label(" ")
+                RUN_LEVELS.forEachIndexed { i, l ->
+                    val on = l in form.levels
+                    val cursor = here && i == form.levelAt
+                    // a ticked level is a filled chip; the one under the cursor is lit (underlined by colour) whether ticked or not
+                    Label(" ${if (on) "☑" else "☐"} $l ", color = if (on) Palette.Ink else if (cursor) Palette.Accent else Palette.Muted,
+                        background = if (on) (if (cursor) Palette.Accent else Palette.Green) else if (cursor) Palette.SurfaceHigh else Palette.Surface, textStyle = if (on || cursor) TextStyle.Bold else TextStyle.Unspecified)
+                    Label(" ")
+                }
+            }
+        }
+    }
+    Panel("Options · ←→ change") {
+        fun value(o: FormRow.Option) = when (o) {
+            FormRow.Option.Repeat -> if (form.repeat == 0) "as in Settings (${configRepeats.coerceAtLeast(1)})" else "at least ${form.repeat}"
+            FormRow.Option.Parallel -> if (form.parallel == 1) "one at a time" else "${form.parallel} at once"
+            FormRow.Option.Auto -> if (form.auto) "start by themselves" else "wait for Enter"
+        }
+        val names = mapOf(FormRow.Option.Repeat to "Runs per case", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
+        FormRow.Option.entries.forEach { o -> line(o, "", Palette.Dim, names.getValue(o).padEnd(15) + "‹ " + value(o) + " ›") }
+    }
+    // a line about the row under the cursor, instead of paragraphs about every row (left out when the window has no room for it)
+    val height = LocalContentHeight.current
+    val modelRows = if (!form.usesModel) 0 else if (form.models.size <= (height - reserved).coerceAtLeast(3)) form.models.size else (height - reserved).coerceAtLeast(3) + 2
+    if (height - reserved - modelRows >= 0) Panel("About this", accent = Palette.Muted) {
+        val text = when (val r = focused) {
+            is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
+            FormRow.Levels -> RUN_LEVELS[form.levelAt].let { l -> "$l: ${LEVEL_NOTES[l]}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
+            FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."
+            FormRow.Option.Parallel -> "Cases asked at the same time: faster only when Ollama allows it (OLLAMA_NUM_PARALLEL). The times per case are then not comparable, and a case cannot be skipped."
+            FormRow.Option.Auto -> "When more than one run follows: each is saved and the next starts after 2 seconds, or each waits for you to press Enter. You see every run and can cancel the rest."
+        }
+        Label(text, color = Palette.Muted, wrap = true)
+    }
+}
+
+@Composable
+private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false) = Stack {
+    Panel("What will run") {
+        val m = form.ticked.size; val l = form.levels.size
+        if (form.usesModel) Label("$m model${if (m == 1) "" else "s"} × $l reasoning level${if (l == 1) "" else "s"} × ${form.suites.size} suite${if (form.suites.size == 1) "" else "s"}", color = Palette.Text)
+        else Label("Search only: no chat model is asked.", color = Palette.Text)
+        Label("= ${plan.runs.size} run${if (plan.runs.size == 1) "" else "s"} · ${plan.caseRuns} case runs", color = Palette.Accent, textStyle = TextStyle.Bold)
+        val time = when {
+            plan.runs.isEmpty() -> ""
+            plan.knownMillis == 0L -> "Time: not known yet (no earlier run of these)."
+            plan.unknownRuns > 0 -> "Time: about ${formClock(plan.knownMillis)} for the runs made before, + ${plan.unknownRuns} never run."
+            else -> "Time: about ${formClock(plan.knownMillis)}, from the last runs of the same model and level."
+        }
+        if (time.isNotEmpty()) Label(time, color = Palette.Muted, wrap = true)
+        plan.judge?.let { Label("Judge of the answers: $it", color = Palette.Muted, wrap = true) }
+        if (form.caseId != null || form.level != null) Label("A part of a suite: it is shown, not saved as a run.", color = Palette.Muted)
+        if (!compact) Label(" ")
+        val shown = plan.runs.take(if (compact) 1 else 12)
+        shown.forEachIndexed { i, r -> Label("${(i + 1).toString().padStart(3)}. $r", color = if (i == 0) Palette.Cta else Palette.Muted) }
+        if (plan.runs.size > shown.size) Label("     … and ${plan.runs.size - shown.size} more" + if (compact) " (a wider window lists them)" else "", color = Palette.Dim)
+        if (plan.runs.isEmpty()) Label(if (form.ticked.isEmpty()) "Tick at least one model." else "Tick at least one reasoning level.", color = Palette.Orange)
+        if (!compact) plan.warnings.forEach { Label("⚠ $it", color = Palette.Orange, wrap = true) }
+    }
+    Row {
+        val ready = plan.runs.isNotEmpty()
+        Label(" ⏎ Enter ", color = Palette.Ink, background = if (ready) Palette.Cta else Palette.SurfaceHigh, textStyle = TextStyle.Bold)
+        Label(if (ready) " start ${if (plan.runs.size == 1) "the run" else "all ${plan.runs.size} runs"}" else " nothing to start yet", color = if (ready) Palette.Cta else Palette.Dim, textStyle = TextStyle.Bold)
+        Label("     ")
+        Label(" Esc ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" back, nothing runs", color = Palette.Dim)
+    }
+}
+
+private fun formClock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }

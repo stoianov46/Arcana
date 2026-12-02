@@ -409,7 +409,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r prepares a run (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),
@@ -765,6 +765,7 @@ private fun contextNote(app: AppContext): String {
 
 @Composable
 fun SettingsScreen(app: AppContext) {
+    val evalNavigator = com.arcana.brain.app.navigation.LocalNavigator.current
     ownSampling = app.modelParameters
     val scope = rememberCoroutineScope()
     val picker = remember { PickerState() }
@@ -783,13 +784,11 @@ fun SettingsScreen(app: AppContext) {
     val inGroup = settings.filter { it.group == group && it.visible(app.config) }
     val selected = inGroup.getOrNull(index.coerceIn(0, (inGroup.size - 1).coerceAtLeast(0)))
 
-    /** Makes a run ready on its page: the whole suite, or one case ([caseId]); nothing starts until the user presses Enter there. */
+    /** Runs are started in one place, the Evals screen: this opens its setup for the whole suite or one case ([caseId]); nothing starts until the user presses Enter there. */
+    @Suppress("UNUSED_PARAMETER")
     fun openEvalRun(suiteName: String, caseId: String?, level: String?, back: Editing) {
-        val root = vaultRoot(app.config)
-        val suite = runCatching { com.arcana.brain.core.eval.EvalCatalog.load(suiteName, root) }.getOrElse { notice = Notice(it.message ?: "Cannot read the suite.", isError = true); return }
-        val chosen = if (caseId == null) suite else suite.copy(cases = suite.cases.filter { it.id == caseId })
-        if (chosen.cases.none { level == null || it.level == level }) { notice = Notice("${suiteName} has no case to run${level?.let { " at the $it level" } ?: ""}.", isError = true); return }
-        editing = Editing.EvalRun(com.arcana.brain.app.EvalSession(app, chosen, level, root, save = caseId == null && level == null), back)
+        app.evalRequest = com.arcana.brain.app.EvalRequest(suiteName, level, caseId)
+        evalNavigator.navigate(com.arcana.brain.app.navigation.Screen.Evals)
     }
 
     /** Opens `mcp.json` in the editor inside Arcana, with the file as it is on disk. */
@@ -995,7 +994,6 @@ fun SettingsScreen(app: AppContext) {
     val evalAsked = app.evalRequest
     LaunchedEffect(evalAsked) {
         if (evalAsked != null && evalAsked.suite.isEmpty()) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); evalTick++; editing = Editing.EvalList }
-        else if (evalAsked != null) { app.evalRequest = null; group = Group.Evals; index = 0; picker.reset(); openEvalRun(evalAsked.suite, evalAsked.caseId, evalAsked.level, Editing.EvalList) }
     }
     // a page another screen asked for (/mcp edit): opened here
     val settingsAsked = app.settingsRequest
@@ -1378,7 +1376,7 @@ fun SettingsScreen(app: AppContext) {
             }
             Editing.EvalList -> {
                 val infos = remember(evalTick, app.config.vaultPath) { com.arcana.brain.core.eval.EvalCatalog.overview(vaultRoot(app.config)) }
-                ScreenHeader("Settings › Eval suites and runs", "Fixed questions scored by code; ● every case passed, ◐ some failed, ○ not run yet. Enter shows a suite's cases; r prepares a run on ${app.config.model} (nothing starts until you say so).")
+                ScreenHeader("Settings › Eval suites and runs", "Fixed questions scored by code; ● every case passed, ◐ some failed, ○ not run yet. Enter shows a suite's cases; r sets up a run on the Evals screen (nothing starts until you say so).")
                 VGap()
                 Panel("Suites") {
                     Picker(
