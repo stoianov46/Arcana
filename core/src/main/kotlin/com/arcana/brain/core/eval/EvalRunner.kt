@@ -56,6 +56,8 @@ interface EvalListener {
     fun toolCall(call: RecordedCall) {}
     fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) {}
     fun caseFinished(result: CaseResult) {}
+    /** [case] was asked and its answer waits for the judge, who grades every answer at the end of the run. */
+    fun awaitingJudge(case: EvalCase) {}
     /** The answers of the run are being graded by the judge, after every case was asked: [n] of [total], the answer of [case]. */
     fun judging(case: EvalCase, n: Int, total: Int) {}
     /** The run ended early by itself, for [reason] (the cases that ran are kept). */
@@ -135,7 +137,7 @@ object EvalRunner {
                     EvalLevel.RETRIEVAL -> retrieval(case, embedding, vaultRoot, shared)
                     EvalLevel.TOOLS, EvalLevel.ANSWER -> if (model == null) CaseResult(case.id, case.level, false, 0.0, "no model: a ${case.level} case needs one (--model)") else {
                         val (result, later) = toolsCase(case, model, judge, watch, minRepeat, shared, deferJudge, traceDir, shared.prompt)
-                        if (later != null) { waiting += Waiting(later, done.size, System.currentTimeMillis() - started); done += result; continue }
+                        if (later != null) { waiting += Waiting(later, done.size, System.currentTimeMillis() - started); done += result; watch?.listener?.awaitingJudge(case); continue }
                         result
                     }
                     else -> CaseResult(case.id, case.level, false, 0.0, "unknown level ${case.level}")

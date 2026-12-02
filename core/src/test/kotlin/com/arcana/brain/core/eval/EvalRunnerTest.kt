@@ -690,9 +690,13 @@ class EvalJudgeAndStatsTest {
         var graded = 0
         val judge = EvalModel { _, _ -> order += "judge"; if (graded++ >= 1) EvalReply("nonsense") else EvalReply("""[{"item":1,"pass":true,"quote":"yes indeed"}]""") }
         val seen = ArrayList<String>()
-        val results = EvalRunner.run(suite, model, judge = judge, watch = EvalWatch(object : EvalListener { override fun judging(case: EvalCase, n: Int, total: Int) { seen += "${case.id} $n/$total" } }))
+        val results = EvalRunner.run(suite, model, judge = judge, watch = EvalWatch(object : EvalListener {
+            override fun judging(case: EvalCase, n: Int, total: Int) { seen += "${case.id} $n/$total" }
+            override fun awaitingJudge(case: EvalCase) { seen += "${case.id} asked" }
+        }))
         assertEquals(listOf("model q1", "model q2", "model q3", "judge"), order.take(4))
-        assertEquals(listOf("a1 1/2", "a2 2/2"), seen)
+        // a screen learns which cases were asked and wait for the judge, so it does not draw them as never reached
+        assertEquals(listOf("a1 asked", "a2 asked", "a1 1/2", "a2 2/2"), seen)
         assertEquals(listOf("a1", "t", "a2"), results.map { it.id })
         assertTrue(results[0].passed && results[1].passed, results.toString())
         // the second answer's judge failed both times it was asked: not counted, not a failure of the model

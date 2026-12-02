@@ -119,6 +119,8 @@ class EvalSession(
     val log = mutableStateListOf<String>()
     /** With cases asked at once: the ones under way now. */
     val inFlight = mutableStateListOf<String>()
+    /** The cases already asked whose answers wait for the judge at the end of the run (no result yet, but not waiting to be asked). */
+    val awaitingJudge = mutableStateListOf<String>()
     val results = mutableStateListOf<CaseResult>()
     private val control = EvalControl()
     /** The reasoning chosen for this run, kept in the journal so a continued run asks the same way. */
@@ -133,6 +135,8 @@ class EvalSession(
     var stoppedEarly by mutableStateOf<String?>(null); private set
     /** While the judge grades the answers at the end of the run: `3 of 16`; null otherwise. */
     var judgingNow by mutableStateOf<String?>(null); private set
+    /** Done, and the sequence saves it and starts the next run by itself in a moment: nothing for the user to do. */
+    val autoNext: Boolean get() = phase == Phase.Done && save && sequenceAuto && upNext.isNotEmpty() && stoppedEarly == null
 
     val running: Boolean get() = phase == Phase.Running || phase == Phase.Paused
 
@@ -149,7 +153,8 @@ class EvalSession(
         override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "run $run: " else ""}${brief(detail, 120)}") }
         override fun judging(case: EvalCase, n: Int, total: Int) { judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
-        override fun caseFinished(result: CaseResult) { inFlight.remove(result.id); results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
+        override fun awaitingJudge(case: EvalCase) { awaitingJudge.add(case.id) }
+        override fun caseFinished(result: CaseResult) { inFlight.remove(result.id); awaitingJudge.remove(result.id); results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
     }
 
     /** Starts the run on its own thread (the screen stays responsive and shows what it does). Only from the Ready phase, and only because the user pressed the key. */

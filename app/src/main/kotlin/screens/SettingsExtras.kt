@@ -56,8 +56,9 @@ private fun Fact(key: String, value: String, color: Color = Palette.Text) {
 private fun CaseLine(session: EvalSession, i: Int, indent: String) {
     val c = session.cases[i]
     val r = session.results.firstOrNull { it.id == c.id }
-    val (mark, color) = when { r == null && session.running && (if (session.parallel > 1) c.id in session.inFlight else i == session.caseIndex) -> "▶" to Palette.Cta; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
-    val tail = if (r == null) "" else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
+    val now = if (session.judgingNow != null) c.id == session.current?.id else if (session.parallel > 1) c.id in session.inFlight else i == session.caseIndex
+    val (mark, color) = when { r == null && session.running && now -> "▶" to Palette.Cta; r == null && c.id in session.awaitingJudge -> "◐" to Palette.Muted; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
+    val tail = if (r == null) (if (c.id in session.awaitingJudge && !(session.running && now)) "  asked · the judge grades it at the end" else "") else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
     Label("$indent$mark ${c.id}$tail".take(LocalContentWidth.current - 6) + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else ""), color = color)
 }
 
@@ -278,14 +279,17 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(now.longValue - session.startedAt)}"
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
-        EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
+        EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.autoNext) " · saving, the next run starts in a moment" else if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
         EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: not saved" + session.results.count { !it.error }.let { n -> if (n > 0 && session.journalFile != null) "; the $n finished cases are kept: Evals → Run continues it (u) or saves it as it is (U)" else "" }
         EvalSession.Phase.Failed -> "The run failed: ${session.error}"
     })
     }
     header()
     VGap()
-    if (phase == EvalSession.Phase.Done && session.save) Panel("NOT SAVED YET") {
+    if (session.autoNext) Panel("Next: ${session.upNext.first()}") {
+        Label("This run is saved by itself and the next one starts in about 2 seconds.", color = Palette.Dim, wrap = true)
+    }
+    else if (phase == EvalSession.Phase.Done && session.save) Panel("NOT SAVED YET") {
         Row {
             Label(" Enter ", color = Palette.Ink, background = Palette.Cta, textStyle = TextStyle.Bold); Label(" save this run in the vault    ", color = Palette.Text)
             Label(" d ", color = Palette.Ink, background = Palette.Orange, textStyle = TextStyle.Bold); Label(" throw it away (asks first)", color = Palette.Text)
@@ -369,7 +373,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     val showCases = session.running || phase == EvalSession.Phase.Done
     val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
     @Composable fun casesPart(caseRows: Int, h: Int? = null) {
-    Panel("Cases · ✓ passed ✕ failed ▶ asking now ○ waiting", if (h != null) Modifier.height(h) else Modifier) {
+    Panel("Cases · ✓ passed ✕ failed ▶ asking now ◐ awaits the judge ○ waiting", if (h != null) Modifier.height(h) else Modifier) {
         val first = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
         (first until first + caseRows.coerceAtMost(session.cases.size)).forEach { i -> CaseLine(session, i, "  ") }
         if (session.cases.size > caseRows) Label("  … ${session.cases.size - caseRows} more cases (the window follows the one asked now)", color = Palette.Dim)
@@ -389,7 +393,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     val rows = (avail - caseRows - (if (showCases) 3 else 0) - 3).coerceIn(4, 60)
     @Composable fun treePart(budget: Int, h: Int? = null) {
-        Panel("Runs ▸ cases · ▾ open · ✓ passed ✕ failed ▶ asking now ○ waiting", if (h != null) Modifier.height(h) else Modifier) { RunTree(session, budget.coerceAtLeast(6)) }
+        Panel("Runs ▸ cases · ▾ open · ✓ passed ✕ failed ▶ asking now ◐ awaits the judge ○ waiting", if (h != null) Modifier.height(h) else Modifier) { RunTree(session, budget.coerceAtLeast(6)) }
     }
     val wide = showCases && LocalContentWidth.current >= 140
     if (wide) {
@@ -421,7 +425,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 run.results.filter { !it.passed && !it.skipped }.take((LocalContentHeight.current - 20).coerceIn(5, 30)).forEach { f -> Label("  ✕ ${f.id}: ${f.detail}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
             }
             VGap()
-            Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d discards it" + (if (crumb == "Evals") " (asks first). Esc only leaves: the result keeps waiting." else ", and so does Esc.") else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)
+            if (!session.autoNext) Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d discards it" + (if (crumb == "Evals") " (asks first). Esc only leaves: the result keeps waiting." else ", and so does Esc.") else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)
         }
     }
 }
