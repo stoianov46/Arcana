@@ -117,7 +117,7 @@ internal fun modelsSegment(workerLabel: String, asking: String?, config: AppConf
 /** The model-state indicator of the Chat status bar: the reason for a wait (orange), or `● loaded 7.7 GB 100% GPU` when the chat model is loaded, or `○ not loaded` (it loads with the next message); with more than one model in memory, `· 2 models 17.3 GB` is what they take together; null until Ollama has been asked. */
 internal fun modelStateSegment(app: AppContext, plain: Boolean): StatusSegment? {
     val loaded = app.loaded
-    val mine = loaded?.firstOrNull { com.arcana.brain.core.ModelStatus.sameModel(it.name, app.config.model) }
+    val mine = loaded?.firstOrNull { com.arcana.brain.core.ModelStatus.sameModel(it.name, app.workingModel) }
     // the memory figure lives in the ram meter; this says only where the model sits
     val detail = if (mine == null || mine.sizeBytes <= 0) "" else " ${100 - mine.cpuPercent}% GPU"
     val all = "" // what all the loaded models take together is the memory meter (see memoryMeter)

@@ -137,4 +137,12 @@ class ModelMemoryTest {
         assertEquals(LoadedModel("a:latest", 38654705664, 25000000000, 131072), OllamaProtocol.parseLoaded(body).single())
         assertEquals(35, OllamaProtocol.parseLoaded(body).single().cpuPercent)
     }
+
+    @Test
+    fun theGpuLoadIsReadFromIoreg() {
+        val text = """+-o AGXAcceleratorG15X  <class AGXAcceleratorG15X>
+    "PerformanceStatistics" = {"In use system memory (driver)"=0,"Tiler Utilization %"=3,"Renderer Utilization %"=40,"Device Utilization %"=92,"In use system memory"=17581064192}"""
+        assertEquals(SystemGpu.Reading(92, 17581064192), SystemGpu.parse(text))
+        assertNull(SystemGpu.parse("no accelerator here"))
+    }
 }

@@ -127,6 +127,12 @@ class AppContext(
     /** Memory in use on the whole machine in bytes (null = not read yet): the second tone of the ram meter. Read with [cpuPercent]. */
     var usedMemory by mutableStateOf<Long?>(null)
 
+    /** How busy the graphics processor is and the memory it holds (macOS, see SystemGpu), null until read or on other systems: the `gpu` figure of the bottom bar. */
+    var gpu by mutableStateOf<com.arcana.brain.core.SystemGpu.Reading?>(null)
+
+    /** The model doing the work now: the one an eval run is testing while it runs, otherwise the chat model. What the bottom bar's loaded state is about. */
+    val workingModel: String get() = evalRun.session?.takeIf { it.phase == EvalSession.Phase.Running && it.needsModel }?.model ?: config.model
+
     /** How busy the whole processor is (like htop), null until read: the `cpu` figure of the Chat status bar. Read every two seconds while the Chat is shown. */
     var cpuPercent by mutableStateOf<Int?>(null)
 

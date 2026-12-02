@@ -356,10 +356,13 @@ private fun footerSegments(app: AppContext, navigator: Navigator): List<StatusSe
     val asking = app.chat.consulting != null && oracul != null
     return buildList {
         // the model that works now comes first: the worker, or the Oracul (orange) while it is being asked
-        if (asking) { add(oracul!!); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
+        // while an eval runs, the model it tests is the one working (first, in the call-to-action colour); the chat model is shown dimmed after it
+        val evalModel = app.evalRun.session?.takeIf { it.phase == com.arcana.brain.app.EvalSession.Phase.Running && it.needsModel }
+        if (evalModel != null) { add(statusSegment("", "${if (plain) "eval" else "▶ eval"} ${evalModel.runLabel}", Palette.Cta, bold = true)); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
+        else if (asking) { add(oracul!!); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
         else { add(model); oracul?.let { add(it) } }
-        // what the chat model can take in, as Ollama reports it: pictures, sound, and a mixture of experts (only the experts it needs run per token)
-        if (app.config.showModelTraits && app.connection is Connection.Online) modelTraits(app, plain)?.let { add(it) }
+        // what the chat model can take in, as Ollama reports it: pictures, sound, and a mixture of experts (only the experts it needs run per token); left out while an eval runs another model
+        if (app.config.showModelTraits && app.connection is Connection.Online && evalModel == null) modelTraits(app, plain)?.let { add(it) }
         // tokens used since Arcana started: grows after every reply; the Usage screen has the full picture
         if (app.sessionTokens > 0) add(statusSegment("", "⚡ ${UsageStats.compact(app.sessionTokens)} tok", Palette.Blue))
         // the machine: where the model sits and what all loaded models take, the processor, the memory file
@@ -367,6 +370,8 @@ private fun footerSegments(app: AppContext, navigator: Navigator): List<StatusSe
         com.arcana.brain.app.screens.embedSegment(app, plain)?.let { add(it) }
         com.arcana.brain.app.screens.memoryMeter(app, plain)?.let { add(it) }
         app.cpuPercent?.let { add(statusSegment("cpu", "$it%", if (it >= 85) Palette.Red else if (it >= 60) Palette.Orange else Palette.Green)) }
+        // the graphics processor: where Ollama runs a model on a Mac, so this is the real load of a reply or a run (busy is good here: it is working, not short of anything)
+        app.gpu?.let { g -> add(statusSegment("gpu", "${g.percent}%" + if (g.memoryBytes > 0) " · ${"%.1f".format(java.util.Locale.ROOT, g.memoryBytes / 1e9)} GB" else "", if (g.percent >= 5) Palette.Green else Palette.Muted)) }
         if (app.chat.compacting) add(statusSegment("", if (plain) "compacting" else "◌ compacting…", Palette.Blue))
         com.arcana.brain.app.screens.hardwareWarnings(app, plain).forEach { (text, color) -> add(statusSegment("", text, color, bold = true)) }
         if (app.searxDown) add(statusSegment("", if (plain) "SearXNG offline" else "⚠ SearXNG offline", Palette.Warn, bold = true))
@@ -394,9 +399,16 @@ private fun rowWidth(row: List<StatusSegment>): Int = row.sumOf { it.width } + 3
 @Composable
 private fun Footer(app: AppContext, navigator: Navigator, hint: String, columns: Int) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        var tick = 0
         while (true) {
             app.cpuPercent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.SystemCpu.percent() }
             app.usedMemory = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.SystemMemory.usedBytes() }
+            app.gpu = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.SystemGpu.read() }
+            // the models in memory (/api/ps): every 2 seconds while something works (a reply, an eval run: a run loads its model and its judge, which a chat reply never
+            // learns about), every 10 seconds otherwise, so the loaded state and the ram meter are never stale
+            val working = app.busy > 0 || app.evalRun.session?.phase == com.arcana.brain.app.EvalSession.Phase.Running
+            if ((working || tick % 5 == 0) && app.connection is Connection.Online) runCatching { app.refreshLoadedContext() }
+            tick++
             kotlinx.coroutines.delay(2_000)
         }
     }

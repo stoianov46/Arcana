@@ -54,6 +54,30 @@ object SystemCpu {
 }
 
 /**
+ * How busy the graphics processor is, and the memory it holds, as macOS reports it to anyone (`ioreg`, no admin rights): `Device Utilization %` and `In use system memory` of the
+ * accelerator. On Apple silicon this is where Ollama runs a model, so it is the real load of a run. Null on other systems, or when `ioreg` does not say.
+ */
+object SystemGpu {
+    data class Reading(val percent: Int, val memoryBytes: Long)
+
+    fun read(): Reading? = runCatching {
+        if (!System.getProperty("os.name").orEmpty().lowercase().contains("mac")) return null
+        val p = ProcessBuilder("ioreg", "-r", "-d", "1", "-c", "IOAccelerator").redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader().readText()
+        if (!p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) { p.destroy(); return null }
+        parse(text)
+    }.getOrNull()
+
+    /** The busiest accelerator in `ioreg` output, with its memory; null when none reports a utilization. */
+    fun parse(text: String): Reading? {
+        val percents = Regex("\"Device Utilization %\"=(\\d+)").findAll(text).map { it.groupValues[1].toInt() }.toList()
+        if (percents.isEmpty()) return null
+        val memory = Regex("\"In use system memory\"=(\\d+)").findAll(text).map { it.groupValues[1].toLong() }.maxOrNull() ?: 0L
+        return Reading(percents.max().coerceIn(0, 100), memory)
+    }
+}
+
+/**
  * One sentence on why a request has not produced a word yet, from what Ollama and the machine say (the *Waiting for the model…* line): the model is not loaded yet (and what
  * else is, which Ollama has to make room for), or it is loaded and reading the prompt (with how much of it runs on the CPU, which is slow), and whether the memory is tight.
  * Ollama does not report the progress of reading a prompt, so the size of the prompt is an estimate and no time is promised.
