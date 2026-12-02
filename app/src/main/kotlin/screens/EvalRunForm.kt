@@ -143,7 +143,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
             if (from > 0) Label("     … $from more above", color = Palette.Dim)
             form.models.drop(from).take(if (form.models.size <= room) form.models.size else room).forEach { m ->
                 val on = m in form.ticked
-                line(FormRow.Model(m), if (on) "☑" else "☐", if (on) Palette.Green else Palette.Dim, m, if (m == chatModel) "the chat's model" else "", on)
+                line(FormRow.Model(m), if (on) "☑" else "☐", if (on) Palette.Green else Palette.Dim, m, listOfNotNull(if (m == chatModel) "the chat's model" else null, ModelDefaults.words[m]?.let { "default reasoning: ${it.ifEmpty { "the model decides" }}" }).joinToString(" · "), on)
             }
             (form.models.size - from - room).takeIf { it > 0 && form.models.size > room }?.let { Label("     … $it more below", color = Palette.Dim) }
         }
@@ -152,8 +152,11 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
             Row {
                 Label(if (here) "▌" else " ", color = Palette.Accent)
                 Label(" ")
-                RUN_LEVELS.forEachIndexed { i, l ->
-                    val on = l in form.levels
+                // "default" says what it is when the ticked models agree on it (`default (medium)`); each model's own is on its row above
+                val defaults = form.ticked.map { ModelDefaults.words[it].orEmpty() }.distinct()
+                RUN_LEVELS.forEachIndexed { i, level ->
+                    val l = if (level == "default" && defaults.size == 1 && defaults[0].isNotEmpty()) "default (${defaults[0]})" else level
+                    val on = level in form.levels
                     val cursor = here && i == form.levelAt
                     // a ticked level is a filled chip; the one under the cursor is lit (underlined by colour) whether ticked or not
                     Label(" ${if (on) "☑" else "☐"} $l ", color = if (on) Palette.Ink else if (cursor) Palette.Accent else Palette.Muted,
@@ -178,13 +181,19 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
     if (height - reserved - modelRows >= 0) Panel("About this", accent = Palette.Muted) {
         val text = when (val r = focused) {
             is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
-            FormRow.Levels -> RUN_LEVELS[form.levelAt].let { l -> "$l: ${LEVEL_NOTES[l]}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
+            FormRow.Levels -> RUN_LEVELS[form.levelAt].let { l -> "$l: ${LEVEL_NOTES[l]}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
             FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."
             FormRow.Option.Parallel -> "Cases asked at the same time: faster only when Ollama allows it (OLLAMA_NUM_PARALLEL). The times per case are then not comparable, and a case cannot be skipped."
             FormRow.Option.Auto -> "When more than one run follows: each is saved and the next starts after 2 seconds, or each waits for you to press Enter. You see every run and can cancel the rest."
         }
         Label(text, color = Palette.Muted, wrap = true)
     }
+}
+
+/** What "default" is for each ticked model: `; that is medium for qwen3:8b, on for gemma4:26b`; nothing when it is known for none. */
+private fun defaultsNote(models: List<String>): String {
+    val known = models.mapNotNull { m -> ModelDefaults.words[m]?.takeIf { it.isNotEmpty() }?.let { "$it for $m" } }
+    return if (known.isEmpty()) "" else "; that is " + known.joinToString(", ")
 }
 
 @Composable

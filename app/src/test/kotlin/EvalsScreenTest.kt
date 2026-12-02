@@ -135,7 +135,7 @@ class EvalsScreenTest {
             EvalRun("tools-core", "small", "2026-12-01T02-00-00", listOf(c("a", true), c("b", true), c("only-big", false, 9000))),
         )
         val t = text(modelDetailLines(runs, mapOf("tools-core" to 3), "small", 90)).joinToString("\n")
-        assertTrue("small · default · rank 2 of 2" in t && "95% range" in t && "tokens per case" in t, t)
+        assertTrue("small · default (model decides) · rank 2 of 2" in t && "95% range" in t && "tokens per case" in t, t)
         assertTrue("tools-core" in t && "▲ +33 points" in t, t)
         assertTrue("Head to head" in t && "they win by 1" in t && "Failed only by this model" in t && "tools-core › only-big" in t, t)
         assertTrue("What fails (1)" in t && "missing tool call 1" in t && "Slowest cases" in t && "Over time" in t, t)
@@ -188,5 +188,21 @@ class EvalRunFormTest {
         assertEquals(listOf("a", "b"), f.choice().models)
         // a suite that only searches has no model or reasoning rows
         assertEquals(3, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), null, null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+    }
+}
+
+class ModelDefaultsTest {
+    @kotlin.test.Test
+    fun defaultReasoningIsAlwaysSpelledOut() {
+        val words = mapOf("qwen3:8b" to "medium", "gemma3:4b" to "off")
+        kotlin.test.assertEquals("default (medium)", com.arcana.brain.app.screens.defaultLevel("qwen3:8b", words))
+        kotlin.test.assertEquals("default (off)", com.arcana.brain.app.screens.defaultLevel("gemma3:4b · default", words))
+        kotlin.test.assertEquals("default (model decides)", com.arcana.brain.app.screens.defaultLevel("unknown:1b", words))
+        val cannotThink = com.arcana.brain.core.ModelShow(listOf("completion", "tools"), 0, 0, emptyList())
+        kotlin.test.assertEquals("off", com.arcana.brain.app.screens.ModelDefaults.wordOf(cannotThink))
+        val levels = com.arcana.brain.core.ModelShow(listOf("completion", "thinking"), 0, 0, listOf("low", "medium", "high"), thinkingDefault = "medium")
+        kotlin.test.assertEquals("medium", com.arcana.brain.app.screens.ModelDefaults.wordOf(levels))
+        val onOff = com.arcana.brain.core.ModelShow(listOf("completion", "thinking"), 0, 0, listOf("true", "false"), thinkingDefault = "true")
+        kotlin.test.assertEquals("on", com.arcana.brain.app.screens.ModelDefaults.wordOf(onOff))
     }
 }

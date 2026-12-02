@@ -59,7 +59,7 @@ internal fun runSteps(suites: List<String>, models: List<String>, levels: List<S
  * leaves them to it), because reasoning changes the score; a suite that only searches is `search only › retrieval`.
  */
 private class Step(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, val shownModel: String, val shownLevel: String) {
-    fun label() = if (needsModel) "$shownModel · $shownLevel › $suite" else "search only › $suite"
+    fun label() = if (needsModel) "$shownModel · ${levelLabel(shownModel, shownLevel)} › $suite" else "search only › $suite"
 }
 
 /**
@@ -121,20 +121,61 @@ private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
 private fun clock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 internal fun modelLabel(model: String) = if (model == EvalStats.SEARCH_ONLY) "search only" else model
 
-/** A compared entry always names its reasoning (`qwen3:8b · off`, `qwen3:8b · default`), so two entries of one model never look the same. */
+/**
+ * What "default" reasoning is for each model, in the model's own word (`medium`, `on`, `off`), as Ollama's `/api/show` tells it.
+ * Filled as the Evals screen meets the models; a model it has not asked about yet (or Ollama did not say) has none.
+ */
+internal object ModelDefaults {
+    val words = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** The word for a `/api/show` answer: `off` for a model that cannot think, its default level otherwise, empty when it does not say. */
+    fun wordOf(show: com.arcana.brain.core.ModelShow): String =
+        if (show.capabilities.isNotEmpty() && "thinking" !in show.capabilities) "off" else thinkDefaultWord(show.thinkingDefault)
+    /** Asks Ollama about the [models] it has not been asked about yet; a model it cannot show is skipped (and asked again next time). */
+    suspend fun learn(app: AppContext, models: Collection<String>) {
+        if (app.connection !is com.arcana.brain.app.Connection.Online) return
+        models.map { it.substringBefore(" · ") }.filter { it.isNotBlank() && it != EvalStats.SEARCH_ONLY && it !in words }.distinct().forEach { m ->
+            runCatching { app.client.show(m) }.getOrNull()?.takeIf { it.capabilities.isNotEmpty() || it.thinkingValues.isNotEmpty() }?.let { words[m] = wordOf(it) }
+        }
+    }
+}
+
+/** "default" with what it means for [model]: `default (medium)`; `default (model decides)` when Ollama does not say (or is not running). */
+internal fun defaultLevel(model: String, words: Map<String, String> = ModelDefaults.words): String =
+    words[model.substringBefore(" · ")].orEmpty().let { if (it.isEmpty()) "default (model decides)" else "default ($it)" }
+
+/** A level as a run names it, with "default" spelled out for [model] (`default (medium)`). */
+internal fun levelLabel(model: String, level: String): String = if (level.isBlank() || level == "default") defaultLevel(model) else level
+
+/** One saved run's model and reasoning, as every list names it: `qwen3:8b · default (medium)`, `qwen3:8b · off`; `search only` when no chat model was used. */
+internal fun runVariant(r: EvalRun): String = when {
+    r.model == EvalStats.SEARCH_ONLY -> "search only"
+    " · " in r.model -> r.model
+    else -> "${r.model} · ${EvalSetup.reasoning(r.setup).let { if (it.isBlank()) EvalStats.NOT_RECORDED else levelLabel(r.model, it) }}"
+}
+
+/** A compared entry always names its reasoning (`qwen3:8b · off`, `qwen3:8b · default (medium)`), so two entries of one model never look the same. */
 internal fun variantLabel(model: String) = when {
     model == EvalStats.SEARCH_ONLY -> "search only"
     " · " in model -> model
-    else -> "$model · default"
+    else -> "$model · ${defaultLevel(model)}"
 }
 /** The model of a compared entry and its reasoning, apart (for a table whose columns are too narrow for both). */
 internal fun variantParts(model: String): Pair<String, String> = variantLabel(model).let { if (" · " in it) it.substringBefore(" · ") to it.substringAfter(" · ") else it to "" }
+/** A reasoning level in [w] columns: `default (medium)` becomes `dflt medium` (and `dflt auto` when the model decides) rather than losing what the default is. */
+internal fun levelShort(level: String, w: Int): String {
+    if (level.length <= w || !level.startsWith("default (")) return level.take(w)
+    val word = level.removePrefix("default (").removeSuffix(")").let { if (it == "model decides") "auto" else it }
+    return "dflt $word".take(w)
+}
 /** [variantLabel] cut to [w] columns, cutting the model's name and keeping the reasoning whole. */
 internal fun variantShort(model: String, w: Int): String {
     val full = variantLabel(model); if (full.length <= w) return full
     val (name, level) = variantParts(model); if (level.isEmpty()) return full.take(w)
-    val room = w - level.length - 4
-    return if (room < 3) full.take(w) else name.take(room) + "… · " + level
+    // a long default (`default (model decides)`) is shortened to `dflt auto` before the name is cut to nothing
+    val lv = if (w - level.length - 4 >= 6) level else levelShort(level, 11)
+    if (name.length + 3 + lv.length <= w) return "$name · $lv"
+    val room = w - lv.length - 4
+    return if (room < 3) full.take(w) else name.take(room) + "… · " + lv
 }
 
 private fun heading(text: String) = listOf(run(text, Palette.Accent))
@@ -168,7 +209,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     val models = EvalStats.models(runs)
     val out = ArrayList<List<Run>>()
     if (models.isEmpty() && runs.isEmpty()) return emptyEvalsLines()
-    val nameW = (models.map { variantLabel(it).length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, 28)
+    val nameW = (models.map { variantLabel(it).length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, 40)
     val barW = (width - nameW - 66).coerceIn(8, 30)
     val summaries = models.map { EvalStats.summary(runs, it) }
     out += heading("Models: the latest run of each suite, summed")
@@ -181,7 +222,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     EvalStats.changedSuites(runs).takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ not like for like: the cases of ${it.sorted().joinToString()} changed between the models' latest runs; run them again to compare fairly.", Palette.Orange)) }
     EvalStats.latest(runs).values.filter { it.cpuPercent > 0 }.map { it.model }.distinct().takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ partly on the CPU: ${it.joinToString()} did not fit in the graphics memory in some runs, so their times are slower than they could be.", Palette.Orange)) }
     if (runs.any { it.suite in EvalStats.ONLINE_SUITES }) out += note("  ${EvalStats.ONLINE_SUITES.joinToString()} is not in these totals: it uses services on the internet, so it moves with the network (its own row is in the matrix below).")
-    if (runs.any { it.baseModel.isNotEmpty() }) out += note("  A model run at a chosen reasoning level is its own row (qwen3:8b · high); the plain name is the model's default.")
+    if (runs.any { it.baseModel.isNotEmpty() }) out += note("  A model run at a chosen reasoning level is its own row (qwen3:8b · high); default (medium) is what the model does when no level is sent, as Ollama tells it.")
     out += blank()
     // by level
     val levels = listOf("retrieval", "tools", "answer")
@@ -189,7 +230,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
         out += heading("By kind of case (passed / cases run; n/a = no such cases run yet, e.g. a sequence still in progress)")
         out += listOf(run("  ${"model".padEnd(nameW)} " + levels.joinToString("") { it.padEnd(26) }, Palette.Dim))
         summaries.forEach { s ->
-            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + levels.flatMap { l ->
+            out += listOf(run("  ${variantShort(s.model, nameW).padEnd(nameW)} ", Palette.Muted)) + levels.flatMap { l ->
                 val v = s.byLevel[l]
                 if (v == null || v.second == 0) listOf(run("n/a".padEnd(26), Palette.Dim)) else rateBar(v.first.toDouble() / v.second, 8) + listOf(run(" ${pct(v.first.toDouble() / v.second)} ", passColor(v.first.toDouble() / v.second)), run("${v.first}/${v.second}".padEnd(9), Palette.Muted))
             }
@@ -199,7 +240,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
         out += heading("Speed: seconds per case (shorter is faster)")
         val slowest = summaries.maxOf { it.perCaseMillis }.coerceAtLeast(1)
         summaries.sortedBy { it.perCaseMillis }.forEach { s ->
-            out += listOf(run("  ${s.model.take(nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}${tpsText(s.tokensPerSecond)}", Palette.Dim))
+            out += listOf(run("  ${variantShort(s.model, nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}${tpsText(s.tokensPerSecond)}", Palette.Dim))
         }
         out += blank()
     }
@@ -207,7 +248,7 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     run {
         val timeCells = EvalStats.cells(runs, sizes).filter { it.model != EvalStats.SEARCH_ONLY }
         out += timeBlock("Time by suite: average over the models (latest runs)", timeCells.groupBy { it.suite }.map { (suite, c) -> Triple(suite, c.sumOf { it.millis } / c.size, c.sumOf { it.ran } / c.size) }, 14, barW)
-        out += timeBlock("Time by model: all the suites it ran (a full run of them again takes about this long)", timeCells.groupBy { it.model }.map { (m, c) -> Triple(m, c.sumOf { it.millis }, c.sumOf { it.ran }) }.filter { it.second > 0 }, nameW, barW, withTotal = false)
+        out += timeBlock("Time by model: all the suites it ran (a full run of them again takes about this long)", timeCells.groupBy { it.model }.map { (m, c) -> Triple(variantShort(m, nameW), c.sumOf { it.millis }, c.sumOf { it.ran }) }.filter { it.second > 0 }, nameW, barW, withTotal = false)
     }
     // the matrix
     val cells = EvalStats.cells(runs, sizes)
@@ -254,7 +295,7 @@ internal fun miniMatrixLines(runs: List<EvalRun>, sizes: Map<String, Int>, model
     val out = ArrayList<List<Run>>()
     // the model on the first header row, its reasoning on the second: a narrow column must never hide which reasoning it is
     out += listOf(run(" ${"suite".padEnd(13)}" + models.joinToString("") { variantParts(it).first.take(colW - 1).padEnd(colW) }, Palette.Dim))
-    out += listOf(run(" ${"".padEnd(13)}" + models.joinToString("") { variantParts(it).second.take(colW - 1).padEnd(colW) }, Palette.Dim))
+    out += listOf(run(" ${"".padEnd(13)}" + models.joinToString("") { levelShort(variantParts(it).second, colW - 1).padEnd(colW) }, Palette.Dim))
     suites.forEach { s ->
         out += listOf(run(" ${s.take(12).padEnd(13)}", Palette.Text)) + models.map { m ->
             val c = cells.firstOrNull { it.suite == s && it.model == m }
@@ -280,7 +321,7 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     out += note("  ${clock(s.millis)} in all · ${"%.1f".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0)}s per case" + (if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else "") + tpsText(s.tokensPerSecond) + " · latest run ${s.latestAt.replace('T', ' ')}")
     val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
     val levels = mine.map { EvalSetup.reasoning(it.setup) }.filter { it.isNotBlank() }.distinct()
-    out += listOf(run("  reasoning  ", Palette.Dim), run(levels.joinToString(" / ") + if (levels.size > 1) "  (the runs differ: compare with care)" else "", if (levels.size > 1) Palette.Orange else Palette.Accent))
+    out += listOf(run("  reasoning  ", Palette.Dim), run(levels.joinToString(" / ") { levelLabel(model, it) } + if (levels.size > 1) "  (the runs differ: compare with care)" else "", if (levels.size > 1) Palette.Orange else Palette.Accent))
     out += listOf(run(if (setups.size > 1) "  setup: differs between suites (${setups.size} setups): compare with care" else "  setup: ${setups.firstOrNull().orEmpty()}", if (setups.size > 1) Palette.Orange else Palette.Dim))
     out += blank()
     // by suite, with the change since the run before
@@ -378,25 +419,27 @@ internal fun resultRows(groups: List<EvalStats.RunGroup>, open: Collection<Strin
 private fun shortTime(at: String) = at.substring(5, 10) + " " + at.substring(11, 16).replace('-', ':')
 private fun fullTime(at: String) = at.take(10) + " " + at.drop(11).take(5).replace('-', ':')
 /** A run inside a sequence: its suite, with the model only when the sequence tried several. */
-private fun runInGroup(g: EvalStats.RunGroup, r: EvalRun) = if (g.models.size > 1 || r.model == EvalStats.SEARCH_ONLY) "${if (r.model == EvalStats.SEARCH_ONLY) "search only" else modelLabel(r.model)} › ${r.suite}" else r.suite
+private fun runInGroup(g: EvalStats.RunGroup, r: EvalRun) = if (g.runs.map { runVariant(it) }.distinct().size > 1 || r.model == EvalStats.SEARCH_ONLY) "${runVariant(r)} › ${r.suite}" else r.suite
 
 /** The right pane of Results for a sequence: when and how long, the totals, each model, and every run in the order they ran with the cases that failed. */
 internal fun sequenceDetailLines(group: EvalStats.RunGroup, width: Int): List<List<Run>> {
     val out = ArrayList<List<Run>>()
     val judged = group.passed + group.failed
     val rate = if (judged == 0) 0.0 else group.passed.toDouble() / judged
-    out += heading("A sequence of ${group.runs.size} runs · ${group.models.size} model${if (group.models.size == 1) "" else "s"}")
+    val variants = group.runs.map { runVariant(it) }.distinct()
+    val bases = group.runs.filter { it.model != EvalStats.SEARCH_ONLY }.map { it.baseModel.ifEmpty { it.model } }.distinct()
+    out += heading("A sequence of ${group.runs.size} runs · ${bases.size} model${if (bases.size == 1) "" else "s"}${if (variants.size > bases.size) " · ${variants.size} model and reasoning pairs" else ""}")
     out += note("  ${fullTime(group.runs.first().at)} to ${group.runs.last().at.drop(11).take(5).replace('-', ':')} · ${clock(group.millis)} of cases in all")
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(rate, 16) + listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${group.passed} passed · ${group.failed} failed", Palette.Text))
     out += blank()
-    if (group.models.isNotEmpty()) {
-        out += heading("By model")
-        val nameW = group.models.maxOf { modelLabel(it).length }.coerceAtMost(28)
-        group.models.forEach { m ->
-            val rs = group.runs.filter { it.model == m }
+    if (variants.isNotEmpty()) {
+        out += heading("By model and reasoning")
+        val nameW = variants.maxOf { it.length }.coerceAtMost(36)
+        variants.forEach { m ->
+            val rs = group.runs.filter { runVariant(it) == m }
             val p = rs.sumOf { it.passed }; val f = rs.sumOf { it.failed }
             val r = if (p + f == 0) 0.0 else p.toDouble() / (p + f)
-            out += listOf(run("  ${modelLabel(m).take(nameW).padEnd(nameW)}  ", Palette.Text)) + rateBar(r, 12) + listOf(run(" ${pct(r)}  ", passColor(r)), run("$p passed · $f failed · ${rs.size} runs · thinking ${EvalSetup.reasoning(rs.first().setup).ifBlank { "—" }}", Palette.Dim))
+            out += listOf(run("  ${m.take(nameW).padEnd(nameW)}  ", Palette.Text)) + rateBar(r, 12) + listOf(run(" ${pct(r)}  ", passColor(r)), run("$p passed · $f failed · ${rs.size} runs", Palette.Dim))
         }
         out += blank()
     }
@@ -419,13 +462,13 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     fun f2(x: Double) = "%.2f".format(java.util.Locale.ROOT, x)
     val ran = run.results.filter { !it.skipped }
     val rate = if (ran.isEmpty()) 0.0 else ran.count { it.passed }.toDouble() / ran.size
-    out += heading("${run.suite} · ${modelLabel(run.model)}")
+    out += heading("${run.suite} · ${runVariant(run)}")
     out += note("  ${run.at.replace('T', ' ')} · ${clock(run.millis)} in all" + (if (run.judgeMillis > 0) " · ${clock(run.judgeMillis)} of it the judge grading" else ""))
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(rate, 16) + listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${ran.count { it.passed }}/${ran.size} cases · mean score ${f2(run.score)}${run.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", Palette.Text))
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
     EvalStats.wilson(ran.count { it.passed }, ran.size).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from ${ran.size} cases ($trials runs)${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
-    if (run.setup.isNotBlank()) out += listOf(run("  reasoning  ", Palette.Dim), run(EvalSetup.reasoning(run.setup), Palette.Accent))
+    if (run.setup.isNotBlank()) out += listOf(run("  reasoning  ", Palette.Dim), run(levelLabel(run.model, EvalSetup.reasoning(run.setup)), Palette.Accent))
     if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
     if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
     out += listOf(run("  cases      ", Palette.Dim), run("fingerprint ${run.suiteHash}", Palette.Dim))
@@ -574,6 +617,12 @@ fun EvalsScreen(app: AppContext) {
     // the models ticked on Compare (Space): when any are, every analysis page (Compare, Overview, Cases, Why it fails, History) shows only them; Esc shows all again.
     // Kept while the screen is open, not saved. Search-only runs stay: they are not a model.
     val ticked = remember { mutableStateListOf<String>() }
+    // what "default" reasoning is for each model seen here, so no label says a bare "default" (ModelDefaults)
+    val modelsSeen = remember(allRuns, app.connection) {
+        allRuns.map { it.model } + when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; else -> emptyList() }.filter { !it.lowercase().contains("embed") } + app.config.model
+    }
+    LaunchedEffect(modelsSeen) { ModelDefaults.learn(app, modelsSeen) }
+    val defaultsKnown = ModelDefaults.words.toMap()
     val runs = remember(allRuns, ticked.toList()) { if (ticked.isEmpty()) allRuns else allRuns.filter { it.model in ticked || it.model == EvalStats.SEARCH_ONLY } }
     val infos = remember(tick, vaultRoot) { EvalCatalog.overview(vaultRoot) }
     val sizes = remember(infos) { infos.associate { it.name to it.cases.size } }
@@ -755,7 +804,7 @@ fun EvalsScreen(app: AppContext) {
     }
     // a new choice shows its details from the top in the same frame (an effect would run after the frame, so the new text was first drawn at the old scroll position)
     remember(chosenModel, chosenRow?.key, page) { output.showTop(); true }
-    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup) {
+    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown) {
         when (current) {
             EvalsPage.Run -> emptyList()
             EvalsPage.Results -> if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
@@ -920,7 +969,7 @@ fun EvalsScreen(app: AppContext) {
                     unfinished.take(3).forEachIndexed { i, e ->
                         val total = infos.firstOrNull { it.name == e.head.suite }?.cases?.size ?: 0
                         val ok = e.results.count { !it.error }
-                        Label("${if (i == 0) "▶" else " "} ${e.head.suite} · ${modelLabel(e.head.model)}${e.head.thinking?.let { " · reasoning $it" } ?: ""} · started ${e.head.at.replace('T', ' ')} · $ok of $total cases finished" + (e.results.count { it.error }.let { if (it > 0) " · $it could not run (asked again)" else "" }), color = if (i == 0) Palette.Cta else Palette.Muted)
+                        Label("${if (i == 0) "▶" else " "} ${e.head.suite} · ${modelLabel(e.head.model)}${e.head.thinking?.let { " · " + levelLabel(e.head.model, it) } ?: ""} · started ${e.head.at.replace('T', ' ')} · $ok of $total cases finished" + (e.results.count { it.error }.let { if (it > 0) " · $it could not run (asked again)" else "" }), color = if (i == 0) Palette.Cta else Palette.Muted)
                     }
                     if (unfinished.size > 3) Label("  and ${unfinished.size - 3} more (the keys act on the first)", color = Palette.Dim)
                     if (confirmDropJournal) Label("Throw the first one away for good?  y yes · any other key no", color = Palette.Orange)
@@ -968,7 +1017,7 @@ fun EvalsScreen(app: AppContext) {
                         label = { row ->
                             val r = row.run
                             when {
-                                r == null -> "${shortTime(row.group.startedAt)} " + (row.group.models.singleOrNull()?.let { modelLabel(it) } ?: "${row.group.models.size} models")
+                                r == null -> "${shortTime(row.group.startedAt)} " + (row.group.runs.map { runVariant(it) }.distinct().let { v -> v.singleOrNull()?.let { variantShort(it, 34) } ?: "${v.size} model and reasoning pairs" })
                                 row.inside -> runInGroup(row.group, r)
                                 else -> "${shortTime(r.at)} ${r.suite}"
                             }
@@ -982,14 +1031,14 @@ fun EvalsScreen(app: AppContext) {
                             when {
                                 r == null -> "${row.group.runs.size} runs · ${row.group.passed} passed · ${row.group.failed} failed"
                                 row.inside -> "${shortTime(r.at).substring(6)} · ${r.tally()}"
-                                else -> "${modelLabel(r.model).take(16)} · thinking ${EvalSetup.reasoning(r.setup).ifBlank { "?" }} · ${r.tally()}"
+                                else -> "${variantShort(runVariant(r), 30)} · ${r.tally()}"
                             }
                         },
                     )
                 }
             }
             val runPanel: @Composable () -> Unit = {
-                Panel(if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${modelLabel(chosenRun.model)}") {
+                Panel(if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${runVariant(chosenRun)}") {
                     if (deleting != null) Warning("Delete this saved run for good? It disappears from every page.   y delete · any other key keep it")
                     ScrollView(lines, rowsOf, output)
                 }

@@ -181,7 +181,7 @@ internal fun McpOverview(app: AppContext) {
     }
 }
 
-private fun when4(info: EvalCatalog.SuiteInfo) = info.last?.let { r -> "${r.tally()} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${r.model} · ${r.at.substringBefore('T')}" } ?: "never run"
+private fun when4(info: EvalCatalog.SuiteInfo) = info.last?.let { r -> "${r.tally()} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${runVariant(r)} · ${r.at.substringBefore('T')}" } ?: "never run"
 
 /** What a suite needs, in a few words: a model, an embedding model, the internet. */
 internal fun suiteNeeds(info: EvalCatalog.SuiteInfo): String = listOfNotNull("chat model".takeIf { info.needsModel }, "embedding model".takeIf { info.needsEmbedding }, "internet".takeIf { info.needsInternet }).joinToString(", ").ifEmpty { "nothing: runs offline" }
@@ -244,7 +244,7 @@ internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = fals
         if (info.cases.size > 3) Label(if (onRunPage) "  … c shows every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
         if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r sets up a run on the Evals screen (the models and reasoning; it starts only when you press Enter)", Palette.Dim); return@Panel }
-        Fact("Last run", "${last.tally()} of ${last.results.size}${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${last.model} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
+        Fact("Last run", "${last.tally()} of ${last.results.size}${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${runVariant(last)} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
         info.before?.let { b -> Fact("Since before", "${b.passed} → ${last.passed} passed of ${b.results.size} → ${last.results.size}; mean ${"%.2f".format(java.util.Locale.ROOT, b.score)} → ${"%.2f".format(java.util.Locale.ROOT, last.score)}", Palette.Dim) }
         val failing = last.results.filter { !it.passed }
         if (failing.isNotEmpty()) {
