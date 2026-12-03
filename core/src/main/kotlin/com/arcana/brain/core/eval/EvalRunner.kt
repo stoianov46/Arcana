@@ -49,6 +49,8 @@ data class CaseResult(val id: String, val level: String, val passed: Boolean, va
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
     fun caseStarted(case: EvalCase, index: Int, total: Int) {}
+    /** A case that could not run ([why]) is asked once more, at the end of the run. */
+    fun retrying(case: EvalCase, why: String) {}
     fun runStarted(case: EvalCase, run: Int, runs: Int) {}
     fun round(round: Int) {}
     /** The model answered: [calls] tools asked for, or [text] as the answer when it asked for none; [note] says how much it thought and why it stopped. */
@@ -153,6 +155,29 @@ object EvalRunner {
             watch?.listener?.caseFinished(result)
             done += result
             if (errorsInRow >= MAX_ERRORS_IN_ROW) { watch?.listener?.stopped("$MAX_ERRORS_IN_ROW cases in a row could not run (is Ollama running?): the run stopped; what finished is kept"); break }
+        }
+        // a case that could not run (Ollama stalled, a time-out) is asked once more at the end, so one hiccup does not leave the run a case short and its score
+        // out of step with the other models' (a run that stopped because Ollama is gone, and an MCP server that cannot be reached, are not asked again)
+        if (errorsInRow < MAX_ERRORS_IN_ROW && watch?.control?.stopAfterCase != true) done.indices.filter { i -> done[i].error && i !in waiting.map { it.at } && retryable(done[i]) && known[done[i].id] == null }.forEach { i ->
+            val case = wanted.firstOrNull { it.id == done[i].id } ?: return@forEach
+            watch?.control?.checkpoint()
+            if (watch?.control?.stopAfterCase == true || model == null) return@forEach
+            watch?.control?.skipCase = false
+            watch?.listener?.retrying(case, done[i].detail.removePrefix(ERROR_PREFIX))
+            watch?.listener?.caseStarted(case, wanted.indexOf(case), wanted.size)
+            val started = System.currentTimeMillis()
+            val result = try {
+                val (r, later) = toolsCase(case, model, judge, watch, minRepeat, shared, deferJudge, traceDir, shared.prompt)
+                if (later != null) { waiting += Waiting(later, i, System.currentTimeMillis() - started); watch?.listener?.awaitingJudge(case); null } else r
+            } catch (e: EvalCancelled) { throw e
+            } catch (e: InterruptedException) { if (watch?.control?.cancelled == true) throw EvalCancelled() else throw e
+            } catch (e: Exception) {
+                if (watch?.control?.cancelled == true) throw EvalCancelled()
+                CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + "twice: " + (e.message ?: e.javaClass.simpleName).lineSequence().first().take(300), skipped = true, error = true)
+            }?.let { it.copy(millis = System.currentTimeMillis() - started) } ?: return@forEach
+            done[i] = result
+            onCase(result)
+            watch?.listener?.caseFinished(result)
         }
         // the answers that waited: graded now, one after another, by the judge alone in memory
         waiting.forEachIndexed { i, w ->
@@ -267,6 +292,8 @@ object EvalRunner {
 
     /** How a case that could not be run starts its detail. */
     const val ERROR_PREFIX = "could not run, not counted: "
+    /** Whether a case that could not run is worth asking once more: not when an MCP server could not be reached or offers nothing (that does not pass in a minute), nor a retrieval case. */
+    internal fun retryable(r: CaseResult) = r.error && r.level != EvalLevel.RETRIEVAL && !r.detail.startsWith(ERROR_PREFIX + "MCP server") && !r.detail.startsWith(ERROR_PREFIX + "the case's MCP") && !r.detail.startsWith(ERROR_PREFIX + "twice")
     /** After this many cases in a row that could not run, the run stops instead of failing every case left. */
     const val MAX_ERRORS_IN_ROW = 3
 

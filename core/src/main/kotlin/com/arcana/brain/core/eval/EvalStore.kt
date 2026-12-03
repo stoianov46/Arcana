@@ -130,7 +130,9 @@ class EvalJournal(private val folder: Path) {
     fun read(file: Path): Entry? = runCatching {
         val lines = Files.readAllLines(file).filter { it.isNotBlank() }
         val head = json.decodeFromString(JournalHead.serializer(), lines.first())
-        Entry(file, head, lines.drop(1).mapNotNull { l -> runCatching { json.decodeFromString(CaseResult.serializer(), l) }.getOrNull() })
+        // a case asked again (it could not run the first time) has a later line: that one counts, in the place of the first
+        val results = lines.drop(1).mapNotNull { l -> runCatching { json.decodeFromString(CaseResult.serializer(), l) }.getOrNull() }
+        Entry(file, head, results.groupBy { it.id }.values.map { it.last() })
     }.getOrNull()
 
     /** Every journal, newest first. */

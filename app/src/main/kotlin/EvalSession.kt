@@ -130,7 +130,8 @@ class EvalSession(
     var caseStartedAt by mutableStateOf(0L); private set
 
     /** How this run stands (or ended), as a row of the sequence chart. */
-    fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped }, results.filter { !it.passed && !it.skipped }.map { it.id })
+    fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped }, results.filter { !it.passed && !it.skipped }.map { it.id },
+        results.filter { it.error }.map { it.id to it.detail.removePrefix(EvalRunner.ERROR_PREFIX) }, results.filter { it.skipped && !it.error }.map { it.id })
 
     val log = mutableStateListOf<String>()
     /** With cases asked at once: the ones under way now. */
@@ -173,7 +174,8 @@ class EvalSession(
         override fun judging(case: EvalCase, n: Int, total: Int) { judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
         override fun awaitingJudge(case: EvalCase) { awaitingJudge.add(case.id) }
-        override fun caseFinished(result: CaseResult) { inFlight.remove(result.id); awaitingJudge.remove(result.id); results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.skipped) "skipped" else brief(result.detail, 120)}") }
+        override fun retrying(case: EvalCase, why: String) { note("↻ ${case.id} could not run the first time (${brief(why, 90)}): asking it once more") }
+        override fun caseFinished(result: CaseResult) { inFlight.remove(result.id); awaitingJudge.remove(result.id); results.removeAll { it.id == result.id }; results.add(result); if (result.id !in resumedIds) journalFile?.let { f -> journal?.append(f, result) }; note("${if (result.error) "⚠" else if (result.skipped) "↷" else if (result.passed) "✓" else "✕"} ${result.id}: ${if (result.error) brief(result.detail, 160) else if (result.skipped) "skipped" else brief(result.detail, 120)}") }
     }
 
     /** Starts the run on its own thread (the screen stays responsive and shows what it does). Only from the Ready phase, and only because the user pressed the key. */
@@ -228,4 +230,6 @@ class EvalSession(
 }
 
 /** One run of a sequence for the chart: [passed] and [failed] cases of [total]; the rest is skipped or still to come. */
-data class StepTally(val label: String, val total: Int, val passed: Int = 0, val failed: Int = 0, /** The ids of the cases that failed. */ val failedIds: List<String> = emptyList())
+data class StepTally(val label: String, val total: Int, val passed: Int = 0, val failed: Int = 0, /** The ids of the cases that failed. */ val failedIds: List<String> = emptyList(),
+    /** The cases that could not run (Ollama stalled, a time-out, the judge failed), with why: not the model's fault, and not counted. */ val notRun: List<Pair<String, String>> = emptyList(),
+    /** The cases the user skipped. */ val skippedIds: List<String> = emptyList())

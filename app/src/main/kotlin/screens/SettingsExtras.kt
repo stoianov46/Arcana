@@ -57,8 +57,8 @@ private fun CaseLine(session: EvalSession, i: Int, indent: String) {
     val c = session.cases[i]
     val r = session.results.firstOrNull { it.id == c.id }
     val now = if (session.judgingNow != null) c.id == session.current?.id else if (session.parallel > 1) c.id in session.inFlight else i == session.caseIndex
-    val (mark, color) = when { r == null && session.running && now -> "▶" to Palette.Cta; r == null && c.id in session.awaitingJudge -> "◐" to Palette.Muted; r == null -> "○" to Palette.Dim; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
-    val tail = if (r == null) (if (c.id in session.awaitingJudge && !(session.running && now)) "  asked · the judge grades it at the end" else "") else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (!r.passed && !r.skipped) "  ${r.detail}" else ""
+    val (mark, color) = when { r == null && session.running && now -> "▶" to Palette.Cta; r == null && c.id in session.awaitingJudge -> "◐" to Palette.Muted; r == null -> "○" to Palette.Dim; r.error -> "⚠" to Palette.Warn; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
+    val tail = if (r == null) (if (c.id in session.awaitingJudge && !(session.running && now)) "  asked · the judge grades it at the end" else "") else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (r.error) "  ${r.detail}" else if (!r.passed && !r.skipped) "  ${r.detail}" else ""
     Label("$indent$mark ${c.id}$tail".take(LocalContentWidth.current - 6) + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else ""), color = color)
 }
 
@@ -96,6 +96,9 @@ private fun RunTree(session: EvalSession, budget: Int) {
         val r = if (i < at) session.finished[i] else if (i == at) session.tally(plan[at].label) else plan[i]
         val g = if (r.total > 0) Math.round(cells * r.passed.toDouble() / r.total).toInt().coerceIn(if (r.passed > 0) 1 else 0, cells) else 0
         val f = if (r.total > 0) Math.round(cells * r.failed.toDouble() / r.total).toInt().coerceIn(if (r.failed > 0) 1 else 0, cells - g) else 0
+        // the cases that could not run or were skipped: a quiet hatched part of the bar, so the bar never looks unfinished without saying why
+        val gone = r.notRun.size + r.skippedIds.size
+        val n = if (r.total > 0 && i <= at) Math.round(cells * gone.toDouble() / r.total).toInt().coerceIn(if (gone > 0) 1 else 0, cells - g - f) else 0
         val mark = if (i < at) "▸" else if (i == at) "▾" else "▸"
         val state = if (i < at) (if (r.failed > 0) "✕" else "✓") else if (i == at) "▶" else "○"
         if (i == at) openAt = items.size
@@ -104,11 +107,17 @@ private fun RunTree(session: EvalSession, budget: Int) {
                 Label("$mark $state ${r.label.take(labelW).padEnd(labelW)} ", color = if (i == at) Palette.Cta else if (i < at) Palette.Text else Palette.Dim)
                 Label("█".repeat(g), color = Palette.Green)
                 Label("█".repeat(f), color = Palette.Orange)
-                Label("░".repeat(cells - g - f), color = Palette.Dim)
-                Label("  " + if (i > at) "waiting · ${r.total} cases" else "${r.passed} passed" + (if (r.failed > 0) " · ${r.failed} failed" else "") + " of ${r.total}", color = if (r.failed > 0) Palette.Orange else Palette.Muted)
+                Label("▒".repeat(n), color = Palette.Muted)
+                Label("░".repeat(cells - g - f - n), color = Palette.Dim)
+                Label("  " + if (i > at) "waiting · ${r.total} cases" else "${r.passed} passed" + (if (r.failed > 0) " · ${r.failed} failed" else "") +
+                    (if (r.notRun.isNotEmpty()) " · ${r.notRun.size} could not run" else "") + (if (r.skippedIds.isNotEmpty()) " · ${r.skippedIds.size} skipped" else "") + " of ${r.total}",
+                    color = if (r.failed > 0) Palette.Orange else if (r.notRun.isNotEmpty()) Palette.Warn else Palette.Muted)
             }
         }
         if (i < at && r.failedIds.isNotEmpty()) items += { Label("      ✕ failed: ${r.failedIds.joinToString(", ")}".take(LocalContentWidth.current - 6), color = Palette.Orange) }
+        // not the model's fault and not counted, but the score is then over fewer cases than the other models': say which and why
+        if (i < at) r.notRun.forEach { (id, why) -> items += { Label("      ⚠ could not run, not counted: $id: ${why.replace("twice: ", "asked twice: ")}".take(LocalContentWidth.current - 6), color = Palette.Warn) } }
+        if (i < at && r.skippedIds.isNotEmpty()) items += { Label("      ↷ skipped: ${r.skippedIds.joinToString(", ")}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
         if (i == at) {
             if (firstCase > 0) items += { Label("      … ${firstCase} earlier cases", color = Palette.Dim) }
             (firstCase until firstCase + caseRows).forEach { ci -> items += { CaseLine(session, ci, "      ") } }

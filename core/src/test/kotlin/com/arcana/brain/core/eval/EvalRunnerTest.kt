@@ -685,6 +685,21 @@ class EvalJudgeAndStatsTest {
         assertEquals(0, run.failed); assertEquals(3, run.errors); assertTrue("3 could not run" in run.tally())
     }
 
+    @Test fun aCaseThatCouldNotRunIsAskedOnceMoreAtTheEnd() {
+        val suite = EvalSuite("s", listOf(EvalCase("a", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("yes"))), EvalCase("b", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("yes")))))
+        var calls = 0; val retried = ArrayList<String>()
+        // the first request stalls (a time-out), every later one answers
+        val flaky = EvalModel { _, _ -> if (calls++ == 0) throw RuntimeException("Ollama did not start answering within 600 s") else EvalReply("yes") }
+        val results = EvalRunner.run(suite, flaky, watch = EvalWatch(object : EvalListener { override fun retrying(case: EvalCase, why: String) { retried += case.id } }))
+        assertEquals(listOf("a"), retried)
+        assertEquals(listOf("a", "b"), results.map { it.id })
+        assertTrue(results.all { it.passed && !it.error }, results.toString())
+        // still down the second time: kept as could not run, said to be twice, and not asked a third time
+        val dead = EvalModel { _, _ -> throw RuntimeException("down") }
+        val once = EvalRunner.run(EvalSuite("s", listOf(EvalCase("a", EvalLevel.TOOLS, "q"))), dead)
+        assertTrue(once.single().error && "twice" in once.single().detail, once.toString())
+    }
+
     @Test fun aContinuedRunKeepsWhatFinishedAndAsksTheRest() {
         val suite = EvalSuite("s", listOf(EvalCase("a", EvalLevel.TOOLS, "q"), EvalCase("b", EvalLevel.TOOLS, "q")))
         var asked = 0
