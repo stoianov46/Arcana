@@ -80,6 +80,10 @@ class EvalSession(
     /** The saved runs of [suite] by [model] at this run's reasoning, oldest first: a run is only compared with these (reasoning changes the score and the time). */
     private fun likeThis(suite: String, model: String): List<EvalRun> =
         EvalCatalog.store(vaultRoot)?.runs(suite).orEmpty().let { EvalStats.sameVariant(it, suite, model, if (needsModel) setup else "") }
+    /** When the sequence this run belongs to started (its id is that moment, [EvalStore.now]), in epoch milliseconds; null for a run on its own. */
+    val sequenceStartedAt: Long? = runCatching {
+        java.time.LocalDateTime.parse(sequenceId, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss")).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }.getOrNull()
     /** What this run is, model and reasoning, as the run screen names it: `qwen3:8b · off`, `qwen3:8b · default (medium)`; `search only` when no chat model is used. */
     val runLabel: String get() = if (!needsModel) "search only" else "$model · ${com.arcana.brain.app.screens.levelLabel(model, EvalSetup.reasoning(setup))}"
     /** What this run is, as the comparisons name it: `qwen3:8b · reasoning high` (the model's default reasoning is the plain name). */

@@ -283,13 +283,15 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     val name = session.suite.name + (if (session.suite.cases.size == 1 && session.cases.size == 1) " › ${session.cases.first().id}" else "")
     val phase = session.phase
     val whole = session.stepPlan
+    // with a sequence: how long the whole of it has gone, from its start to now (or to the end of this run), next to this run's own time
+    fun total(to: Long): String = session.sequenceStartedAt?.takeIf { whole.isNotEmpty() }?.let { " · ${clock((to - it).coerceAtLeast(0))} since the sequence started" } ?: ""
     @Composable fun header() {
     // the model and its reasoning beside the suite: two runs of one model at different levels must never look the same
     ScreenHeader((if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole sequence (${whole.size} runs, ${session.casesAll} cases) › run ${session.finished.size + 1}: $name") + " · ${session.runLabel}", when (phase) {
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
-        EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(now.longValue - session.startedAt)}"
-        EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes"
-        EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.autoNext) " · saving, the next run starts in a moment" else if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
+        EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(now.longValue - session.startedAt)}" + (if (whole.isEmpty()) "" else " this run") + total(now.longValue)
+        EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes" + total(System.currentTimeMillis())
+        EvalSession.Phase.Done -> (session.stoppedEarly?.let { "STOPPED EARLY: $it. " } ?: "") + "Finished in ${clock(session.finishedAt - session.startedAt)}${total(session.finishedAt)}: ${session.results.count { it.passed }} of ${session.results.size} cases passed" + (if (session.autoNext) " · saving, the next run starts in a moment" else if (session.save) " · NOT SAVED: Enter saves" else "") + session.results.count { it.skipped }.let { if (it > 0) " ($it skipped by you)" else "" }
         EvalSession.Phase.Cancelled -> "Cancelled after ${clock(session.finishedAt - session.startedAt)}: not saved" + session.results.count { !it.error }.let { n -> if (n > 0 && session.journalFile != null) "; the $n finished cases are kept: Evals → Run continues it (u) or saves it as it is (U)" else "" }
         EvalSession.Phase.Failed -> "The run failed: ${session.error}"
     })
