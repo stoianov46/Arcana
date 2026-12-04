@@ -661,6 +661,8 @@ fun EvalsScreen(app: AppContext) {
     var customOnAspects by remember { mutableStateOf(false) }
     val runPicker = remember { PickerState() }
     var deleting by remember { mutableStateOf<EvalRun?>(null) }
+    /** The model (with its reasoning) on Compare whose saved runs are about to be deleted, waiting for y. */
+    var deletingModel by remember { mutableStateOf<String?>(null) }
     val holder = app.evalRun
     var session by holder::session
     // what is being run and what follows it: a sequence of models runs one after another, each started by the user
@@ -879,7 +881,8 @@ fun EvalsScreen(app: AppContext) {
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
         current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
         current == EvalsPage.Custom -> Hints("Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "y  copy", "←→  page")
-        current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "Space  tick to compare", *(if (ticked.isNotEmpty()) arrayOf("Esc  show all") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
+        current == EvalsPage.Compare && deletingModel != null -> Hints("y  delete all its runs for good", "any other key  keep them")
+        current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "Space  tick to compare", *(if (ticked.isNotEmpty()) arrayOf("Esc  show all") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete this model's runs", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
         else -> Hints("←→  page", "↑↓  scroll", *(if (ticked.isNotEmpty() && current != EvalsPage.Run && current != EvalsPage.Results && current != EvalsPage.Help) arrayOf("Esc  show all models") else emptyArray()), "n  run a suite", "s  next suite", "K  keep failed cases", "r  reload the runs")
     }
     fun listKey(key: Key): Boolean {
@@ -921,6 +924,17 @@ fun EvalsScreen(app: AppContext) {
         val f = form
         when {
             deleting != null -> { val r = deleting; if (key.char == 'y' && r != null) { val gone = EvalCatalog.store(vaultRoot)?.delete(r) == true; tick++; navigator.showToast(if (gone) "Deleted: that run is gone from the vault." else "Could not delete it.", !gone) }; deleting = null; true }
+            deletingModel != null -> {
+                val m = deletingModel
+                if (key.char == 'y' && m != null) {
+                    val store = EvalCatalog.store(vaultRoot)
+                    val mine = allRuns.filter { it.model == m }
+                    val gone = mine.count { store?.delete(it) == true }
+                    ticked.remove(m); modelPicker.reset(); tick++
+                    navigator.showToast(if (gone == mine.size) "Deleted ${variantLabel(m)}: $gone saved run${if (gone == 1) "" else "s"} gone from the vault." else "Deleted $gone of ${mine.size} runs of ${variantLabel(m)}; the rest could not be removed.", gone != mine.size)
+                }
+                deletingModel = null; true
+            }
             f != null -> when {
                 key == Key.Enter -> { startForm(f); true }
                 key == Key.Escape -> { form = null; true }
@@ -987,6 +1001,7 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Custom && key.char == 'y' -> { navigator.showToast(if (com.idea.ink.input.Clipboard.writeText(CustomCompare.markdown(customTable, ::variantLabel))) "Copied the comparison as Markdown." else "Could not reach the clipboard.", false); true }
             current == EvalsPage.Custom && key == Key.Escape && (customModels.isNotEmpty() || customAspects.isNotEmpty()) -> { customModels.clear(); customAspects.clear(); true }
             current == EvalsPage.Custom && (if (customOnAspects) aspectList else models).isNotEmpty() && (if (customOnAspects) customAspectPicker.handle(key, aspectList) { it } else customModelPicker.handle(key, models) { it }) -> true
+            current == EvalsPage.Compare && chosenModel != null && key.char == 'x' -> { deletingModel = chosenModel; true }
             current == EvalsPage.Compare && models.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
             // paging keys scroll the details only: the list takes the arrows, so the two never move together
             current == EvalsPage.Compare && models.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
@@ -1156,7 +1171,7 @@ fun EvalsScreen(app: AppContext) {
                 }
             } else { listPanel(); runPanel() }
         } else if (current == EvalsPage.Compare && chosenModel != null) {
-            val rowsOf = outputRows(fixed = if (split) 8 else 8 + models.size + 5)
+            val rowsOf = outputRows(fixed = if (split) 8 else 8 + models.size + 5) - (if (deletingModel != null) 4 else 0)
             val matrix = miniMatrixLines(runs, sizes, compared, LocalContentWidth.current * listPercent / 100 - 6)
             // both columns end on the same line: the details are the full output height, the matrix keeps its own, the model list takes the rest
             val fullH = rowsOf + 2
@@ -1182,7 +1197,20 @@ fun EvalsScreen(app: AppContext) {
                     )
                 }
             }
-            val detailPanel: @Composable () -> Unit = { Panel("Details · ${variantLabel(chosenModel)}", if (split) Modifier.height(fullH) else Modifier) { ScrollView(lines, rowsOf, output) } }
+            val detailPanel: @Composable () -> Unit = { Panel("Details · ${variantLabel(chosenModel)}", if (split) Modifier.height(fullH) else Modifier) {
+                ScrollView(lines, rowsOf, output)
+            } }
+            // the question stands across the top, in red like "NOT SAVED": it is final, so it cannot be missed or mistaken for a scroll
+            deletingModel?.let { dm ->
+                Panel("⚠ DELETE: every saved run of ${variantLabel(dm)}", accent = Palette.Red) {
+                    Label("${allRuns.count { it.model == dm }} saved runs disappear from every page and from the vault; there is no undo.".take(panelWidth()), color = Palette.Text)
+                    Row {
+                        Label(" y ", color = Palette.Ink, background = Palette.Red, textStyle = TextStyle.Bold); Label(" DELETE them for good", color = Palette.Red, textStyle = TextStyle.Bold)
+                        Label("      ", color = Palette.Text)
+                        Label(" any other key ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" keep them", color = Palette.Dim)
+                    }
+                }
+            }
             if (split) {
                 val total = LocalContentWidth.current
                 Row(Modifier.fillMaxWidth()) {
