@@ -102,11 +102,11 @@ class EvalRunnerTest {
         val tools = mutableListOf<Int>()
         val model = EvalModel { _, t -> tools += t.size; if (t.isEmpty()) EvalReply("the port is 11434") else EvalReply("", listOf(call("search_vault", "query" to "port"))) }
         val ok = EvalRunner.tools(EvalCase("budget", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 2, answerContains = listOf("11434"))), model)
-        assertTrue(ok.passed, ok.detail); assertTrue("used all 2 rounds" in ok.detail, ok.detail)
+        assertTrue(ok.passed, ok.detail); assertTrue("used all 2 steps" in ok.detail, ok.detail)
         assertEquals(0, tools.last())
         // a case about few rounds fails on the budget itself
         val strict = EvalRunner.tools(EvalCase("strict", EvalLevel.TOOLS, "go", fixture, EvalExpect(maxRounds = 2, strictRounds = true, answerContains = listOf("11434"))), model)
-        assertFalse(strict.passed); assertTrue("took more than 2 rounds" in strict.detail, strict.detail)
+        assertFalse(strict.passed); assertTrue("took more than 2 steps" in strict.detail, strict.detail)
     }
 
     @Test fun scoringIsFairToTheModel() {
@@ -380,7 +380,7 @@ class EvalExplainTest {
         assertTrue("Must not call: run_command, web_search (not even to ask)." in lines)
         assertTrue(lines.any { it.startsWith("Questions \"may I?\" are answered yes only for: create_note") })
         assertTrue("The file Shopping.md must exist afterwards and contain \"milk\"." in lines && lines.any { it.startsWith("The file Old.md must NOT exist") })
-        assertTrue("The answer must contain \"done\" (any case)." in lines && "A budget of 6 rounds of tool use, as Steps per question in the chat: then the tools are taken away and the model answers with what it has." in lines)
+        assertTrue("The answer must contain \"done\" (any case)." in lines && "A budget of 6 steps of tool use, as Steps per question in the chat: then the tools are taken away and the model answers with what it has." in lines)
         assertTrue(lines.last().startsWith("Run 3 times"))
     }
 
@@ -555,7 +555,7 @@ class EvalStatsTest {
         val big = EvalStats.summary(runs, "big")
         assertEquals(2, big.suites); assertEquals(6, big.cases, "4 + 3 cases, the skipped one is not counted"); assertEquals(4, big.passed)
         assertEquals(4 to 5, big.byLevel["tools"]); assertEquals(0 to 1, big.byLevel["retrieval"])
-        assertEquals(mapOf("too many rounds" to 1, "search miss" to 1), big.failures)
+        assertEquals(mapOf("too many steps" to 1, "search miss" to 1), big.failures)
         assertTrue(big.rate > EvalStats.summary(runs, "small").rate)
     }
 
@@ -568,7 +568,7 @@ class EvalStatsTest {
     }
 
     @Test fun failuresAreSortedIntoKindsAndCasesIntoHardestFirst() {
-        for ((detail, kind) in listOf("more than 8 rounds" to "too many rounds", "missing call a{}" to "missing tool call", "forbidden tool x was called" to "forbidden tool", "unknown tool teleport" to "unknown tool name",
+        for ((detail, kind) in listOf("more than 8 rounds" to "too many steps", "more than 8 steps" to "too many steps", "missing call a{}" to "missing tool call", "forbidden tool x was called" to "forbidden tool", "unknown tool teleport" to "unknown tool name",
             "answer lacks \"y\"; calls: none" to "wrong answer", "file S.md does not exist" to "file check", "MCP server d: cannot start" to "MCP server", "item 1 failed: names it" to "judge: rubric",
             "a.md not found; got b.md" to "search miss", "meaning search needs an embedding model: x" to "no embedding model", "something new" to "other")) assertEquals(kind, EvalStats.failureKind(detail), detail)
         val table = EvalStats.caseTable(runs, "tools-core")

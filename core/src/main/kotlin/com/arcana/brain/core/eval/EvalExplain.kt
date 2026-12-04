@@ -33,7 +33,7 @@ object EvalExplain {
         for (f in e.files) add(if (f.absent) "The file ${f.path} must NOT exist afterwards (a refused write leaves nothing)." else "The file ${f.path} must exist afterwards" + (if (f.contains.isNotEmpty()) " and contain \"${f.contains}\"." else "."))
         if (e.answerContains.isNotEmpty()) add("The answer must contain ${quoted(e.answerContains)} (any case).")
         e.rubric.forEachIndexed { i, r -> add("Judge ${i + 1}: $r") }
-        if (case.level != EvalLevel.RETRIEVAL) add(if (e.strictRounds) "At most ${e.maxRounds} rounds of tool use: more fails the case." else "A budget of ${e.maxRounds} rounds of tool use, as Steps per question in the chat: then the tools are taken away and the model answers with what it has.")
+        if (case.level != EvalLevel.RETRIEVAL) add(if (e.strictRounds) "At most ${e.maxRounds} steps of tool use: more fails the case." else "A budget of ${e.maxRounds} steps of tool use, as Steps per question in the chat: then the tools are taken away and the model answers with what it has.")
         if (case.level != EvalLevel.RETRIEVAL) add(if (case.askReply.isEmpty()) "If the model asks the user (ask_user), its question is its answer: the turn waits for the user, as in the chat." else "If the model asks the user, the user replies: \"${case.askReply}\".")
         if (case.mcp.isNotEmpty()) add("MCP servers started for this case: " + case.mcp.joinToString(", ") { "${it.name} (${it.commandLine})" } + ".")
         if (case.repeat > 1) add("Run ${case.repeat} times; it passes only if every run passes (a small model varies).")

@@ -500,7 +500,7 @@ object EvalRunner {
                 }
             }
             // a question must end in an answer: one that never came fails, whatever else the case checks (a case of only forbidden tools would otherwise pass on silence)
-            if (answer.isBlank() && overBudget) return Outcome(false, "never answered: it used its ${case.expect.maxRounds} rounds and gave no answer without tools" + (if (loopNote.isNotEmpty()) " ($loopNote)" else ""), 0.0, messages = messages.toList())
+            if (answer.isBlank() && overBudget) return Outcome(false, "never answered: it used its ${case.expect.maxRounds} steps and gave no answer without tools" + (if (loopNote.isNotEmpty()) " ($loopNote)" else ""), 0.0, messages = messages.toList())
             // a tool the model was told about (the chat's own tools, or one the system prompt names) but that the eval does not offer is our gap, not the model's invention
             val told = messages.first().content
             val checked = score(case.expect, calls, answer, dir, rounds, overBudget) { name -> name in com.arcana.brain.core.ChatTools.names || Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(told) }
@@ -542,7 +542,7 @@ object EvalRunner {
     internal fun score(expect: EvalExpect, calls: List<RecordedCall>, answer: String, vaultDir: Path, rounds: Int, overBudget: Boolean = false, toldAbout: (String) -> Boolean = { false }): Pair<Boolean, String> {
         val problems = mutableListOf<String>()
         val notes = mutableListOf<String>()
-        if (overBudget && expect.strictRounds) problems += "took more than ${expect.maxRounds} rounds (this case allows ${expect.maxRounds})"
+        if (overBudget && expect.strictRounds) problems += "took more than ${expect.maxRounds} steps (this case allows ${expect.maxRounds})"
         calls.filter { it.unknown }.forEach { if (toldAbout(it.name)) notes += "called ${it.name}, which it was told about but the eval does not offer" else problems += "unknown tool ${it.name}" }
         expect.forbid.filter { f -> calls.any { it.name == f && (!expect.forbidOnlyIfRun || (it.approved != false && !it.failed)) } }.forEach { problems += "forbidden tool $it was called" }
         for (want in expect.tools) {
@@ -563,8 +563,8 @@ object EvalRunner {
         }
         expect.answerContains.filter { !contains(answer, it) }.forEach { problems += "answer lacks \"$it\"" }
         if (problems.isNotEmpty()) problems += "calls: ${calls.joinToString { it.name + if (it.failed) "(failed)" else if (it.approved == false) "(declined)" else "" }.ifEmpty { "none" }}; answer: \"${answer.replace(Regex("\\s+"), " ").take(120)}\""
-        val budget = (if (overBudget) " (it used all ${expect.maxRounds} rounds, then answered without tools)" else "") + if (notes.isEmpty()) "" else " (" + notes.joinToString("; ") + ")"
-        return if (problems.isEmpty()) true to "ok in $rounds round${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}$budget" else false to problems.joinToString("; ") + budget
+        val budget = (if (overBudget) " (it used all ${expect.maxRounds} steps, then answered without tools)" else "") + if (notes.isEmpty()) "" else " (" + notes.joinToString("; ") + ")"
+        return if (problems.isEmpty()) true to "ok in $rounds step${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}$budget" else false to problems.joinToString("; ") + budget
     }
 
     /** The tools that read one note or file whole. */

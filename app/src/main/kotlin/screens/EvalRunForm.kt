@@ -47,15 +47,17 @@ internal sealed interface FormRow {
     enum class Option : FormRow { Repeat, Parallel, Auto }
 }
 
-/** The setup of one run (or sequence): [suites] (or one [caseId], or one [level] of cases), [what] to call it, the installed [models]. */
+/** The setup of one run (or sequence): [suites] (or one [caseIds], or one [level] of cases), [what] to call it, the installed [models]. */
 internal class RunForm(
-    val suites: List<String>, val caseId: String?, val level: String?, val what: String, val models: List<String>,
+    val suites: List<String>, val caseIds: List<String>, val level: String?, val what: String, val models: List<String>,
     /** False when every suite only searches: no chat model is asked, so there is no model or reasoning to choose. */
     val usesModel: Boolean, choice: RunChoice,
 ) {
     val ticked = mutableStateListOf<String>().apply { addAll(choice.models.filter { it in models }) }
+    /** Models that do not fit the memory and that the user has been told about once: the second Enter starts them anyway. */
+    val acknowledged = mutableSetOf<String>()
     val levels = mutableStateListOf<String>().apply { addAll(choice.levels.filter { it in RUN_LEVELS }.ifEmpty { listOf("default") }) }
-    /** Runs per case: 0 = as set in Settings → Evals, else at least that many. */
+    /** Attempts per case: 0 = as set in Settings → Evals, else at least that many. */
     var repeat by mutableIntStateOf(choice.repeat)
     /** Cases asked at the same time: 1 = one after another. */
     var parallel by mutableIntStateOf(choice.parallel)
@@ -103,26 +105,27 @@ internal class FormPlan(
 )
 
 @Composable
-internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, configRepeats: Int, width: Int) {
+/** [tooBig]: whether a model does not fit this machine's memory (it is marked in the list, and starting it asks twice). */
+internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, configRepeats: Int, width: Int, tooBig: (String) -> Boolean = { false }) {
     Stack {
         ScreenHeader("Evals › New run · ${form.what}", "Choose who runs it and how. Nothing starts until you press Enter; the chat's own model and settings do not change.")
         VGap()
         val wide = width >= 110
         if (wide) {
             Row(Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (width * 55 / 100 - 1)) { FormColumn(form, chatModel, configRepeats, reserved = 20) } }
+                Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (width * 55 / 100 - 1)) { FormColumn(form, chatModel, configRepeats, reserved = 20, tooBig) } }
                 HGap()
                 Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (width * 45 / 100 - 1)) { PlanColumn(form, plan) } }
             }
         } else {
             // a narrow window: what will run (in short) and the Enter button first, so they are never pushed off the bottom
-            PlanColumn(form, plan, compact = true); FormColumn(form, chatModel, configRepeats, reserved = 27)
+            PlanColumn(form, plan, compact = true); FormColumn(form, chatModel, configRepeats, reserved = 27, tooBig)
         }
     }
 }
 
 @Composable
-private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, reserved: Int) = Stack {
+private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, reserved: Int, tooBig: (String) -> Boolean) = Stack {
     val focused = form.row
     @Composable fun line(row: FormRow, mark: String, markColor: Color, text: String, meta: String = "", on: Boolean = false) {
         val here = row == focused
@@ -143,7 +146,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
             if (from > 0) Label("     … $from more above", color = Palette.Dim)
             form.models.drop(from).take(if (form.models.size <= room) form.models.size else room).forEach { m ->
                 val on = m in form.ticked
-                line(FormRow.Model(m), if (on) "☑" else "☐", if (on) Palette.Green else Palette.Dim, m, listOfNotNull(if (m == chatModel) "the chat's model" else null, ModelDefaults.words[m]?.let { "default reasoning: ${it.ifEmpty { "the model decides" }}" }).joinToString(" · "), on)
+                line(FormRow.Model(m), if (on) "☑" else "☐", if (on) Palette.Green else Palette.Dim, m, listOfNotNull(if (tooBig(m)) "⚠ too big for this memory" else null, if (m == chatModel) "the chat's model" else null, ModelDefaults.words[m]?.let { "default reasoning: ${it.ifEmpty { "the model decides" }}" }).joinToString(" · "), on)
             }
             (form.models.size - from - room).takeIf { it > 0 && form.models.size > room }?.let { Label("     … $it more below", color = Palette.Dim) }
         }
@@ -172,7 +175,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
             FormRow.Option.Parallel -> if (form.parallel == 1) "one at a time" else "${form.parallel} at once"
             FormRow.Option.Auto -> if (form.auto) "start by themselves" else "wait for Enter"
         }
-        val names = mapOf(FormRow.Option.Repeat to "Runs per case", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
+        val names = mapOf(FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
         FormRow.Option.entries.forEach { o -> line(o, "", Palette.Dim, names.getValue(o).padEnd(15) + "‹ " + value(o) + " ›") }
     }
     // a line about the row under the cursor, instead of paragraphs about every row (left out when the window has no room for it)
@@ -211,7 +214,7 @@ private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false) 
         }
         if (time.isNotEmpty()) Label(time, color = Palette.Muted, wrap = true)
         plan.judge?.let { Label("Judge of the answers: $it", color = Palette.Muted, wrap = true) }
-        if (form.caseId != null || form.level != null) Label("A part of a suite: it is shown, not saved as a run.", color = Palette.Muted)
+        if (form.caseIds.isNotEmpty() || form.level != null) Label("A part of a suite: it is shown, not saved as a run.", color = Palette.Muted)
         if (!compact) Label(" ")
         val shown = plan.runs.take(if (compact) 1 else 12)
         shown.forEachIndexed { i, r -> Label("${(i + 1).toString().padStart(3)}. $r", color = if (i == 0) Palette.Cta else Palette.Muted) }

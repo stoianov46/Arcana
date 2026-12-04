@@ -280,7 +280,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         if (ask && allowed) {
             val shell = spec!!.risk == ToolRisk.Shell
             // why it asks although Auto mode or an earlier "always" would let it run
-            val preview = spec.preview(call.arguments) + if (tainted) listOf(WebTaint.NOTE) else emptyList()
+            val preview = spec.preview(call.arguments) + if (tainted) WebTaint.NOTES else emptyList()
             val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = false)
             else if (spec.risk == ToolRisk.Web) Approval(call.name, call.name, preview, heading = ApprovalPolicy.heading(spec), icon = "↗", yes = if (call.name == "web_search") "Search" else if (call.name == "http_request") "Send" else "Fetch", always = false)
             else Approval(

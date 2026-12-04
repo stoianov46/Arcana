@@ -101,7 +101,7 @@ internal fun wrapWords(text: String, width: Int): List<String> {
 }
 
 /** The lines of one message; [entry] is the number of its first select-mode entry (a reply uses one per Markdown block). */
-internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, width: Int, applyHint: Boolean = false): List<Line> {
+internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, width: Int, applyHint: Boolean = false, expandTools: Boolean = false): List<Line> {
     if (Compaction.isSummary(message)) return summaryLines(message, entry, app.config.plainGlyphs, width)
     OraculSteps.parse(message)?.let { return oraculStepLines(it, entry, app.config.plainGlyphs, width) }
     if (Oracul.isOpinion(message)) return opinionLines(message, entry, app.config, width, applyHint)
@@ -117,7 +117,7 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
     }
     val user = message.role == "user"
     val config = app.config
-    if (message.role == "tool") return toolResultLines(message, config.plainGlyphs, width, entry)
+    if (message.role == "tool") return toolResultLines(message, config.plainGlyphs, width, entry, expandTools)
     return buildList {
         if (user) {
             // Your messages sit on an amber band, so they stand apart from the model's answers.
@@ -268,7 +268,10 @@ internal fun callSummary(call: ToolCall, config: AppConfig? = null): String {
 }
 
 /** The result of a tool, as a quiet line (or two) under the call: ✓ with what happened, ✕ with why not. */
-internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, entry: Int = -1): List<Line> {
+/** Lines of one result shown when the results are expanded (`e` while browsing); the rest is counted. */
+internal const val EXPANDED_RESULT_LINES = 40
+
+internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, entry: Int = -1, expand: Boolean = false): List<Line> {
     val text = message.content.trim()
     // the task list is shown whole: it is the plan the user follows along
     if (message.toolName == com.arcana.brain.core.TODO && !text.startsWith("Error:")) {
@@ -280,12 +283,17 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     val failed = text.startsWith("Error:") || text.startsWith("The user denied") || text.startsWith("The user did not allow") ||
         text.startsWith("Timed out") || (text.startsWith("exit code ") && !text.startsWith("exit code 0"))
     val first = sanitizeForTerminal(text.lineSequence().firstOrNull().orEmpty())
-    val size = if (text.length > 80 || '\n' in text) "  (${text.length} characters)" else ""
+    val size = if (text.length > 80 || '\n' in text) "  (${text.length} characters · ${if (expand) "e folds" else "Esc, e unfolds"})" else ""
     val mark = if (plain) (if (failed) "x" else "ok") else if (failed) "✕" else "✓"
     val body = "  ${if (plain) "->" else "↳"} $mark ${first.take((width - 8 - size.length).coerceAtLeast(10))}$size"
     // what the tool left out, said plainly: the model was not given it, and a character count hides that
     val cut = com.arcana.brain.core.ToolCuts.marker(text)
     val lines = mutableListOf(Line(body.take(width), if (failed) Palette.Red else Palette.Muted, entry = entry))
+    if (expand && (text.length > 80 || '\n' in text)) {
+        val all = text.lines().flatMap { l -> wrapText(sanitizeForTerminal(l), (width - 6).coerceAtLeast(10)).ifEmpty { listOf("") } }
+        all.take(EXPANDED_RESULT_LINES).forEach { lines += Line("    $it".take(width), Palette.Dim, entry = entry) }
+        if (all.size > EXPANDED_RESULT_LINES) lines += Line("    … ${all.size - EXPANDED_RESULT_LINES} more lines (e folds the results; /traces has them whole)".take(width), Palette.Orange, entry = entry)
+    }
     if (cut != null) lines += Line("    ${if (plain) "[cut]" else "✂"} ${sanitizeForTerminal(cut)}".take(width), Palette.Orange, entry = entry)
     return lines + Line("")
 }

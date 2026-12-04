@@ -79,8 +79,10 @@ fun SplashScreen(app: AppContext) {
         is Connection.ModelMissing -> StartupCheck("Model", "${config.model} is not installed: ollama pull ${config.model}", CheckState.Warn)
         is Connection.Offline -> StartupCheck("Model", "Ollama does not answer at ${config.ollamaUrl}: start it with ollama serve", CheckState.Warn)
     }
-    val installed = (connection as? Connection.Online)?.models?.let { models -> config.embedModel.isNotBlank() && models.any { ModelStatus.sameModel(it, config.embedModel) } }
-    val lines = listOf(model) + (checks ?: listOf(StartupCheck("Vault", "reading…", CheckState.Pending))) + Startup.search(config.embedModel, if (connection is Connection.Checking) null else installed ?: false.takeIf { config.embedModel.isNotBlank() })
+    // the models Ollama lists: with the chat model missing the list is still there (ModelMissing), so the search model is judged from it; null when Ollama cannot be asked
+    val listed = when (connection) { is Connection.Online -> connection.models; is Connection.ModelMissing -> connection.models; else -> null }
+    val installed = listed?.let { models -> config.embedModel.isNotBlank() && models.any { ModelStatus.sameModel(it, config.embedModel) } }
+    val lines = listOf(model) + (checks ?: listOf(StartupCheck("Vault", "reading…", CheckState.Pending))) + Startup.search(config.embedModel, if (connection is Connection.Checking) null else installed)
 
     val loading = checks == null || connection is Connection.Checking
     Box(Modifier.fillMaxSize().padding(horizontal = 4, vertical = 1)) {

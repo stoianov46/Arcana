@@ -17,6 +17,7 @@ import com.arcana.brain.app.StepTally
 import com.arcana.brain.app.design.*
 import com.arcana.brain.app.navigation.Hints
 import com.arcana.brain.core.UsageStats
+import com.arcana.brain.core.eval.CustomCompare
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalRun
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ import com.idea.ink.input.Key
 import com.idea.ink.theme.*
 import com.idea.ink.ui.*
 import com.jakewharton.mosaic.layout.fillMaxWidth
+import com.jakewharton.mosaic.layout.height
 import com.jakewharton.mosaic.modifier.Modifier
 import com.jakewharton.mosaic.ui.Box
 import com.jakewharton.mosaic.ui.Color
@@ -66,7 +68,7 @@ private class Step(val suite: String, val model: String?, val thinking: String?,
  * What is being run: the [suites] (a case alone, or one level of them), the [models] each is run with in turn (empty = the chat model), the reasoning chosen for them and whether the next
  * run [auto]matically starts when one is saved. [at] is the step under way or ready. A suite that only searches is run once, not once per model.
  */
-internal class RunPlan(val suites: List<String>, val caseId: String?, val level: String?, val models: List<String>, /** The reasoning levels, each model is run at every one (null: as the Chat). */ val thinkings: List<String?>, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList(), /** Runs per case chosen for this plan (0 = as in Settings) and cases at once. */ val repeat: Int = 0, val parallel: Int = 1, /** Every run of a sequence is saved with this id ([EvalRun.sequence]), so Results shows them together; blank for a single run. */ val sequenceId: String = "")
+internal class RunPlan(val suites: List<String>, val caseIds: List<String>, val level: String?, val models: List<String>, /** The reasoning levels, each model is run at every one (null: as the Chat). */ val thinkings: List<String?>, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList(), /** Runs per case chosen for this plan (0 = as in Settings) and cases at once. */ val repeat: Int = 0, val parallel: Int = 1, /** Every run of a sequence is saved with this id ([EvalRun.sequence]), so Results shows them together; blank for a single run. */ val sequenceId: String = "")
 
 /** The run under way (and the plan it belongs to), kept by the app: leaving the Evals screen does not cancel it, and the tab bar shows it. */
 class EvalRunHolder {
@@ -90,10 +92,12 @@ class EvalRunHolder {
 /** The row of the Run page that runs everything. */
 private const val ALL_SUITES = "all suites"
 
+
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
     Results("Results", "Every saved run, newest first, a sequence as a tree of its runs: pick one for its setup, its cases and what failed."),
     Compare("Compare", "Models ranked: pick one to see how it did, suite by suite, case by case, in depth."),
+    Custom("Custom", "Your own comparison: tick models and aspects, read a verdict in words, bars per aspect and the speed."),
     Overview("Overview", "Each model over the latest run of every suite, the suite by model matrix, speed and search quality."),
     Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
     Failures("Why it fails", "What went wrong in the cases that failed, by kind and model."),
@@ -101,7 +105,8 @@ private enum class EvalsPage(val title: String, val about: String) {
     Help("Help", "How to run, read and fix evals."),
 }
 
-internal fun passColor(rate: Double): Color = when { rate >= 0.9 -> Palette.Green; rate >= 0.7 -> Palette.Cta; rate >= 0.4 -> Palette.Orange; else -> Palette.Red }
+/** Green from 90 %, blue from 70 % (the accent cyan looked like the green), amber from 40 %, red below: four colours that stay apart in every theme. */
+internal fun passColor(rate: Double): Color = when { rate >= 0.9 -> Palette.Green; rate >= 0.7 -> Palette.Blue; rate >= 0.4 -> Palette.Orange; else -> Palette.Red }
 
 private fun run(text: String, color: Color = Palette.Text, background: Color = Color.Unspecified) = Run(text, color, background)
 
@@ -534,7 +539,7 @@ internal fun failureLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     out += listOf(run("  ${"".padEnd(nameW)} " + models.joinToString("") { it.take(colW - 2).padEnd(colW) }, Palette.Dim))
     kinds.forEach { k -> out += listOf(run("  ${k.padEnd(nameW)} ", Palette.Muted)) + summaries.map { s -> val n = s.failures[k] ?: 0; run((if (n == 0) "·" else n.toString()).padEnd(colW), if (n == 0) Palette.Dim else Palette.Orange) } }
     out += blank()
-    out += note("  too many rounds: the model kept calling tools · missing tool call: never made the call the case needs · wrong answer: the answer lacked the fact · forbidden tool: used web or shell for a plain read")
+    out += note("  too many steps: the model kept calling tools · missing tool call: never made the call the case needs · wrong answer: the answer lacked the fact · forbidden tool: used web or shell for a plain read")
     return out
 }
 
@@ -583,8 +588,12 @@ internal fun helpLines(width: Int): List<List<Run>> {
     val out = ArrayList<List<Run>>()
     fun title(t: String) { if (out.isNotEmpty()) out += blank(); out += heading(t) }
     fun para(t: String, color: Color = Palette.Text, indent: String = "") = wrapText(t, w, indent).forEach { out += listOf(run("  $it", color)) }
+    title("The words used on these screens")
+    para("Suite: a set of cases (basic, tools-core, answers…). Case: one question with what it checks. Kind of case: retrieval, tools or answer.")
+    para("Attempt: a case asked once; some cases are asked several times (attempt 2 of 3) because a small model is lucky or unlucky. Step: one request to the model inside an attempt; after a tool answers, the model gets another step.")
+    para("Run: one suite tried with one model at one reasoning level, saved as a whole (gemma4:31b · high › answers). Sequence: several runs started together, one after another.")
     title("1. Run a suite")
-    para("On the Run page (n) pick a suite and press Enter (or /eval <suite> in Chat; Settings → Evals does the same). The Ready screen says what will be asked of which model and which model judges. Nothing starts until you press Enter. Then you watch every round and tool call, and can pause (p), skip the case (s), stop after the case (x) or cancel (Esc). At the end you save the run or throw it away.")
+    para("On the Run page (n) pick a suite and press Enter (c lists its cases: Space ticks several, Enter runs just those) (or /eval <suite> in Chat; Settings → Evals does the same). The Ready screen says what will be asked of which model and which model judges. Nothing starts until you press Enter. Then you watch every step and tool call, and can pause (p), skip the case (s), stop after the case (x) or cancel (Esc). At the end you save the run or throw it away.")
     para("To compare models, run the same suite once per model (change the model in Settings → Ollama, or use arcana --eval <suite> --model <name>).", Palette.Muted)
     title("2. Compare")
     para("Results lists every saved run, newest first: the runs of a sequence sit inside it (Enter opens or closes one), in the order they ran; a sequence picked shows its totals, each model and every run with what failed, a run picked is shown in full (x deletes it). Compare lists the models best first; the one you pick (↑↓) is shown in depth on the right: its suites, how it stands against the others, what fails, the slowest cases. Space ticks a model: once any are ticked, Compare, Overview, Cases, Why it fails and History show only the ticked models (their ranks, matrix and head to head among them); Esc shows all again. Overview has the suite by model matrix, speed and search quality. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
@@ -593,7 +602,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     title("Reading the numbers")
     para("passed: cases passed in the latest run of each suite. mean: the average score, 0 to 1 (a half-passed case counts half).")
     para("Head to head: \"clear\" when the cases where two models disagree lean one way more than chance would (exact McNemar test, p < 0.05); \"could be chance\" otherwise.")
-    para("95% range: where the true pass rate probably lies, counted by case (the repeats of one case are not independent). Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Runs per case raises the runs.")
+    para("95% range: where the true pass rate probably lies, counted by case (the repeats of one case are not independent). Few runs make it wide; two models whose ranges overlap are not clearly different. Settings → Evals → Attempts per case raises the attempts.")
     para("n/a: the suite checks search, not a chat model. – : that model has no run of the suite. * : the run covered only part of the suite.")
     para("Search: first / top 5 / top 10 is the share of questions whose right note came that high. MRR is 1 when it is always first. nDCG@10 is like MRR with a gentler fall for a lower place.")
     para("Setup: reasoning, sampling and context change what a model does; every run keeps them (Details shows them, and warns when two models were set up differently). m on the Ready screen sets the model(s) and reasoning for one run; ticking several models runs them one after another, each started by you.")
@@ -629,17 +638,29 @@ fun EvalsScreen(app: AppContext) {
     // "all suites" runs every suite that ships with Arcana (and your regressions); your other suites are run one by one
     val allNames = remember(infos) { infos.filter { it.error == null && it.cases.isNotEmpty() && (it.name in EvalCatalog.BUILT_IN || it.name == EvalCatalog.REGRESSIONS) }.map { it.name } }
     val allRow = remember(allNames, infos) { EvalCatalog.SuiteInfo(ALL_SUITES, true, null, infos.filter { it.name in allNames }.flatMap { it.cases }, null, null) }
-    val listItems = remember(infos, allRow) { listOf(allRow) + infos }
     // the Run page is first; with saved runs the screen opens on Compare
     var page by remember { mutableIntStateOf(if (allRuns.isEmpty()) 0 else EvalsPage.Compare.ordinal) }
     var suiteAt by remember { mutableIntStateOf(0) }
     val output = remember { OutputState().also { it.showTop() } }
     val picker = remember { PickerState() }
-    val casePicker = remember { PickerState() }
+    /** The Run tree: the suites opened to show their cases (c), and the cases ticked to run together (Space; a suite ticks all its own); none ticked means the highlighted row alone. */
+    val openSuites = remember { mutableStateListOf<String>() }
+    val caseTicks = remember { mutableStateListOf<String>() }
+    val treeRows = suiteRows(allRow, infos, openSuites.toList())
+    fun rowLabel(r: SuiteRow) = r.case?.let { c -> "${r.info.cases.indexOf(c) + 1}. ${c.id}" } ?: r.info.name
+    fun metaOf(i: EvalCatalog.SuiteInfo) =
+        if (i === allRow) "${allNames.size} suites · ${allRow.cases.size} cases"
+        else if (i.error != null) "⚠ cannot be read"
+        else "${i.cases.size} cases · " + (i.last?.let { r -> "${suiteMark(i)} ${r.passed}/${r.results.size}" } ?: "○ never run")
     val modelPicker = remember { PickerState() }
+    // the Custom page: its own ticks (nothing ticked = all), the two lists and which one has the keys
+    val customModels = remember { mutableStateListOf<String>() }
+    val customAspects = remember { mutableStateListOf<String>() }
+    val customModelPicker = remember { PickerState() }
+    val customAspectPicker = remember { PickerState() }
+    var customOnAspects by remember { mutableStateOf(false) }
     val runPicker = remember { PickerState() }
     var deleting by remember { mutableStateOf<EvalRun?>(null) }
-    var casesOf by remember { mutableStateOf<String?>(null) }
     val holder = app.evalRun
     var session by holder::session
     // what is being run and what follows it: a sequence of models runs one after another, each started by the user
@@ -665,17 +686,17 @@ fun EvalsScreen(app: AppContext) {
         }
     }
     /** Gets step [at] of a plan ready (not started). */
-    fun prepare(suites: List<String>, caseId: String?, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "") {
-        val p0 = RunPlan(suites, caseId, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId)
-        val p = if (sequenceId.isEmpty() && stepsOf(p0).size > 1) RunPlan(suites, caseId, level, models, thinkings, auto, at, tallies, repeat, parallel, com.arcana.brain.core.eval.EvalStore.now()) else p0
+    fun prepare(suites: List<String>, caseIds: List<String>, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "") {
+        val p0 = RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId)
+        val p = if (sequenceId.isEmpty() && stepsOf(p0).size > 1) RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, com.arcana.brain.core.eval.EvalStore.now()) else p0
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
-        val chosen = if (caseId == null) loaded else loaded.copy(cases = loaded.cases.filter { it.id == caseId })
+        val chosen = if (caseIds.isEmpty()) loaded else loaded.copy(cases = loaded.cases.filter { it.id in caseIds })
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
         plan = p
         session = EvalSession(
-            app, chosen, level, vaultRoot, save = caseId == null && level == null, modelOverride = step.model, thinkingOverride = step.thinking, upNext = steps.drop(at + 1).map { it.label() },
+            app, chosen, level, vaultRoot, save = caseIds.isEmpty() && level == null, modelOverride = step.model, thinkingOverride = step.thinking, upNext = steps.drop(at + 1).map { it.label() },
             upNextRuns = steps.drop(at + 1).map { com.arcana.brain.app.NextRun(it.suite, it.model, it.thinking, it.needsModel) },
             stepPlan = if (steps.size > 1) steps.map { st -> StepTally(st.label(), infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0) } else emptyList(), finished = tallies,
             casesBefore = if (steps.size > 1) steps.take(at).sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
@@ -684,19 +705,19 @@ fun EvalsScreen(app: AppContext) {
             repeatOverride = repeat.takeIf { it > 0 }, parallel = parallel, sequenceId = p.sequenceId,
         )
     }
-    fun runOne(name: String, caseId: String? = null, level: String? = null) = prepare(listOf(name), caseId, level)
+    fun runOne(name: String, caseIds: List<String> = emptyList(), level: String? = null) = prepare(listOf(name), caseIds, level)
     /** Gets an unfinished run ready to go on: the cases it finished are kept, the ones that could not run and the ones never reached are asked. */
     fun continueRun(e: com.arcana.brain.core.eval.EvalJournal.Entry) {
         val loaded = runCatching { EvalCatalog.load(e.head.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
         val kept = e.results.filter { r -> !r.error && loaded.cases.any { it.id == r.id } }
         val model = e.head.model.takeIf { it != "none" }
-        plan = RunPlan(listOf(e.head.suite), null, null, listOfNotNull(model), listOf(e.head.thinking), false)
+        plan = RunPlan(listOf(e.head.suite), emptyList(), null, listOfNotNull(model), listOf(e.head.thinking), false)
         session = EvalSession(app, loaded, null, vaultRoot, save = true, modelOverride = model, thinkingOverride = e.head.thinking, resume = kept, resumeFile = e.file)
     }
     /** After a run: the next step of the sequence, ready (not started), or the end of it. */
     fun afterRun(saved: String?) {
         val p = plan; val steps = p?.let { stepsOf(it) }.orEmpty()
-        if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseId, p.level, p.models, p.thinkings, p.auto, p.at + 1, repeat = p.repeat, parallel = p.parallel, tallies = p.tallies + session!!.tally(steps[p.at].label()), sequenceId = p.sequenceId) }
+        if (p != null && p.at < steps.size - 1) { navigator.showToast((saved ?: "") + " Next: ${steps[p.at + 1].label()}. Press Enter to start it."); prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, p.auto, p.at + 1, repeat = p.repeat, parallel = p.parallel, tallies = p.tallies + session!!.tally(steps[p.at].label()), sequenceId = p.sequenceId) }
         else {
             val many = p?.let { steps.size > 1 } == true
             if (many) { navigator.showToast("The whole sequence is finished: ${steps.size} runs, all saved. Here is the comparison.", false); page = EvalsPage.Compare.ordinal }
@@ -714,18 +735,18 @@ fun EvalsScreen(app: AppContext) {
                 val ok = s.saveRun(); tick++
                 val next = stepsOf(p)[p.at + 1]
                 navigator.showToast((if (ok) "Saved. " else "") + "Starting ${next.label()}.")
-                prepare(p.suites, p.caseId, p.level, p.models, p.thinkings, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId)
+                prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId)
                 session?.start()
             }
         }
     }
-    /** Opens the run setup for [suites] (one [caseId], or one [level] of cases); the run starts from there with Enter. */
-    fun openForm(suites: List<String>, caseId: String? = null, level: String? = null, what: String = suites.singleOrNull() ?: "all suites") {
+    /** Opens the run setup for [suites] (the ticked [caseIds], or one [level] of cases); the run starts from there with Enter. */
+    fun openForm(suites: List<String>, caseIds: List<String> = emptyList(), level: String? = null, what: String = suites.singleOrNull() ?: "all suites") {
         val installed = when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; is com.arcana.brain.app.Connection.ModelMissing -> c.models; else -> emptyList() }.filter { !it.lowercase().contains("embed") }
         val usesModel = suites.any { n -> infos.firstOrNull { it.name == n }?.needsModel != false }
         if (usesModel && installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
         val choice = holder.lastChoice ?: RunChoice(listOf(app.config.model), listOf("default"), 0, 1, true)
-        form = RunForm(suites, caseId, level, what + (caseId?.let { " › $it" } ?: "") + (level?.let { " · $it cases" } ?: ""), installed.sorted(), usesModel,
+        form = RunForm(suites, caseIds, level, what + (if (caseIds.isEmpty()) "" else if (caseIds.size <= 2) " › ${caseIds.joinToString(", ")}" else " › ${caseIds.size} cases") + (level?.let { " · $it cases" } ?: ""), installed.sorted(), usesModel,
             if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto) else choice)
     }
     /** What the setup would run: the runs in order (as the sequence will name them), the case runs, the time the same runs took before, the judge and warnings. */
@@ -733,16 +754,16 @@ fun EvalsScreen(app: AppContext) {
         val models = if (f.usesModel) f.chosenModels() else emptyList()
         val levels: List<String?> = if (f.usesModel) f.chosenLevels() else listOf(null)
         if (f.usesModel && (models.isEmpty() || levels.isEmpty())) return FormPlan(emptyList(), 0, 0, 0, null, emptyList())
-        val p = RunPlan(f.suites, f.caseId, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel)
+        val p = RunPlan(f.suites, f.caseIds, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel)
         val steps = stepsOf(p)
         val minRepeat = if (f.repeat > 0) f.repeat else app.config.evalRepeats
         val saved = EvalCatalog.store(vaultRoot)?.all().orEmpty()
         var known = 0L; var unknown = 0; var caseRuns = 0
         steps.forEach { st ->
-            val cases = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().filter { (f.caseId == null || it.id == f.caseId) && (f.level == null || it.level == f.level) }
+            val cases = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }
             caseRuns += cases.sumOf { c -> if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
             val model = if (st.needsModel) st.shownModel else EvalStats.SEARCH_ONLY
-            val ms = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseId == null && f.level == null }?.millis ?: 0L
+            val ms = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null }?.millis ?: 0L
             if (ms > 0) known += ms else unknown++
         }
         val answers = steps.any { st -> st.needsModel && infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER } }
@@ -755,6 +776,7 @@ fun EvalsScreen(app: AppContext) {
         }
         val warnings = buildList {
             if (f.suites.any { it in EvalStats.ONLINE_SUITES }) add("${f.suites.filter { it in EvalStats.ONLINE_SUITES }.joinToString()} needs the internet; it is not in a model's totals.")
+            models.forEach { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main)?.let { add(it.removePrefix("⚠ ")) } }
             if (f.parallel > 1) add("Cases at once: times per case are not comparable with runs made one at a time.")
             if (steps.size > 20 && f.auto) add("${steps.size} runs one after another: start with a small model to see it work.")
         }
@@ -765,16 +787,23 @@ fun EvalsScreen(app: AppContext) {
         val models = if (f.usesModel) f.chosenModels() else emptyList()
         val levels: List<String?> = if (f.usesModel) f.chosenLevels() else listOf(null)
         if (f.usesModel && (models.isEmpty() || levels.isEmpty())) { navigator.showToast(if (models.isEmpty()) "Tick at least one model (Space)." else "Tick at least one reasoning level (Space).", true); return }
+        // a model that does not fit the memory fails every case (Ollama: "model requires … but only … are available"): say so first, and start it only on a second Enter
+        val tooBig = models.filter { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main) != null && m !in f.acknowledged }
+        if (tooBig.isNotEmpty()) {
+            f.acknowledged += tooBig
+            navigator.showToast("${tooBig.joinToString()} ${if (tooBig.size == 1) "does" else "do"} not fit this Mac's memory, so every case would likely fail. Untick ${if (tooBig.size == 1) "it" else "them"} (Space), or press Enter again to run anyway.", true)
+            return
+        }
         holder.lastChoice = f.choice()
         val before = session
-        prepare(f.suites, f.caseId, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel)
+        prepare(f.suites, f.caseIds, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel)
         if (session !== before) { form = null; session?.start() }
     }
 
     // /eval from Chat: the suite is shown ready here; it starts only when the user presses Enter
     val asked = app.evalRequest
     LaunchedEffect(asked) {
-        if (asked != null && asked.suite.isNotEmpty()) { app.evalRequest = null; page = 0; casesOf = null; openForm(listOf(asked.suite), asked.caseId, asked.level) }
+        if (asked != null && asked.suite.isNotEmpty()) { app.evalRequest = null; page = 0; openForm(listOf(asked.suite), listOfNotNull(asked.caseId), asked.level) }
     }
 
     // the list on Compare keeps every model (to tick and untick them); the pages compare the ticked ones
@@ -782,6 +811,11 @@ fun EvalsScreen(app: AppContext) {
     remember(models) { ticked.retainAll(models.toSet()); true }
     val compared = if (ticked.isEmpty()) models else models.filter { it in ticked }
     val chosenModel = modelPicker.selected(models) { it }
+    val aspectList = remember(allRuns) { allRuns.filter { it.model != EvalStats.SEARCH_ONLY }.map { it.suite }.distinct().sorted() }
+    remember(models, aspectList) { customModels.retainAll(models.toSet()); customAspects.retainAll(aspectList.toSet()); true }
+    val customTable = remember(allRuns, customModels.toList(), customAspects.toList(), sizes, models, aspectList) {
+        CustomCompare.build(allRuns, if (customModels.isEmpty()) models else models.filter { it in customModels }, if (customAspects.isEmpty()) aspectList else aspectList.filter { it in customAspects }, sizes)
+    }
     // the chosen model in depth, against the ticked ones (a model not ticked is still shown, against them)
     val detailRuns = if (chosenModel == null || ticked.isEmpty() || chosenModel in ticked) runs else runs + allRuns.filter { it.model == chosenModel }
     // Results is a tree: a sequence is a node with its runs inside (the newest sequence starts open; Enter or Space opens and closes one)
@@ -798,17 +832,18 @@ fun EvalsScreen(app: AppContext) {
     fun resizeList(delta: Int) {
         if (!split) return navigator.showToast("The models and the details share the window only when it is at least 100 columns wide.", false)
         val next = (listPercent + delta).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
-        if (next == listPercent) return navigator.showToast("The models list is already at its ${if (delta < 0) "narrowest" else "widest"}: $listPercent %.", false)
+        if (next == listPercent) return navigator.showToast("The list is already at its ${if (delta < 0) "narrowest" else "widest"}: $listPercent %.", false)
         app.update(app.config.copy(evalsListPercent = next))
-        navigator.showToast("Models $next %, details ${100 - next} % ([ narrower, ] wider; Settings → Evals → Compare list width sets it too).", false)
+        navigator.showToast("List $next %, details ${100 - next} % ([ narrower, ] wider; Settings → Evals → Compare list width sets it too).", false)
     }
     // a new choice shows its details from the top in the same frame (an effect would run after the frame, so the new text was first drawn at the old scroll position)
     remember(chosenModel, chosenRow?.key, page) { output.showTop(); true }
-    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown) {
+    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable) {
         when (current) {
             EvalsPage.Run -> emptyList()
             EvalsPage.Results -> if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
             EvalsPage.Compare -> if (chosenModel == null) compareLines(runs, sizes, width) else modelDetailLines(detailRuns, sizes, chosenModel, detailWidth)
+            EvalsPage.Custom -> customLines(customTable, detailWidth)
             EvalsPage.Overview -> compareLines(runs, sizes, width)
             EvalsPage.Cases -> casesLines(runs, suite, width)
             EvalsPage.Failures -> failureLines(runs, width)
@@ -817,7 +852,6 @@ fun EvalsScreen(app: AppContext) {
         }.map { rs -> Line(rs.joinToString("") { it.text }, runs = rs) }
     }
     val ses = session
-    val casesInfo = casesOf?.let { n -> infos.firstOrNull { it.name == n } }
     com.arcana.brain.app.navigation.KeyHelp(when {
         form != null && ses == null -> evalSetupHelp()
         ses != null -> when (ses.phase) {
@@ -827,9 +861,9 @@ fun EvalsScreen(app: AppContext) {
             EvalSession.Phase.Done -> evalDoneHelp(ses.save)
             else -> null
         }
-        current == EvalsPage.Run && casesInfo != null -> evalCasesHelp()
         current == EvalsPage.Run -> evalRunPageHelp()
         current == EvalsPage.Compare && chosenModel != null -> evalCompareHelp()
+        current == EvalsPage.Custom -> evalCustomHelp()
         current == EvalsPage.Results && chosenRow != null -> evalResultsHelp()
         else -> evalsScreenHelp()
     })
@@ -837,25 +871,48 @@ fun EvalsScreen(app: AppContext) {
         form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Enter  start", "Esc  back")
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
-            EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
-            EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
             EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  SAVE this run" else "Enter  leave", "d  discard it (asks first)")
             else -> Hints("Esc  back")
         }
-        current == EvalsPage.Run && casesInfo != null -> Hints("↑↓  choose a case", "Enter  run this case alone", "a  run the whole suite", "Esc  back to the suites")
-        current == EvalsPage.Run -> Hints("↑↓  choose a suite", "Enter  set up a run", "c  its cases and exact prompts", "←→  page", "K  keep failed cases")
+        current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
         current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
+        current == EvalsPage.Custom -> Hints("Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "y  copy", "←→  page")
         current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "Space  tick to compare", *(if (ticked.isNotEmpty()) arrayOf("Esc  show all") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
         else -> Hints("←→  page", "↑↓  scroll", *(if (ticked.isNotEmpty() && current != EvalsPage.Run && current != EvalsPage.Results && current != EvalsPage.Help) arrayOf("Esc  show all models") else emptyArray()), "n  run a suite", "s  next suite", "K  keep failed cases", "r  reload the runs")
     }
     fun listKey(key: Key): Boolean {
-        val row = picker.selected(listItems) { it.name }
+        val row = picker.selected(treeRows) { rowLabel(it) }
+        val info = row?.info
+        fun unreadable(i: EvalCatalog.SuiteInfo) = navigator.showToast("${i.name} cannot be read: ${i.error ?: "it has no cases"}", true)
         return when {
-            picker.handle(key, listItems) { it.name } -> true
-            key == Key.Enter && row === allRow -> { if (allNames.isEmpty()) navigator.showToast("No suite can be read.", true) else openForm(allNames); true }
-            key == Key.Enter && row != null -> { if (row.cases.isEmpty()) navigator.showToast("${row.name} cannot be read: ${row.error ?: "it has no cases"}", true) else openForm(listOf(row.name)); true }
-            key.char == 'c' && row === allRow -> { navigator.showToast("Pick one suite to see its cases.", false); true }
-            key.char == 'c' && row != null -> { if (row.cases.isEmpty()) navigator.showToast("${row.name} cannot be read: ${row.error ?: "it has no cases"}", true) else { casePicker.reset(); casesOf = row.name }; true }
+            picker.handle(key, treeRows) { rowLabel(it) } -> true
+            key == Key.Escape && caseTicks.isNotEmpty() -> { caseTicks.clear(); true }
+            key.char == 'A' -> { if (caseTicks.isNotEmpty()) caseTicks.clear() else infos.filter { it.error == null }.forEach { toggleSuite(it, caseTicks) }; true }
+            key.char == ' ' && row != null && info != null -> {
+                when {
+                    row.case != null -> tickKey(info.name, row.case.id).let { k -> if (k in caseTicks) caseTicks.remove(k) else caseTicks.add(k) }
+                    info === allRow -> if (infos.filter { it.error == null }.all { tickState(it, caseTicks) == 2 }) caseTicks.clear() else infos.filter { it.error == null }.forEach { if (tickState(it, caseTicks) != 2) toggleSuite(it, caseTicks) }
+                    info.cases.isEmpty() -> unreadable(info)
+                    else -> toggleSuite(info, caseTicks)
+                }
+                picker.index++; true
+            }
+            key == Key.Right && row != null && info != null && info !== allRow && row.case == null && info.cases.isNotEmpty() -> {
+                if (info.name !in openSuites) openSuites.add(info.name) else picker.index++
+                true
+            }
+            key == Key.Left && row?.case != null -> { picker.index = treeRows.indexOfFirst { it.case == null && it.info === info }.coerceAtLeast(0); true }
+            key == Key.Left && row != null && row.case == null && info?.name in openSuites -> { openSuites.remove(info!!.name); true }
+            key.char == 'c' && row != null && info != null && info !== allRow -> {
+                if (info.cases.isEmpty()) unreadable(info) else if (info.name in openSuites) openSuites.remove(info.name) else openSuites.add(info.name)
+                true
+            }
+            key == Key.Enter && caseTicks.isNotEmpty() -> { val (suites, ids) = tickedRun(infos, caseTicks); openForm(suites, ids); true }
+            key == Key.Enter && row != null && info === allRow -> { if (allNames.isEmpty()) navigator.showToast("No suite can be read.", true) else openForm(allNames); true }
+            key == Key.Enter && row?.case != null -> { openForm(listOf(info!!.name), listOf(row.case.id)); true }
+            key == Key.Enter && info != null -> { if (info.cases.isEmpty()) unreadable(info) else openForm(listOf(info.name)); true }
             else -> false
         }
     }
@@ -900,16 +957,6 @@ fun EvalsScreen(app: AppContext) {
                     tick++; session = null; plan = null; true
                 } else false
             }
-            current == EvalsPage.Run && casesInfo != null -> {
-                val row = casePicker.selected(casesInfo.cases) { it.id }
-                when {
-                    casePicker.handle(key, casesInfo.cases) { it.id } -> true
-                    key == Key.Escape -> { casesOf = null; true }
-                    (key == Key.Enter || key.char == 'r') && row != null -> { openForm(listOf(casesInfo.name), row.id); true }
-                    key.char == 'a' -> { openForm(listOf(casesInfo.name)); true }
-                    else -> false
-                }
-            }
             current == EvalsPage.Run && confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
             current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'u' -> { continueRun(unfinished.first()); true }
             current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'U' -> {
@@ -925,6 +972,21 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Results && resultRows.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
             current == EvalsPage.Results && chosenRun != null && key.char == 'x' -> { deleting = chosenRun; true }
             current == EvalsPage.Results && resultRows.isNotEmpty() && runPicker.handle(key, resultRows) { it.key } -> true
+            current == EvalsPage.Custom && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+            current == EvalsPage.Custom && key == Key.Tab -> { customOnAspects = !customOnAspects; true }
+            current == EvalsPage.Custom && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
+            current == EvalsPage.Custom && key.char == ' ' -> {
+                val list = if (customOnAspects) customAspects else customModels
+                val items = if (customOnAspects) aspectList else models
+                val at = (if (customOnAspects) customAspectPicker else customModelPicker).selected(items) { it }
+                if (at != null && !list.remove(at)) list += at
+                true
+            }
+            current == EvalsPage.Custom && key.char == 'a' -> { (if (customOnAspects) customAspects else customModels).let { l -> l.clear(); l += if (customOnAspects) aspectList else models }; true }
+            current == EvalsPage.Custom && key.char == 'c' -> { (if (customOnAspects) customAspects else customModels).clear(); true }
+            current == EvalsPage.Custom && key.char == 'y' -> { navigator.showToast(if (com.idea.ink.input.Clipboard.writeText(CustomCompare.markdown(customTable, ::variantLabel))) "Copied the comparison as Markdown." else "Could not reach the clipboard.", false); true }
+            current == EvalsPage.Custom && key == Key.Escape && (customModels.isNotEmpty() || customAspects.isNotEmpty()) -> { customModels.clear(); customAspects.clear(); true }
+            current == EvalsPage.Custom && (if (customOnAspects) aspectList else models).isNotEmpty() && (if (customOnAspects) customAspectPicker.handle(key, aspectList) { it } else customModelPicker.handle(key, models) { it }) -> true
             current == EvalsPage.Compare && models.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
             // paging keys scroll the details only: the list takes the arrows, so the two never move together
             current == EvalsPage.Compare && models.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
@@ -940,7 +1002,7 @@ fun EvalsScreen(app: AppContext) {
             key == Key.Left || key == Key.BackTab -> { page = (page - 1).mod(pages.size); output.showTop(); true }
             key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.showTop(); true }
             key.char == 'r' -> { tick++; output.showTop(); true }
-            key.char == 'n' -> { page = 0; casesOf = null; true }
+            key.char == 'n' -> { page = 0; true }
             key.char == 'K' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             else -> false
         }
@@ -948,7 +1010,7 @@ fun EvalsScreen(app: AppContext) {
     val fm = form
     if (fm != null && ses == null) {
         val plan = remember(fm.ticked.toList(), fm.levels.toList(), fm.repeat, tick) { formPlan(fm) }
-        RunFormView(fm, plan, app.config.model, app.config.evalRepeats, LocalContentWidth.current)
+        RunFormView(fm, plan, app.config.model, app.config.evalRepeats, LocalContentWidth.current) { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main) != null }
         return
     }
     if (ses != null) {
@@ -964,7 +1026,7 @@ fun EvalsScreen(app: AppContext) {
         TabBar(pages.map { it.title }, page)
         VGap()
         if (current == EvalsPage.Run) {
-            if (casesInfo == null && unfinished.isNotEmpty()) {
+            if (unfinished.isNotEmpty()) {
                 Panel("Not saved yet · u continues the first · U saves it as it is · X throws it away") {
                     unfinished.take(3).forEachIndexed { i, e ->
                         val total = infos.firstOrNull { it.name == e.head.suite }?.cases?.size ?: 0
@@ -975,45 +1037,87 @@ fun EvalsScreen(app: AppContext) {
                     if (confirmDropJournal) Label("Throw the first one away for good?  y yes · any other key no", color = Palette.Orange)
                 }
             }
-            if (casesInfo == null) {
-                Panel("Suites · pick one, Enter sets up the run (nothing starts yet)") {
-                    Picker(
-                        listItems, picker, label = { it.name }, rows = listItems.size.coerceIn(3, bodyRows(extra = 24)),
-                        icon = { if (it === allRow) "▶" else suiteMark(it) }, iconColor = { if (it === allRow) Palette.Cta else suiteColor(it) },
-                        labelColor = { if (it === allRow) Palette.Cta else Palette.Text },
-                        meta = { i -> if (i === allRow) "${allNames.size} suites · ${allRow.cases.size} cases · one after another" else (if (i.error != null) "cannot be read" else "${i.cases.size} cases · ${suiteNeeds(i)}") + " · " + (i.last?.let { r -> "${r.tally()} · ${"%.2f".format(java.util.Locale.ROOT, r.score)} · ${r.model}" } ?: "never run") },
-                    )
+            run {
+                // a tree: the suites, an opened one followed by its cases; the highlighted row is explained on the right, both panels end on the same line
+                val unfH = if (unfinished.isEmpty()) 0 else unfinished.take(3).size + (if (unfinished.size > 3) 1 else 0) + (if (confirmDropJournal) 1 else 0) + 2
+                val picked = picker.selected(treeRows) { rowLabel(it) }
+                val ticks = caseTicks.size
+                // the keys, said in words under the panels and following the row: what Enter will do now, and how to open and tick
+                val onSuite = picked != null && picked.case == null && picked.info !== allRow
+                val actions = listOfNotNull(
+                    ActionItem("Enter", when {
+                        ticks > 0 -> "set up a run of the $ticks ticked case${if (ticks == 1) "" else "s"}"
+                        picked?.case != null -> "set up this case alone"
+                        picked?.info === allRow -> "set up every suite"
+                        else -> "set up this suite"
+                    }, accent = Palette.Cta),
+                    ActionItem("Space", if (picked?.case != null) "tick this case" else if (picked?.info === allRow) "tick every suite" else "tick the suite (all its cases)"),
+                    if (onSuite) ActionItem("→", if (picked!!.info.name in openSuites) "go to its cases" else "open its cases") else null,
+                    if (onSuite && picked!!.info.name in openSuites) ActionItem("←", "close") else if (picked?.case != null) ActionItem("←", "back to the suite") else null,
+                    ActionItem("A", if (ticks > 0) "untick all" else "tick all"),
+                    if (ticks > 0) ActionItem("Esc", "untick") else null,
+                    ActionItem("/", "filter"),
+                    ActionItem("Tab", "next page"),
+                )
+                val fullH = (LocalContentHeight.current - 8 - unfH - actionBarRows(actions)).coerceAtLeast(8)
+                val suitesPanel: @Composable () -> Unit = {
+                    Panel(if (ticks == 0) "Suites · → opens, Space ticks, Enter sets up the run" else "Suites · ✓ $ticks case${if (ticks == 1) "" else "s"} ticked · Enter sets them up · Esc unticks", if (split) Modifier.height(fullH) else Modifier) {
+                        Picker(
+                            treeRows, picker, label = { rowLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(3) else treeRows.size.coerceIn(3, bodyRows(extra = 24)),
+                            indent = { if (it.inside) 1 else 0 },
+                            // a tree as everyone knows it: ▸ closed ▾ open, then a box ([ ] nothing, [-] some of the cases, [x] all), the pass state sits in the detail
+                            icon = { r ->
+                                val i = r.info
+                                val box = when (if (r.case != null) (if (tickKey(i.name, r.case.id) in caseTicks) 2 else 0) else if (i === allRow) (if (infos.isNotEmpty() && infos.filter { it.error == null }.all { tickState(it, caseTicks) == 2 }) 2 else 0) else tickState(i, caseTicks)) { 2 -> "[x]"; 1 -> "[-]"; else -> "[ ]" }
+                                when {
+                                    r.case != null -> box
+                                    i === allRow -> "  $box"
+                                    else -> (if (i.name in openSuites) "▾ " else "▸ ") + box
+                                }
+                            },
+                            iconColor = { r ->
+                                val i = r.info
+                                val on = if (r.case != null) tickKey(i.name, r.case.id) in caseTicks else i !== allRow && tickState(i, caseTicks) > 0
+                                if (on) Palette.Accent else if (r.case != null || i === allRow) Palette.Muted else suiteColor(i)
+                            },
+                            labelColor = { if (it.info === allRow && !it.inside) Palette.Cta else if (it.inside) Palette.Muted else Palette.Text },
+                            meta = { r -> r.case?.let { c -> (r.info.last?.results?.firstOrNull { it.id == c.id }?.let { x -> if (x.passed) "✓ " else "✕ " } ?: "○ ") + c.level + (if (c.repeat > 1) " ×${c.repeat}" else "") } ?: metaOf(r.info) },
+                        )
+                    }
                 }
-                val picked = picker.selected(listItems) { it.name }
-                if (picked === allRow) {
-                    Panel("Details · all suites") {
+                val detailsPanel: @Composable () -> Unit = {
+                    val h = if (split) Modifier.height(fullH) else Modifier
+                    val c = picked?.case
+                    if (c != null) Stack { EvalCaseDetails(c, picked.info.last?.results?.firstOrNull { it.id == c.id }) }
+                    else if (picked?.info === allRow) {
+                        Panel("Details · all suites", h) {
                         Label("Runs every suite that ships with Arcana${if (EvalCatalog.REGRESSIONS in allNames) " and your regressions" else ""}: ${allNames.joinToString(", ")}.", color = Palette.Text, wrap = true)
                         Label("Enter sets up the run: tick the models and the reasoning levels; each model goes through every suite at each level, in turn (a suite that only searches is run once). Every run is saved, and the next starts by itself after 2 seconds; you watch each one and can pause, skip, stop or cancel (c cancels the whole sequence).", color = Palette.Muted, wrap = true)
                         Label("mcp-open needs the internet. Counting each case's repeats, the set is about ${allNames.sumOf { n -> infos.first { it.name == n }.repeats }} runs per model: it takes a long time on a large model, so start with a small one.", color = Palette.Dim, wrap = true)
-                    }
-                } else EvalDetails(picked, onRunPage = true)
-            } else {
-                val cases = casesInfo.cases
-                Panel("Cases of ${casesInfo.name} · each asked of ${app.config.model} exactly as written") {
-                    Picker(
-                        cases, casePicker, label = { c -> "${cases.indexOf(c) + 1}. ${c.id}" }, rows = cases.size.coerceIn(3, bodyRows(extra = 26)),
-                        icon = { c -> val r = casesInfo.last?.results?.firstOrNull { it.id == c.id }; if (r == null) "○" else if (r.passed) "✓" else "✕" },
-                        iconColor = { c -> val r = casesInfo.last?.results?.firstOrNull { it.id == c.id }; if (r == null) Palette.Dim else if (r.passed) Palette.Green else Palette.Orange },
-                        meta = { c -> "${c.level}${if (c.repeat > 1) " ×${c.repeat}" else ""} · " + c.prompt.replace(Regex("\\s+"), " ").take(60) },
-                    )
+                        }
+                    } else EvalDetails(picked?.info, onRunPage = true, modifier = h)
                 }
-                val chosen = casePicker.selected(cases) { it.id }
-                EvalCaseDetails(chosen, casesInfo.last?.results?.firstOrNull { it.id == chosen?.id })
+                if (split) {
+                    val total = LocalContentWidth.current
+                    Row(Modifier.fillMaxWidth()) {
+                        Box(Modifier.weight(listPercent.toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * listPercent / 100 - 1).coerceAtLeast(20)) { suitesPanel() } }
+                        HGap()
+                        Box(Modifier.weight((100 - listPercent).toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * (100 - listPercent) / 100 - 1).coerceAtLeast(20)) { detailsPanel() } }
+                    }
+                } else { suitesPanel(); detailsPanel() }
+                ActionBar(actions)
             }
         } else if (current == EvalsPage.Results && chosenRow != null) {
             // run names are long (date, suite, model): this list is never narrower than 40 %
             val rPercent = listPercent.coerceAtLeast(40)
             val rowsOf = outputRows(fixed = if (split) 8 else 8 + 12 + 5, notice = null) - (if (deleting != null) 3 else 0)
+            // both panels end on the same line: the full height of the output beside the list (frame included)
+            val fullH = rowsOf + 2 + (if (deleting != null) 3 else 0)
             val listPanel: @Composable () -> Unit = {
-                Panel("Saved runs · newest first") {
+                Panel("Saved runs · newest first", if (split) Modifier.height(fullH) else Modifier) {
                     fun rate(p: Int, f: Int) = if (p + f == 0) 0.0 else p.toDouble() / (p + f)
                     Picker(
-                        resultRows, runPicker, rows = (if (split) bodyRows(extra = 14) else 8).coerceIn(3, 24), total = allRuns.size,
+                        resultRows, runPicker, rows = if (split) (fullH - 3).coerceAtLeast(3) else 8, total = allRuns.size,
                         label = { row ->
                             val r = row.run
                             when {
@@ -1038,7 +1142,7 @@ fun EvalsScreen(app: AppContext) {
                 }
             }
             val runPanel: @Composable () -> Unit = {
-                Panel(if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${runVariant(chosenRun)}") {
+                Panel(if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${runVariant(chosenRun)}", if (split) Modifier.height(fullH) else Modifier) {
                     if (deleting != null) Warning("Delete this saved run for good? It disappears from every page.   y delete · any other key keep it")
                     ScrollView(lines, rowsOf, output)
                 }
@@ -1054,27 +1158,31 @@ fun EvalsScreen(app: AppContext) {
         } else if (current == EvalsPage.Compare && chosenModel != null) {
             val rowsOf = outputRows(fixed = if (split) 8 else 8 + models.size + 5)
             val matrix = miniMatrixLines(runs, sizes, compared, LocalContentWidth.current * listPercent / 100 - 6)
+            // both columns end on the same line: the details are the full output height, the matrix keeps its own, the model list takes the rest
+            val fullH = rowsOf + 2
+            val matrixH = matrix.size + 2
+            val modelsH = (if (matrix.isNotEmpty()) fullH - matrixH else fullH).coerceAtLeast(5)
             val modelPanel: @Composable () -> Unit = {
                 if (split && matrix.isNotEmpty()) Stack {
-                    Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all") {
+                    Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
                         Picker(
-                            models, modelPicker, label = { variantLabel(it) }, rows = models.size.coerceIn(2, 12),
+                            models, modelPicker, label = { variantLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
                             icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
                             meta = { m -> EvalStats.summary(allRuns, m).let { sm -> "${Math.round(sm.rate * 100)}%" } },
                             metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
-                    Panel("Suite by model") { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
-                } else Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all") {
+                    Panel("Suite by model", Modifier.height(matrixH)) { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
+                } else Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
                     Picker(
-                        models, modelPicker, label = { variantLabel(it) }, rows = models.size.coerceIn(2, 12),
+                        models, modelPicker, label = { variantLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
                         meta = { m -> EvalStats.summary(allRuns, m).let { sm -> "${Math.round(sm.rate * 100)}%" } },
                         metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                     )
                 }
             }
-            val detailPanel: @Composable () -> Unit = { Panel("Details · ${variantLabel(chosenModel)}") { ScrollView(lines, rowsOf, output) } }
+            val detailPanel: @Composable () -> Unit = { Panel("Details · ${variantLabel(chosenModel)}", if (split) Modifier.height(fullH) else Modifier) { ScrollView(lines, rowsOf, output) } }
             if (split) {
                 val total = LocalContentWidth.current
                 Row(Modifier.fillMaxWidth()) {
@@ -1083,6 +1191,39 @@ fun EvalsScreen(app: AppContext) {
                     Box(Modifier.weight((100 - listPercent).toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * (100 - listPercent) / 100 - 1).coerceAtLeast(20)) { detailPanel() } }
                 }
             } else { modelPanel(); detailPanel() }
+        } else if (current == EvalsPage.Custom) {
+            val rowsOf = outputRows(fixed = if (split) 8 else 8 + models.size.coerceIn(2, 8) + aspectList.size.coerceIn(2, 8) + 8)
+            // both columns end on the same line: the aspects take what they need (at most half), the models the rest
+            val fullH = rowsOf + 2
+            val aspectsH = (aspectList.size + 3).coerceIn(5, (fullH / 2).coerceAtLeast(5))
+            val modelsH = (fullH - aspectsH).coerceAtLeast(5)
+            val pickPanels: @Composable () -> Unit = {
+                Stack {
+                    Panel((if (!customOnAspects) "▸ " else "") + (if (customModels.isEmpty()) "Models · all · Space ticks" else "Models · ✓ ${customModels.size} · Esc all"), if (split) Modifier.height(modelsH) else Modifier) {
+                        Picker(
+                            models, customModelPicker, label = { variantLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
+                            icon = { m -> if (m in customModels) "✓" else "·" }, iconColor = { m -> if (m in customModels) Palette.Accent else Palette.Muted },
+                            meta = { m -> EvalStats.summary(allRuns, m).let { sm -> "${Math.round(sm.rate * 100)}%" } }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
+                        )
+                    }
+                    Panel((if (customOnAspects) "▸ " else "") + (if (customAspects.isEmpty()) "Aspects · all · Space ticks" else "Aspects · ✓ ${customAspects.size} · Esc all"), if (split) Modifier.height(aspectsH) else Modifier) {
+                        Picker(
+                            aspectList, customAspectPicker, label = { CustomCompare.aspectLabel(it) }, rows = if (split) (aspectsH - 3).coerceAtLeast(2) else aspectList.size.coerceIn(2, 8),
+                            icon = { a -> if (a in customAspects) "✓" else "·" }, iconColor = { a -> if (a in customAspects) Palette.Accent else Palette.Muted },
+                            meta = { a -> "${sizes[a] ?: ""}" },
+                        )
+                    }
+                }
+            }
+            val comparePanel: @Composable () -> Unit = { Panel("Comparison · ${customTable.models.size} model${if (customTable.models.size == 1) "" else "s"} × ${customTable.aspects.size} aspect${if (customTable.aspects.size == 1) "" else "s"}", if (split) Modifier.height(fullH) else Modifier) { ScrollView(lines, rowsOf, output) } }
+            if (split) {
+                val total = LocalContentWidth.current
+                Row(Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(listPercent.toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * listPercent / 100 - 1).coerceAtLeast(20)) { pickPanels() } }
+                    HGap()
+                    Box(Modifier.weight((100 - listPercent).toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * (100 - listPercent) / 100 - 1).coerceAtLeast(20)) { comparePanel() } }
+                }
+            } else { pickPanels(); comparePanel() }
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }

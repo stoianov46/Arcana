@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -243,14 +244,14 @@ internal fun EvalCaseDetails(case: com.arcana.brain.core.eval.EvalCase?, last: c
 
 /** One suite in full: its cases by level, what it needs, how it went last time, what failed and what changed since the run before. */
 @Composable
-internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = false) {
-    Panel(if (info == null) "Details" else "Details · ${info.name}") {
+internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = false, modifier: Modifier = Modifier) {
+    Panel(if (info == null) "Details" else "Details · ${info.name}", modifier) {
         if (info == null) { Label("Pick a suite.", color = Palette.Muted); return@Panel }
         if (info.error != null) { Label("⚠ ${info.error}", color = Palette.Orange, wrap = true); return@Panel }
         Fact("Cases", "${info.cases.size} (" + info.levels.entries.joinToString(", ") { "${it.value} ${it.key}" } + ") · ${info.repeats} runs with repeats")
         Fact("Needs", suiteNeeds(info))
         info.cases.take(3).forEach { c -> Label("  • ${com.arcana.brain.core.eval.EvalExplain.title(c, LocalContentWidth.current - 10 - c.id.length)}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
-        if (info.cases.size > 3) Label(if (onRunPage) "  … c shows every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
+        if (info.cases.size > 3) Label(if (onRunPage) "  … → opens the suite: every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
         if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r sets up a run on the Evals screen (the models and reasoning; it starts only when you press Enter)", Palette.Dim); return@Panel }
         Fact("Last run", "${last.tally()} of ${last.results.size}${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${runVariant(last)} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))
@@ -301,7 +302,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     if (session.autoNext) Panel("Next: ${session.upNext.first()}") {
         Label("This run is saved by itself and the next one starts in about 2 seconds.", color = Palette.Dim, wrap = true)
     }
-    else if (phase == EvalSession.Phase.Done && session.save) Panel("⚠ NOT SAVED: press Enter to save this run", accent = Palette.Red) {
+    else if (phase == EvalSession.Phase.Done && session.save) Panel(if (session.stoppedEarly != null) "⚠ STOPPED EARLY · NOT SAVED: you decide" else "⚠ NOT SAVED: press Enter to save this run", accent = Palette.Red) {
         // the one step that must not be missed: a run takes a long time to make again, so this is red, bold and first
         Row {
             Label(" ⏎ Enter ", color = Palette.Ink, background = Palette.Red, textStyle = TextStyle.Bold); Label(" SAVE this run in the vault", color = Palette.Red, textStyle = TextStyle.Bold)
@@ -309,7 +310,9 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             Label(" d ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" throw it away (asks first)", color = Palette.Dim)
         }
         Label(
-            (if (session.sequenceAuto && session.upNext.isNotEmpty()) "This sequence saves each run by itself after 2 seconds and starts the next one. " else "") +
+            (if (session.stoppedEarly != null) "This run stopped early (${session.stoppedEarly}), so it is not saved by itself and the rest of the sequence (${session.upNext.size} run${if (session.upNext.size == 1) "" else "s"}) waits: Enter saves what finished (${session.results.count { !it.skipped && !it.error }} case${if (session.results.count { !it.skipped && !it.error } == 1) "" else "s"} counted), d throws it away. " +
+                (if (session.results.any { it.detail.contains("requires", true) && it.detail.contains("GiB") || it.detail.contains("HTTP 500") }) "The cases could not run because Ollama had no room for the model: unload other models (ollama ps, then ollama stop <model>) or pick a smaller one, then run it again. " else "")
+            else if (session.sequenceAuto && session.upNext.isNotEmpty()) "This sequence saves each run by itself after 2 seconds and starts the next one. " else "") +
                 (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ● NOT SAVED in red), but closing Arcana loses it (Ctrl+C warns first)." else "Until it is saved the result exists only in memory: Esc asks to throw it away, and closing Arcana loses it (Ctrl+C warns first)."),
             color = Palette.Text, wrap = true,
         )
@@ -374,9 +377,14 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             if (session.parallel > 1) {
                 Label("${session.inFlight.size} of up to ${session.parallel} cases at once · their steps are not shown one by one; each line on the right is a case that finished", color = Palette.Muted, wrap = true)
                 Label(session.inFlight.joinToString("  ·  ").ifEmpty { "starting…" }, color = Palette.Text, wrap = true)
-            } else if (c == null) Label("starting…", color = Palette.Dim) else {
-                Label("${c.id} · ${c.level}${if (session.runsOfCase > 1) " · run ${session.runNo} of ${session.runsOfCase}" else ""}${if (session.round > 0) " · round ${session.round}" else ""} · ${clock(now.longValue - session.caseStartedAt)} on this case", color = Palette.Dim)
-                Label(c.prompt, color = Palette.Text, wrap = true)
+            } else {
+                // every line is always there (an empty one says what it will show), so the panel never grows or shrinks between rounds
+                val w = (LocalContentWidth.current - 6).coerceAtLeast(20)
+                Label((c?.let { "${it.id} · ${it.level}" } ?: "starting…").take(w), color = Palette.Dim)
+                Label((if (c == null) " " else (if (session.judgingNow != null) "the answer is graded by the judge, not asked again · " else "attempt ${session.runNo} of ${session.runsOfCase} · ${if (session.round > 0) "step ${session.round}" else "no step yet"} · ") + "${clock(now.longValue - session.caseStartedAt)} on this case").take(w), color = Palette.Dim)
+                val prompt = wrapText(c?.prompt?.replace(Regex("\\s+"), " ").orEmpty(), w)
+                repeat(2) { i -> Label((prompt.getOrNull(i)?.let { if (i == 1 && prompt.size > 2) it.take(w - 1) + "…" else it } ?: " ").take(w), color = Palette.Text) }
+                ModelNow(session, now.longValue, w)
             }
         }
     }
@@ -415,7 +423,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         // both columns end on the same line: the window height less the header, the left column is the progress and the question at their own height and the tree takes the rest
         val tot = (LocalContentHeight.current - 4 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
         val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 2 else 1) else 0)
-        val askH = if (session.running) 6 else 0
+        val askH = if (session.running) 11 else 0
         val treeH = (tot - progH - askH).coerceAtLeast(8)
         Row {
             Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (total * 55 / 100 - 1).coerceAtLeast(20)) { Column {
@@ -443,4 +451,69 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             if (!session.autoNext) Label(if (session.save) "Enter saves this run in the vault (arcana --eval ${session.suite.name} --compare compares runs); d discards it" + (if (crumb == "Evals") " (asks first). Esc only leaves: the result keeps waiting." else ", and so does Esc.") else "A single case is not saved as a run. Enter leaves.", color = Palette.Text, wrap = true)
         }
     }
+}
+
+
+/**
+ * What the model is doing in the round under way, as the chat's line under a reply says it, on five lines that are always there (between rounds they
+ * show dashes, so the panel keeps its height): the state and its time, the pieces and speed, the context gauge, this round and the last one.
+ * Silent for a minute turns the second line orange (it may be stuck).
+ */
+@Composable
+private fun ModelNow(session: EvalSession, t: Long, w: Int) {
+    val started = session.roundStartedAt
+    // the tested model is done with every case: what runs now is the judge, which answers in one piece (nothing to watch, so nothing can be "stuck" here)
+    if (session.judgingNow != null) {
+        Label("⚖ judge ${session.judge} grading ${session.judgingNow} ${clock(t - session.caseStartedAt)}".take(w), color = Palette.Accent)
+        Label("no live tokens: the judge answers in one piece".take(w), color = Palette.Dim)
+    }
+    val inRound = session.round > 0 && started > 0
+    val quiet = t - (if (session.lastChunkAt > 0) session.lastChunkAt else started)
+    val stuck = inRound && quiet > 60_000
+    val state = when {
+        !inRound -> "waiting for the next request…"
+        session.phase == EvalSession.Phase.Paused -> "paused (a request already out goes on)"
+        session.lastChunkAt == 0L -> "reading the prompt…"
+        session.answerChars == 0 -> "thinking…"
+        else -> "writing…"
+    }
+    if (session.judgingNow == null) Label("${session.model} $state${if (inRound) " " + clock(t - started) else ""}".take(w), color = if (stuck) Palette.Orange else Palette.Accent)
+    val speed = com.arcana.brain.app.liveSpeed(session.pieces, session.firstPieceAt, t)?.let { "%.0f".format(it) }
+    val live = inRound && session.pieces > 0
+    if (session.judgingNow == null) Segments(w,
+        "↓ " to Palette.Dim, (if (live) "${session.pieces}" else "–") to Palette.Text, " tokens · " to Palette.Dim,
+        (speed ?: "–") to (if (speed != null) Palette.Green else Palette.Dim), " tok/s · " to Palette.Dim,
+        "last piece " to Palette.Dim, (if (inRound && session.lastChunkAt > 0) "${quiet / 1000}s ago" else "–") to (if (stuck) Palette.Orange else Palette.Muted),
+        (if (stuck) " · silent for ${clock(quiet)}: may be stuck" else "") to Palette.Orange,
+    )
+    if (session.contextLimit > 0 && session.ctxUsed > 0) {
+        val share = (session.ctxUsed * 100.0 / session.contextLimit).coerceIn(0.0, 100.0)
+        val filled = (share / 12.5).toInt().coerceIn(0, 8).let { if (it == 0) 1 else it }
+        val gauge = if (share >= 80) Palette.Orange else if (share >= 50) Palette.Accent else Palette.Green
+        Segments(w,
+            "ctx " to Palette.Dim, ("▰".repeat(filled)) to gauge, ("▱".repeat(8 - filled)) to Palette.Dim, (" ${"%.0f".format(share)}%") to gauge,
+            (" ${com.arcana.brain.core.UsageStats.compact(session.ctxUsed.toLong())}/${com.arcana.brain.core.UsageStats.contextSize(session.contextLimit.toLong())}") to Palette.Muted,
+            (if (share >= 80) " ⚠ nearly full" else "") to Palette.Orange,
+        )
+    } else Segments(w, "ctx " to Palette.Dim, (if (session.contextLimit > 0) "${com.arcana.brain.core.UsageStats.contextSize(session.contextLimit.toLong())} · use not known yet" else "– (not known yet)") to Palette.Muted)
+    if (inRound) Segments(w, "this step: " to Palette.Dim, "${session.thoughtChars}" to Palette.Muted, " chars thought, " to Palette.Dim, "${session.answerChars}" to Palette.Text, " written" to Palette.Dim)
+    else Segments(w, "this step: –" to Palette.Dim)
+    if (session.lastSpeed > 0) Segments(w, "last step: " to Palette.Dim, "${session.lastRoundTokens}" to Palette.Muted, " tokens · " to Palette.Dim, "%.0f".format(session.lastSpeed) to Palette.Green, " tok/s" to Palette.Dim)
+    else Segments(w, "last step: –" to Palette.Dim)
+}
+
+/** One line made of coloured pieces (dim words, softer numbers), cut at [width] characters in all. The pieces are worked out before anything is drawn, so the row never changes shape while it is composed. */
+@Composable
+private fun Segments(width: Int, vararg parts: Pair<String, Color>) {
+    val shown = ArrayList<Pair<String, Color>>(parts.size)
+    var left = width
+    for ((text, color) in parts) {
+        if (left <= 0) break
+        if (text.isEmpty()) continue
+        val t = text.take(left)
+        left -= t.length
+        shown += t to color
+    }
+    if (shown.isEmpty()) shown += " " to Palette.Dim
+    Row { shown.forEachIndexed { i, (t, c) -> key(i) { Label(t, color = c) } } }
 }

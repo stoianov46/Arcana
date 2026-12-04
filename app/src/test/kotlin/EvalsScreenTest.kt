@@ -67,7 +67,7 @@ class EvalsScreenTest {
 
     @Test fun theFailuresPageCountsWhyByKindAndModel() {
         val t = text(failureLines(runs, 100))
-        assertTrue(t.any { it.contains("too many rounds") && it.trimEnd().endsWith("2") }, "c fails for both: $t")
+        assertTrue(t.any { it.contains("too many steps") && it.trimEnd().endsWith("2") }, "c fails for both: $t")
         assertTrue(t.any { it.contains("wrong answer") } && t.any { it.contains("By model") })
         assertTrue(text(failureLines(listOf(run("s", "m", "t", r("a", true))), 100)).first().contains("No failures"))
     }
@@ -81,7 +81,7 @@ class EvalsScreenTest {
 
     @Test fun barsAndColoursSayHowGoodItIs() {
         assertEquals("██████░░░░", rateBar(0.6, 10).joinToString("") { it.text }); assertEquals("█░░░░░░░░░", rateBar(0.01, 10).joinToString("") { it.text }); assertEquals("░░░░░░░░░░", rateBar(0.0, 10).joinToString("") { it.text })
-        assertEquals(listOf(Palette.Green, Palette.Cta, Palette.Orange, Palette.Red), listOf(0.95, 0.75, 0.5, 0.1).map { passColor(it) })
+        assertEquals(listOf(Palette.Green, Palette.Blue, Palette.Orange, Palette.Red), listOf(0.95, 0.75, 0.5, 0.1).map { passColor(it) })
     }
 
     @Test fun trailMarksUseAFixedZeroToHundredScale() {
@@ -173,7 +173,7 @@ class EvalsScreenTest {
 
 class EvalRunFormTest {
     @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
-        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), null, null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true))
+        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true))
         // rows: a, b, the levels row, then the three options
         assertEquals(6, f.rows.size)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
@@ -187,7 +187,7 @@ class EvalRunFormTest {
         // the choice is kept for the next setup
         assertEquals(listOf("a", "b"), f.choice().models)
         // a suite that only searches has no model or reasoning rows
-        assertEquals(3, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), null, null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+        assertEquals(3, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
     }
 }
 

@@ -277,6 +277,7 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
     com.arcana.brain.app.navigation.KeySection("Browsing (Esc from the field)", listOf(
         "Enter" to "back to typing",
         "↑↓ j k" to "scroll;  Space PgDn: a page;  g G: top, end",
+        "e" to "unfold or fold the results of tools (up to 40 lines each)",
         "s" to "select & copy (Space tick, c copy, b code)",
         "f" to "files and notes the model changed",
     )),

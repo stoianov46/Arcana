@@ -39,7 +39,7 @@ Usage:
       --level retrieval|tools|answer   run one level only
       --judge <name>             the model that judges the answer level (else Settings → Evals, else the --model one; the result says so)
       --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else as set for the chat; the run keeps it)
-      --repeat <n>               at least n runs of every tools and answer case (Settings → Evals → Runs per case)
+      --repeat <n>               at least n attempts of every tools and answer case (Settings → Evals → Attempts per case)
       --parallel <n>             ask n cases at the same time (Ollama must allow it: OLLAMA_NUM_PARALLEL); faster, but times per case are not comparable
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
@@ -146,7 +146,7 @@ Usage:
         val parallel = option("--parallel")?.toIntOrNull()?.coerceIn(1, 8) ?: 1
         val embedName = (option("--embed") ?: config.embedModel).trim()
         val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
-        val ready = if (model != null) com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, setOf(config.model, judgePick.model)) { out("  $it") }.also { model.contextLimit = it.context } else null
+        val ready = if (model != null) com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, setOfNotNull(config.embedModel.trim().takeIf { it.isNotEmpty() })) { out("  $it") }.also { model.contextLimit = it.context } else null
         val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, systemPrompt = config.systemPrompt, parallel = parallel, traceDir = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${config.model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
         val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "")
         val runs = EvalCatalog.store(vaultRoot)

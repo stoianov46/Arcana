@@ -49,7 +49,7 @@ class EvalSession(
     /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
     /** In a sequence: every run of it (label and number of cases) and how the finished ones went, for the chart of the whole. */ val stepPlan: List<StepTally> = emptyList(), val finished: List<StepTally> = emptyList(),
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
-    /** Runs per case for this run only (at least that many); null = Settings → Evals → Runs per case. */ repeatOverride: Int? = null,
+    /** Attempts per case for this run only (at least that many); null = Settings → Evals → Attempts per case. */ repeatOverride: Int? = null,
     /** Cases asked at the same time (1 = one after another). */ val parallel: Int = 1,
     /** The sequence this run belongs to, saved with it ([EvalRun.sequence]); blank for a run on its own. */ private val sequenceId: String = "",
     /** Continuing an unfinished run: the cases it already finished (they are not asked again) and its journal, which goes on being written. */ val resume: List<CaseResult> = emptyList(), private val resumeFile: java.nio.file.Path? = null,
@@ -120,6 +120,21 @@ class EvalSession(
     var runNo by mutableIntStateOf(0); private set
     var runsOfCase by mutableIntStateOf(0); private set
     var round by mutableIntStateOf(0); private set
+    /** When the request of the current round went out, and what has streamed back since: tells a model that is thinking from one that is stuck. */
+    var roundStartedAt by mutableStateOf(0L); private set
+    var thoughtChars by mutableIntStateOf(0); private set
+    var answerChars by mutableIntStateOf(0); private set
+    /** Pieces (about tokens) streamed this round, and when the first came: the live speed. */
+    var pieces by mutableIntStateOf(0); private set
+    var firstPieceAt by mutableStateOf(0L); private set
+    /** What Ollama measured for the last finished round of this run: the context in use (prompt + answer) and the speed, 0 before the first. */
+    var ctxUsed by mutableIntStateOf(0); private set
+    var lastSpeed by mutableStateOf(0.0); private set
+    var lastRoundTokens by mutableStateOf(""); private set
+    /** The context the model was loaded with (0 = unknown). */
+    var contextLimit by mutableIntStateOf(0); private set
+    /** When the last piece of the reply arrived (0 = nothing yet this round). */
+    var lastChunkAt by mutableStateOf(0L); private set
     var stopRequested by mutableStateOf(false); private set
     var confirmCancel by mutableStateOf(false)
     /** Settings asks before a finished, unsaved run is thrown away (`d` or Esc): a run takes long to make again. */
@@ -170,12 +185,12 @@ class EvalSession(
 
     private val listener = object : EvalListener {
         override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
-        override fun runStarted(case: EvalCase, run: Int, runs: Int) { runNo = run; runsOfCase = runs; round = 0; if (runs > 1) note("  run $run of $runs") }
-        override fun round(round: Int) { this@EvalSession.round = round; note("    round $round: asking $model…") }
+        override fun runStarted(case: EvalCase, run: Int, runs: Int) { runNo = run; runsOfCase = runs; round = 0; ctxUsed = 0; if (runs > 1) note("  attempt $run of $runs") }
+        override fun round(round: Int) { this@EvalSession.round = round; roundStartedAt = System.currentTimeMillis(); lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("    step $round: asking $model…") }
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
         override fun toolCall(call: RecordedCall) { note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
-        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "run $run: " else ""}${brief(detail, 120)}") }
-        override fun judging(case: EvalCase, n: Int, total: Int) { judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
+        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "attempt $run: " else ""}${brief(detail, 120)}") }
+        override fun judging(case: EvalCase, n: Int, total: Int) { if (n == 1 && !judgePick.self) EvalPrepare.makeRoom(app.client, judgePick.model, setOfNotNull(embeddingModel.takeIf { it.isNotEmpty() })) { note("  $it") }; judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); round = 0; roundStartedAt = 0; lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
         override fun awaitingJudge(case: EvalCase) { awaitingJudge.add(case.id) }
         override fun retrying(case: EvalCase, why: String) { note("↻ ${case.id} could not run the first time (${brief(why, 90)}): asking it once more") }
@@ -196,7 +211,9 @@ class EvalSession(
                 val client = OllamaClient { cfg }
                 val chat = if (needsModel) OllamaEvalModel(client) else null
                 // the model is loaded before the first case is timed, with nothing else in the memory; what Ollama then says about it is kept with the run
-                if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOf(model, judgePick.model)) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context } }
+                if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOfNotNull(embeddingModel.takeIf { it.isNotEmpty() })) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context; contextLimit = r.context }
+                chat?.progress = { t, a, p -> thoughtChars = t; answerChars = a; pieces = p; lastChunkAt = System.currentTimeMillis(); if (firstPieceAt == 0L) firstPieceAt = lastChunkAt }
+                chat?.finished = { pr, co, ms -> ctxUsed = pr + co; lastSpeed = if (ms > 0) co * 1000.0 / ms else 0.0; lastRoundTokens = "$pr read, $co written" } }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)

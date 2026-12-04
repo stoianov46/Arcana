@@ -163,6 +163,8 @@ fun ChatScreen(app: AppContext) {
     val tracesView = remember { TracesState() }
     // Chat opens with the field NOT focused (browsing): j/k/g/s and the number keys are shortcuts until Enter starts typing; Esc leaves the field again.
     var browsing by remember { mutableStateOf(true) }
+    // e while browsing: every tool result unfolded (a few dozen lines each) or one line again
+    var expandTools by remember { mutableStateOf(false) }
     var past by remember { mutableStateOf<List<StoredChat>>(emptyList()) }
     var leaving by remember { mutableStateOf<Screen?>(null) }
     var saving by remember { mutableStateOf<SaveRequest?>(null) }
@@ -854,7 +856,7 @@ fun ChatScreen(app: AppContext) {
             output.selecting -> Hints("↑↓  move", "Space  tick", "c  copy", "b  code only", "Esc  leave")
             chat.compacting -> Hints("Wait: summarizing the chat, then you can send", "↑↓  scroll")
             gen.state == GenState.Running -> Hints("Enter  queue a message", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), "Esc  cancel reply", "↑↓  scroll", *paneHints())
-            browsing -> Hints("Enter  type a message", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", *paneHints())
+            browsing -> Hints("Enter  type a message", "e  expand tool results", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", *paneHints())
             slashMatches.isNotEmpty() -> Hints("↑↓  choose", "Tab  complete", "Enter  run", "Esc  close")
             else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+S  save", "↑↓  scroll", *paneHints())
         }
@@ -1110,6 +1112,7 @@ fun ChatScreen(app: AppContext) {
                 browsing -> when {
                     key == Key.Enter -> { browsing = false; true }
                     // f: the files and notes the model wrote or changed in this chat (the ✦ pill)
+                    key.char == 'e' -> { expandTools = !expandTools; toast(if (expandTools) "Tool results unfolded (up to $EXPANDED_RESULT_LINES lines each). e folds them." else "Tool results folded."); true }
                     key.char == 'f' && chat.artifacts.isNotEmpty() -> { artifactsDialog.index = 0; mode = ChatMode.Artifacts; true }
                     else -> output.handle(key, entries, letters = true, onNotice = { toast(it.text) })
                 }
@@ -1230,7 +1233,7 @@ fun ChatScreen(app: AppContext) {
                             // the opinion nobody has answered yet says how to use it
                             val openOpinion = if (Oracul.hasOpenOpinion(shownMessages)) shownMessages.last { Oracul.isReview(it) } else null
                             shownMessages.forEach { m ->
-                                addAll(messageLines(app, m, next, width, applyHint = m === openOpinion))
+                                addAll(messageLines(app, m, next, width, applyHint = m === openOpinion, expandTools = expandTools))
                                 next += entriesOf(m).size
                             }
                         }

@@ -30,6 +30,13 @@ internal fun evalCompareHelp(): List<KeySection> = listOf(
     about("Reading it", "▲ ▼: pass-rate change since the run before.", "* after a count: only part of the suite ran.", "95% range: where the true pass rate probably lies.", "vs X: cases this model passes and X fails, and back."),
 )
 
+/** The Custom page of the Evals screen: the comparison the user builds. */
+internal fun evalCustomHelp(): List<KeySection> = listOf(
+    about("What this is", "Your own comparison: tick the models and the aspects", "(suites: tool use, long context, safety…) and see", "just those: a verdict in words, a bar per model on", "each aspect, the speed. Nothing ticked = all."),
+    KeySection("Keys", listOf("Tab" to "switch between the models and the aspects list", "↑ ↓" to "choose in the list", "Space" to "tick or untick", "a" to "tick everything in this list", "c" to "clear the ticks of this list (= all)", "Esc" to "clear every tick", "y" to "copy the comparison as Markdown", "[ ]" to "lists narrower / wider (5 %)", "PgUp PgDn" to "scroll the comparison", "← →" to "other pages")),
+    about("Reading it", "★ = a clear leader (at least 5 points and a whole case).", "about equal = the gap is noise, not a win.", "no run = never run; other cases = that run used older", "cases, so it is not compared with the newest.", "Only what a suite measures is judged."),
+)
+
 /** The Results page of the Evals screen: every saved run. */
 internal fun evalResultsHelp(): List<KeySection> = listOf(
     about("What this is", "Every run saved in the vault, newest first (left);", "a sequence is a node with its runs inside, in the", "order they ran. A sequence picked: its totals, each", "model and every run (right). A run picked: its setup,", "totals, what failed and why, every case that passed."),
@@ -44,7 +51,10 @@ internal fun evalRunPageHelp(): List<KeySection> = listOf(
         "↑ ↓" to "choose a suite",
         "Enter" to "set up the run: models, reasoning, options (nothing starts yet)",
         "Enter on ▶" to "all suites: the whole set, one after another",
-        "c" to "its cases, with the exact prompts",
+        "→ ←" to "open a suite to show its cases / close it (← on a case goes back to its suite); c does the same",
+        "Space" to "tick a suite (all its cases) or one case; several can run together",
+        "A" to "tick everything / untick all",
+        "Esc" to "untick all",
         "u" to "continue the first unfinished run (Not saved yet)",
         "U" to "save the first unfinished run as it is",
         "X" to "throw the first unfinished run away (asks first)",
@@ -52,8 +62,8 @@ internal fun evalRunPageHelp(): List<KeySection> = listOf(
         "K" to "keep failed cases as regressions",
         "/" to "filter the list",
     )),
-    about("How a run goes", "Enter shows the Ready screen: what will be asked of", "which model, which model judges. Enter there starts.", "You watch every round and tool call, and can pause,", "skip a case, stop after it or cancel."),
-    about("The settings", "The judge of the answers and the runs per case:", "Settings → Evals."),
+    about("How a run goes", "Enter shows the Ready screen: what will be asked of", "which model, which model judges. Enter there starts.", "You watch every step and tool call, and can pause,", "skip a case, stop after it or cancel."),
+    about("The settings", "The judge of the answers and the attempts per case:", "Settings → Evals."),
 )
 
 /** Settings → Evals: the list of suites. */
@@ -94,9 +104,11 @@ internal fun evalSetupHelp(): List<KeySection> = listOf(
 
 /** A run that is going or paused. */
 internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
-    about("What this is", "The run in front of you: the case, its round,", "every tool call and result, the results so far."),
+    about("What this is", "The run in front of you: the case, its step,", "every tool call and result, the results so far."),
+    about("The panels", "Progress: cases done, pass rate, time left; for a", "sequence also the whole sequence.", "Asking now: the case and, live, what the model does:", "reading the prompt, thinking or writing, tokens and", "tok/s, the context gauge (ctx), the last step.", "Orange 'may be stuck': a minute without any output.", "Runs: every run of the sequence and its cases.", "What is happening: each step and tool call."),
     KeySection("Keys", listOf(
-        "p" to if (paused) "resume" else "pause (holds at the next step)",
+        "?" to "this map (any key closes it)",
+        "p" to if (paused) "resume" else "pause (holds at the next step; a request already out goes on)",
         "s" to "skip this case (counts as neither pass nor fail)",
         "x" to "stop after this case",
         "c" to "cancel the run now (asks y first)",

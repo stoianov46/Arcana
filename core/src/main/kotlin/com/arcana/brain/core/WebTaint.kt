@@ -6,7 +6,11 @@ package com.arcana.brain.core
  */
 object WebTaint {
     /** The line the approval dialog adds when it asks because of web content. */
-    const val NOTE = "⚠ Asked because the model read a web page or search results in this turn: a page can try to steer it."
+    const val NOTE = "⚠ Asked although Auto mode or auto-search is on: the model read a web page or search results in this turn, and a page can hide instructions that steer it."
+    /** Where to switch it off, said in the dialog so the question is not a mystery. */
+    const val HINT = "To stop these questions: Settings → Tools → Ask after web (turn it off only if you trust the pages the model reads)."
+    /** What the dialog adds, in order. */
+    val NOTES = listOf(NOTE, HINT)
 
     /** [result] of a web tool marked as material from [source], never instructions (the system prompt says how to treat the tags). */
     fun wrap(source: String, result: String): String = "<untrusted source=\"${source.replace("\"", "'").take(300)}\">\n$result\n</untrusted>"
