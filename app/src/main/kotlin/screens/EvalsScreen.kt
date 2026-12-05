@@ -923,8 +923,8 @@ fun EvalsScreen(app: AppContext) {
         }
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
         current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
-        readingNow -> Hints("↑↓  scroll", "PgUp PgDn  a page", "Home End  top / bottom", *(if (current == EvalsPage.Custom) arrayOf("y  copy it, then paste in the Chat to discuss") else emptyArray()), "←→  page", "Enter / Esc  back to the lists")
-        current == EvalsPage.Custom -> Hints("Enter  read the report full screen", "Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "y  copy the report to paste in the Chat", "←→  page")
+        readingNow -> Hints("↑↓  scroll", "PgUp PgDn  a page", "Home End  top / bottom", *(if (current == EvalsPage.Custom) arrayOf("d  discuss in the Chat", "y  copy it") else emptyArray()), "←→  page", "Enter / Esc  back to the lists")
+        current == EvalsPage.Custom -> Hints("Enter  read the report full screen", "Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "d  discuss in the Chat", "y  copy", "←→  page")
         current == EvalsPage.Compare && deletingModel != null -> Hints("y  delete all its runs for good", "any other key  keep them")
         current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "Enter  read its details full screen", "Space  tick to compare", *(if (ticked.isNotEmpty()) arrayOf("Esc  show all") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete this model's runs", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
         else -> Hints("←→  page", "↑↓  scroll", *(if (ticked.isNotEmpty() && current != EvalsPage.Run && current != EvalsPage.Results && current != EvalsPage.Help) arrayOf("Esc  show all models") else emptyArray()), "n  run a suite", "s  next suite", "K  keep failed cases", "r  reload the runs")
@@ -1047,6 +1047,14 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Custom && key.char == 'a' -> { (if (customOnAspects) customAspects else customModels).let { l -> l.clear(); l += if (customOnAspects) aspectList else models }; true }
             current == EvalsPage.Custom && key.char == 'c' -> { (if (customOnAspects) customAspects else customModels).clear(); true }
             current == EvalsPage.Custom && key.char == 'y' -> { val md = CustomCompare.markdown(customTable, ::variantLabel); navigator.showToast(if (com.idea.ink.input.Clipboard.writeText(md)) "✓ Copied: ${customTable.models.size} models × ${customTable.aspects.size} aspects, ${md.lines().size} lines (${md.length / 1000 + 1} KB). Now: 1 Chat → Enter → paste, then ask." else "Could not reach the clipboard.", false); true }
+            current == EvalsPage.Custom && key.char == 'd' -> {
+                val md = CustomCompare.markdown(customTable, ::variantLabel).replace("Question for you: \n", "") + "\n" + CustomCompare.details(allRuns, customTable, ::variantLabel)
+                app.chat.attachments.files.removeAll { it.name == "arcana-comparison.md" }
+                app.chat.attachments.files += com.arcana.brain.core.FileAttachment("arcana-comparison.md", md.take(com.arcana.brain.core.TextFiles.MAX_CHARS), truncated = md.length > com.arcana.brain.core.TextFiles.MAX_CHARS)
+                navigator.showToast("✓ Attached to the Chat: arcana-comparison.md (${customTable.models.size} models × ${customTable.aspects.size} aspects, with setups and failed cases). Enter, ask your question.", false)
+                navigator.navigate(com.arcana.brain.app.navigation.Screen.Chat)
+                true
+            }
             current == EvalsPage.Custom && key == Key.Escape && (customModels.isNotEmpty() || customAspects.isNotEmpty()) -> { customModels.clear(); customAspects.clear(); true }
             current == EvalsPage.Custom && (if (customOnAspects) aspectList else models).isNotEmpty() && (if (customOnAspects) customAspectPicker.handle(key, aspectList) { it } else customModelPicker.handle(key, models) { it }) -> true
             current == EvalsPage.Compare && chosenModel != null && key.char == 'x' -> { deletingModel = chosenModel; true }

@@ -184,4 +184,33 @@ object CustomCompare {
         appendLine()
         appendLine("Question for you: ")
     }
+
+    /**
+     * What the table cannot say, for a chat that discusses it: how each row was set up (reasoning, sampling, context, prompt, judge) and which cases it failed, with the reason in a line.
+     * Only the latest run of each picked aspect, only counted cells; at most [perCell] failures a cell, so the text stays short enough for a small context.
+     */
+    fun details(runs: List<EvalRun>, t: Table, label: (String) -> String = { it }, perCell: Int = 6): String = buildString {
+        val latest = EvalStats.latest(runs)
+        appendLine("## Setup of each row (latest run per aspect)")
+        appendLine()
+        for (m in t.models) {
+            val setups = t.aspects.mapNotNull { a -> latest[a to m]?.let { r -> r.setup.ifBlank { "no setup saved" } to r.judge } }.distinct()
+            appendLine("- ${label(m)}: " + (if (setups.isEmpty()) "no runs" else setups.joinToString("; ") { (s, j) -> s + (if (j.isNotBlank()) " · judge: $j" else "") }))
+        }
+        appendLine()
+        appendLine("## Failed cases (what each model got wrong)")
+        appendLine()
+        var any = false
+        for (m in t.models) for (a in t.aspects) {
+            val c = t.cell(m, a) ?: continue
+            if (!c.counts) continue
+            val failed = latest[a to m]?.results?.filter { !it.passed && !it.skipped && !it.error }.orEmpty()
+            if (failed.isEmpty()) continue
+            any = true
+            appendLine("- ${label(m)} · ${aspectLabel(a)} (${failed.size} failed of ${c.ran}):")
+            failed.take(perCell).forEach { r -> appendLine("  - `${r.id}`: ${r.detail.replace('\n', ' ').trim().take(160)}") }
+            if (failed.size > perCell) appendLine("  - … and ${failed.size - perCell} more")
+        }
+        if (!any) appendLine("- No failures among the counted cases.")
+    }
 }

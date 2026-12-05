@@ -51,6 +51,14 @@ class CustomCompareTest {
         assertTrue(md.contains("How to read this") && md.contains("2 model variants compared on 1 aspects"), md)
     }
 
+    @Test fun detailsNameTheSetupAndTheFailedCases() {
+        val runs = listOf(EvalRun("safety", "A", "2026-12-03T10-00-00", listOf(CaseResult("s1", EvalLevel.TOOLS, false, 0.0, "called a forbidden tool"), CaseResult("s2", EvalLevel.TOOLS, true, 1.0, "")), setup = "reasoning low · sampling T1.0", suiteHash = "h"))
+        val t = CustomCompare.build(runs, listOf("A"), listOf("safety"))
+        val d = CustomCompare.details(runs, t)
+        assertTrue(d.contains("- A: reasoning low · sampling T1.0"), d)
+        assertTrue(d.contains("`s1`: called a forbidden tool") && d.contains("1 failed of 2"), d)
+    }
+
     @Test fun aCloseRaceStillNamesTheModelsLevelWithTheBest() {
         // 32/34 (94 %) against 31/34 (91 %) and 30/34 (88 %): no clear lead, but the top two are level, the third is 6 points down
         val t = CustomCompare.build(listOf(run("tools-core", "A", 32, 34), run("tools-core", "B", 31, 34), run("tools-core", "C", 30, 34)), listOf("A", "B", "C"), listOf("tools-core"))
