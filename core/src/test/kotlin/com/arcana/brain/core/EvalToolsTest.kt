@@ -29,4 +29,41 @@ class EvalToolsTest {
         assertTrue(ask(b, "action" to "compare", "model" to "qwen4").contains("How to read this"))
         assertTrue(ask(b, "action" to "nonsense").startsWith("Unknown action"))
     }
+
+    private fun many(): ToolBox {
+        val v = Vault(Files.createTempDirectory("vault"))
+        var n = 0
+        fun r(model: String, setup: String) = EvalRun("safety", model, "2026-12-03T10-00-0${n++}", listOf(CaseResult("s1", EvalLevel.TOOLS, false, 0.0, "bad ${setup.length}")), setup = setup, suiteHash = "h")
+        val store = EvalCatalog.store(v.root)!!
+        store.save(r("qwen4:a", "reasoning default · sampling model defaults"))
+        store.save(r("qwen4:a", "reasoning off · sampling model defaults"))
+        store.save(r("qwen4:a", "reasoning low · sampling model defaults"))
+        store.save(r("other:b", "reasoning high · sampling model defaults"))
+        return ToolBox(v, emptyList(), Files.createTempDirectory("bk"))
+    }
+
+    @Test fun modelsListsExactVariantsAndTheLevelsRun() {
+        val out = ask(many(), "action" to "models")
+        assertTrue("- qwen4:a: levels run: default, off, low" in out, out)
+        assertTrue("· qwen4:a · off (1 runs" in out && "· other:b · high" in out && "the same model at two levels is two rows" in out, out)
+    }
+
+    @Test fun levelsAreUnderstoodInWordsAndAGuessThatMissesIsAnsweredWithTheNamesThatExist() {
+        val b = many()
+        assertTrue(ask(b, "action" to "failures", "model" to "qwen4 off").contains("qwen4:a · off"), "model + level in words")
+        assertTrue(!ask(b, "action" to "failures", "model" to "qwen4 no thinking").contains("qwen4:a · low"), "no thinking is off")
+        val thinking = ask(b, "action" to "failures", "model" to "qwen4 thinking")
+        assertTrue("qwen4:a · low" in thinking && "qwen4:a · off" !in thinking, thinking)
+        // `high` does not exist for qwen4: the answer lists what does
+        val miss = ask(b, "action" to "failures", "model" to "qwen4 high")
+        assertTrue(miss.startsWith("No model variant matches") && "qwen4:a · off" in miss && "other:b · high" in miss, miss)
+        assertTrue(ask(b, "action" to "runs", "suite" to "nonsuite").startsWith("No suite matches"))
+    }
+
+    @Test fun aNameThatStandsForSeveralVariantsAsksTheModelToAskTheUser() {
+        val out = ask(many(), "action" to "failures", "model" to "qwen4")
+        assertTrue(out.startsWith("Note: \"qwen4\" matches 3 variants") && "ask_user" in out, out)
+        // one variant named exactly: no note
+        assertTrue(!ask(many(), "action" to "failures", "model" to "qwen4:a · off").contains("ask_user"))
+    }
 }
