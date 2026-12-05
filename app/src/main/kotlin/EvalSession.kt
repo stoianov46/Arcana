@@ -43,6 +43,7 @@ class EvalSession(
     private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
     /** The model for this run only (the chat model is not changed); null = the chat model. */ modelOverride: String? = null,
     /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ thinkingOverride: String? = null,
+    /** The sampling for this run only (see [com.arcana.brain.core.eval.EvalSampling]); null or `chat` = as set for the chat. */ samplingOverride: String? = null,
     /** The runs that follow this one in a sequence (`model › suite`). */ val upNext: List<String> = emptyList(),
     /** The same runs as [upNext], as what they will run (to estimate their time from earlier runs of the same model at the same reasoning). */ private val upNextRuns: List<NextRun> = emptyList(),
     /** Which run of a sequence this is (`run 3 of 24 · model › suite`), or null for a run on its own. */ val sequence: String? = null,
@@ -58,10 +59,10 @@ class EvalSession(
 
     val cases: List<EvalCase> = suite.cases.filter { level == null || it.level == level }
     /** The settings of this run: the chat's, with the model and reasoning of the run when they were chosen. */
-    private val runConfig = app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking)
+    private val runConfig = com.arcana.brain.core.eval.EvalSampling.apply(app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking), samplingOverride ?: com.arcana.brain.core.eval.EvalSampling.CHAT)
     val model: String = runConfig.model
     val setup: String = EvalSetup.describe(runConfig) + (if (parallel > 1) " · parallel $parallel" else "")
-    val setupChosen: Boolean = modelOverride != null || thinkingOverride != null
+    val setupChosen: Boolean = modelOverride != null || thinkingOverride != null || (samplingOverride != null && samplingOverride != com.arcana.brain.core.eval.EvalSampling.CHAT)
     val modelChosen: Boolean = modelOverride != null
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
     val judge: String = judgePick.model

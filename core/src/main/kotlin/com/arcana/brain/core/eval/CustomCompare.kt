@@ -148,12 +148,40 @@ object CustomCompare {
         return out
     }
 
-    /** The comparison as Markdown (a table of pass rates and the verdict), to copy or write as a note. */
+    /**
+     * The comparison as Markdown, written to be pasted into a chat and discussed: what it is and how to read it, the table (pass rate with passed/ran, overall, speed, time per case),
+     * the verdict, and the limits of the data, so a model that never saw Arcana can still answer well.
+     */
     fun markdown(t: Table, label: (String) -> String = { it }): String = buildString {
-        appendLine("| ${listOf("model") .plus(t.aspects.map { aspectLabel(it) }).plus("tok/s").joinToString(" | ")} |")
-        appendLine("|${"---|".repeat(t.aspects.size + 2)}")
-        for (m in t.models) appendLine("| ${label(m)} | ${t.aspects.joinToString(" | ") { a -> t.cell(m, a)?.let { c -> if (c.skip == Skip.NoRun) "no run" else if (c.skip == Skip.OtherCases) "other cases" else "${pct(c.rate)} (${c.passed}/${c.ran})" } ?: "no run" }} | ${t.speed[m]?.takeIf { it >= 0.5 }?.let { "%.0f".format(Locale.ROOT, it) } ?: "-"} |")
+        appendLine("# Local LLM comparison (Arcana evals)")
+        appendLine()
+        appendLine("${t.models.size} model variants compared on ${t.aspects.size} aspects. Each row is one model with its reasoning level (and sampling, when it was changed); each cell is the pass rate of that model's latest saved run of the aspect's test suite, with passed/ran cases. Tests are checked by rules (and a judge for answers), not by opinion.")
+        appendLine()
+        appendLine("## Pass rate by aspect")
+        appendLine()
+        val overall = t.overall.isNotEmpty()
+        appendLine("| ${listOf("model").plus(t.aspects.map { aspectLabel(it) }).plus(if (overall) listOf("overall") else emptyList()).plus(listOf("tok/s", "s per case")).joinToString(" | ")} |")
+        appendLine("|${"---|".repeat(t.aspects.size + 3 + (if (overall) 1 else 0))}")
+        for (m in t.models) {
+            val cells = t.aspects.joinToString(" | ") { a -> t.cell(m, a)?.let { c -> if (c.skip == Skip.NoRun) "no run" else if (c.skip == Skip.OtherCases) "other cases" else "${pct(c.rate)} (${c.passed}/${c.ran})" } ?: "no run" }
+            val all = if (overall) " | " + (t.overall[m]?.let { "${pct(it.rate)} (${it.passed}/${it.ran})" } ?: "-") else ""
+            val tps = t.speed[m]?.takeIf { it >= 0.5 }?.let { "%.0f".format(Locale.ROOT, it) } ?: "-"
+            val per = t.perCaseMillis[m]?.takeIf { it > 0 }?.let { "%.0f".format(Locale.ROOT, it / 1000.0) } ?: "-"
+            appendLine("| ${label(m)} | $cells$all | $tps | $per |")
+        }
+        appendLine()
+        appendLine("## Verdict (worked out by rules)")
         appendLine()
         verdict(t, label).forEach { appendLine("- $it") }
+        appendLine()
+        appendLine("## How to read this")
+        appendLine()
+        appendLine("- A model leads only with a gap of at least ${Math.round(MARGIN * 100)} points and at least one whole case; a smaller gap is \"about equal\" (noise, not a win).")
+        appendLine("- \"no run\" = never run on that aspect; \"other cases\" = its latest run used an older version of the suite, so it is not compared.")
+        if (overall) appendLine("- overall = all the aspects every listed model has a run on, together (online suites left out).")
+        appendLine("- tok/s = writing speed; s per case = time to answer one case, thinking included. Reasoning levels (off, low, medium, high, default) are part of a model's identity: the same model at two levels is two rows.")
+        appendLine("- Small suites mean one case is several points: treat close results as ties.")
+        appendLine()
+        appendLine("Question for you: ")
     }
 }

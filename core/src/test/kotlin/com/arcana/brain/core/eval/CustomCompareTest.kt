@@ -47,6 +47,8 @@ class CustomCompareTest {
         val md = CustomCompare.markdown(t)
         assertTrue(md.contains("| A | 90% (9/10) |"), md)
         assertTrue(md.contains("- tool use: A leads"), md)
+        // pasted into a chat on its own it must explain itself
+        assertTrue(md.contains("How to read this") && md.contains("2 model variants compared on 1 aspects"), md)
     }
 
     @Test fun aCloseRaceStillNamesTheModelsLevelWithTheBest() {

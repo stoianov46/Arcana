@@ -162,6 +162,9 @@ class OllamaProtocolTest {
         assertTrue("REASONING EFFORT" in Prompts.chatMessages(cfg, listOf(ChatMessage.user("hi")), null, emptyMap(), effortNote = note).first().content)
         assertTrue("REASONING EFFORT" !in Prompts.chatMessages(cfg, listOf(ChatMessage.user("hi")), null, emptyMap()).first().content)
         assertEquals("400 MB", ModelDetails("x", 400_000_000, emptyList(), 0).summary())
+        val traits = OllamaProtocol.parseModelTraits("""{"models":[{"name":"qwen4:35b-a3b-iq2_xs","size":1,"details":{"parameter_size":"56.4B","quantization_level":"IQ2_XS"}},{"name":"old","size":1}]}""")
+        assertEquals("56.4B · IQ2_XS", traits["qwen4:35b-a3b-iq2_xs"]?.label())
+        assertEquals("", traits["old"]?.label(), "a model without details shows nothing")
         assertEquals("22.6 GB · MoE · tools · vision · thinking", ModelDetails("m", 22_600_000_000, listOf("tools", "vision", "thinking"), 262144, experts = 128).summary())
     }
 

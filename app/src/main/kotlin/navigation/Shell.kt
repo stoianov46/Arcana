@@ -485,7 +485,7 @@ private fun AppContext.badgeWidth(navigator: Navigator, columns: Int): Int = row
 /** What the footer says while an overlay is open. */
 private fun overlayHint(navigator: Navigator): String = when {
     navigator.paletteOpen -> "↑↓  choose   Enter  run   Esc  close"
-    navigator.captureOpen -> Shortcuts.label("Enter  save the thought   Tab  choose where   Ctrl+O  attach a file   Esc  cancel")
+    navigator.captureOpen -> Shortcuts.label("Enter  save the thought   Tab  choose where   Ctrl+O  attach a file   Ctrl+V  paste a picture   Esc  cancel")
     else -> "any key  close"
 }
 

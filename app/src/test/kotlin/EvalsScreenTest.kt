@@ -157,6 +157,11 @@ class EvalsScreenTest {
             listOf(PlannedStep("basic", "a", "off"), PlannedStep("basic", "a", "high"), PlannedStep("basic", "b", "off"), PlannedStep("basic", "b", "high"), PlannedStep("retrieval", null, null)),
             runSteps(listOf("basic", "retrieval"), listOf("a", "b"), listOf("off", "high"), needs),
         )
+        // `high` is model a's own default: it runs once, as the default; model b has no known default, so `high` is a level of its own
+        assertEquals(
+            listOf(PlannedStep("basic", "a", "default"), PlannedStep("basic", "a", "off"), PlannedStep("basic", "b", "default"), PlannedStep("basic", "b", "off"), PlannedStep("basic", "b", "high")),
+            runSteps(listOf("basic"), listOf("a", "b"), listOf("default", "off", "high"), needs) { m -> if (m == "a") "high" else "" },
+        )
     }
 
     @Test fun aSavedRunIsShownInFullWithWhatFailedAndTheRunBefore() {
@@ -172,22 +177,35 @@ class EvalsScreenTest {
 }
 
 class EvalRunFormTest {
+    @Test fun aLongModelNameIsShownInFullInTheOverviewWhenTheScreenIsWide() {
+        val long = "qwen4:35b-a3b-iq3_xxs"
+        fun r(model: String, setup: String) = EvalRun("basic", model, "2026-12-05T10-00-00", listOf(CaseResult("a", EvalLevel.ANSWER, true, 1.0, "ok", runs = 1, passes = 1, millis = 1000)), setup = setup)
+        val runs = EvalStats.byVariant(listOf(r(long, "reasoning default · sampling model defaults"), r(long, "reasoning off · sampling model defaults")))
+        val wide = com.arcana.brain.app.screens.compareLines(runs, emptyMap(), 200).flatten().joinToString("") { it.text + "\n" }
+        assertTrue("$long · default (model decides)" in wide, "the whole name and reasoning fit on a wide screen")
+        assertTrue("…" !in wide.lines().first { long in it }, "nothing is cut with an ellipsis")
+    }
+
     @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
         val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true))
-        // rows: a, b, the levels row, then the three options
-        assertEquals(6, f.rows.size)
+        // rows: a, b, the levels row, then the four options (sampling, attempts, cases at once, next run)
+        assertEquals(7, f.rows.size)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("a", "b"), f.chosenModels())
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("default", "off"), f.chosenLevels())
+        assertEquals("chat", f.sampling, "the Chat's own sampling unless chosen")
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
+        assertEquals("model", f.sampling)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
         assertEquals(1, f.repeat)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Left)
         assertEquals(4, f.parallel, "Left from one at a time goes round to the most")
         // the choice is kept for the next setup
         assertEquals(listOf("a", "b"), f.choice().models)
+        assertEquals("model", f.choice().sampling, "the sampling is kept for the next setup too")
         // a suite that only searches has no model or reasoning rows
-        assertEquals(3, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+        assertEquals(4, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
     }
 }
 

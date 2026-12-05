@@ -58,7 +58,12 @@ object EvalStats {
     const val NOT_RECORDED = "not recorded"
 
     /** The reasoning level that makes a run its own variant: blank for the model's default; [NOT_RECORDED] for a run saved without its setup. */
-    fun variantLevel(setup: String): String = EvalSetup.reasoning(setup).let { if (it == "default") "" else it.ifBlank { NOT_RECORDED } }
+    fun variantLevel(setup: String): String {
+        val level = EvalSetup.reasoning(setup).let { if (it == "default") "" else it.ifBlank { NOT_RECORDED } }
+        // chosen sampling makes a variant of its own too (`off · T0.7 P0.8 K20`): the model's own defaults stay the plain name
+        val sampling = EvalSetup.samplingTag(setup) ?: return level
+        return "${level.ifEmpty { "default" }} · $sampling"
+    }
 
     /** The saved runs of [suite] by [model] at the same reasoning as [setup]: the only runs a new run may be compared with (reasoning changes both the score and the time). */
     fun sameVariant(runs: List<EvalRun>, suite: String, model: String, setup: String): List<EvalRun> {

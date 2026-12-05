@@ -380,6 +380,10 @@ private fun NoteComposerContent(app: AppContext, vault: Vault) {
             openAttach()
             return@KeyHandler true
         }
+        if (key == Key.PasteImage && (mode == Mode.Input || mode == Mode.Follow)) {
+            attachments.pasteImage { text, error -> notice = Notice(text, isError = error) }
+            return@KeyHandler true
+        }
         when (mode) {
             Mode.Start -> when {
                 taskPicker.handle(key, tasks) { it.label } -> true

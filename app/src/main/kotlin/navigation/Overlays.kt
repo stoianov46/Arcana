@@ -168,7 +168,7 @@ fun CaptureOverlay(app: AppContext, navigator: Navigator) {
                 Label("Save to  ◂ ${if (folder.isEmpty()) "Daily note" else "$folder/"} ▸", color = Palette.Cta)
                 Hint(if (folder.isEmpty()) "Enter adds it to today's daily note, “$target”, with the time. Tab saves it to a folder of your vault instead."
                 else "Enter saves it as a new note in “$folder/”, named after its first line. Tab chooses another folder, or the daily note.")
-                Hint("Ctrl+O attaches a file: it is copied into the vault and embedded. Esc cancels.")
+                Hint("Ctrl+O attaches a file, Ctrl+V pastes a picture from the clipboard: it is copied into the vault and embedded. Esc cancels.")
                 Hint("Kind: a plain thought stays a note; Question, Research and Todo also become an item of that kind (Brain, key b). You can also type “todo: ”, “question: ” or “research: ” (or “? ”) yourself.")
             }
         }

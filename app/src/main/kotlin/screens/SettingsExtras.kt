@@ -80,6 +80,16 @@ private fun SequenceTotals(session: EvalSession) {
 }
 
 /**
+ * A run of a sequence as one tree row: the suite first (it is what tells the runs apart, since a sequence mostly runs one model), then the model and its reasoning.
+ * A label is `model · reasoning › suite`; with no suite (search only has one) it is shown as it is. A row that is too long loses the end of the model, never the suite.
+ */
+internal fun treeLabel(label: String, suiteW: Int): String {
+    val suite = label.substringAfter(" › ", "")
+    if (suite.isEmpty()) return label
+    return suite.take(suiteW).padEnd(suiteW) + "  " + label.substringBefore(" › ")
+}
+
+/**
  * A real tree of a sequence: every run is a node with a bar (green passed, orange failed, grey to come) and its counts; the run under way is open and lists its own cases, a finished run
  * names the cases that failed, a waiting one says how many cases it will ask. A window of [budget] lines follows the run under way when the tree does not fit.
  */
@@ -87,8 +97,12 @@ private fun SequenceTotals(session: EvalSession) {
 private fun RunTree(session: EvalSession, budget: Int) {
     val plan = session.stepPlan
     val at = session.finished.size
-    val labelW = plan.maxOf { it.label.length }.coerceAtMost(34)
-    val cells = 20
+    // the name takes what it needs (a model with its reasoning is long: `qwen4:35b-a3b-iq3_xxs · default (model decides)`), the bar takes what is left, and the counts keep a fixed share
+    val avail = LocalContentWidth.current - 6
+    val countsW = 34
+    val suiteW = plan.maxOf { it.label.substringAfter(" › ", "").length }.coerceAtMost(18)
+    val labelW = plan.maxOf { treeLabel(it.label, suiteW).length }.coerceIn(10, (avail - 5 - 1 - 14 - 2 - countsW).coerceAtLeast(20))
+    val cells = (avail - 5 - labelW - 1 - 2 - countsW).coerceIn(14, 30)
     val caseRows = session.cases.size.coerceAtMost((budget / 2).coerceAtLeast(3))
     val firstCase = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
     val items = ArrayList<@Composable () -> Unit>()
@@ -96,16 +110,16 @@ private fun RunTree(session: EvalSession, budget: Int) {
     plan.indices.forEach { i ->
         val r = if (i < at) session.finished[i] else if (i == at) session.tally(plan[at].label) else plan[i]
         val g = if (r.total > 0) Math.round(cells * r.passed.toDouble() / r.total).toInt().coerceIn(if (r.passed > 0) 1 else 0, cells) else 0
-        val f = if (r.total > 0) Math.round(cells * r.failed.toDouble() / r.total).toInt().coerceIn(if (r.failed > 0) 1 else 0, cells - g) else 0
+        val f = if (r.total > 0) Math.round(cells * r.failed.toDouble() / r.total).toInt().coerceIn(if (r.failed > 0) 1.coerceAtMost(cells - g) else 0, cells - g) else 0
         // the cases that could not run or were skipped: a quiet hatched part of the bar, so the bar never looks unfinished without saying why
         val gone = r.notRun.size + r.skippedIds.size
-        val n = if (r.total > 0 && i <= at) Math.round(cells * gone.toDouble() / r.total).toInt().coerceIn(if (gone > 0) 1 else 0, cells - g - f) else 0
+        val n = if (r.total > 0 && i <= at) Math.round(cells * gone.toDouble() / r.total).toInt().coerceIn(if (gone > 0) 1.coerceAtMost(cells - g - f) else 0, cells - g - f) else 0
         val mark = if (i < at) "▸" else if (i == at) "▾" else "▸"
         val state = if (i < at) (if (r.failed > 0) "✕" else "✓") else if (i == at) "▶" else "○"
         if (i == at) openAt = items.size
         items += {
             Row {
-                Label("$mark $state ${r.label.take(labelW).padEnd(labelW)} ", color = if (i == at) Palette.Cta else if (i < at) Palette.Text else Palette.Dim)
+                Label("$mark $state ${treeLabel(r.label, suiteW).let { t -> if (t.length > labelW) t.take(labelW - 1) + "…" else t.padEnd(labelW) }} ", color = if (i == at) Palette.Cta else if (i < at) Palette.Text else Palette.Dim)
                 Label("█".repeat(g), color = Palette.Green)
                 Label("█".repeat(f), color = Palette.Orange)
                 Label("▒".repeat(n), color = Palette.Muted)

@@ -25,15 +25,15 @@ internal fun evalsScreenHelp(): List<KeySection> = listOf(
 
 /** The Compare page of the Evals screen: models on the left, one in depth on the right. */
 internal fun evalCompareHelp(): List<KeySection> = listOf(
-    about("What this is", "The models ranked best first (left). The one you pick", "is shown in depth (right): its totals, each suite and", "the change since the run before, kinds of case, how it", "stands against the others, what fails, the slowest cases", "and its history."),
-    KeySection("Keys", listOf("↑ ↓" to "choose a model", "Space" to "tick it: compare only the ticked models", "Esc" to "show all models again", "[ ]" to "models list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete every saved run of this model and reasoning (asks y first): for a model that failed and whose results are not valid", "← → Tab" to "other pages: Overview has the matrix", "n" to "the Run page", "K" to "keep failed cases as regressions", "r" to "reload the saved runs")),
+    about("What this is", "The models ranked best first (left), each with its size and", "quantization (56.4B · IQ2_XS) after its pass rate. The one you pick", "is shown in depth (right): its totals, each suite and", "the change since the run before, kinds of case, how it", "stands against the others, what fails, the slowest cases", "and its history."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a model", "Space" to "tick it: compare only the ticked models", "Esc" to "show all models again", "[ ]" to "models list narrower / wider (5 %)", "Enter" to "read the model's details full screen (↑ ↓ scroll; Enter or Esc go back)", "PgUp PgDn" to "scroll the details", "x" to "delete every saved run of this model and reasoning (asks y first): for a model that failed and whose results are not valid", "← → Tab" to "other pages: Overview has the matrix", "n" to "the Run page", "K" to "keep failed cases as regressions", "r" to "reload the saved runs")),
     about("Reading it", "▲ ▼: pass-rate change since the run before.", "* after a count: only part of the suite ran.", "95% range: where the true pass rate probably lies.", "vs X: cases this model passes and X fails, and back."),
 )
 
 /** The Custom page of the Evals screen: the comparison the user builds. */
 internal fun evalCustomHelp(): List<KeySection> = listOf(
     about("What this is", "Your own comparison: tick the models and the aspects", "(suites: tool use, long context, safety…) and see", "just those: a verdict in words, a bar per model on", "each aspect, the speed. Nothing ticked = all."),
-    KeySection("Keys", listOf("Tab" to "switch between the models and the aspects list", "↑ ↓" to "choose in the list", "Space" to "tick or untick", "a" to "tick everything in this list", "c" to "clear the ticks of this list (= all)", "Esc" to "clear every tick", "y" to "copy the comparison as Markdown", "[ ]" to "lists narrower / wider (5 %)", "PgUp PgDn" to "scroll the comparison", "← →" to "other pages")),
+    KeySection("Keys", listOf("Tab" to "switch between the models and the aspects list", "↑ ↓" to "choose in the list", "Space" to "tick or untick", "a" to "tick everything in this list", "c" to "clear the ticks of this list (= all)", "Esc" to "clear every tick", "y" to "copy the whole report (intro, table, verdict, how to read it) to the clipboard; then 1 Chat, Enter, paste, ask a question", "[ ]" to "lists narrower / wider (5 %)", "Enter" to "read the report full screen: ↑ ↓ scroll a line, PgUp PgDn a page, Home End the ends; Enter or Esc go back", "PgUp PgDn" to "scroll the comparison", "← →" to "other pages")),
     about("Reading it", "★ = a clear leader (at least 5 points and a whole case).", "about equal = the gap is noise, not a win.", "no run = never run; other cases = that run used older", "cases, so it is not compared with the newest.", "Only what a suite measures is judged."),
 )
 
@@ -97,9 +97,9 @@ internal fun evalReadyHelp(): List<KeySection> = listOf(
 
 /** The run setup popup. */
 internal fun evalSetupHelp(): List<KeySection> = listOf(
-    about("What this is", "The setup of a new run: the models, the reasoning", "levels and the options. The chat model and the", "Chat settings do not change. Right: what will run."),
+    about("What this is", "The setup of a new run: the models, the reasoning", "levels, the sampling and the options. The chat model and the", "Chat settings do not change. Right: what will run."),
     KeySection("Keys", listOf("↑ ↓" to "move over every row", "Space" to "tick a model or a level; change an option", "← →" to "change an option", "Enter" to "start it", "Esc" to "back, nothing runs")),
-    about("Several", "Each ticked model runs at each ticked level, through", "every suite, one run after another (a suite that only", "searches runs once). Compare shows each model and", "level as its own entry."),
+    about("Several", "Each ticked model runs at each ticked level, through", "every suite, one run after another (a suite that only", "searches runs once). Compare shows each model and", "level as its own entry. A chosen sampling (the model's", "own, recommended, greedy) is part of that entry's name."),
 )
 
 /** A run that is going or paused. */

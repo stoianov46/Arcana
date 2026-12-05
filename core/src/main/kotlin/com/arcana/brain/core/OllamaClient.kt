@@ -205,7 +205,16 @@ private data class WirePull(val status: String = "", val digest: String = "", va
 private data class WireTags(val models: List<WireModel> = emptyList())
 
 @Serializable
-private data class WireModel(@SerialName("name") val name: String, val size: Long = 0)
+private data class WireModel(@SerialName("name") val name: String, val size: Long = 0, val details: WireModelDetails = WireModelDetails())
+
+@Serializable
+private data class WireModelDetails(@SerialName("parameter_size") val parameterSize: String = "", @SerialName("quantization_level") val quantization: String = "")
+
+/** What Ollama says a model is made of: its parameter count (`56.4B`) and its quantization (`IQ2_XS`, `Q4_K_M`); either may be blank. */
+data class ModelTraits(val parameters: String = "", val quantization: String = "") {
+    /** `56.4B · IQ2_XS`; blank parts are left out. */
+    fun label(): String = listOf(parameters, quantization).filter { it.isNotBlank() }.joinToString(" · ")
+}
 
 object OllamaProtocol {
     private val json = Json { ignoreUnknownKeys = true }
@@ -276,14 +285,17 @@ object OllamaProtocol {
     private val SENDABLE_LEVELS = listOf("low", "medium", "high", "max")
 
     /**
-     * What a plain GGUF's chat template says about reasoning effort: `reasoning_effort|default('xhigh')` is the level thinking runs at when none is sent, and the
-     * `not in ('xhigh', 'medium', 'low')` check lists the levels it accepts. Returns the levels Ollama can send (low to max, the default left out) and the default;
+     * What a plain GGUF's chat template says about reasoning effort: `reasoning_effort|default('xhigh')` (or `... is not none else 'high'`) is the level thinking runs at when none is sent, and the
+     * `not in ('xhigh', 'medium', 'low')` check lists the levels it accepts (Qwen4 also lists `off`, which is `think: false`, and `xhigh`, which Ollama refuses by name: it is never offered). Returns the levels Ollama can send (low to max, the default left out) and the default;
      * both empty when the template has no such setting.
      */
     fun parseTemplateEfforts(body: String): Pair<List<String>, String> = runCatching {
         val template = json.decodeFromString<WireShow>(body).template.orEmpty()
-        val default = Regex("""reasoning_effort\s*\|\s*default\(\s*['"](\w+)['"]""").find(template)?.groupValues?.get(1) ?: return emptyList<String>() to ""
-        val accepted = Regex("""resolved_reasoning_effort not in \(([^)]*)\)""").find(template)?.groupValues?.get(1)
+        // two ways a template writes its default: `reasoning_effort|default('xhigh')` (Qwen3.8) and `reasoning_effort if reasoning_effort is not none else 'high'` (Qwen4, which gives `default(none)`)
+        val default = Regex("""reasoning_effort\s*\|\s*default\(\s*['"](\w+)['"]""").find(template)?.groupValues?.get(1)
+            ?: Regex("""reasoning_effort is not none else\s*['"](\w+)['"]""").find(template)?.groupValues?.get(1)
+            ?: return emptyList<String>() to ""
+        val accepted = Regex("""reasoning_effort not in \(([^)]*)\)""").find(template)?.groupValues?.get(1)
             ?.let { list -> Regex("""['"](\w+)['"]""").findAll(list).map { it.groupValues[1] }.toSet() }.orEmpty()
         SENDABLE_LEVELS.filter { it in accepted && it != default } to default
     }.getOrDefault(emptyList<String>() to "")
@@ -401,6 +413,10 @@ object OllamaProtocol {
     /** Installed models with their size in bytes. */
     fun parseModelSizes(body: String): List<Pair<String, Long>> =
         runCatching { json.decodeFromString<WireTags>(body).models.map { it.name to it.size } }.getOrDefault(emptyList())
+
+    /** Every installed model's parameter count and quantization, from the same `/api/tags` answer. */
+    fun parseModelTraits(body: String): Map<String, ModelTraits> =
+        runCatching { json.decodeFromString<WireTags>(body).models.associate { it.name to ModelTraits(it.details.parameterSize, it.details.quantization) } }.getOrDefault(emptyMap())
 
     fun parseModels(body: String): List<String> =
         json.decodeFromString<WireTags>(body).models.map { it.name }.sorted()
@@ -742,6 +758,14 @@ class OllamaClient(private val config: () -> AppConfig) {
             val shown = runCatching { show(name) }.getOrNull()
             ModelDetails(name, size, shown?.capabilities.orEmpty(), shown?.contextLength ?: 0, shown?.experts ?: 0, shown?.dense ?: false)
         }
+    }
+
+    /** The installed models' parameter count and quantization (one cheap request); empty when Ollama cannot be reached. */
+    suspend fun modelTraits(): Map<String, ModelTraits> = withContext(Dispatchers.IO) {
+        val cfg = config()
+        val request = HttpRequest.newBuilder(endpoint(cfg, "/api/tags")).timeout(Duration.ofSeconds(5)).GET().build()
+        val response = try { http.send(request, HttpResponse.BodyHandlers.ofString()) } catch (e: Exception) { return@withContext emptyMap() }
+        if (response.statusCode() != 200) emptyMap() else OllamaProtocol.parseModelTraits(response.body())
     }
 
     /** The installed models and their sizes in bytes (one cheap request, no per-model details), for the memory advice. */

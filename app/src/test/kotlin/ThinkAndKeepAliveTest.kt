@@ -95,6 +95,14 @@ class ThinkAndKeepAliveTest {
     }
 
     @Test
+    fun theQwen4TemplateGivesLowAndHighAsItsDefault() {
+        // Qwen4 writes `default(none)` and picks 'high' later; it accepts xhigh, high, low and off. Ollama refuses `xhigh` by name and passes `medium`/`max` on to a template that refuses them (HTTP 500)
+        val template = "{%- set reasoning_effort = reasoning_effort | default(none) -%}\n{%- if reasoning_effort is not none and reasoning_effort not in ('xhigh', 'high', 'low', 'off') -%}\n{%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}"
+        val body = """{"capabilities":["completion","tools","thinking"],"template":${kotlinx.serialization.json.JsonPrimitive(template)}}"""
+        assertEquals(listOf("low") to "high", OllamaProtocol.parseTemplateEfforts(body), "high is the default; low is the only level that can be sent by name; xhigh is refused by Ollama")
+    }
+
+    @Test
     fun aGgufTemplateThatNamesItsEffortLevelsGivesLowMediumAndOnAsItsDefault() {
         val template = "{%- set resolved_reasoning_effort = reasoning_effort|default('xhigh') %}\n{%- if resolved_reasoning_effort not in ('xhigh', 'medium', 'low') %}"
         val body = """{"capabilities":["completion","tools","thinking"],"template":${kotlinx.serialization.json.JsonPrimitive(template)},"model_info":{"qwen35.context_length":262144}}"""

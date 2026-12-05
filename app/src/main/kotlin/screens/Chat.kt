@@ -749,6 +749,7 @@ fun ChatScreen(app: AppContext) {
             Command("Save chat to the vault…", "Chat", "Ctrl+S") { openSave(null) },
             Command("Attach a note…", "Chat", "@") { openNotePick() },
             Command("Attach a file or picture…", "Chat", "Ctrl+O") { openAttach() },
+            Command("Paste a picture from the clipboard", "Chat", "Ctrl+V") { chat.attachments.pasteImage { text, error -> toast(text, error) } },
             Command("Memory file (ARCANA.md): open and edit", "Chat", "/memory") { openMemory() },
             Command("Skills: list them (what each does, how to use it)", "Chat", "/skills") { openSkills() },
             Command("MCP servers: status and what their tools cost in context", "Chat", "/mcp", app.config.mcpServers.isNotEmpty()) { mcpCommand("") },
@@ -858,7 +859,7 @@ fun ChatScreen(app: AppContext) {
             gen.state == GenState.Running -> Hints("Enter  queue a message", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), "Esc  cancel reply", "↑↓  scroll", *paneHints())
             browsing -> Hints("Enter  type a message", "e  expand tool results", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", *paneHints())
             slashMatches.isNotEmpty() -> Hints("↑↓  choose", "Tab  complete", "Enter  run", "Esc  close")
-            else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+S  save", "↑↓  scroll", *paneHints())
+            else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+V  paste a picture", "Ctrl+S  save", "↑↓  scroll", *paneHints())
         }
     }
 
@@ -1093,6 +1094,7 @@ fun ChatScreen(app: AppContext) {
                 key == Key.Sampling -> { openSampling(); true }
                 key == Key.Save -> { openSave(null); true }
                 key == Key.Browse -> { openAttach(); true }
+                key == Key.PasteImage -> { chat.attachments.pasteImage { text, error -> toast(text, error) }; true }
                 output.selecting -> output.handle(key, entries, onNotice = { toast(it.text) })
                 slashMatches.isNotEmpty() && key == Key.Escape -> { input.clear(); true }
                 slashMatches.isNotEmpty() && key == Key.Up -> { slashIndex = (slashIndex - 1).mod(slashMatches.size); true }
@@ -1225,7 +1227,7 @@ fun ChatScreen(app: AppContext) {
                         val width = outputWidth()
                         val lines = buildList {
                             if (chat.messages.isEmpty() && gen.text.isEmpty()) {
-                                add(Line(Shortcuts.label("› Press Enter to start typing. Ask your second brain anything. @ attaches a note, Ctrl+O a file or picture, /vault makes answers come from your notes."), Palette.Hint))
+                                add(Line(Shortcuts.label("› Press Enter to start typing. Ask your second brain anything. @ attaches a note, Ctrl+O a file or picture, Ctrl+V a picture from the clipboard, /vault makes answers come from your notes."), Palette.Hint))
                                 add(Line(Shortcuts.label("› Ctrl+P lists every action. Esc leaves the field to scroll and copy."), Palette.Hint))
                                 if (!app.config.toolsEnabled) add(Line("› Tools are off: type /tools so the model can read and write your notes and files (it asks before changing anything).", Palette.Hint))
                             }

@@ -37,14 +37,14 @@ private val LEVEL_NOTES = mapOf(
 )
 
 /** What the user chose last time, so the next setup opens the same way. */
-internal class RunChoice(val models: List<String>, val levels: List<String>, val repeat: Int, val parallel: Int, val auto: Boolean)
+internal class RunChoice(val models: List<String>, val levels: List<String>, val repeat: Int, val parallel: Int, val auto: Boolean, /** How the next token is chosen ([com.arcana.brain.core.eval.EvalSampling]). */ val sampling: String = com.arcana.brain.core.eval.EvalSampling.CHAT)
 
 /** One row of the setup: a model, a reasoning level or an option; the cursor goes over all of them in this order. */
 internal sealed interface FormRow {
     data class Model(val name: String) : FormRow
     /** The reasoning levels: one row of chips, `←→` move along it and `Space` ticks the one under the cursor. */
     data object Levels : FormRow
-    enum class Option : FormRow { Repeat, Parallel, Auto }
+    enum class Option : FormRow { Sampling, Repeat, Parallel, Auto }
 }
 
 /** The setup of one run (or sequence): [suites] (or one [caseIds], or one [level] of cases), [what] to call it, the installed [models]. */
@@ -63,6 +63,8 @@ internal class RunForm(
     var parallel by mutableIntStateOf(choice.parallel)
     /** The next run of a sequence starts by itself once the one before is saved; false: it waits for Enter. */
     var auto by mutableStateOf(choice.auto)
+    /** How the model picks its words for these runs: the Chat's own sampling, the model's, a recommended set or greedy ([com.arcana.brain.core.eval.EvalSampling]). */
+    var sampling by mutableStateOf(choice.sampling.takeIf { it in com.arcana.brain.core.eval.EvalSampling.CHOICES } ?: com.arcana.brain.core.eval.EvalSampling.CHAT)
     var focus by mutableIntStateOf(0)
     /** The level under the cursor on the reasoning row. */
     var levelAt by mutableIntStateOf(0)
@@ -72,7 +74,7 @@ internal class RunForm(
     /** The chosen models and levels in the order shown (the order they run in). */
     fun chosenModels(): List<String> = models.filter { it in ticked }
     fun chosenLevels(): List<String> = RUN_LEVELS.filter { it in levels }
-    fun choice() = RunChoice(chosenModels(), chosenLevels(), repeat, parallel, auto)
+    fun choice() = RunChoice(chosenModels(), chosenLevels(), repeat, parallel, auto, sampling)
 
     /** The keys of the setup; Enter and Esc are the screen's. */
     fun handle(key: Key): Boolean {
@@ -93,6 +95,7 @@ internal class RunForm(
     }
 
     private fun change(o: FormRow.Option, by: Int) = when (o) {
+        FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.CHOICES.let { c -> sampling = c[(c.indexOf(sampling) + by).mod(c.size)] }
         FormRow.Option.Repeat -> repeat = (repeat + by).mod(4)
         FormRow.Option.Parallel -> parallel = (parallel - 1 + by).mod(4) + 1
         FormRow.Option.Auto -> auto = !auto
@@ -171,12 +174,13 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
     }
     Panel("Options · ←→ change") {
         fun value(o: FormRow.Option) = when (o) {
+            FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.label(form.sampling)
             FormRow.Option.Repeat -> if (form.repeat == 0) "as in Settings (${configRepeats.coerceAtLeast(1)})" else "at least ${form.repeat}"
             FormRow.Option.Parallel -> if (form.parallel == 1) "one at a time" else "${form.parallel} at once"
             FormRow.Option.Auto -> if (form.auto) "start by themselves" else "wait for Enter"
         }
-        val names = mapOf(FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
-        FormRow.Option.entries.forEach { o -> line(o, "", Palette.Dim, names.getValue(o).padEnd(15) + "‹ " + value(o) + " ›") }
+        val names = mapOf(FormRow.Option.Sampling to "Sampling", FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
+        FormRow.Option.entries.forEach { o -> line(o, "", Palette.Dim, names.getValue(o).padEnd(18) + "‹ " + value(o) + " ›") }
     }
     // a line about the row under the cursor, instead of paragraphs about every row (left out when the window has no room for it)
     val height = LocalContentHeight.current
@@ -185,6 +189,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
         val text = when (val r = focused) {
             is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
             FormRow.Levels -> RUN_LEVELS[form.levelAt].let { l -> "$l: ${LEVEL_NOTES[l]}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
+            FormRow.Option.Sampling -> "${com.arcana.brain.core.eval.EvalSampling.note(form.sampling)}. Sampling changes the score as much as reasoning does, so a run with chosen values is its own row on Compare (`· T1.0 P0.95 K20`), never mixed with another."
             FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."
             FormRow.Option.Parallel -> "Cases asked at the same time: faster only when Ollama allows it (OLLAMA_NUM_PARALLEL). The times per case are then not comparable, and a case cannot be skipped."
             FormRow.Option.Auto -> "When more than one run follows: each is saved and the next starts after 2 seconds, or each waits for you to press Enter. You see every run and can cancel the rest."

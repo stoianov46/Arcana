@@ -8,7 +8,7 @@ kotlinxDatetime = "0.7.1"
 kotlinxSerializationJSON = "1.9.0"
 kotlinxCoroutines = "1.10.2"
 mosaic = "0.18.0"
-ink = "0.6.0"
+ink = "0.7.0"
 pdfbox = "3.0.4"
 
 [libraries]

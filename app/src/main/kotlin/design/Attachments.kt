@@ -44,12 +44,19 @@ class Attachments(
     private val startDir: () -> Path? = { null },
     private val onFolder: (Path) -> Unit = {},
     val forModel: Boolean = true,
+    /** The picture on the clipboard as PNG bytes, or null; tests give their own so the real clipboard is never read. */
+    private val clipboardPicture: () -> ByteArray? = { Clipboard.readImage() },
+    /** Where a pasted picture is written, so it has a file name and (for capture) a file to copy; tests give a folder of their own. */
+    private val pasteDir: () -> Path = { Files.createTempDirectory("arcana-paste-").also { d -> d.toFile().deleteOnExit() } },
 ) {
     val pictures = mutableStateListOf<ImageAttachment>()
     val picturePaths = mutableStateListOf<Path>()
     val files = mutableStateListOf<FileAttachment>()
     val notes = mutableStateListOf<String>()
     val plain = mutableStateListOf<Path>()
+
+    /** One folder for every picture pasted into this field, so two pastes in a second still get two names. */
+    private val pastedFolder by lazy { pasteDir() }
 
     /** The open file browser, or null. While it is open it owns the keys: send them to [handle]. */
     var browser by mutableStateOf<FilePickerState?>(null)
@@ -145,6 +152,23 @@ class Attachments(
         val ok = runCatching { paths.map(ImageFiles::load) }.getOrNull() ?: return text
         pictures += ok; picturePaths += paths
         return rest
+    }
+
+    /**
+     * Ctrl+V: attaches the picture on the clipboard (a copied screenshot, or an image copied from a page or an app). A terminal can only paste text, so Cmd+V
+     * never brings a picture in; this asks the system for it. The picture is written as `clipboard-<time>.png` and attached like a chosen file, so the same
+     * limits and the "this model cannot look at pictures" refusal apply. [notify] is told the outcome (text, isError).
+     */
+    fun pasteImage(notify: (String, Boolean) -> Unit) {
+        if (room <= 0) return notify(if (forModel) "A message can carry at most ${ImageFiles.MAX_COUNT} pictures and ${TextFiles.MAX_COUNT} files." else "At most $PLAIN_MAX files at once.", true)
+        if (forModel && !modelCanSee()) return notify("This model cannot look at pictures. Choose a vision model in Settings → Ollama → Model, then paste again.", true)
+        val png = clipboardPicture() ?: return notify("No picture on the clipboard. Copy one first (on a Mac, Cmd+Ctrl+Shift+4 copies a screenshot of an area); Cmd+V pastes text only.", true)
+        val dir = pastedFolder
+        val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))
+        val file = generateSequence(0) { it + 1 }.map { n -> dir.resolve("clipboard-$stamp${if (n == 0) "" else "-$n"}.png") }.first { !Files.exists(it) }
+        runCatching { Files.write(file, png); file.toFile().deleteOnExit() }.onFailure { return notify("Could not keep the pasted picture: ${it.message}", true) }
+        val (text, error) = attach(listOf(file))
+        notify(if (error) text else "Pasted the picture from the clipboard (${ImageFiles.size(png.size.toLong())}). ${if (forModel) "It goes out with your next message." else "It is copied into the vault when you save."}", error)
     }
 
     /** Opens the browser. [notify] is told the outcome (text, isError) when files were chosen or opening was refused. */
