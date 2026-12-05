@@ -176,7 +176,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
     }
     // With an action bar on screen the footer keeps only what the bar does not show: the key map and quitting.
     val hint = when {
-        navigator.quitPending -> quitPrompt(size.columns - app.badgeWidth(navigator, size.columns) - 2, app.evalRun.session)
+        navigator.quitPending -> quitPrompt(size.columns - 4, app.evalRun.session)
         navigator.overlayOpen -> overlayHint(navigator)
         navigator.actionBars > 0 -> Shortcuts.label("Ctrl+P  commands   Ctrl+N  capture   ?  keys")
         // the two global keys come first, so they are always seen
@@ -208,7 +208,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                 // Breathing room above the content, but none below it: the last row belongs to the content, right above the footer.
                 Box(Modifier.weight(1f).fillMaxHeight().padding(left = Dimens.ContentPadding, top = vPad, right = Dimens.ContentPadding, bottom = 0)) {
                     CompositionLocalProvider(
-                        LocalContentHeight provides viewRows - footerRows(app, navigator, size.columns).size - vPad - (if (topBar) 1 else 0),
+                        LocalContentHeight provides viewRows - FOOTER_ROWS - vPad - (if (topBar) 1 else 0),
                         LocalContentWidth provides size.columns - sidebarWidth - 2 * Dimens.ContentPadding,
                     ) {
                         // The screen stays on while an overlay is open (so it keeps its state); the overlay hides it.
@@ -358,24 +358,24 @@ private fun footerSegments(app: AppContext, navigator: Navigator): List<StatusSe
         // the model that works now comes first: the worker, or the Oracul (orange) while it is being asked
         // while an eval runs, the model it tests is the one working (first, in the call-to-action colour); the chat model is shown dimmed after it
         val evalModel = app.evalRun.session?.takeIf { it.phase == com.arcana.brain.app.EvalSession.Phase.Running && it.needsModel }
-        if (evalModel != null) { add(statusSegment("", "${if (plain) "eval" else "▶ eval"} ${evalModel.runLabel}", Palette.Cta, bold = true)); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
+        if (evalModel != null) { add(statusSegment("", "${if (plain) "eval" else "▶ eval"} ${evalModel.runLabel}", Palette.Cta, 10, bold = true)); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
         else if (asking) { add(oracul!!); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
-        else { add(model); oracul?.let { add(it) } }
+        else { add(model.keep(9)); oracul?.let { add(it.keep(6)) } }
         // what the chat model can take in, as Ollama reports it: pictures, sound, and a mixture of experts (only the experts it needs run per token); left out while an eval runs another model
-        if (app.config.showModelTraits && app.connection is Connection.Online && evalModel == null) modelTraits(app, plain)?.let { add(it) }
+        if (app.config.showModelTraits && app.connection is Connection.Online && evalModel == null) modelTraits(app, plain)?.let { add(it.keep(4)) }
         // tokens used since Arcana started: grows after every reply; the Usage screen has the full picture
-        if (app.sessionTokens > 0) add(statusSegment("", "⚡ ${UsageStats.compact(app.sessionTokens)} tok", Palette.Blue))
+        if (app.sessionTokens > 0) add(statusSegment("", "⚡ ${UsageStats.compact(app.sessionTokens)} tok", Palette.Blue, 2))
         // the machine: where the model sits and what all loaded models take, the processor, the memory file
-        com.arcana.brain.app.screens.modelStateSegment(app, plain)?.let { add(it) }
-        com.arcana.brain.app.screens.embedSegment(app, plain)?.let { add(it) }
-        com.arcana.brain.app.screens.memoryMeter(app, plain)?.let { add(it) }
-        app.cpuPercent?.let { add(statusSegment("cpu", "$it%", if (it >= 85) Palette.Red else if (it >= 60) Palette.Orange else Palette.Green)) }
+        com.arcana.brain.app.screens.modelStateSegment(app, plain)?.let { add(it.keep(6)) }
+        com.arcana.brain.app.screens.embedSegment(app, plain)?.let { add(it.keep(3)) }
+        com.arcana.brain.app.screens.memoryMeter(app, plain)?.let { add(it.keep(5)) }
+        app.cpuPercent?.let { add(statusSegment("cpu", "$it%", if (it >= 85) Palette.Red else if (it >= 60) Palette.Orange else Palette.Green, 1)) }
         // the graphics processor: where Ollama runs a model on a Mac, so this is the real load of a reply or a run (busy is good here: it is working, not short of anything)
-        app.gpu?.let { g -> add(statusSegment("gpu", "${g.percent}%" + if (g.memoryBytes > 0) " · ${"%.1f".format(java.util.Locale.ROOT, g.memoryBytes / 1e9)} GB" else "", if (g.percent >= 5) Palette.Green else Palette.Muted)) }
-        if (app.chat.compacting) add(statusSegment("", if (plain) "compacting" else "◌ compacting…", Palette.Blue))
-        com.arcana.brain.app.screens.hardwareWarnings(app, plain).forEach { (text, color) -> add(statusSegment("", text, color, bold = true)) }
-        if (app.searxDown) add(statusSegment("", if (plain) "SearXNG offline" else "⚠ SearXNG offline", Palette.Warn, bold = true))
-        if (navigator.focusMode) add(statusSegment("", "✎ EDITING  Esc", Palette.Cta, bold = true))
+        app.gpu?.let { g -> add(statusSegment("gpu", "${g.percent}%" + if (g.memoryBytes > 0) " · ${"%.1f".format(java.util.Locale.ROOT, g.memoryBytes / 1e9)} GB" else "", if (g.percent >= 5) Palette.Green else Palette.Muted, 1)) }
+        if (app.chat.compacting) add(statusSegment("", if (plain) "compacting" else "◌ compacting…", Palette.Blue, 7))
+        com.arcana.brain.app.screens.hardwareWarnings(app, plain).forEach { (text, color) -> add(statusSegment("", text, color, 8, bold = true)) }
+        if (app.searxDown) add(statusSegment("", if (plain) "SearXNG offline" else "⚠ SearXNG offline", Palette.Warn, 8, bold = true))
+        if (navigator.focusMode) add(statusSegment("", "✎ EDITING  Esc", Palette.Cta, 10, bold = true))
     }
 }
 
@@ -392,7 +392,24 @@ private fun modelTraits(app: AppContext, plain: Boolean): StatusSegment? {
 
 /** The footer's facts laid out in rows that fit [columns] (it wraps like the status bars, nothing is hidden); the hints share the last row. */
 private fun footerRows(app: AppContext, navigator: Navigator, columns: Int): List<List<StatusSegment>> =
-    com.idea.ink.ui.wrapSegments(footerSegments(app, navigator), columns - 2, 3)
+    listOf(oneRow(footerSegments(app, navigator), columns - 2, 3))
+
+/** The same facts with another [StatusSegment.priority]. */
+internal fun StatusSegment.keep(priority: Int) = StatusSegment(parts, priority, second)
+
+/**
+ * The status bar is one line, always: when the facts do not fit, the least important go first (the processor, tokens, the embedding model; then the memory meter, the Oracul; warnings and the model last).
+ * Among equals the one furthest right goes first. Everything dropped is still on its own screen (Usage, Settings → Console).
+ */
+internal fun oneRow(segments: List<StatusSegment>, width: Int, gap: Int): List<StatusSegment> {
+    val kept = segments.toMutableList()
+    fun total() = kept.sumOf { it.width } + gap * (kept.size - 1).coerceAtLeast(0)
+    while (kept.size > 1 && total() > width) {
+        val lowest = kept.minOf { it.priority }
+        kept.removeAt(kept.indexOfLast { it.priority == lowest })
+    }
+    return kept
+}
 
 private fun rowWidth(row: List<StatusSegment>): Int = row.sumOf { it.width } + 3 * (row.size - 1).coerceAtLeast(0) + 1
 
@@ -420,31 +437,26 @@ private fun Footer(app: AppContext, navigator: Navigator, hint: String, columns:
             kotlinx.coroutines.delay(15_000)
         }
     }
-    val rows = footerRows(app, navigator, columns)
+    val row = footerRows(app, navigator, columns).first()
     val separator = if (app.config.plainGlyphs) " | " else " │ "
     Column(Modifier.fillMaxWidth()) {
-        rows.forEachIndexed { index, row ->
-            Row(Modifier.fillMaxWidth().background(Palette.SurfaceHigh)) {
-                Label(" ", background = Palette.SurfaceHigh)
-                row.forEachIndexed { i, segment ->
-                    if (i > 0) Label(separator, color = Palette.Dim, background = Palette.SurfaceHigh)
-                    segment.parts.forEach { part -> Label(part.text, color = part.color, background = Palette.SurfaceHigh, textStyle = if (part.bold) TextStyle.Bold else TextStyle.Unspecified) }
-                }
-                if (index < rows.lastIndex) {
-                    Label("", Modifier.weight(1f), background = Palette.SurfaceHigh, fill = true)
-                } else {
-                    val room = columns - rowWidth(row) - 1
-                    val toast = navigator.toast
-                    if (toast != null && !navigator.quitPending) {
-                        // a message from an overlay replaces the hints for a few seconds
-                        Label("", Modifier.weight(1f), background = Palette.SurfaceHigh, fill = true)
-                        Label(" ${if (toast.isError) "✕" else "✓"} ${toast.text} ".take(room.coerceAtLeast(10)), color = if (toast.isError) Palette.Red else Palette.Green, background = Palette.SurfaceHigh, textStyle = TextStyle.Bold)
-                        Label(" ", background = Palette.SurfaceHigh)
-                    } else {
-                        FooterHints(if (navigator.quitPending) hint else fitHints(hint, room), badges = !navigator.quitPending)
-                    }
-                }
+        // the hints (or a message) have their own line above the status bar, as in the Chat above its field
+        Row(Modifier.fillMaxWidth()) {
+            val room = columns - 3
+            val toast = navigator.toast
+            if (toast != null && !navigator.quitPending) {
+                Label(" ${if (toast.isError) "✕" else "✓"} ${toast.text}".take(room.coerceAtLeast(10)), color = if (toast.isError) Palette.Red else Palette.Green, textStyle = TextStyle.Bold)
+            } else {
+                FooterHints(if (navigator.quitPending) hint else fitHints(hint, room), badges = !navigator.quitPending)
             }
+        }
+        Row(Modifier.fillMaxWidth().background(Palette.SurfaceHigh)) {
+            Label(" ", background = Palette.SurfaceHigh)
+            row.forEachIndexed { i, segment ->
+                if (i > 0) Label(separator, color = Palette.Dim, background = Palette.SurfaceHigh)
+                segment.parts.forEach { part -> Label(part.text, color = part.color, background = Palette.SurfaceHigh, textStyle = if (part.bold) TextStyle.Bold else TextStyle.Unspecified) }
+            }
+            Label("", Modifier.weight(1f), background = Palette.SurfaceHigh, fill = true)
         }
     }
 }
@@ -479,7 +491,8 @@ private fun oraculBadge(app: AppContext, collapsed: Boolean = false): Pair<Strin
     return " ${oracul.statusText(app.config)} " to Palette.Accent
 }
 
-private fun AppContext.badgeWidth(navigator: Navigator, columns: Int): Int = rowWidth(footerRows(this, navigator, columns).last())
+/** The footer is two rows: the hints (or a message), then the status bar. */
+private const val FOOTER_ROWS = 2
 
 /** Only the hints that fit, whole; the rest are one "?" away. */
 /** What the footer says while an overlay is open. */
@@ -503,25 +516,24 @@ private fun fitHints(hint: String, width: Int): String {
     return kept.joinToString("   ")
 }
 
-/** One footer line: keys are coloured badges, the explanation is plain text; the hints sit at the right edge. */
+/** The hints line above the status bar: keys are coloured, the explanation is plain text. */
 @Composable
 private fun RowScope.FooterHints(line: String, badges: Boolean) {
-    Label("", Modifier.weight(1f), background = Palette.SurfaceHigh, fill = true)
+    Label(" ")
     if (!badges) {
-        Label(line, color = Palette.Warn, background = Palette.SurfaceHigh, textStyle = TextStyle.Bold)
+        Label(line, color = Palette.Warn, textStyle = TextStyle.Bold)
         return
     }
     line.split("   ").filter { it.isNotBlank() }.forEachIndexed { i, part ->
-        if (i > 0) Label("  ", background = Palette.SurfaceHigh)
+        if (i > 0) Label("  ")
         val key = part.substringBefore("  ", "")
         if (key.isEmpty()) {
-            Label(part, color = Palette.Muted, background = Palette.SurfaceHigh)
+            Label(part, color = Palette.Muted)
         } else {
-            Label(key, color = Palette.Accent, background = Palette.SurfaceHigh, textStyle = TextStyle.Bold)
-            Label(" ${part.substringAfter("  ").trim()}", color = Palette.Muted, background = Palette.SurfaceHigh)
+            Label(key, color = Palette.Accent, textStyle = TextStyle.Bold)
+            Label(" ${part.substringAfter("  ").trim()}", color = Palette.Muted)
         }
     }
-    Label(" ", background = Palette.SurfaceHigh)
 }
 
 /** A titled group of keys in a screen's key map: each row is the key and what it does. */

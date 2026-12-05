@@ -53,8 +53,8 @@ internal fun runSteps(suites: List<String>, models: List<String>, levels: List<S
     val chat = suites.filter(needsModel)
     val free = suites - chat.toSet()
     val lv = levels.ifEmpty { listOf(null) }
-    // a level that IS the model's default (`high` on a model whose default is high) sends nothing, so it is the default run, not a second one of its own
-    return (models.ifEmpty { listOf(null) }).flatMap { m -> lv.map { t -> if (t != null && t == defaultOf(m)) "default" else t }.distinct().flatMap { t -> chat.map { PlannedStep(it, m, t) } } } + free.map { PlannedStep(it, null, null) }
+    // what was chosen runs as chosen: `high` stays `high` even on a model whose default is high. Only when both `default` and that same level are ticked is it one run (the first of the two), since they would be the same run twice
+    return (models.ifEmpty { listOf(null) }).flatMap { m -> lv.distinctBy { t -> if (t != null && t == defaultOf(m)) "default" else t }.flatMap { t -> chat.map { PlannedStep(it, m, t) } } } + free.map { PlannedStep(it, null, null) }
 }
 
 /**
@@ -279,6 +279,17 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
             out += listOf(run("  ${variantShort(s.model, nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.perCaseMillis.toDouble() / slowest, barW, Palette.ChartA) + listOf(run("  ${s.perCaseMillis / 1000.0}s".let { "  %.1fs".format(java.util.Locale.ROOT, s.perCaseMillis / 1000.0) }, Palette.Text), run("   ${"%.1f".format(java.util.Locale.ROOT, if (s.millis == 0L) 0.0 else s.passed * 60000.0 / s.millis)} correct cases per minute${if (s.tokens > 0) " · ${tokensText(s.tokensPerCase)} tokens per case" else ""}${tpsText(s.tokensPerSecond)}", Palette.Dim))
         }
         out += blank()
+        // how fast it writes: tokens per second (longer is faster), the thinking included; a model with no measure is left out
+        val writers = summaries.filter { it.tokensPerSecond >= 0.5 }.sortedByDescending { it.tokensPerSecond }
+        if (writers.isNotEmpty()) {
+            out += heading("Speed: tokens per second while writing (longer is faster, thinking included)")
+            val fastest = writers.first().tokensPerSecond
+            writers.forEach { s ->
+                out += listOf(run("  ${variantShort(s.model, nameW).padEnd(nameW)} ", Palette.Muted)) + rateBar(s.tokensPerSecond / fastest, barW, Palette.ChartB) + listOf(run("  ${"%.0f".format(java.util.Locale.ROOT, s.tokensPerSecond)} tok/s", Palette.Text))
+            }
+            if (writers.size < summaries.size) out += note("  ${summaries.size - writers.size} model${if (summaries.size - writers.size == 1) "" else "s"} without a measured speed (no run with timing saved) left out.")
+            out += blank()
+        }
     }
     // where the time goes
     run {

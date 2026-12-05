@@ -164,6 +164,14 @@ class EvalsScreenTest {
         )
     }
 
+    @Test fun aLevelThatWasChosenIsNeverRenamed() {
+        val needs = { _: String -> true }
+        // only `high` ticked on a model whose default is high: it runs as `high`, what was chosen
+        assertEquals(listOf(PlannedStep("basic", "a", "high")), runSteps(listOf("basic"), listOf("a"), listOf("high"), needs) { "high" })
+        // `high` ticked before `default`: the first of the two stays
+        assertEquals(listOf(PlannedStep("basic", "a", "high")), runSteps(listOf("basic"), listOf("a"), listOf("high", "default"), needs) { "high" })
+    }
+
     @Test fun aSavedRunIsShownInFullWithWhatFailedAndTheRunBefore() {
         fun c(id: String, ok: Boolean) = CaseResult(id, EvalLevel.TOOLS, ok, if (ok) 1.0 else 0.0, if (ok) "ok" else "missing call read_note{path=Inbox}", runs = 3, passes = if (ok) 3 else 1, millis = 2000, tokens = 600)
         val old = EvalRun("tools-core", "m", "2026-12-01T01-00-00", listOf(c("a", true), c("b", false)))
@@ -184,6 +192,15 @@ class EvalRunFormTest {
         val wide = com.arcana.brain.app.screens.compareLines(runs, emptyMap(), 200).flatten().joinToString("") { it.text + "\n" }
         assertTrue("$long · default (model decides)" in wide, "the whole name and reasoning fit on a wide screen")
         assertTrue("…" !in wide.lines().first { long in it }, "nothing is cut with an ellipsis")
+    }
+
+    @Test fun theOverviewDrawsTokensPerSecondAsBarsFastestFirst() {
+        fun r(model: String, genTokens: Long) = EvalRun("basic", model, "2026-12-05T10-00-00", listOf(CaseResult("a", EvalLevel.ANSWER, true, 1.0, "ok", runs = 1, passes = 1, millis = 2000, tokens = genTokens, genTokens = genTokens, genMillis = 1000)))
+        val out = com.arcana.brain.app.screens.compareLines(listOf(r("slow", 20), r("quick", 80)), emptyMap(), 160).joinToString("\n") { line -> line.joinToString("") { it.text } }
+        assertTrue("tokens per second while writing" in out, out)
+        val rows = out.lines().filter { "tok/s" in it }
+        assertEquals(2, rows.size, out)
+        assertTrue(rows[0].contains("quick") && rows[0].contains("80 tok/s") && rows[1].contains("slow") && rows[1].contains("20 tok/s"), rows.joinToString("\n"))
     }
 
     @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
