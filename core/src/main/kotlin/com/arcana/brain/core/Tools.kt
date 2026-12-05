@@ -131,6 +131,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         if (vault != null) addAll(vaultTools(vault))
         if (vault != null && notesSearch) add(searchVaultTool(vault))
         if (vault != null) add(semanticTool(semantic))
+        if (vault != null) add(evalResultsTool(vault))
         if (projectSearch != null) add(searchProjectTool(projectSearch))
         addAll(fileTools())
         add(askUserTool())
