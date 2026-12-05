@@ -191,7 +191,7 @@ gets an error telling it to call again. Offered in plan mode and when tools are 
 
 ## Shell (`run_command`)
 
-`curl` and `wget` are refused here (see "HTTP requests (`http_request`)"): the model is told to use `fetch_url` or `http_request`.
+`curl` and `wget` are refused here unless they only ask localhost / 127.x / `[::1]` (`ShellPolicy.onlyLocalDownloads`; the command still asks first; see "HTTP requests (`http_request`)"): the model is told to use `fetch_url` or `http_request`.
 
 `toolAutoShell` (`/autorun`, Settings → Tools → *Run commands without asking*) skips the approval of every command; blocked ones are refused before the approval step, so they still never run. The Chat status bar shows a red `▶ auto-run` pill while it is on (and not in Plan mode).
 
@@ -214,7 +214,7 @@ Settings → Tools → *Working folder* (`AppConfig.projectFolder`, `~` expanded
 
 ## HTTP requests (`http_request`) and why there is a gate
 
-Models reach for `curl` whenever they must POST or send a key, and a shell would let them do it unseen. So the shell refuses `curl` and `wget` (`ShellPolicy.BLOCKED`: "network requests from a shell…", anywhere in a command line, also after `&&` or `|`; a script that calls them internally is not affected) and `http_request` (`HttpGate` + `httpRequest`, core/Web.kt) is the one way:
+Models reach for `curl` whenever they must POST or send a key, and a shell would let them do it unseen. So the shell refuses `curl` and `wget` (`ShellPolicy.BLOCKED`: "network requests from a shell…", anywhere in a command line, also after `&&` or `|`; a script that calls them internally is not affected; the exception is a command whose every address is this machine, `ShellPolicy.onlyLocalDownloads`: testing a dev server just started) and `http_request` (`HttpGate` + `httpRequest`, core/Web.kt) is the one way:
 
 - **Gate (`HttpGate.refusal`):** method in `GET POST PUT PATCH DELETE HEAD`; the address through `WebPolicy` (http/https, public hosts only, no user info; own computer and network are never reached); body ≤ `MAX_BODY` and none on GET/HEAD; headers as `Name: value` lines with valid names, no line breaks, and not the ones the HTTP stack sets itself (`Host`, `Content-Length`…).
 - **What the user sees (`HttpGate.preview`):** "Send this HTTP request?": the method and address (a key-like query value such as `?api_key=…` is shown as `••••`), every header (`Authorization`, cookies, API keys and tokens hidden but named, with "sent to <host>"), the body (first lines), a line saying data is sent to the host, and a warning when credentials go along. Always asked, never "always" (like every `Web` tool); in the Oracul's dialog it is marked Ψ Oracul.

@@ -172,6 +172,25 @@ class EvalsScreenTest {
         assertEquals(listOf(PlannedStep("basic", "a", "high")), runSteps(listOf("basic"), listOf("a"), listOf("high", "default"), needs) { "high" })
     }
 
+    @Test fun aLevelAModelDoesNotTakeIsLeftOutOfItsRunsNeverRunAsSomethingElse() {
+        val needs = { _: String -> true }
+        val takes = { m: String?, level: String -> m == "b" || level in listOf("default", "off") }
+        assertEquals(
+            listOf(PlannedStep("basic", "a", "off"), PlannedStep("basic", "b", "off"), PlannedStep("basic", "b", "medium")),
+            runSteps(listOf("basic"), listOf("a", "b"), listOf("off", "medium"), needs, takes),
+        )
+    }
+
+    @Test fun theFormOffersWhatTheTickedModelsListAndSaysWhatItLeavesOut() {
+        val values = mapOf("a" to listOf("false", "true"), "b" to listOf("false", "low", "medium"))
+        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default", "medium"), 0, 1, true), { values[it] })
+        assertEquals(listOf("default", "off", "on"), f.chips, "only a is ticked: on/off")
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
+        assertEquals(listOf("default", "off", "on", "low", "medium"), f.chips, "b adds its levels")
+        assertEquals(listOf("default", "medium"), f.chosenLevels())
+        assertEquals(listOf("a" to "medium"), f.skipped(), "a does not list medium: it is left out for a, not run as something else")
+    }
+
     @Test fun aSavedRunIsShownInFullWithWhatFailedAndTheRunBefore() {
         fun c(id: String, ok: Boolean) = CaseResult(id, EvalLevel.TOOLS, ok, if (ok) 1.0 else 0.0, if (ok) "ok" else "missing call read_note{path=Inbox}", runs = 3, passes = if (ok) 3 else 1, millis = 2000, tokens = 600)
         val old = EvalRun("tools-core", "m", "2026-12-01T01-00-00", listOf(c("a", true), c("b", false)))

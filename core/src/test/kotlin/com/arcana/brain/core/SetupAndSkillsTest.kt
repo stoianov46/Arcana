@@ -284,6 +284,20 @@ class SetupAndSkillsTest {
     }
 
     @Test
+    fun aModelThatOnlyRepeatsThatItIsDoneIsLetGoAfterAFewPushes() {
+        val many = (1..20).map { Requirement("run_command", "step$it", "", 1, "step $it") }
+        val run = SkillRun("long", many)
+        repeat(SkillRun.MAX_IGNORED) { assertTrue(run.nudge() != null) }
+        assertEquals(null, run.nudge(), "not twenty steps times three pushes")
+        assertTrue(run.finished)
+        // a call that ran starts the count again
+        val again = SkillRun("long", many)
+        repeat(SkillRun.MAX_IGNORED) { again.nudge() }
+        again.observe("run_command", "{command=step1}", "ok")
+        assertTrue(again.nudge() != null)
+    }
+
+    @Test
     fun aSkillNamesItsModelsInItsProperties() {
         val roles = Skills.roles("---\nname: demo\nworker: \"qwen3:30b\"\nreviewer: gemma4:12b\n---\nbody worker: no")
         assertEquals(SkillRoles("qwen3:30b", "gemma4:12b"), roles)

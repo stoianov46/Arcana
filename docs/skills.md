@@ -159,6 +159,7 @@ loaded as text). Restoring an old chat starts no run.
 | `LOAD_LIMIT` 20,000 | `Skills.load` | same cut as `read_note` |
 | `RUN_STEPS` 40 | `Skills.stepsFor` | a skill run takes many tool rounds (the forecast skill ~16); the default of 8 would interrupt it with "N more steps?" |
 | `MAX_STRIKES` 3 | `SkillRun` | how often the same missing step may be ignored |
+| `MAX_IGNORED` 6 | `SkillRun` | pushes in a row with no tool call that ran, after which every step left is skipped (a run of 20 steps cannot loop 60 times) |
 | 8 per folder / 60 files | `filesOf` | keeps `use_skill` output short when a folder grows |
 | 80 / 240 characters | menu hint / catalog description | one line in the menu; a sentence or two for the model |
 | 80 characters | `create_note` title | `Vault.sanitizeTitle`: skills must build unique, short names in their scripts |

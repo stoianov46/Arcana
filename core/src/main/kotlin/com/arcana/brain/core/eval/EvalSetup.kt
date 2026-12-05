@@ -23,6 +23,13 @@ object EvalSetup {
         return tags.joinToString(" ").ifEmpty { null }
     }
 
+    /** What a run sent for the reasoning, short: the long notes of a run restored or relabelled later are folded into one word. */
+    fun thinkShown(think: String): String = when {
+        "Relabelled on" in think -> "nothing (the model decides), relabelled: it was named `${think.substringAfter("labelled `").substringBefore("`")}`, which the model does not take"
+        think.contains(Regex(" \\(restored[^)]*\\)$")) -> think.replace(Regex(" \\(restored[^)]*\\)$"), "") + " · restored"
+        else -> think
+    }
+
     fun describe(cfg: AppConfig): String = listOf(
         "reasoning ${cfg.thinking.ifBlank { "default" }}",
         "sampling " + if (cfg.samplingMode == Sampling.MODEL) "model defaults" else Sampling.options(cfg).entries.joinToString(" ") { "${it.key} ${it.value}" },

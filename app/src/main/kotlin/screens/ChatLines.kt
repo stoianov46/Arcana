@@ -110,8 +110,9 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
         if (app.config.systemMessages == "hidden") return emptyList()
         return buildList {
             val source = Oracul.systemSource(message) ?: "Arcana"
-            add(Line(if (app.config.plainGlyphs) "[system] $source -> model" else "⚙ System · $source → model", Palette.ConsoleTool, bold = true))
-            wrapText(sanitizeForTerminal(message.content), (width - 2).coerceAtLeast(10)).forEach { add(Line("  $it", Palette.Muted)) }
+            // one selectable entry like any message, so the cursor never rests on rows that are not there
+            add(Line(if (app.config.plainGlyphs) "[system] $source -> model" else "⚙ System · $source → model", Palette.ConsoleTool, bold = true, entry = entry))
+            wrapText(sanitizeForTerminal(message.content), (width - 2).coerceAtLeast(10)).forEach { add(Line("  $it", Palette.Muted, entry = entry)) }
             add(Line(""))
         }
     }
@@ -238,7 +239,10 @@ internal fun summaryLines(message: ChatMessage, entry: Int, plain: Boolean, widt
 }
 
 /** What select mode can pick in [m]: your message as one entry, a reply as its Markdown blocks, tool results as none. */
-internal fun entriesOf(m: ChatMessage): List<String> = when (m.role) {
+internal fun entriesOf(m: ChatMessage, hideSystem: Boolean = false): List<String> = if (Oracul.isSystemPrompt(m)) {
+    // what Arcana sent in your name: an entry only while it is drawn (Settings → Console → system messages), so a hidden one is never ticked or copied unseen
+    if (hideSystem) emptyList() else listOf("System · ${Oracul.systemSource(m)} → model:\n${m.content.trim()}")
+} else when (m.role) {
     // what the Oracul did with a tool: one entry, so it can be copied
     OraculSteps.ROLE -> listOf(OraculSteps.parse(m)?.let { OraculSteps.text(it) } ?: m.content)
     "user" -> listOf(m.content)

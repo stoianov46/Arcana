@@ -52,11 +52,13 @@ internal class RunForm(
     val suites: List<String>, val caseIds: List<String>, val level: String?, val what: String, val models: List<String>,
     /** False when every suite only searches: no chat model is asked, so there is no model or reasoning to choose. */
     val usesModel: Boolean, choice: RunChoice,
+    /** The `think` values each model lists (null: not asked yet), so the levels offered are what the models really take. */
+    val valuesOf: (String) -> List<String>? = { null },
 ) {
     val ticked = mutableStateListOf<String>().apply { addAll(choice.models.filter { it in models }) }
     /** Models that do not fit the memory and that the user has been told about once: the second Enter starts them anyway. */
     val acknowledged = mutableSetOf<String>()
-    val levels = mutableStateListOf<String>().apply { addAll(choice.levels.filter { it in RUN_LEVELS }.ifEmpty { listOf("default") }) }
+    val levels = mutableStateListOf<String>().apply { addAll(choice.levels.filter { it in com.arcana.brain.core.ThinkLevels.ORDER }.ifEmpty { listOf("default") }) }
     /** Attempts per case: 0 = as set in Settings → Evals, else at least that many. */
     var repeat by mutableIntStateOf(choice.repeat)
     /** Cases asked at the same time: 1 = one after another. */
@@ -68,12 +70,18 @@ internal class RunForm(
     var focus by mutableIntStateOf(0)
     /** The level under the cursor on the reasoning row. */
     var levelAt by mutableIntStateOf(0)
+    /** The levels on offer: every level any ticked model lists (a model's own list, as Ollama gives it), not one fixed list for all. */
+    val chips: List<String> get() = if (!usesModel) RUN_LEVELS else com.arcana.brain.core.ThinkLevels.union(ticked.map(valuesOf))
+    /** Whether [model] takes [level]; a model not asked about yet is given the benefit of the doubt (the run itself refuses what the model does not take). */
+    fun takes(model: String, level: String): Boolean = valuesOf(model)?.let { com.arcana.brain.core.ThinkLevels.accepts(level, it) } ?: true
+    /** The (model, level) pairs ticked that a model does not take: they are left out of the runs, never run as something else. */
+    fun skipped(): List<Pair<String, String>> = if (!usesModel) emptyList() else chosenModels().flatMap { m -> chosenLevels().filter { !takes(m, it) }.map { m to it } }
 
     val rows: List<FormRow> = (if (usesModel) models.map { FormRow.Model(it) } + FormRow.Levels else emptyList()) + FormRow.Option.entries
     val row: FormRow get() = rows[focus.coerceIn(0, rows.size - 1)]
     /** The chosen models and levels in the order shown (the order they run in). */
     fun chosenModels(): List<String> = models.filter { it in ticked }
-    fun chosenLevels(): List<String> = RUN_LEVELS.filter { it in levels }
+    fun chosenLevels(): List<String> = chips.filter { it in levels }
     fun choice() = RunChoice(chosenModels(), chosenLevels(), repeat, parallel, auto, sampling)
 
     /** The keys of the setup; Enter and Esc are the screen's. */
@@ -85,8 +93,8 @@ internal class RunForm(
             key == Key.Home -> { focus = 0; true }
             key == Key.End -> { focus = rows.size - 1; true }
             key.char == ' ' && r is FormRow.Model -> { if (!ticked.remove(r.name)) ticked += r.name; true }
-            key.char == ' ' && r is FormRow.Levels -> { val l = RUN_LEVELS[levelAt]; if (!levels.remove(l)) levels += l; true }
-            key == Key.Right && r is FormRow.Levels -> { levelAt = (levelAt + 1).coerceAtMost(RUN_LEVELS.size - 1); true }
+            key.char == ' ' && r is FormRow.Levels -> { val l = chips[levelAt.coerceIn(0, chips.size - 1)]; if (!levels.remove(l)) levels += l; true }
+            key == Key.Right && r is FormRow.Levels -> { levelAt = (levelAt + 1).coerceAtMost(chips.size - 1); true }
             key == Key.Left && r is FormRow.Levels -> { levelAt = (levelAt - 1).coerceAtLeast(0); true }
             (key.char == ' ' || key == Key.Right) && r is FormRow.Option -> { change(r, +1); true }
             key == Key.Left && r is FormRow.Option -> { change(r, -1); true }
@@ -160,7 +168,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
                 Label(" ")
                 // "default" says what it is when the ticked models agree on it (`default (medium)`); each model's own is on its row above
                 val defaults = form.ticked.map { ModelDefaults.words[it].orEmpty() }.distinct()
-                RUN_LEVELS.forEachIndexed { i, level ->
+                form.chips.forEachIndexed { i, level ->
                     val l = if (level == "default" && defaults.size == 1 && defaults[0].isNotEmpty()) "default (${defaults[0]})" else level
                     val on = level in form.levels
                     val cursor = here && i == form.levelAt
@@ -170,6 +178,8 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
                     Label(" ")
                 }
             }
+            // a level a ticked model does not list is not sent to it (it would be ignored and the run mislabelled): it is left out for that model, and said here
+            form.skipped().groupBy({ it.second }, { it.first }).forEach { (level, ms) -> Label("   ✕ $level is left out for ${ms.joinToString(", ")}: not in the model's own list", color = Palette.Orange) }
         }
     }
     Panel("Options · ←→ change") {
@@ -188,7 +198,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
     if (height - reserved - modelRows >= 0) Panel("About this", accent = Palette.Muted) {
         val text = when (val r = focused) {
             is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
-            FormRow.Levels -> RUN_LEVELS[form.levelAt].let { l -> "$l: ${LEVEL_NOTES[l]}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
+            FormRow.Levels -> form.chips[form.levelAt.coerceIn(0, form.chips.size - 1)].let { l -> "$l: ${LEVEL_NOTES[l] ?: "a level this model lists"}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
             FormRow.Option.Sampling -> "${com.arcana.brain.core.eval.EvalSampling.note(form.sampling)}. Sampling changes the score as much as reasoning does, so a run with chosen values is its own row on Compare (`· T1.0 P0.95 K20`), never mixed with another."
             FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."
             FormRow.Option.Parallel -> "Cases asked at the same time: faster only when Ollama allows it (OLLAMA_NUM_PARALLEL). The times per case are then not comparable, and a case cannot be skipped."

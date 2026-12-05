@@ -14,6 +14,8 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     /** The fingerprint of the cases that were run ([EvalSuite.fingerprint]). */ @kotlinx.serialization.Required val suiteHash: String = "",
     /** The share of the tested model that ran on the CPU (did not fit in the graphics memory), in percent: its times are slower than they could be; -1 = Ollama did not say (or no model was asked). */ @kotlinx.serialization.Required val cpuPercent: Int = -1,
     /** The sequence this run was a part of (several suites or models run one after another): the time it started ([EvalStore.now]); blank for a run on its own. */ val sequence: String = "",
+    /** What was really sent to Ollama for the reasoning: `think=low`, `think=false`, `nothing (the model decides)`; blank on a run saved before Arcana noted it (its level was not checked then). */ val think: String = "",
+    /** The conditions the model really ran under, beyond the reasoning: its weights (digest), the sampling that applied (the Modelfile's own values when none was sent), the context Ollama loaded. Blank on a run saved before this was noted. */ val applied: String = "",
     /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
 ) {
     val passed: Int get() = results.count { it.passed }

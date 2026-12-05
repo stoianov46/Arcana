@@ -160,6 +160,10 @@ class EvalSession(
     val awaitingJudge = mutableStateListOf<String>()
     val results = mutableStateListOf<CaseResult>()
     private val control = EvalControl()
+    /** What was really sent for the reasoning (see [com.arcana.brain.core.ThinkLevels.sent]), known once the run starts; kept with the saved run. */
+    var thinkSent: String = ""; private set
+    /** The weights, sampling and context the model really ran with, known once it is loaded; kept with the saved run. */
+    var applied: String = ""; private set
     /** The reasoning chosen for this run, kept in the journal so a continued run asks the same way. */
     private val thinkingChosen: String? = thinkingOverride
     private val journal = EvalCatalog.journal(vaultRoot)
@@ -211,14 +215,30 @@ class EvalSession(
             try {
                 val client = OllamaClient { cfg }
                 val chat = if (needsModel) OllamaEvalModel(client) else null
+                // the reasoning is checked against what the model itself lists before anything is asked: a level it does not take would be dropped and the run would carry a label it never had
+                if (needsModel) {
+                    val values = kotlinx.coroutines.runBlocking { client.show(model) }.thinkingValues
+                    val level = EvalSetup.reasoning(setup).ifBlank { "default" }
+                    thinkSent = com.arcana.brain.core.ThinkLevels.sent(level, values)
+                        ?: throw IllegalStateException("$model does not take reasoning \"$level\" (it takes: ${com.arcana.brain.core.thinkOptions(values).joinToString()}). Nothing was run: the level would be left out and the run would only look as if it had it.")
+                    note("  reasoning $level → sent to Ollama: $thinkSent")
+                }
                 // the model is loaded before the first case is timed, with nothing else in the memory; what Ollama then says about it is kept with the run
                 if (chat != null) { control.checkpoint(); EvalPrepare.warm(client, model, setOfNotNull(embeddingModel.takeIf { it.isNotEmpty() })) { note("  $it") }.let { r -> cpuPercent = r.cpuPercent; chat.contextLimit = r.context; contextLimit = r.context }
                 chat?.progress = { t, a, p -> thoughtChars = t; answerChars = a; pieces = p; lastChunkAt = System.currentTimeMillis(); if (firstPieceAt == 0L) firstPieceAt = lastChunkAt }
                 chat?.finished = { pr, co, ms -> ctxUsed = pr + co; lastSpeed = if (ms > 0) co * 1000.0 / ms else 0.0; lastRoundTokens = "$pr read, $co written" } }
+                // the conditions the model really ran under, written down once it is loaded: its weights, the sampling that applies (the Modelfile's own values when none is sent) and the window Ollama gave it
+                if (needsModel) {
+                    val profile = app.profiles[model]
+                    val sampling = if (cfg.samplingMode == com.arcana.brain.core.Sampling.MODEL) (profile?.samplingText() ?: "the model's own (its profile was not read)") else com.arcana.brain.core.Sampling.options(cfg).entries.joinToString(" ") { "${it.key} ${it.value}" }
+                    val context = if (cfg.contextTokens > 0) "${cfg.contextTokens} tokens asked" else if (contextLimit > 0) "$contextLimit tokens loaded by Ollama" else "the model's default"
+                    applied = listOfNotNull(profile?.shortDigest?.takeIf { it.isNotEmpty() }?.let { "weights $it" }, "sampling $sampling", "context $context").joinToString(" · ")
+                    note("  conditions: $applied")
+                }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }

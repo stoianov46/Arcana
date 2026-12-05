@@ -5,7 +5,7 @@
 1. **Arcana is a research system: the control panel of the user's second brain, whose model agents do research.** UI/UX serves: capture → see → research and think → shape → keep. A question becomes a sourced, structured report in the vault (`Research/<Domain>/Reports/`, see the vault note `Where Things Go`), not a long chat answer. Don't turn it into a
    generic chat client.
 2. **Chat opens unfocused; once you press `Enter` the message field has the keyboard.** (The Chat screen starts in browse mode so that opening the tab never drops you into editing; the screen state resets each time the tab is opened.) No letter shortcuts while typing; actions are Ctrl keys, `/commands`, `@`,
-   the palette. `Esc` leaves the field for browse/select (while a reply runs, `Esc` asks to cancel it (Enter confirms) and number keys switch screens only with an empty field). Shortcuts are Ctrl chords, never ⌘.
+   the palette. `Esc` leaves the field for browse/select (while a reply runs, the first `Esc` leaves the field and the next one asks to cancel it (Enter confirms) and number keys switch screens only with an empty field). Shortcuts are Ctrl chords, never ⌘.
 3. **Do not reintroduce separate "Summarize" or "Ask" screens.** They were merged into AI notes (tasks) and Chat (`/vault`).
 4. **The sidebar stays** (number keys + palette) but must be informative: badges, auto-fold under 90 columns. Top bar / right sidebar are options.
 5. **Follow CosmoCLI** (`../CosmoCLI`, a sibling project) for design system, navigation, hotkeys, text editing,
@@ -80,7 +80,7 @@ Add a `ThemeSpec` to `Themes.all` in Ink (`library/.../theme/BuiltInThemes.kt`, 
 
 ## Known limitations / backlog
 
-- Tools: sending HTTP is `http_request` (gated, previewed, always asks); `curl` and `wget` are refused in `run_command`; a tool that does not exist (`ls`, `grep`, `web_get`…) gets an error with a hint at the right one (`ToolBox.wrongNameHint`); tool results are stored in full in chats (shortened only when sent); tools are not available in AI notes; shell commands are not sandboxed by folder (only their working directory is).
+- Tools: sending HTTP is `http_request` (gated, previewed, always asks); `curl` and `wget` are refused in `run_command` unless every address is this machine (localhost, 127.x, `[::1]`; still asks); a tool that does not exist (`ls`, `grep`, `web_get`…) gets an error with a hint at the right one (`ToolBox.wrongNameHint`); tool results are stored in full in chats (shortened only when sent); tools are not available in AI notes; shell commands are not sandboxed by folder (only their working directory is).
 - Scanned PDFs have no text layer (rendering pages as pictures is not implemented).
 - Vault search is keyword-based (no embeddings).
 - The `utils/` template module is unused; it can be removed.

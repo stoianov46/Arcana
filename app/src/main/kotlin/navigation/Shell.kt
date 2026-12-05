@@ -446,8 +446,11 @@ private fun Footer(app: AppContext, navigator: Navigator, hint: String, columns:
             val toast = navigator.toast
             if (toast != null && !navigator.quitPending) {
                 Label(" ${if (toast.isError) "✕" else "✓"} ${toast.text}".take(room.coerceAtLeast(10)), color = if (toast.isError) Palette.Red else Palette.Green, textStyle = TextStyle.Bold)
-            } else {
+            } else if (navigator.quitPending || navigator.current != Screen.Chat) {
                 FooterHints(if (navigator.quitPending) hint else fitHints(hint, room), badges = !navigator.quitPending)
+            } else {
+                // the Chat shows its own hints above its field; this line stays empty so the two never repeat each other (it is also the gap above the status bar)
+                Label(" ")
             }
         }
         Row(Modifier.fillMaxWidth().background(Palette.SurfaceHigh)) {

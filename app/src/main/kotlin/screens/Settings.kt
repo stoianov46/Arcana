@@ -354,7 +354,7 @@ private val declared: List<Setting> = listOf(
 
     toggle(Group.Console, "Answer from vault", "Chat searches your notes for each question and answers from what it finds, citing the notes. You can also switch this per chat with /vault.", { it.chatUseVault }, { c, v -> c.copy(chatUseVault = v) }),
     toggle(Group.Console, "Render Markdown", "On: headings, bullets and code are drawn as such. Off: the model's text exactly as written.", { it.renderMarkdown }, { c, v -> c.copy(renderMarkdown = v) }),
-    toggle(Group.Console, "Confirm before cancelling", "On: Esc during a reply asks \"Cancel this reply?\" (Enter = yes, any other key = keep going), so a stray Esc never throws a reply away. Off: Esc cancels at once.", { it.confirmCancel }, { c, v -> c.copy(confirmCancel = v) }),
+    toggle(Group.Console, "Confirm before cancelling", "On: Esc during a reply (once you have left the message field with a first Esc) asks \"Cancel this reply?\" (Enter = yes, any other key = keep going), so a stray Esc never throws a reply away. Off: Esc cancels at once.", { it.confirmCancel }, { c, v -> c.copy(confirmCancel = v) }),
     choice(Group.Library, "Opens on", "The view the Library shows the first time you open it in a run; after that it keeps where you left (view, selected note, scroll) while you visit other tabs. A link from the Brain screen (for example the count of notes without tags) still opens its own view once.", listOf("all" to "All", "recent" to "Recent", "orphans" to "No links", "untagged" to "No tags", "broken" to "Broken links", "stale" to "Stale", "tags" to "Tags", "reports" to "Reports"), { it.libraryTab }, { c, v -> c.copy(libraryTab = v) }),
     stepper(Group.Library, "List width", "How much of a wide Library the notes list takes, in percent; the preview gets the rest (a window under 96 columns shows one pane at a time). ←/→ step by 5. In the Library, `[` and `]` change it without coming here.", LIBRARY_LIST_MIN..LIBRARY_LIST_MAX, 5, { it.libraryListPercent }, { c, n -> c.copy(libraryListPercent = n) }, unit = " %"),
     choice(Group.Library, "Sort by", "How the lists ordered by date (All, No tags, a tag) are ordered: newest first, or by title A to Z. No links, Broken links and Stale keep their own order.", listOf("modified" to "Newest first", "title" to "Title A–Z"), { it.librarySort }, { c, v -> c.copy(librarySort = v) }),
@@ -511,6 +511,8 @@ private val declared: List<Setting> = listOf(
     storageSetting(com.arcana.brain.core.Storage.EVAL_JOURNAL),
     storageSetting(com.arcana.brain.core.Storage.EVAL_TRACES),
     storageSetting(com.arcana.brain.core.Storage.EVAL_TEMP),
+    storageSetting(com.arcana.brain.core.Storage.MODEL_PROFILES),
+    storageSetting(com.arcana.brain.core.Storage.PASTE_TEMP),
     choice(Group.Accessibility, "Interface scale", "A terminal sets its own font size, so this is the layout density: Spacious keeps the roomy screens for longer, Compact packs more in. Change your terminal's font size for bigger text.", listOf("compact" to "Compact", "normal" to "Normal", "spacious" to "Spacious"), { it.uiScale }, { c, v -> c.copy(uiScale = v) }),
     toggle(Group.Accessibility, "Screen-reader output", "Drops decorative symbols (▌ ✓ ✕ → • and the rounded frames) in favour of plain words and ASCII that read cleanly in a screen reader.", { it.plainGlyphs }, { c, v -> c.copy(plainGlyphs = v) }),
 )

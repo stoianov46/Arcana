@@ -61,6 +61,8 @@ class Generation(
      * because the window is nearly full, so the request is built anew), or null to go on with the one in hand.
      */
     private val refresh: (suspend () -> List<ChatMessage>?)? = null,
+    /** Told with every request just before it goes to the model (the first of a turn and each round after tool use), so the Context pane describes the request really sent and not only the turn's first. */
+    private val onRequest: (List<ChatMessage>, JsonArray?) -> Unit = { _, _ -> },
     /** How often the same stretch of text may repeat inside one round before the round is stopped (see [LoopGuard]); 0 = never checked. */
     private val loopRepeats: () -> Int = { 0 },
     /** Asked before each round: true when the tools must be taken away now (the model keeps repeating calls), so it has to answer. */
@@ -161,6 +163,7 @@ class Generation(
                         limit += onStepLimit.invoke(step)
                     }
                     val offered = if (onToolRound != null && step < limit && !toolsHalted()) activeTools else null
+                    onRequest(messages, offered)
                     // every request to the model is a round of the turn's trace; its tool calls hang under it
                     requests++
                     val span = trace?.open(TraceKind.ROUND, "round $requests", model = traceModel()) ?: 0

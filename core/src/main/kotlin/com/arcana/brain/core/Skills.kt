@@ -258,6 +258,8 @@ class SkillRun(val name: String, val requirements: List<Requirement>) {
     private val counts = IntArray(requirements.size)
     private val strikes = IntArray(requirements.size)
     private val skipped = BooleanArray(requirements.size)
+    /** Pushes in a row that the model answered without a single tool call that ran: a model that only repeats "I am done" is not going to do the rest. */
+    private var ignoredInARow = 0
 
     val total: Int get() = requirements.size
     val done: Int get() = requirements.indices.count { satisfied(it) }
@@ -275,6 +277,7 @@ class SkillRun(val name: String, val requirements: List<Requirement>) {
      */
     fun observe(tool: String, arguments: String, result: String, ran: Boolean = true) {
         if (!ran || failed(result)) return
+        ignoredInARow = 0
         for ((i, r) in requirements.withIndex()) {
             if (satisfied(i) || tool != r.tool) continue
             if (r.contains.isNotEmpty() && !arguments.contains(r.contains, ignoreCase = true)) continue
@@ -288,9 +291,14 @@ class SkillRun(val name: String, val requirements: List<Requirement>) {
     /** The message to send instead of letting the model finish, or null when the run may end. Each call counts one strike against the step it names. */
     fun nudge(): String? {
         val i = requirements.indices.firstOrNull { !satisfied(it) && !skipped[it] } ?: return null
+        if (++ignoredInARow > MAX_IGNORED) {
+            for (j in requirements.indices) if (!satisfied(j)) skipped[j] = true
+            return null
+        }
         strikes[i]++
         if (strikes[i] > MAX_STRIKES) {
             skipped[i] = true
+            ignoredInARow-- // the same push, asked again for the next step
             return nudge()
         }
         return "STOP: you have not finished the skill \"$name\" ($done of $total required steps are done). This required step is still missing: ${requirements[i].describe()}. " +
@@ -307,5 +315,8 @@ class SkillRun(val name: String, val requirements: List<Requirement>) {
     companion object {
         /** How many times the model may ignore the same missing step before Arcana gives up on it. */
         const val MAX_STRIKES = 3
+
+        /** How many pushes in a row may go unanswered by any tool call before every step left is given up on. */
+        const val MAX_IGNORED = 6
     }
 }

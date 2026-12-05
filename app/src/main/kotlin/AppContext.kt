@@ -1,6 +1,10 @@
 package com.arcana.brain.app
 
 import com.arcana.brain.core.thinkOptions
+import com.arcana.brain.core.ModelProfile
+import com.arcana.brain.core.ModelProfiles
+import com.arcana.brain.core.StartupCheck
+import com.arcana.brain.core.CheckState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -56,6 +60,46 @@ class AppContext(
         private set
     var connection by mutableStateOf<Connection>(Connection.Checking)
         private set
+
+    /** What Ollama says each installed model is (reasoning levels, its own sampling, context, weights digest…): read from the cache at once, then brought up to date at every start ([syncProfiles]). */
+    val profiles = androidx.compose.runtime.mutableStateMapOf<String, ModelProfile>()
+
+    /** The start screen's line about the profiles: being read, how many and what changed, or why not. */
+    var profileCheck by mutableStateOf<StartupCheck?>(null)
+        private set
+
+    private val profilesFile: java.nio.file.Path get() = store.path.resolveSibling("model-profiles.json")
+
+    /** Puts the profiles in [profiles] and the tables the Evals screens read ([com.arcana.brain.app.screens.ModelDefaults]). */
+    private fun useProfiles(all: Map<String, ModelProfile>) {
+        profiles.clear(); profiles.putAll(all)
+        all.values.forEach { p ->
+            com.arcana.brain.app.screens.ModelDefaults.words[p.model] = com.arcana.brain.app.screens.ModelDefaults.wordOf(p)
+            com.arcana.brain.app.screens.ModelDefaults.values[p.model] = p.thinkingValues
+        }
+    }
+
+    /**
+     * Brings the profiles up to date with what Ollama has installed: the cache is used first (so the screens work offline and at once), then every model whose weights changed or that is new is
+     * read again with `/api/show`. A model pulled again under the same tag is noticed by its digest. Never throws: with Ollama away the cached profiles stay.
+     */
+    suspend fun syncProfiles() {
+        if (profiles.isEmpty()) useProfiles(ModelProfiles.load(profilesFile))
+        profileCheck = StartupCheck("Models", "reading what each installed model can do…", CheckState.Pending)
+        profileCheck = try {
+            val result = ModelProfiles.sync(client, profiles.toMap())
+            useProfiles(result.profiles)
+            ModelProfiles.save(profilesFile, result.profiles)
+            val n = result.profiles.size
+            val news = if (result.refreshed.isNotEmpty()) " · ${result.refreshed.size} read now" else ""
+            val gone = if (result.removed.isNotEmpty()) " · ${result.removed.size} gone" else ""
+            if (result.failed.isNotEmpty()) StartupCheck("Models", "$n profiled$news$gone · could not read: ${result.failed.joinToString()}", CheckState.Warn)
+            else StartupCheck("Models", "$n profiled: reasoning levels, own sampling, context$news$gone", CheckState.Ok)
+        } catch (e: Exception) {
+            if (profiles.isEmpty()) StartupCheck("Models", "not read: Ollama does not answer", CheckState.Warn)
+            else StartupCheck("Models", "${profiles.size} from the last start (Ollama does not answer)", CheckState.Warn)
+        }
+    }
 
     /** Whether the chosen model can look at pictures: null while unknown (Ollama did not say, or is not reachable). */
     var vision by mutableStateOf<Boolean?>(null)
@@ -338,6 +382,7 @@ class AppContext(
         com.arcana.brain.app.screens.ThinkLevels.onLevel = shown?.onLevel.orEmpty()
         com.arcana.brain.app.screens.ThinkLevels.defaultWord = com.arcana.brain.app.screens.thinkDefaultWord(thinkingDefault)
         tools = capabilities?.let { "tools" in it }
+        if (connection !is Connection.Offline) syncProfiles() else if (profiles.isEmpty()) syncProfiles()
     }
 
     /** The daily-note settings of the open vault: Obsidian's own when it has them, else the ones from Settings. */

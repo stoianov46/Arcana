@@ -36,13 +36,49 @@ object ShellPolicy {
         Regex("""\bdd\b.*\bof=/dev/""") to "writing to a disk device",
         Regex(""">\s*/dev/(sd|disk|nvme|rdisk)""") to "writing to a disk device",
         Regex(""":\(\)\s*\{""") to "a fork bomb",
-        Regex("""(^|[\s;&|(])(curl|wget)(\s|$)""") to "network requests from a shell (use fetch_url to read a page or http_request to send a request: they check the address, show you the whole request and ask first)",
         Regex("""\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python\d*)\b""") to "piping a download straight into a shell",
         Regex("""\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z]*\s+)*(/|~|[$]HOME|/\*|~/\*|\*|\.\.?)(\s|/?$)""") to "deleting a whole folder tree (rm -r on /, ~, * or ..)",
     )
 
+    private const val REMOTE = "network requests to other machines from a shell (use fetch_url to read a page or http_request to send a request: they check the address, show you the whole request and ask first; curl and wget to localhost are fine, to test a dev server you started)"
+
+    private val DOWNLOADER = Regex("""(^|[\s;&|(])(curl|wget)(\s|$)""")
+
+    /** curl and wget options that take a value as the next word (a file, a header, a number): that word is not an address. */
+    private val TAKES_VALUE = setOf("-o", "-O", "-H", "-d", "-X", "-m", "-u", "-A", "-e", "-b", "-c", "-w", "-T", "-F", "-K", "-P", "-t", "-U",
+        "--output", "--header", "--data", "--data-raw", "--data-binary", "--request", "--max-time", "--connect-timeout", "--user", "--user-agent",
+        "--cookie", "--cookie-jar", "--write-out", "--retry", "--form", "--upload-file", "--output-document", "--tries", "--timeout", "--directory-prefix", "--post-data")
+
+    private val LOCAL_HOST = Regex("""^(https?://)?(localhost|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(:\d+)?([/?#].*)?$""", RegexOption.IGNORE_CASE)
+
+    /** True when every curl or wget in [command] asks only this machine (an address word there is localhost, 127.x, 0.0.0.0 or [::1]) and asks for at least one. */
+    private fun onlyLocalDownloads(command: String): Boolean {
+        var found = false
+        for (segment in command.split(Regex("""[;&|\n\r]+"""))) {
+            val words = segment.trim().split(Regex("\\s+")).map { it.trim('\'', '"') }
+            val at = words.indexOfFirst { it == "curl" || it == "wget" }
+            if (at < 0) continue
+            var skipNext = false
+            for (w in words.drop(at + 1)) {
+                if (skipNext) { skipNext = false; continue }
+                if (w.isEmpty() || w.startsWith("$") || w.contains('`')) return false     // an address built by the shell cannot be checked
+                if (w in TAKES_VALUE) { skipNext = true; continue }
+                if (w.startsWith("-")) continue
+                val addressLike = w.contains("://") || w.contains('.') || w.contains(':') || w.equals("localhost", ignoreCase = true)
+                if (!addressLike) continue
+                if (!LOCAL_HOST.matches(w)) return false
+                found = true
+            }
+        }
+        return found
+    }
+
     /** Why [command] is never run, or null. */
-    fun blockedReason(command: String): String? = BLOCKED.firstOrNull { it.first.containsMatchIn(command) }?.second
+    fun blockedReason(command: String): String? {
+        BLOCKED.firstOrNull { it.first.containsMatchIn(command) }?.let { return it.second }
+        if (DOWNLOADER.containsMatchIn(command) && !onlyLocalDownloads(command)) return REMOTE
+        return null
+    }
 
     const val DEFAULT_SECONDS = 60
     const val MAX_SECONDS = 600

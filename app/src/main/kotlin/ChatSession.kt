@@ -170,6 +170,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             onComplete = { text, stats -> finishReply(text, stats) },
             onToolRound = ::runTools,
             onStepLimit = ::stepLimit,
+            onRequest = ::describeRequest,
             textCalls = { app.config.textCalls },
             confirmTextCalls = ::confirmTextCalls,
             gate = { skillRun?.nudge() },
@@ -253,6 +254,16 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** What the chat model was sent with the latest request of this chat, part by part (`/context`, the context inspector); null until something is sent. */
     var lastContext by mutableStateOf<com.arcana.brain.core.ContextSnapshot?>(null)
         internal set
+
+    /** What compose() knew about the turn's request, for describing the later rounds (the parts do not change within a turn). */
+    private var ctxMemory = ""; private var ctxToolsNote = ""; private var ctxGoal = ""; private var ctxTyped: String? = null
+
+    /** A new round of the turn asks the model with a longer request (the tool calls and their results are in it now): the pane and /context describe that one, with the window as the bottom bar counts it. */
+    private fun describeRequest(request: List<ChatMessage>, tools: JsonArray?) {
+        if (request == lastRequest) return
+        lastContext = com.arcana.brain.core.ContextInspector.inspect(request, tools, app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), ctxMemory, ctxToolsNote, ctxGoal, ctxTyped, lastRequest)
+        lastRequest = request
+    }
 
     /** The request [lastContext] describes, kept to tell what the next one has in common with it (what Ollama can reuse). */
     internal var lastRequest: List<ChatMessage>? = null
@@ -725,6 +736,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
                         promptEstimate = request.sumOf { Compaction.messageTokens(it) }
                         overheadTokens = Compaction.tokens(system) + (offered?.let { Compaction.tokens(it.toString()) } ?: 0)
                         val typed = messages.getOrNull(at)?.content
+                        ctxMemory = parts.memory; ctxToolsNote = parts.toolsNote; ctxGoal = parts.goal; ctxTyped = typed
                         lastContext = com.arcana.brain.core.ContextInspector.inspect(request, offered, config.model, effectiveContext(config.contextTokens, app.modelContext, app.loadedContext), parts.memory, parts.toolsNote, parts.goal, typed, lastRequest)
                         lastRequest = request
                     }

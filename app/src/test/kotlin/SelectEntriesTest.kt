@@ -21,9 +21,9 @@ import kotlin.test.assertTrue
 
 /** Select mode walks entries; the lines drawn for a message must carry exactly the entry numbers its entriesOf says, or the cursor lights up the wrong rows. */
 class SelectEntriesTest {
-    private fun app(): AppContext {
+    private fun app(config: AppConfig = AppConfig()): AppContext {
         val dir = Files.createTempDirectory("arcana-select")
-        val store = ConfigStore(dir.resolve("config.json")).also { it.save(AppConfig()) }
+        val store = ConfigStore(dir.resolve("config.json")).also { it.save(config) }
         return AppContext(store, UsageStore(dir.resolve("usage.jsonl")), ToolUseStore(dir.resolve("tool-usage.jsonl")), ChatStore(dir.resolve("chats")), EventStore(dir.resolve("events.jsonl")))
     }
 
@@ -56,6 +56,40 @@ class SelectEntriesTest {
         assertTrue(byEntry.values.none { rows -> rows.count { it.contains("◆") || it.contains("gemma") } > 1 }, "one entry never holds two reply headers: $byEntry")
         assertEquals("read_note  a.md", entriesOf(messages[1]).single())
         assertTrue(entriesOf(messages[2]).single().contains("text of a"), "a tool result is copied with its text")
+    }
+
+    @Test
+    fun aFirstMessageWithNotesPicturesAndSourcesIsStillExactlyOneEntryWithOnlyItsOwnText() {
+        val app = app()
+        val first = ChatMessage.user("FIRST please summarise").copy(noteNames = listOf("A", "B"), images = listOf("aW1n"), sources = listOf("A.md"))
+        val summary = ChatMessage.user("${com.arcana.brain.core.Compaction.MARK}\n\nsummary of the older chat")
+        val messages = listOf(first, ChatMessage.assistant("one\n\ntwo"), summary, ChatMessage.user("SECOND"))
+        var next = 0
+        messages.forEach { m ->
+            val lines = messageLines(app, m, next, 80)
+            val count = entriesOf(m).size
+            assertEquals((next until next + count).toSet(), lines.map { it.entry }.filter { it >= 0 }.toSet(), "${m.content.take(12)}: rows carry only its own entry numbers")
+            next += count
+        }
+        assertEquals(listOf("FIRST please summarise"), entriesOf(first), "copying the first message gives that message and nothing else")
+        assertEquals(5, next)
+    }
+
+    @Test
+    fun aMessageArcanaSentInYourNameIsAnEntryOnlyWhileItIsDrawnSoItIsNeverTickedOrCopiedUnseen() {
+        val system = ChatMessage.user(com.arcana.brain.core.Oracul.REDO_PROMPT + " the answer was wrong")
+        val messages = listOf(ChatMessage.user("FIRST"), system, ChatMessage.assistant("reply"))
+        for (hidden in listOf(false, true)) {
+            val app = app(AppConfig(systemMessages = if (hidden) "hidden" else "marked"))
+            var next = 0
+            messages.forEach { m ->
+                val n = entriesOf(m, hidden).size
+                val own = messageLines(app, m, next, 80).map { it.entry }.filter { it >= 0 }.toSet()
+                assertEquals((next until next + n).toSet(), own, "hidden=$hidden ${m.content.take(10)}: the rows carry exactly the entries counted")
+                next += n
+            }
+            assertEquals(if (hidden) 2 else 3, next)
+        }
     }
 
     @Test

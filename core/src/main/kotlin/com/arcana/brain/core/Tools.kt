@@ -266,7 +266,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     internal fun wrongNameHint(name: String): String = when {
         Regex("(?i)http|curl|wget|fetch|browse|open_url|web_get|get_url|download").containsMatchIn(name) ->
             " Arcana has no $name. To read a public web page use fetch_url; for a POST, PUT, DELETE or any request with headers or a body use http_request; " +
-                "to search the web use web_search. curl and wget are refused in run_command."
+                "to search the web use web_search. curl and wget are refused in run_command, except for localhost (to test a server you started)."
         Regex("(?i)^(ls|dir|tree)$").matches(name) -> " Use list_dir."
         Regex("(?i)^(head|tail|type|more|less|read|open)$").matches(name) -> " Use read_file, or cat to print a file."
         Regex("(?i)^(grep|rg|search)$").matches(name) -> " Use grep_files to search inside files, or search_notes for the vault."

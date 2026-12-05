@@ -205,10 +205,13 @@ private data class WirePull(val status: String = "", val digest: String = "", va
 private data class WireTags(val models: List<WireModel> = emptyList())
 
 @Serializable
-private data class WireModel(@SerialName("name") val name: String, val size: Long = 0, val details: WireModelDetails = WireModelDetails())
+private data class WireModel(@SerialName("name") val name: String, val size: Long = 0, val digest: String = "", val details: WireModelDetails = WireModelDetails())
 
 @Serializable
 private data class WireModelDetails(@SerialName("parameter_size") val parameterSize: String = "", @SerialName("quantization_level") val quantization: String = "")
+
+/** An installed model as `/api/tags` lists it: [digest] identifies its weights, so a tag pulled again is noticed. */
+data class InstalledModel(val name: String, val digest: String, val traits: ModelTraits)
 
 /** What Ollama says a model is made of: its parameter count (`56.4B`) and its quantization (`IQ2_XS`, `Q4_K_M`); either may be blank. */
 data class ModelTraits(val parameters: String = "", val quantization: String = "") {
@@ -417,6 +420,10 @@ object OllamaProtocol {
     /** Every installed model's parameter count and quantization, from the same `/api/tags` answer. */
     fun parseModelTraits(body: String): Map<String, ModelTraits> =
         runCatching { json.decodeFromString<WireTags>(body).models.associate { it.name to ModelTraits(it.details.parameterSize, it.details.quantization) } }.getOrDefault(emptyMap())
+
+    /** The installed models with the digest of their weights (it changes when a tag is pulled again) and their size and quantization. */
+    fun parseInstalled(body: String): List<InstalledModel> =
+        runCatching { json.decodeFromString<WireTags>(body).models.map { InstalledModel(it.name, it.digest, ModelTraits(it.details.parameterSize, it.details.quantization)) }.sortedBy { it.name } }.getOrDefault(emptyList())
 
     fun parseModels(body: String): List<String> =
         json.decodeFromString<WireTags>(body).models.map { it.name }.sorted()
@@ -766,6 +773,15 @@ class OllamaClient(private val config: () -> AppConfig) {
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/tags")).timeout(Duration.ofSeconds(5)).GET().build()
         val response = try { http.send(request, HttpResponse.BodyHandlers.ofString()) } catch (e: Exception) { return@withContext emptyMap() }
         if (response.statusCode() != 200) emptyMap() else OllamaProtocol.parseModelTraits(response.body())
+    }
+
+    /** The installed models with their digests and traits (one cheap request); throws [OllamaException] when Ollama cannot be reached. */
+    suspend fun installed(): List<InstalledModel> = withContext(Dispatchers.IO) {
+        val cfg = config()
+        val request = HttpRequest.newBuilder(endpoint(cfg, "/api/tags")).timeout(Duration.ofSeconds(5)).GET().build()
+        val response = try { http.send(request, HttpResponse.BodyHandlers.ofString()) } catch (e: Exception) { throw OllamaException("Cannot reach Ollama at ${cfg.ollamaUrl}: ${e.message}", e) }
+        if (response.statusCode() != 200) throw OllamaException("Ollama answered ${response.statusCode()} to /api/tags")
+        OllamaProtocol.parseInstalled(response.body())
     }
 
     /** The installed models and their sizes in bytes (one cheap request, no per-model details), for the memory advice. */

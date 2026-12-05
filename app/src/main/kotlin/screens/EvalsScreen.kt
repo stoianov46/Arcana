@@ -49,12 +49,12 @@ internal data class PlannedStep(val suite: String, val model: String?, val think
  * The runs of a sequence in order: every model, at every reasoning level in [levels], through every suite that needs a chat model (model by model, and level by level within a model),
  * then the suites that only search, once (reasoning means nothing to them).
  */
-internal fun runSteps(suites: List<String>, models: List<String>, levels: List<String?>, needsModel: (String) -> Boolean, defaultOf: (String?) -> String = { "" }): List<PlannedStep> {
+internal fun runSteps(suites: List<String>, models: List<String>, levels: List<String?>, needsModel: (String) -> Boolean, takes: (String?, String) -> Boolean = { _, _ -> true }, defaultOf: (String?) -> String = { "" }): List<PlannedStep> {
     val chat = suites.filter(needsModel)
     val free = suites - chat.toSet()
     val lv = levels.ifEmpty { listOf(null) }
     // what was chosen runs as chosen: `high` stays `high` even on a model whose default is high. Only when both `default` and that same level are ticked is it one run (the first of the two), since they would be the same run twice
-    return (models.ifEmpty { listOf(null) }).flatMap { m -> lv.distinctBy { t -> if (t != null && t == defaultOf(m)) "default" else t }.flatMap { t -> chat.map { PlannedStep(it, m, t) } } } + free.map { PlannedStep(it, null, null) }
+    return (models.ifEmpty { listOf(null) }).flatMap { m -> lv.filter { t -> t == null || takes(m, t) }.distinctBy { t -> if (t != null && t == defaultOf(m)) "default" else t }.flatMap { t -> chat.map { PlannedStep(it, m, t) } } } + free.map { PlannedStep(it, null, null) }
 }
 
 /**
@@ -133,14 +133,18 @@ internal fun modelLabel(model: String) = if (model == EvalStats.SEARCH_ONLY) "se
  */
 internal object ModelDefaults {
     val words = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** The `think` values each model lists, from `/api/show`: what a reasoning level is checked against. */
+    val values = androidx.compose.runtime.mutableStateMapOf<String, List<String>>()
     /** The word for a `/api/show` answer: `off` for a model that cannot think, its default level otherwise, empty when it does not say. */
     fun wordOf(show: com.arcana.brain.core.ModelShow): String =
         if (show.capabilities.isNotEmpty() && "thinking" !in show.capabilities) "off" else thinkDefaultWord(show.thinkingDefault)
+    fun wordOf(p: com.arcana.brain.core.ModelProfile): String =
+        if (p.capabilities.isNotEmpty() && "thinking" !in p.capabilities) "off" else thinkDefaultWord(p.thinkingDefault)
     /** Asks Ollama about the [models] it has not been asked about yet; a model it cannot show is skipped (and asked again next time). */
     suspend fun learn(app: AppContext, models: Collection<String>) {
         if (app.connection !is com.arcana.brain.app.Connection.Online) return
-        models.map { it.substringBefore(" · ") }.filter { it.isNotBlank() && it != EvalStats.SEARCH_ONLY && it !in words }.distinct().forEach { m ->
-            runCatching { app.client.show(m) }.getOrNull()?.takeIf { it.capabilities.isNotEmpty() || it.thinkingValues.isNotEmpty() }?.let { words[m] = wordOf(it) }
+        models.map { it.substringBefore(" · ") }.filter { it.isNotBlank() && it != EvalStats.SEARCH_ONLY && it !in values }.distinct().forEach { m ->
+            runCatching { app.client.show(m) }.getOrNull()?.takeIf { it.capabilities.isNotEmpty() || it.thinkingValues.isNotEmpty() }?.let { words[m] = wordOf(it); values[m] = it.thinkingValues }
         }
     }
 }
@@ -369,6 +373,15 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     val setups = mine.map { it.setup }.filter { it.isNotBlank() }.distinct()
     val levels = mine.map { EvalSetup.reasoning(it.setup) }.filter { it.isNotBlank() }.distinct()
     out += listOf(run("  reasoning  ", Palette.Dim), run(levels.joinToString(" / ") { levelLabel(model, it) } + if (levels.size > 1) "  (the runs differ: compare with care)" else "", if (levels.size > 1) Palette.Orange else Palette.Accent))
+    // what was really sent for the reasoning: a run saved before Arcana noted it cannot prove its label
+    val noted = mine.filter { it.setup.isNotBlank() }
+    val sent = noted.map { it.think }.filter { it.isNotBlank() }.distinct()
+    val unverified = noted.count { it.think.isBlank() }
+    if (noted.isNotEmpty()) out += listOf(run("  sent       ", Palette.Dim), run(
+        (if (sent.isNotEmpty()) sent.joinToString(" / ") { EvalSetup.thinkShown(it) } else "") + (if (unverified > 0) (if (sent.isNotEmpty()) "  · " else "") + "$unverified of ${noted.size} runs saved before Arcana noted what it sent: the level was not checked" else ""),
+        if (unverified > 0) Palette.Orange else Palette.Green))
+    val appliedAll = noted.map { it.applied }.filter { it.isNotBlank() }.distinct()
+    if (noted.isNotEmpty()) out += listOf(run("  conditions ", Palette.Dim), run(if (appliedAll.isEmpty()) "not noted: saved before Arcana noted the weights, the sampling and the context that applied" else if (appliedAll.size > 1) "differ between runs (${appliedAll.size}): compare with care · latest: ${noted.sortedBy { it.at }.last { it.applied.isNotBlank() }.applied}" else appliedAll.first(), if (appliedAll.isEmpty()) Palette.Dim else if (appliedAll.size > 1) Palette.Orange else Palette.Muted))
     out += listOf(run(if (setups.size > 1) "  setup: differs between suites (${setups.size} setups): compare with care" else "  setup: ${setups.firstOrNull().orEmpty()}", if (setups.size > 1) Palette.Orange else Palette.Dim))
     out += blank()
     // by suite, with the change since the run before
@@ -526,6 +539,8 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
     out += listOf(run("  cases      ", Palette.Dim), run("fingerprint ${run.suiteHash}", Palette.Dim))
     out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: search only, no model")
+    if (run.setup.isNotBlank() && run.applied.isNotBlank()) out += note("  conditions: ${run.applied}")
+    if (run.setup.isNotBlank()) out += listOf(if (run.think.isNotBlank()) run("  sent to Ollama: ${EvalSetup.thinkShown(run.think)}", Palette.Green) else run("  reasoning not checked: saved before Arcana noted what it sent", Palette.Orange))
     val before = runs.filter { it.suite == run.suite && it.model == run.model && it.at < run.at }.maxByOrNull { it.at }
     out += listOf(run(if (before == null) "  the first saved run of this suite on this model" else "  the run before (${before.at.replace('T', ' ')}): ${before.passed}/${before.results.size} → ${run.passed}/${run.results.size}", Palette.Dim))
     out += blank()
@@ -679,6 +694,9 @@ fun EvalsScreen(app: AppContext) {
         allRuns.map { it.model } + when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; else -> emptyList() }.filter { !it.lowercase().contains("embed") } + app.config.model
     }
     LaunchedEffect(modelsSeen) { ModelDefaults.learn(app, modelsSeen) }
+    // `r` also reads again what Ollama says about each model (a model pulled again, a changed Modelfile)
+    var modelsRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(modelsRefresh) { if (modelsRefresh > 0) app.syncProfiles() }
     val defaultsKnown = ModelDefaults.words.toMap()
     val runs = remember(allRuns, ticked.toList()) { if (ticked.isEmpty()) allRuns else allRuns.filter { it.model in ticked || it.model == EvalStats.SEARCH_ONLY } }
     val infos = remember(tick, vaultRoot) { EvalCatalog.overview(vaultRoot) }
@@ -733,7 +751,7 @@ fun EvalsScreen(app: AppContext) {
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan): List<Step> {
         val needs = { n: String -> infos.firstOrNull { it.name == n }?.needsModel != false }
-        return runSteps(p.suites, p.models, p.thinkings, needs) { m -> ModelDefaults.words[(m ?: app.config.model).substringBefore(" · ")].orEmpty() }.map {
+        return runSteps(p.suites, p.models, p.thinkings, needs, { m, level -> ModelDefaults.values[(m ?: app.config.model).substringBefore(" · ")]?.let { com.arcana.brain.core.ThinkLevels.accepts(level, it) } ?: true }) { m -> ModelDefaults.words[(m ?: app.config.model).substringBefore(" · ")].orEmpty() }.map {
             Step(it.suite, it.model, it.thinking, needs(it.suite), it.model ?: app.config.model, (it.thinking ?: app.config.thinking).ifBlank { "default" })
         }
     }
@@ -799,7 +817,7 @@ fun EvalsScreen(app: AppContext) {
         if (usesModel && installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
         val choice = holder.lastChoice ?: RunChoice(listOf(app.config.model), listOf("default"), 0, 1, true)
         form = RunForm(suites, caseIds, level, what + (if (caseIds.isEmpty()) "" else if (caseIds.size <= 2) " › ${caseIds.joinToString(", ")}" else " › ${caseIds.size} cases") + (level?.let { " · $it cases" } ?: ""), installed.sorted(), usesModel,
-            if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto, choice.sampling) else choice)
+            if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto, choice.sampling) else choice, { m -> ModelDefaults.values[m] })
     }
     /** What the setup would run: the runs in order (as the sequence will name them), the case runs, the time the same runs took before, the judge and warnings. */
     fun formPlan(f: RunForm): FormPlan {
@@ -863,6 +881,12 @@ fun EvalsScreen(app: AppContext) {
     // parameters and quantization of the installed models (`56.4B · IQ2_XS`), shown next to the pass rate; a model that is no longer installed shows none
     var traits by remember { mutableStateOf(emptyMap<String, com.arcana.brain.core.ModelTraits>()) }
     LaunchedEffect(models) { traits = runCatching { app.client.modelTraits() }.getOrDefault(emptyMap()) }
+    // a list row reads `model · reasoning · size · quantization`, and the pass rate alone sits at the right edge
+    fun pickLabel(m: String): String {
+        val (name, rest) = variantParts(m)
+        val trait = traits[name]?.label()?.takeIf { it.isNotEmpty() } ?: return variantLabel(m)
+        return if (rest.isEmpty()) "$name · $trait" else "$name · ${rest.substringBefore(" · ")} · $trait" + rest.substringAfter(" · ", "").let { if (it.isEmpty()) "" else " · $it" }
+    }
     remember(models) { ticked.retainAll(models.toSet()); true }
     val compared = if (ticked.isEmpty()) models else models.filter { it in ticked }
     val chosenModel = modelPicker.selected(models) { it }
@@ -1083,7 +1107,7 @@ fun EvalsScreen(app: AppContext) {
             key == Key.Right || key == Key.Tab -> { readingOn = false; page = (page + 1).mod(pages.size); output.showTop(); true }
             key == Key.Left || key == Key.BackTab -> { readingOn = false; page = (page - 1).mod(pages.size); output.showTop(); true }
             key.char == 's' && suites.isNotEmpty() -> { suiteAt = (suiteAt + 1).mod(suites.size); output.showTop(); true }
-            key.char == 'r' -> { tick++; output.showTop(); true }
+            key.char == 'r' -> { tick++; output.showTop(); modelsRefresh++; true }
             key.char == 'n' -> { page = 0; true }
             key.char == 'K' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             else -> false
@@ -1248,18 +1272,18 @@ fun EvalsScreen(app: AppContext) {
                 if (split && matrix.isNotEmpty()) Stack {
                     Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
                         Picker(
-                            models, modelPicker, label = { variantLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
+                            models, modelPicker, label = { pickLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
                             icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                            meta = { m -> EvalStats.summary(allRuns, m).let { sm -> "${Math.round(sm.rate * 100)}%" + (traits[variantParts(m).first]?.label()?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") } },
+                            meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" },
                             metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
                     Panel("Suite by model", Modifier.height(matrixH)) { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
                 } else Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
                     Picker(
-                        models, modelPicker, label = { variantLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
+                        models, modelPicker, label = { pickLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                        meta = { m -> EvalStats.summary(allRuns, m).let { sm -> "${Math.round(sm.rate * 100)}%" + (traits[variantParts(m).first]?.label()?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") } },
+                        meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" },
                         metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                     )
                 }
@@ -1297,9 +1321,9 @@ fun EvalsScreen(app: AppContext) {
                 Stack {
                     Panel((if (!customOnAspects) "▸ " else "") + (if (customModels.isEmpty()) "Models · all · Space ticks" else "Models · ✓ ${customModels.size} · Esc all"), if (split) Modifier.height(modelsH) else Modifier) {
                         Picker(
-                            models, customModelPicker, label = { variantLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
+                            models, customModelPicker, label = { pickLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
                             icon = { m -> if (m in customModels) "✓" else "·" }, iconColor = { m -> if (m in customModels) Palette.Accent else Palette.Muted },
-                            meta = { m -> EvalStats.summary(allRuns, m).let { sm -> "${Math.round(sm.rate * 100)}%" + (traits[variantParts(m).first]?.label()?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") } }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
+                            meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
                     Panel((if (customOnAspects) "▸ " else "") + (if (customAspects.isEmpty()) "Aspects · all · Space ticks" else "Aspects · ✓ ${customAspects.size} · Esc all"), if (split) Modifier.height(aspectsH) else Modifier) {

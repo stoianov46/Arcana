@@ -49,7 +49,7 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
                 "- $base: levels run: ${rs.map { it.level() }.distinct().joinToString()}; latest ${rs.maxOf { it.at }}\n" + rs.groupBy { it.model }.entries.sortedBy { it.key }.joinToString("\n") { (v, vr) -> "    · $v (${vr.size} runs; suites ${vr.map { it.suite }.distinct().sorted().joinToString()})" }
             }.ifBlank { "No models." }
         "runs" -> ask + runs.filter { modelOk(it) && suiteOk(it) }.sortedByDescending { it.at }.take(EVAL_LINES).joinToString("\n") { r ->
-            "- ${r.at} · ${r.model} · ${r.suite}: ${r.tally()} of ${r.results.size} · setup: ${r.setup.ifBlank { "not recorded" }}" + (if (r.judge.isNotBlank()) " · judge: ${r.judge}" else "")
+            "- ${r.at} · ${r.model} · ${r.suite}: ${r.tally()} of ${r.results.size} · setup: ${r.setup.ifBlank { "not recorded" }}" + (if (r.think.isNotBlank()) " · sent: ${com.arcana.brain.core.eval.EvalSetup.thinkShown(r.think)}" else " · sent: not recorded") + (if (r.applied.isNotBlank()) " · ${r.applied}" else "") + (if (r.judge.isNotBlank()) " · judge: ${r.judge}" else "")
         }.ifBlank { "No run matches." }
         "failures" -> {
             val latest = EvalStats.latest(runs.filter { modelOk(it) && suiteOk(it) }).values.sortedWith(compareBy({ it.model }, { it.suite }))

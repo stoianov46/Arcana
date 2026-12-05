@@ -64,8 +64,8 @@ fun SplashScreen(app: AppContext) {
     }
     val connection = app.connection
     // close a moment after the last check; never wait longer than the cap for a slow Ollama
-    LaunchedEffect(checks != null && connection !is Connection.Checking) {
-        if (checks != null && connection !is Connection.Checking) { delay(SPLASH_HOLD_MILLIS); close() }
+    LaunchedEffect(checks != null && connection !is Connection.Checking && app.profileCheck?.state != CheckState.Pending) {
+        if (checks != null && connection !is Connection.Checking && app.profileCheck?.state != CheckState.Pending) { delay(SPLASH_HOLD_MILLIS); close() }
     }
     LaunchedEffect(Unit) { delay(SPLASH_MAX_MILLIS); close() }
     KeyHandler { close(); true }
@@ -82,7 +82,7 @@ fun SplashScreen(app: AppContext) {
     // the models Ollama lists: with the chat model missing the list is still there (ModelMissing), so the search model is judged from it; null when Ollama cannot be asked
     val listed = when (connection) { is Connection.Online -> connection.models; is Connection.ModelMissing -> connection.models; else -> null }
     val installed = listed?.let { models -> config.embedModel.isNotBlank() && models.any { ModelStatus.sameModel(it, config.embedModel) } }
-    val lines = listOf(model) + (checks ?: listOf(StartupCheck("Vault", "reading…", CheckState.Pending))) + Startup.search(config.embedModel, if (connection is Connection.Checking) null else installed)
+    val lines = listOf(model) + (checks ?: listOf(StartupCheck("Vault", "reading…", CheckState.Pending))) + Startup.search(config.embedModel, if (connection is Connection.Checking) null else installed) + listOfNotNull(app.profileCheck)
 
     val loading = checks == null || connection is Connection.Checking
     Box(Modifier.fillMaxSize().padding(horizontal = 4, vertical = 1)) {

@@ -194,7 +194,7 @@ object CustomCompare {
         appendLine("## Setup of each row (latest run per aspect)")
         appendLine()
         for (m in t.models) {
-            val setups = t.aspects.mapNotNull { a -> latest[a to m]?.let { r -> r.setup.ifBlank { "no setup saved" } to r.judge } }.distinct()
+            val setups = t.aspects.mapNotNull { a -> latest[a to m]?.let { r -> (r.setup.ifBlank { "no setup saved" } + (if (r.think.isNotBlank()) " · sent: ${EvalSetup.thinkShown(r.think)}" else " · sent: not recorded") + (if (r.applied.isNotBlank()) " · ${r.applied}" else "")) to r.judge } }.distinct()
             appendLine("- ${label(m)}: " + (if (setups.isEmpty()) "no runs" else setups.joinToString("; ") { (s, j) -> s + (if (j.isNotBlank()) " · judge: $j" else "") }))
         }
         appendLine()

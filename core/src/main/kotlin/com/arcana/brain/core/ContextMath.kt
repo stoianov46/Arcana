@@ -19,6 +19,35 @@ fun thinkOptions(values: List<String>): List<String> =
     if (values.isEmpty()) listOf("default") else listOf("default") + values.map { when (it) { "false" -> "off"; "true" -> "on"; else -> it } }.distinct()
 
 /**
+ * What a reasoning level asks of a model, judged only by the model's own list of `think` values ([values], from [ModelShow.thinkingValues]). A level the model does not list is never sent
+ * (it would be ignored, and the run would be labelled with a level it did not have), so a run refuses it instead of quietly running the model's default.
+ */
+object ThinkLevels {
+    /** The order levels are shown in. */
+    val ORDER = listOf("default", "off", "on", "none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+    /** Whether [level] can really be sent to a model that lists [values]: `default` always (nothing is sent), any other only when listed. */
+    fun accepts(level: String, values: List<String>): Boolean = level.lowercase().let { it.isEmpty() || it == "default" || it in thinkOptions(values) }
+
+    /** What goes to Ollama for [level], in words, to keep with a run: `nothing (the model decides)`, `think=false`, `think=true`, `think=low`; null when the model does not take it. */
+    fun sent(level: String, values: List<String>): String? = when {
+        !accepts(level, values) -> null
+        level.isEmpty() || level.lowercase() == "default" -> "nothing (the model decides)"
+        level.lowercase() == "off" -> "think=false"
+        level.lowercase() == "on" -> "think=true"
+        else -> "think=${level.lowercase()}"
+    }
+
+    /** The levels offered for models that list [valuesOf] each: every level any of them takes, in [ORDER]. A model with unknown values (null) is left out; with none known, the plain choices. */
+    fun union(valuesOf: List<List<String>?>): List<String> {
+        val known = valuesOf.filterNotNull()
+        if (known.isEmpty()) return listOf("default", "off", "on")
+        val all = known.flatMap { thinkOptions(it) }.toSet()
+        return ORDER.filter { it in all } + all.filter { it !in ORDER }.sorted()
+    }
+}
+
+/**
  * Tokens the context holds: the last reply's prompt plus its answer as Ollama counted them, or an estimate of what the model is sent now (every message it reads, as it reads it,
  * plus [overhead]: the system prompt and the tool definitions; see [Compaction.tokens]) when that is larger: after a compaction the counts are stale, and some Ollama versions count
  * only the part of the prompt they did not have in their cache. The flag says it is an estimate.

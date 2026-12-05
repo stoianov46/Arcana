@@ -136,6 +136,15 @@ Usage:
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
         val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
+        // the reasoning is checked against the model's own list first: a level it does not take would be dropped, and the saved run would still carry its name
+        var thinkSent = ""
+        var cliApplied = ""
+        if (wantsModel) {
+            val values = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.show(config.model) }.thinkingValues }.getOrElse { out("Cannot ask Ollama about ${config.model}: ${it.message}"); return 1 }
+            val level = config.thinking.ifBlank { "default" }
+            thinkSent = com.arcana.brain.core.ThinkLevels.sent(level, values) ?: run { out("${config.model} does not take reasoning \"$level\" (it takes: ${com.arcana.brain.core.thinkOptions(values).joinToString()}). Nothing was run: the level would be left out and the run would only look as if it had it."); return 2 }
+            out("Reasoning $level → sent to Ollama: $thinkSent")
+        }
         val model = if (wantsModel) OllamaEvalModel(OllamaClient { config }) else null
         out("Running ${suite.name}${if (wantsModel) " with ${config.model}" else ""}…")
         // the judge: --judge, else Settings → Evals (never the tested model itself when another is set), else the tested model, which the result says
@@ -147,8 +156,15 @@ Usage:
         val embedName = (option("--embed") ?: config.embedModel).trim()
         val embedding = embedName.takeIf { it.isNotEmpty() }?.let { n -> com.arcana.brain.core.Embedder { texts -> OllamaClient { config }.embedBlocking(n, texts) } to n }
         val ready = if (model != null) com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, setOfNotNull(config.embedModel.trim().takeIf { it.isNotEmpty() })) { out("  $it") }.also { model.contextLimit = it.context } else null
+        if (wantsModel) {
+            val shown = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.show(config.model) } }.getOrNull()
+            val digest = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.installed() }.firstOrNull { it.name == config.model }?.digest }.getOrNull().orEmpty().removePrefix("sha256:").take(12)
+            val profile = shown?.let { com.arcana.brain.core.ModelProfile(config.model, digest, shown.capabilities, shown.contextLength, shown.experts, shown.thinkingValues, shown.thinkingDefault, shown.onLevel, shown.parameters) }
+            val sampling = if (config.samplingMode == com.arcana.brain.core.Sampling.MODEL) (profile?.samplingText() ?: "the model's own (not read)") else com.arcana.brain.core.Sampling.options(config).entries.joinToString(" ") { "${it.key} ${it.value}" }
+            cliApplied = listOfNotNull(digest.takeIf { it.isNotEmpty() }?.let { "weights $it" }, "sampling $sampling", "context " + (if (config.contextTokens > 0) "${config.contextTokens} tokens asked" else ready?.context?.takeIf { it > 0 }?.let { "$it tokens loaded by Ollama" } ?: "the model's default")).joinToString(" · ")
+        }
         val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, systemPrompt = config.systemPrompt, parallel = parallel, traceDir = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${config.model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
-        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "")
+        val run = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", think = if (wantsModel) thinkSent else "", applied = if (wantsModel) cliApplied else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "")
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
         EvalStore.table(run).forEach(out)

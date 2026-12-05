@@ -39,7 +39,7 @@ arcana --help
 | skills | `<vault>/.arcana/skills/` (an old `<vault>/Skills/` still works), plus `~/.config/arcana/skills/` for every vault | Settings → Tools → *Skills folder*; `arcana --migrate` moves an old layout |
 | start script JVM options | | `JAVA_OPTS` (for example `-Xmx512m`) |
 
-Settings → Storage lists the files Arcana itself keeps (not your notes or settings) and clears them (`Storage`). To reset a machine: delete the settings folder.
+Settings → Storage lists the files Arcana itself keeps (not your notes or settings) and clears them (`Storage`), among them the temporary files of eval runs (`EvalTemp`, `<system temp>/arcana-evals`) and of pasted pictures (`PasteTemp`, `<system temp>/arcana-paste/<pid>-…`, swept when the owning Arcana is gone). To reset a machine: delete the settings folder.
 
 Developers: [development.md](development.md) (environment, isolated run, release checklist).
 

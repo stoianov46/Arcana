@@ -47,7 +47,7 @@ class Attachments(
     /** The picture on the clipboard as PNG bytes, or null; tests give their own so the real clipboard is never read. */
     private val clipboardPicture: () -> ByteArray? = { Clipboard.readImage() },
     /** Where a pasted picture is written, so it has a file name and (for capture) a file to copy; tests give a folder of their own. */
-    private val pasteDir: () -> Path = { Files.createTempDirectory("arcana-paste-").also { d -> d.toFile().deleteOnExit() } },
+    private val pasteDir: () -> Path = { com.arcana.brain.core.PasteTemp.sweep(); com.arcana.brain.core.PasteTemp.newDir().also { d -> d.toFile().deleteOnExit() } },
 ) {
     val pictures = mutableStateListOf<ImageAttachment>()
     val picturePaths = mutableStateListOf<Path>()
@@ -220,3 +220,5 @@ fun attachBrowserHints(attachments: Attachments): List<String> =
 
 /** The attachment line of [attachments] as the slot Ink's `TextInput(above = …)` draws right above the field; null without attachments. */
 fun attachmentLine(attachments: Attachments?): (@androidx.compose.runtime.Composable () -> Unit)? = attachments?.let { a -> { AttachmentLine(a) } }
+
+

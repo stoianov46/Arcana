@@ -740,7 +740,8 @@ fun ChatScreen(app: AppContext) {
 
     // Select mode walks entries: each of your messages is one, and a reply is split into its Markdown blocks.
     val shownMessages = chat.messages.toList() + if (gen.text.isNotEmpty()) listOf(ChatMessage.assistant(gen.text)) else emptyList()
-    val entries = shownMessages.flatMap(::entriesOf)
+    val hideSystem = app.config.systemMessages == "hidden"
+    val entries = shownMessages.flatMap { entriesOf(it, hideSystem) }
 
     Commands(
         listOf(
@@ -856,7 +857,7 @@ fun ChatScreen(app: AppContext) {
         ChatMode.Chat -> when {
             output.selecting -> Hints("↑↓  move", "Space  tick", "c  copy", "b  code only", "Esc  leave")
             chat.compacting -> Hints("Wait: summarizing the chat, then you can send", "↑↓  scroll")
-            gen.state == GenState.Running -> Hints("Enter  queue a message", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), "Esc  cancel reply", "↑↓  scroll", *paneHints())
+            gen.state == GenState.Running -> Hints("Enter  ${if (browsing) "type a message" else "queue a message"}", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), if (browsing) "Esc  cancel reply" else "Esc  leave the field", "↑↓  scroll", *paneHints())
             browsing -> Hints("Enter  type a message", "e  expand tool results", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", *paneHints())
             slashMatches.isNotEmpty() -> Hints("↑↓  choose", "Tab  complete", "Enter  run", "Esc  close")
             else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+V  paste a picture", "Ctrl+S  save", "↑↓  scroll", *paneHints())
@@ -1103,6 +1104,8 @@ fun ChatScreen(app: AppContext) {
                 slashMatches.isNotEmpty() && key == Key.Tab -> { input.set(slashMatches[slashIndex.coerceIn(0, slashMatches.size - 1)].name.let { if (it.startsWith("/")) it else "/$it" } + " "); true }
                 slashMatches.isNotEmpty() && key == Key.Enter -> { useSlash(slashMatches[slashIndex.coerceIn(0, slashMatches.size - 1)]); true }
                 key == Key.Escape -> when {
+                    // typing while a reply runs: the first Esc only leaves the field (to scroll, select and copy, or switch screens); the next one asks about cancelling
+                    !browsing && (gen.state == GenState.Running || chat.consulting != null) && chat.messages.isNotEmpty() -> { browsing = true; toast("Left the field. Esc again cancels the reply, Enter types."); true }
                     // a running reply is never cancelled by a stray key: Esc asks first (Settings → Console → Confirm before cancelling)
                     gen.state == GenState.Running -> { if (app.config.confirmCancel) mode = ChatMode.ConfirmCancel else { gen.cancel(); app.recordEvent(Events.CANCEL) }; true }
                     // the Oracul or the judge working on its own (an opinion, a comparison, a takeover): the same question, then nothing is added
@@ -1122,7 +1125,8 @@ fun ChatScreen(app: AppContext) {
                 (key == Key.Up || key == Key.Down) && input.text.contains('\n') && input.onKey(key) -> true
                 // Up/Down and PageUp/PageDown scroll while typing; letters and Space always type.
                 output.handle(key, entries, letters = false, onNotice = { toast(it.text) }) -> true
-                key.char == '@' && (input.text.isEmpty() || input.text.last().isWhitespace()) -> { openNotePick(); true }
+                // `@` picks a note unless it follows a letter or digit (`name@`: an address is typed as it is); it looks at the character before the caret, so it also works after a full stop or a bracket, and in the middle of a text
+                key.char == '@' && input.text.getOrNull(input.caretAt - 1).let { before -> before == null || !before.isLetterOrDigit() } -> { openNotePick(); true }
                 // a backslash right before the caret turns Enter into a line break: works in every terminal (Alt+Enter too, where Option sends Esc)
                 key == Key.Enter && endsWithBackslash(input) -> { input.onKey(Key.Backspace); input.onKey(Key.PastedNewline); true }
                 key == Key.Enter -> { send(); true }
@@ -1197,7 +1201,8 @@ fun ChatScreen(app: AppContext) {
                 // the status bar wraps instead of dropping facts: reserve as many rows as it needs at this width
                 val statusSegments = chatStatus(app, chat, app.config.plainGlyphs, memoryChars, LocalContentWidth.current)
                 val statusRows = statusRowCount(statusSegments, LocalContentWidth.current)
-                val bottomGap = if (rememberDensity().tiny) 0 else 1
+                // the footer's own line above the status bar is the gap now (it shows no hints in the Chat: the Chat has its own above the field)
+                val bottomGap = 0
                 // Everything under the conversation is counted exactly, so it fills the rest of the height.
                 // the reasoning-effort control shares the message field's first row (nothing in a small window, or while a dialog has the screen)
                 val effort = if (question == null && approval == null && !rememberDensity().tiny && !rememberDensity().inline) effortView(app, gen.thinking, LocalContentWidth.current - 4) else null
@@ -1236,7 +1241,7 @@ fun ChatScreen(app: AppContext) {
                             val openOpinion = if (Oracul.hasOpenOpinion(shownMessages)) shownMessages.last { Oracul.isReview(it) } else null
                             shownMessages.forEach { m ->
                                 addAll(messageLines(app, m, next, width, applyHint = m === openOpinion, expandTools = expandTools))
-                                next += entriesOf(m).size
+                                next += entriesOf(m, hideSystem).size
                             }
                         }
                         output.copyPlain = app.config.copyAs == "plain"

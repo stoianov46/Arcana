@@ -29,6 +29,8 @@ object Storage {
     const val EVENTS = "events"
     const val VAULT_TRASH = "vault-trash"
     const val EVAL_TEMP = "eval-temp"
+    const val PASTE_TEMP = "paste-temp"
+    const val MODEL_PROFILES = "model-profiles"
     const val EVAL_RUNS = "eval-runs"
     const val EVAL_JOURNAL = "eval-journal"
     const val EVAL_TRACES = "eval-traces"
@@ -43,6 +45,8 @@ object Storage {
         add(StorageArea(TOOL_USAGE, "Tool usage history", "every tool call (the Usage screen's Tools page)", root.resolve("tool-usage.jsonl")))
         add(StorageArea(EVENTS, "Event history", "redos, verdicts, routed messages, goals (the Usage screen's Team page)", root.resolve("events.jsonl")))
         add(StorageArea(EVAL_TEMP, "Eval temporary files", "the temporary vaults, backups and indexes of eval runs (in the system's temp folder); a run removes its own, this is what killed runs left", com.arcana.brain.core.eval.EvalTemp.root(), prunable = true))
+        add(StorageArea(MODEL_PROFILES, "Model profiles (cache)", "what Ollama says each installed model can do: reasoning levels, its own sampling, context, quantization, weights digest; read again at every start, so clearing it costs a moment, nothing else", root.resolve("model-profiles.json")))
+        add(StorageArea(PASTE_TEMP, "Pasted pictures (temporary)", "pictures pasted with Ctrl+V, kept in the system's temp folder until the message is sent or saved; Arcana removes each when it quits, and what a crash left when the next one starts (a picture waiting in an unsent message is also in memory, so it still goes out)", com.arcana.brain.core.PasteTemp.root(), prunable = true))
         if (vaultRoot != null) {
             val evals = vaultRoot.resolve(".arcana/evals")
             add(StorageArea(EVAL_RUNS, "Eval runs", "every saved eval run (the Evals screen compares them)", evals.resolve("runs")))

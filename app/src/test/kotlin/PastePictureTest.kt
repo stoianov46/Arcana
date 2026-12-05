@@ -61,3 +61,5 @@ class PastePictureTest {
         assertTrue(said.second); assertEquals(5, a.pictures.size)
     }
 }
+
+
