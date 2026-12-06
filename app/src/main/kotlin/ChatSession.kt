@@ -166,7 +166,11 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         Generation(
             app.scope, OllamaClient { app.config.let { c -> (runWorker?.let { m -> c.forModel(m) } ?: c).let { w -> thinkNow().takeIf { it.isNotEmpty() }?.let { level -> w.copy(thinking = level) } ?: w } } },
             onBusy = { busy -> app.busy = (app.busy + if (busy) 1 else -1).coerceAtLeast(0) },
-            onUsage = { chunk -> app.recordUsage("Chat", chunk, runWorker ?: app.config.model) },
+            onUsage = { chunk ->
+                app.recordUsage("Chat", chunk, runWorker ?: app.config.model)
+                // Ollama's own count of this request against our estimate of it: the Context pane scales its parts by it (tokenRatio)
+                lastContext?.let { tokenRatio = com.arcana.brain.core.ContextSnapshot.ratio(chunk.promptTokens, it.total) }
+            },
             onComplete = { text, stats -> finishReply(text, stats) },
             onToolRound = ::runTools,
             onStepLimit = ::stepLimit,
@@ -217,6 +221,9 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
      */
     var thinkNext by androidx.compose.runtime.mutableStateOf("")
 
+    /** The chat model to go back to when this chat ends (a template chose a model "for this chat only"): `startNew` and `open` restore it. Blank = nothing to restore. */
+    var restoreModel: String = ""
+
     /** The level the message being answered was sent with (every round of its tool use too); blank = the Settings value. */
     fun thinkNow(): String = messages.lastOrNull { Oracul.isRealUser(it) }?.think.orEmpty()
 
@@ -253,6 +260,10 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** What the chat model was sent with the latest request of this chat, part by part (`/context`, the context inspector); null until something is sent. */
     var lastContext by mutableStateOf<com.arcana.brain.core.ContextSnapshot?>(null)
+        internal set
+
+    /** Ollama's token count of the last request over Arcana's estimate of it (1.0 until a request has been counted): the Context pane multiplies its estimates by it. */
+    var tokenRatio by androidx.compose.runtime.mutableStateOf(1.0)
         internal set
 
     /** What compose() knew about the turn's request, for describing the later rounds (the parts do not change within a turn). */

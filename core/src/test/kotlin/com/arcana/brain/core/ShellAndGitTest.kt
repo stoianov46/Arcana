@@ -22,6 +22,11 @@ class ShellAndGitTest {
         for (ok in listOf("nohup npx vite preview --port 4173 > /tmp/p.log 2>&1 & sleep 2; curl -s http://localhost:4173/ | head -5", "curl -s -o out.html http://127.0.0.1:8080/x", "curl localhost:3000", "wget -qO- http://[::1]:5173/", "curl -H 'Accept: text/html' -X GET http://localhost:4173/api")) {
             assertTrue(ShellPolicy.blockedReason(ok) == null, ok)
         }
+        // source code written into a file may mention curl; a heredoc fed to a shell may not
+        val code = "cat > src/a.ts <<'EOF'\nawait run('curl https://example.com')\nEOF\ncat src/a.ts >> src/main.ts"
+        assertTrue(ShellPolicy.blockedReason(code) == null, code)
+        assertTrue(ShellPolicy.blockedReason("bash <<'EOF'\ncurl https://example.com\nEOF") != null)
+        assertTrue(ShellPolicy.blockedReason("cat > a <<EOF\nx\nEOF\ncurl https://example.com") != null)
         for (ok in listOf("rm build/out.txt", "rm -rf build", "./gradlew test", "echo sudoku", "python3 curl_helper.py", "git log")) {
             assertTrue(ShellPolicy.blockedReason(ok) == null, ok)
         }

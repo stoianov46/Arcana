@@ -109,7 +109,15 @@ import kotlinx.coroutines.withContext
 
 // Keeping chats: new, open, delete, the history, saving. Split out of ChatSession.kt (proposal 0007, phase 7): extension functions over the session's state.
 
+/** Puts back the chat model a template switched "for this chat only", now that the chat is over. */
+internal fun ChatSession.restoreChatModel() {
+    val back = restoreModel
+    restoreModel = ""
+    if (back.isNotBlank() && back != app.config.model) app.update(app.config.copy(model = back))
+}
+
 fun ChatSession.startNew() {
+    restoreChatModel()
     backlogQuestion = ""
     backlogId = ""
     workItemId = ""
@@ -120,7 +128,7 @@ fun ChatSession.startNew() {
     clearGoal()
     artifacts.clear()
     toolsDeclined = false
-    messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null
+    messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
     queued.clear()
     input.clear()
     attachments.clear()
@@ -130,6 +138,7 @@ fun ChatSession.startNew() {
 }
 
 fun ChatSession.open(chat: StoredChat) {
+    restoreChatModel()
     clearRoles()
     clearGoal()
     artifacts.clear()
@@ -139,7 +148,7 @@ fun ChatSession.open(chat: StoredChat) {
     run = null
     skillRun = null // a run belongs to the conversation it started in (see docs/skills.md)
     skillTick++
-    messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null
+    messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
     messages += chat.messages
     attachments.clear()
     id = chat.id

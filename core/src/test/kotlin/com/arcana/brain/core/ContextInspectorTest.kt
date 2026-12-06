@@ -76,4 +76,16 @@ class ContextInspectorTest {
         assertEquals("" to "▱".repeat(16), ContextInspector.shareBar(snap, 0, 16))
         assertEquals("#" to "...", ContextInspector.shareBar(snap, 3_400, 4, plain = true))
     }
+
+    @Test
+    fun theEstimateIsScaledToWhatOllamaCounted() {
+        val snap = ContextSnapshot("m", 0, listOf(ContextPart("A", 1000, ""), ContextPart("B", 500, "")), 1500, 256_000, 1000, 0)
+        val r = ContextSnapshot.ratio(2400, 1500)
+        assertEquals(1.6, r, 0.001)
+        val c = snap.calibrated(r)
+        assertEquals(2400, c.total); assertEquals(listOf(1600, 800), c.parts.map { it.tokens }); assertEquals(1600, c.cachedTokens)
+        assertEquals(snap, snap.calibrated(1.02))            // close enough: unchanged
+        assertEquals(1.0, ContextSnapshot.ratio(200, 1500))  // only the uncached part counted: not a size
+        assertEquals(1.0, ContextSnapshot.ratio(0, 1500))
+    }
 }

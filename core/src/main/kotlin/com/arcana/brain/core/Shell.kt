@@ -73,10 +73,21 @@ object ShellPolicy {
         return found
     }
 
+    private val HEREDOC = Regex("""(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n.*?\n[ \t]*\3[ \t]*(?=\n|$)""", RegexOption.DOT_MATCHES_ALL)
+    private val FEEDS_SHELL = Regex("""(^|[\s;&|(])(sh|bash|zsh|dash|eval|python\d*|node|ruby|perl)\b[^\n<]*$""")
+
+    /** [command] without the text of heredocs that only go into a file (`cat > f <<'EOF' … EOF`): source code that mentions curl is not a request. A heredoc fed to a shell or an interpreter stays. */
+    private fun withoutFileText(command: String): String =
+        HEREDOC.replace(command) { m ->
+            val before = command.substring(0, m.range.first).substringAfterLast('\n')
+            if (FEEDS_SHELL.containsMatchIn(before)) m.value else m.groupValues[1]
+        }
+
     /** Why [command] is never run, or null. */
     fun blockedReason(command: String): String? {
         BLOCKED.firstOrNull { it.first.containsMatchIn(command) }?.let { return it.second }
-        if (DOWNLOADER.containsMatchIn(command) && !onlyLocalDownloads(command)) return REMOTE
+        val code = withoutFileText(command)
+        if (DOWNLOADER.containsMatchIn(code) && !onlyLocalDownloads(code)) return REMOTE
         return null
     }
 

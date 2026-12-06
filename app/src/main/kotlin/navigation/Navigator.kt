@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.idea.ink.ui.Notice
@@ -87,6 +88,10 @@ class Navigator {
     var focusMode by mutableStateOf(false)
 
     var helpOpen by mutableStateOf(false)
+
+    /** The key map can have several pages when its sections do not fit the window: the page on show and how many there are (set by the map while it is drawn). */
+    var helpPage by mutableIntStateOf(0)
+    var helpPages by mutableIntStateOf(1)
 
     /** The command palette and the quick-capture box, drawn over the current screen. */
     var paletteOpen by mutableStateOf(false)

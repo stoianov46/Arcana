@@ -77,4 +77,23 @@ class PromptTemplatesTest {
         PromptTemplates.clearAttachments(v, path)
         assertTrue(PromptTemplates.list(v).single().let { it.notes.isEmpty() && it.skill.isEmpty() && it.body == "Body" })
     }
+
+    @Test
+    fun modelAndEffortBlanksGiveTheRunFolderName() {
+        val t = PromptTemplates.parse("Prompts/R.md", "Work in `Arcana Workdir/{{run}}/Octopus` with {{model}} at {{effort}} about {{topic}}")
+        assertEquals(listOf("model", "effort", "topic"), t.asked.filter { it != "run" }.let { listOf("model", "effort", "topic").filter { n -> n in it } })
+        assertTrue("run" in t.placeholders && "run" !in t.asked)
+        assertEquals("inkling-2-mini_26b_off", PromptTemplates.runName("inkling-2-mini:26b", "off"))
+        assertEquals("qwen4_35b-a3b-iq2_xs_high", PromptTemplates.runName("qwen4:35b-a3b-iq2_xs", "high"))
+        assertEquals("Work in `Arcana Workdir/m_x_high/Octopus` with m:x at high about {{topic}}", PromptTemplates.fillRun(t.body, mapOf("model" to "m:x", "effort" to "high")))
+        assertEquals("{{run}}", PromptTemplates.fillRun("{{run}}", mapOf("topic" to "x")))
+    }
+
+    @Test
+    fun aBlankWithChoicesIsPickedFromAList() {
+        val b = "level: easy | hard"
+        assertEquals(listOf("easy", "hard"), PromptTemplates.options(b)); assertEquals("level", PromptTemplates.label(b))
+        assertTrue(PromptTemplates.isPicked(b) && PromptTemplates.isPicked("model") && !PromptTemplates.isPicked("topic"))
+        assertEquals("Do hard", PromptTemplates.fill("Do {{level: easy | hard}}", mapOf(b to "hard")))
+    }
 }

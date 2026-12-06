@@ -44,11 +44,13 @@ private const val BAR_MIN = 8
 private const val BAR_MAX = 16
 
 /** `~22.3k of 128k (17%) · ~21.9k reused`: the size of the last request, its share of the window and what Ollama could take from its cache, cut to [width]. */
-internal fun contextSummary(snap: ContextSnapshot, width: Int): String {
+internal fun contextSummary(snap: ContextSnapshot, width: Int, answer: Int = 0): String {
     val compact = UsageStats::compact
-    val window = if (snap.window > 0) " of ${UsageStats.contextSize(snap.window.toLong())} (${"%.0f".format(snap.share * 100)}%)" else ""
+    // [answer]: the tokens of the final reply, added once the turn is over so the header says what the `ctx` gauge says (the prompt plus the answer)
+    val total = snap.total + answer
+    val window = if (snap.window > 0) " of ${UsageStats.contextSize(snap.window.toLong())} (${"%.0f".format((total.toDouble() / snap.window).coerceIn(0.0, 1.0) * 100)}%)" else ""
     val cache = if (snap.cachedTokens > 0) " · ~${compact(snap.cachedTokens.toLong())} reused" else " · read anew"
-    val full = "~${compact(snap.total.toLong())}$window$cache"
+    val full = "~${compact(total.toLong())}${if (answer > 0) " incl. reply" else ""}$window$cache"
     return if (full.length > width) full.take((width - 1).coerceAtLeast(1)) + "…" else full
 }
 
@@ -58,7 +60,7 @@ internal fun contextSummary(snap: ContextSnapshot, width: Int): String {
  */
 @Composable
 internal fun ContextPane(app: AppContext, chat: ChatSession, height: Int) {
-    val snap = chat.lastContext
+    val snap = chat.lastContext?.calibrated(chat.tokenRatio)
     val rows = (height - 2).coerceAtLeast(1)
     val width = panelWidth()
     Panel(if (snap == null) "Context" else "Context · ${snap.model}", Modifier.height(height), accent = Palette.Muted) {
@@ -67,7 +69,10 @@ internal fun ContextPane(app: AppContext, chat: ChatSession, height: Int) {
             for (i in 0 until rows) Label(hint.getOrNull(i) ?: " ", color = Palette.Dim)
             return@Panel
         }
-        Label(contextSummary(snap, width), color = Palette.Muted)
+        // the turn is over (the last message is a reply with no tool call): the context is the request plus that answer, as the gauge counts it
+        val last = chat.messages.lastOrNull()
+        val answer = if (last != null && last.role == "assistant" && last.toolCalls.isEmpty()) last.stats?.completionTokens ?: 0 else 0
+        Label(contextSummary(snap, width, answer), color = Palette.Muted)
         val room = rows - 1
         val parts = snap.parts.size
         // all parts when they fit, else the first ones and a last row that counts the rest

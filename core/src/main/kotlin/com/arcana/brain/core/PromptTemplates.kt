@@ -8,12 +8,38 @@ package com.arcana.brain.core
 data class PromptTemplate(val path: String, val name: String, val description: String, val body: String, val skill: String = "", val notes: List<String> = emptyList()) {
     /** The blanks to fill, in the order they first appear, each once. */
     val placeholders: List<String> get() = PromptTemplates.placeholders(body)
+
+    /** The blanks the user is asked: [placeholders] without `run`, which is worked out from the model and the effort. */
+    val asked: List<String> get() = placeholders.filter { it != PromptTemplates.RUN }
 }
 
 /** The prompt templates of the vault: reading them, the blanks in them, and writing a new one. */
 object PromptTemplates {
     /** The vault folder that holds the templates (a visible one, so they can be edited in Obsidian). */
     const val FOLDER = "Prompts"
+
+    /** Blanks with a meaning of their own: `model` and `effort` are picked from lists (the installed models, the levels that model offers) and set the chat's model and reasoning;
+     *  `run` is not asked: it is `model_effort` made safe for a folder name (`inkling-2-mini_26b_off`). */
+    const val MODEL = "model"
+    const val EFFORT = "effort"
+    const val RUN = "run"
+
+    /** The folder-name form of a model and an effort: `inkling-2-mini:26b` + `off` = `inkling-2-mini_26b_off` (anything but letters, digits, `.` and `-` becomes `_`). */
+    fun runName(model: String, effort: String): String =
+        listOf(model, effort).filter { it.isNotBlank() }.joinToString("_") { it.trim().replace(Regex("[^A-Za-z0-9.\\-]+"), "_").trim('_') }
+
+    /** [fill] with the values, and `{{run}}` worked out from `model` and `effort` when those are there. */
+    fun fillRun(body: String, values: Map<String, String>): String =
+        fill(body, if (RUN in values || MODEL !in values) values else values + (RUN to runName(values.getValue(MODEL), values[EFFORT].orEmpty())))
+
+    /** The name of a blank as it is shown: `{{level: easy | hard}}` is `level`. */
+    fun label(blank: String): String = blank.substringBefore(':').trim()
+
+    /** The choices written in a blank (`{{level: easy | hard}}` gives easy, hard): the blank is then picked from a list, not typed. Empty = typed (or `model` / `effort`, which have their own lists). */
+    fun options(blank: String): List<String> = if (':' !in blank) emptyList() else blank.substringAfter(':').split('|').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** True when the blank is picked from a list: `model`, `effort`, or one with written choices. */
+    fun isPicked(blank: String): Boolean = blank == MODEL || blank == EFFORT || options(blank).isNotEmpty()
 
     private val PLACEHOLDER = Regex("""\{\{\s*([^{}\n]+?)\s*\}\}""")
 

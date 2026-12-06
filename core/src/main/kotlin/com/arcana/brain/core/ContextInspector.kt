@@ -19,6 +19,19 @@ data class ContextPart(val title: String, val tokens: Int, val text: String, val
 data class ContextSnapshot(val model: String, val at: Long, val parts: List<ContextPart>, val total: Int, val window: Int, val cachedTokens: Int, val toolCount: Int) {
     /** The share of the window this request fills, 0 when the window is not known. */
     val share: Double get() = if (window > 0) (total.toDouble() / window).coerceIn(0.0, 1.0) else 0.0
+
+    /**
+     * The same request with every count multiplied by [ratio]: what Ollama really counted for a request divided by Arcana's estimate of it (4 characters a token is too few for code and JSON),
+     * so the pane agrees with the bar at the bottom. A ratio near 1, or one that cannot be right, changes nothing.
+     */
+    fun calibrated(ratio: Double): ContextSnapshot =
+        if (ratio !in 1.05..4.0) this
+        else copy(parts = parts.map { it.copy(tokens = (it.tokens * ratio).toInt()) }, total = (total * ratio).toInt(), cachedTokens = (cachedTokens * ratio).toInt())
+
+    companion object {
+        /** Ollama's prompt count over the estimate of the same request, or 1.0 when it cannot be told (no count, or a count of only the part its cache did not have: far below the estimate). */
+        fun ratio(counted: Int, estimated: Int): Double = if (counted <= 0 || estimated <= 0) 1.0 else (counted.toDouble() / estimated).takeIf { it in 0.9..4.0 } ?: 1.0
+    }
 }
 
 /**

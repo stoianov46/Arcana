@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.arcana.brain.app.AppContext
+import kotlinx.coroutines.launch
 import com.arcana.brain.app.design.*
 import com.idea.ink.ui.*
 import com.idea.ink.theme.*
@@ -34,9 +35,17 @@ import com.jakewharton.mosaic.ui.Box
 import com.jakewharton.mosaic.ui.Row
 
 /** What the Prompts screen is doing. */
-internal enum class PromptMode { List, Fill, NewName, Edit, ConfirmDiscard, ConfirmDelete, PickAttach }
+internal enum class PromptMode { List, Fill, Confirm, NewName, Edit, ConfirmDiscard, ConfirmDelete, PickAttach }
 
 /** One line of the attach picker: [kind] `x` = remove the skill and notes, `s` = a skill, `n` = a note; [name] is what is shown, [detail] a short description. */
+/** A run waiting for the user's yes: the template, the finished prompt, the answers and the chosen model and effort. */
+private data class PendingRun(val t: PromptTemplate, val text: String, val values: Map<String, String>, val model: String, val effort: String)
+
+/** Where a chosen model and effort apply: this chat only, or also as the default (Settings). */
+private data class ScopeChoice(val saveAsDefault: Boolean, val name: String, val note: String)
+
+private data class FillChoice(val value: String, val note: String = "")
+
 private data class AttachChoice(val kind: Char, val name: String, val detail: String = "", val path: String = "")
 
 /**
@@ -71,6 +80,15 @@ fun PromptsScreen(app: AppContext) {
     var filling by remember { mutableStateOf<PromptTemplate?>(null) }
     var fillIndex by remember { mutableIntStateOf(0) }
     val fillValues = remember { mutableMapOf<String, String>() }
+    /** The list a blank is picked from: the installed models for `{{model}}`, the levels that model offers for `{{effort}}`; empty = a blank typed as text. */
+    var fillChoices by remember { mutableStateOf(emptyList<FillChoice>()) }
+    val fillPicker = remember { PickerState() }
+    var pending by remember { mutableStateOf<PendingRun?>(null) }
+    val scopePicker = remember { PickerState() }
+    val scopeChoices = listOf(
+        ScopeChoice(false, "Only for this chat", "model comes back after this chat"),
+        ScopeChoice(true, "Also save as the default", "Settings keep model and effort"),
+    )
 
     val current = picker.selected(templates) { it.name }
     val wide = LocalContentWidth.current >= 90
@@ -82,6 +100,7 @@ fun PromptsScreen(app: AppContext) {
         PromptMode.NewName -> Hints("Enter  write the prompt", "Esc  cancel")
         PromptMode.Edit -> Hints("Ctrl+S  save", "Ctrl+O  attach a skill or note", "Esc  leave")
         PromptMode.ConfirmDiscard -> Hints("y  discard", "any other key  keep editing")
+        PromptMode.Confirm -> Hints("↑↓  this chat or default", "Enter  run it", "Esc  cancel")
         PromptMode.ConfirmDelete -> Hints("y  move to trash", "any other key  keep")
         PromptMode.PickAttach -> Hints("↑↓  move", "Enter  attach", "/  filter (skills and notes)", "Esc  cancel")
     }
@@ -101,18 +120,50 @@ fun PromptsScreen(app: AppContext) {
     }
 
     /** A new chat with [text] in the message field, sent at once. */
-    fun runNow(text: String, t: PromptTemplate? = null) {
-        app.chat.startNew()
-        if (t != null) attachAll(t.skill, t.notes)
-        app.chat.input.set(text)
-        app.chat.autoSend = true
-        navigator.navigate(Screen.Chat)
+    fun runNow(text: String, t: PromptTemplate? = null, model: String = "", effort: String = "", saveAsDefault: Boolean = false) {
+        app.scope.launch {
+            app.chat.startNew()   // first: it puts back the model an earlier "this chat only" run switched
+            // the chosen model becomes the chat model first (and Ollama says what it can do), so the reasoning level is checked against its own list
+            if (model.isNotBlank() && model != app.config.model) {
+                val before = app.config.model
+                app.update(app.config.copy(model = model)); app.refreshConnection()
+                if (!saveAsDefault) { app.chat.restoreModel = before; navigator.showToast("Chat model $model for this chat only; $before comes back when it ends.") }
+            }
+            if (saveAsDefault && effort.isNotBlank() && effort != app.config.thinking) app.update(app.config.copy(thinking = effort))
+            if (t != null) attachAll(t.skill, t.notes)
+            app.chat.input.set(text)
+            if (effort.isNotBlank()) app.chat.thinkNext = effort
+            app.chat.autoSend = true
+            navigator.navigate(Screen.Chat)
+        }
+    }
+
+    /** Prepares the blank [fillIndex]: a picker for `model` and `effort`, a text field for the others. */
+    fun enterBlank() {
+        val name = filling?.asked?.getOrNull(fillIndex) ?: return
+        fillChoices = emptyList(); fillPicker.reset(); fillPicker.startFiltering()
+        when {
+            PromptTemplates.options(name).isNotEmpty() -> fillChoices = PromptTemplates.options(name).map { FillChoice(it) }
+            name == PromptTemplates.MODEL -> app.scope.launch {
+                val details = runCatching { app.client.modelDetails() }.getOrElse { return@launch navigator.showToast("Could not list the models: ${it.message}. Is Ollama running at ${app.config.ollamaUrl}?", true) }
+                fillChoices = details.map { FillChoice(it.name, (if (it.name == app.config.model) "current · " else "") + it.summary()) }
+                fillPicker.index = details.indexOfFirst { it.name == app.config.model }.coerceAtLeast(0)
+            }
+            name == PromptTemplates.EFFORT -> app.scope.launch {
+                val model = fillValues[PromptTemplates.MODEL] ?: app.config.model
+                ModelDefaults.learn(app, listOf(model))
+                val values = ModelDefaults.values[model].orEmpty()
+                if (values.isEmpty()) navigator.showToast("$model lists no reasoning levels (or Ollama did not answer): only “default” is offered.")
+                fillChoices = com.arcana.brain.core.thinkOptions(values).map { FillChoice(it, if (it == "default") defaultLevel(model) else "") }
+            }
+        }
     }
 
     fun run(t: PromptTemplate) {
         if (t.body.isBlank()) return navigator.showToast("“${t.name}” is empty: press e to write it.", true)
-        if (t.placeholders.isEmpty()) return runNow(t.body, t)
+        if (t.asked.isEmpty()) { pending = PendingRun(t, PromptTemplates.fillRun(t.body, emptyMap()), emptyMap(), "", ""); mode = PromptMode.Confirm; scopePicker.reset(); return }
         filling = t; fillIndex = 0; fillValues.clear(); fillField.clear(); mode = PromptMode.Fill
+        enterBlank()
     }
 
     fun useHere(t: PromptTemplate) {
@@ -137,12 +188,17 @@ fun PromptsScreen(app: AppContext) {
 
     fun answerBlank() {
         val t = filling ?: return
-        val name = t.placeholders.getOrNull(fillIndex) ?: return
-        val value = fillField.text.trim()
-        if (value.isEmpty()) return navigator.showToast("Type a value for $name (Esc cancels).", true)
+        val name = t.asked.getOrNull(fillIndex) ?: return
+        val picked = PromptTemplates.isPicked(name)
+        val value = if (picked) fillPicker.selected(fillChoices) { it.value }?.value.orEmpty() else fillField.text.trim()
+        if (value.isEmpty()) return navigator.showToast(if (picked) "Wait for the list, then pick a value (Esc cancels)." else "Type a value for ${PromptTemplates.label(name)} (Esc cancels).", true)
         fillValues[name] = value
         fillField.clear()
-        if (fillIndex + 1 < t.placeholders.size) fillIndex++ else { mode = PromptMode.List; filling = null; runNow(PromptTemplates.fill(t.body, fillValues.toMap()), t) }
+        if (fillIndex + 1 < t.asked.size) { fillIndex++; enterBlank() } else {
+            filling = null
+            pending = PendingRun(t, PromptTemplates.fillRun(t.body, fillValues.toMap()), fillValues.toMap(), fillValues[PromptTemplates.MODEL].orEmpty(), fillValues[PromptTemplates.EFFORT].orEmpty())
+            mode = PromptMode.Confirm; scopePicker.reset()
+        }
     }
 
     fun openAttach(from: PromptMode) {
@@ -223,8 +279,11 @@ fun PromptsScreen(app: AppContext) {
     KeyHandler { key ->
         when (mode) {
             PromptMode.Fill -> when {
+                fillChoices.isNotEmpty() && key == Key.Escape && fillPicker.filtering -> { fillPicker.reset(); true }
                 key == Key.Escape -> { mode = PromptMode.List; filling = null; true }
+                fillChoices.isNotEmpty() && fillPicker.handle(key, fillChoices) { it.value } -> true
                 key == Key.Enter -> { answerBlank(); true }
+                filling?.asked?.getOrNull(fillIndex)?.let { PromptTemplates.isPicked(it) } == true -> true
                 else -> fillField.onKey(key)
             }
             PromptMode.NewName -> when {
@@ -240,6 +299,11 @@ fun PromptsScreen(app: AppContext) {
                 else -> editField.onKey(key)
             }
             PromptMode.ConfirmDiscard -> { mode = if (key.char == 'y' || key.char == 'Y') PromptMode.List else PromptMode.Edit; true }
+            PromptMode.Confirm -> when (key) {
+                Key.Escape -> { pending = null; mode = PromptMode.List; true }
+                Key.Enter -> { pending?.let { runNow(it.text, it.t, it.model, it.effort, scopePicker.index == 1) }; pending = null; mode = PromptMode.List; true }
+                else -> { if (pending?.model?.isNotBlank() == true) scopePicker.handle(key, scopeChoices) { it.name }; true }
+            }
             PromptMode.ConfirmDelete -> { if (key.char == 'y' || key.char == 'Y') current?.let { trash(it) }; mode = PromptMode.List; true }
             PromptMode.PickAttach -> {
                 val options = attachChoices()
@@ -281,6 +345,7 @@ fun PromptsScreen(app: AppContext) {
         PromptMode.NewName -> listOf(ActionItem("Enter", "Write the prompt", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
         PromptMode.Edit -> listOf(ActionItem("Ctrl+S", "Save", accent = Palette.Cta), ActionItem("Ctrl+O", "Attach skill or note"), ActionItem("Esc", "Leave"))
         PromptMode.ConfirmDiscard -> listOf(ActionItem("y", "Discard the changes", accent = Palette.Red), ActionItem("any other key", "Keep editing", accent = Palette.Cta))
+        PromptMode.Confirm -> listOf(ActionItem("↑↓", "This chat / default"), ActionItem("Enter", "Run it", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
         PromptMode.ConfirmDelete -> listOf(ActionItem("y", "Move to trash", accent = Palette.Red), ActionItem("any other key", "Keep", accent = Palette.Cta))
         PromptMode.PickAttach -> listOf(ActionItem("Enter", "Attach", accent = Palette.Cta), ActionItem("/", "Filter"), ActionItem("Esc", "Cancel"))
     }
@@ -292,10 +357,19 @@ fun PromptsScreen(app: AppContext) {
             vault.isFailure -> Panel("Prompt templates") { Warning("No vault is open. Choose one in Settings → Vault; the templates are notes in its ${PromptTemplates.FOLDER} folder.") }
             mode == PromptMode.Fill && filling != null -> {
                 val t = filling!!
-                val name = t.placeholders.getOrElse(fillIndex) { "" }
+                val name = t.asked.getOrElse(fillIndex) { "" }
+                val picked = PromptTemplates.isPicked(name)
                 Panel("Fill in · ${t.name}", accent = Palette.Cta) {
-                    Label("${fillIndex + 1} of ${t.placeholders.size}", color = Palette.Muted)
-                    TextInput(name, fillField, true, "Type the value for {{$name}}")
+                    Label("${fillIndex + 1} of ${t.asked.size}", color = Palette.Muted)
+                    if (!picked) TextInput(name, fillField, true, "Type the value for {{$name}}")
+                    else {
+                        Label(if (name == PromptTemplates.MODEL) "Model: the chat switches to it (Settings → Ollama → Model)" else if (name == PromptTemplates.EFFORT) "Effort: the reasoning level this chat is sent with (the levels ${fillValues[PromptTemplates.MODEL] ?: app.config.model} offers)" else "Pick a value for ${PromptTemplates.label(name)}", color = Palette.Muted)
+                        Picker(
+                            items = fillChoices, state = fillPicker, label = { c -> c.value },
+                            rows = (listRows - 6).coerceAtLeast(3), icon = { "◆" }, iconColor = { Palette.Accent },
+                            meta = { c -> c.note }, placeholder = "Type to filter", emptyText = "Loading…",
+                        )
+                    }
                     Hint("When the last blank is answered, a new chat starts and sends the prompt.")
                 }
             }
@@ -319,6 +393,29 @@ fun PromptsScreen(app: AppContext) {
                         meta = { c -> c.detail },
                         placeholder = "Type to filter skills and notes", emptyText = "No skills or notes found.",
                     )
+                }
+            }
+            mode == PromptMode.Confirm && pending != null -> {
+                val r = pending!!
+                val folder = if (r.model.isNotBlank()) PromptTemplates.runName(r.model, r.effort) else ""
+                Panel("Run this? · ${r.t.name}", accent = Palette.Cta) {
+                    if (r.model.isNotBlank()) {
+                        Label("Model    ${r.model}" + (if (r.model != app.config.model) "   (the chat switches from ${app.config.model})" else "   (already the chat model)"), color = Palette.Text)
+                        Label("Effort   ${if (r.effort.isBlank()) "Settings value" else r.effort}", color = Palette.Text)
+                        Label("Folder   Arcana Workdir/$folder", color = Palette.Text)
+                    }
+                    for ((k, v) in r.values) if (k != PromptTemplates.MODEL && k != PromptTemplates.EFFORT) Label("${PromptTemplates.label(k).padEnd(8)} $v", color = Palette.Text)
+                    if (r.t.skill.isNotBlank()) Label("Skill    ${r.t.skill}", color = Palette.Text)
+                    if (r.t.notes.isNotEmpty()) Label("Notes    " + r.t.notes.joinToString(", "), color = Palette.Text, wrap = true)
+                    VGap()
+                    Label("The prompt, as it will be sent in a NEW chat:", color = Palette.Muted)
+                    Label(r.text.lines().take((listRows - 12).coerceAtLeast(3)).joinToString("\n"), color = Palette.Text, wrap = true)
+                    if (r.model.isNotBlank()) {
+                        VGap()
+                        Label("Keep the model and effort:", color = Palette.Muted)
+                        Picker(items = scopeChoices, state = scopePicker, label = { c -> c.name }, rows = 2, icon = { "◆" }, iconColor = { Palette.Accent }, meta = { c -> c.note }, placeholder = "", emptyText = "")
+                    }
+                    Hint(if (r.model.isNotBlank()) "↑↓ choose where it applies · Enter runs it · Esc cancels." else "Enter runs it, Esc cancels.")
                 }
             }
             mode == PromptMode.ConfirmDelete -> Panel("Move to trash?", accent = Palette.Red) {
@@ -353,7 +450,7 @@ private fun TemplateList(templates: List<PromptTemplate>, picker: PickerState, r
     Picker(
         items = templates, state = picker, label = { t -> t.name },
         rows = rows, icon = { "❯" }, iconColor = { Palette.Accent },
-        meta = { t -> (if (t.skill.isNotBlank()) "◆ ${t.skill}  " else "") + (if (t.notes.isNotEmpty()) "▤ ${t.notes.size}  " else "") + (if (showMeta) t.description else t.placeholders.size.let { if (it == 0) "" else "$it blank${if (it == 1) "" else "s"}" }) },
+        meta = { t -> (if (t.skill.isNotBlank()) "◆ ${t.skill}  " else "") + (if (t.notes.isNotEmpty()) "▤ ${t.notes.size}  " else "") + (if (showMeta) t.description else t.asked.size.let { if (it == 0) "" else "$it blank${if (it == 1) "" else "s"}" }) },
         placeholder = "Press / to filter prompts",
         emptyText = "No prompt templates yet. Press n to write one: it becomes a note in the ${PromptTemplates.FOLDER} folder of your vault.",
     )
@@ -368,9 +465,9 @@ private fun TemplatePreview(t: PromptTemplate?, rows: Int, skills: List<Skill>) 
         Label("◆ skill ${t.skill}" + if (there) " (attached when it runs)" else " (not found: runs without it)", color = if (there) Palette.Accent else Palette.Orange)
     }
     if (t.description.isNotBlank() && !t.body.startsWith(t.description)) Label(t.description, color = Palette.Muted)
-    if (t.placeholders.isNotEmpty()) Label("Asks for: " + t.placeholders.joinToString(", "), color = Palette.Orange)
+    if (t.asked.isNotEmpty()) Label("Asks for: " + t.asked.joinToString(", "), color = Palette.Orange)
     val lines = wrapWords(sanitizeForTerminal(t.body), LocalContentWidth.current - 4)
-    val room = (rows - 1 - (if (t.notes.isEmpty()) 0 else 1) - (if (t.skill.isBlank()) 0 else 1) - (if (t.placeholders.isEmpty()) 0 else 1) - (if (t.description.isNotBlank() && !t.body.startsWith(t.description)) 1 else 0)).coerceAtLeast(1)
+    val room = (rows - 1 - (if (t.notes.isEmpty()) 0 else 1) - (if (t.skill.isBlank()) 0 else 1) - (if (t.asked.isEmpty()) 0 else 1) - (if (t.description.isNotBlank() && !t.body.startsWith(t.description)) 1 else 0)).coerceAtLeast(1)
     lines.take(room).forEach { Label(it) }
     if (lines.size > room) Label("… ${lines.size - room} more lines (e edits it)", color = Palette.Muted)
 }

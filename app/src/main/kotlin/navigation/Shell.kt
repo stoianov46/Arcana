@@ -1,6 +1,7 @@
 package com.arcana.brain.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import com.idea.ink.ui.HGap
 import com.arcana.brain.app.design.Shortcuts
 import com.arcana.brain.core.UsageStats
 import com.idea.ink.ui.Label
+import com.idea.ink.ui.wrapText
 import com.idea.ink.ui.LocalContentHeight
 import com.idea.ink.ui.LocalContentWidth
 import com.idea.ink.ui.LocalPlainGlyphs
@@ -241,6 +243,7 @@ private fun handleGlobalKey(key: Key, navigator: Navigator): Boolean {
     val ch = key.char
     if (ch == '?') {
         navigator.helpHint = navigator.hint
+        navigator.helpPage = 0
         navigator.helpOpen = true
         return true
     }
@@ -563,31 +566,59 @@ private fun KeyMap(title: String, screenHint: String, sections: List<KeySection>
     )
     Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
         if (sections != null) {
+            val navigator = LocalNavigator.current
             val two = width >= 112
             val all = sections + KeySection("Everywhere", everywhere)
-            // two columns of about the same height; what does not fit the window is dropped from the end
-            fun height(group: List<KeySection>) = group.sumOf { it.rows.size + 1 } + (group.size - 1).coerceAtLeast(0)
-            val total = height(all)
-            val left = ArrayList<KeySection>()
-            val right = ArrayList<KeySection>()
-            if (two) all.forEach { if (height(left) < total / 2 && right.isEmpty()) left += it else right += it } else left += all
-            val room = rows - 6
-            while (height(left) > room && left.size > 1) left.removeLast()
-            while (height(right) > room && right.size > 1) right.removeLast()
+            // a long text wraps under its own column (hanging indent), so a row is as tall as its wrapped lines
+            val colWidth = if (two) (width - 8) / 2 else width - 6
+            val keyCols = all.maxOf { g -> g.rows.maxOf { it.first.length } }
+            fun lines(r: Pair<String, String>) = wrapText(r.second, (colWidth - (if (r.first.isEmpty()) 0 else keyCols + 3) - 1).coerceAtLeast(12)).size
+            val room = (rows - 6).coerceAtLeast(6)
+            // fill the columns one after the other; what does not fit goes to the next column, then to the next page (nothing is dropped)
+            val pages = ArrayList<List<List<HelpBlock>>>()
+            var cols = ArrayList<List<HelpBlock>>()
+            var blocks = ArrayList<HelpBlock>()
+            var used = 0
+            fun closeColumn() {
+                if (blocks.isNotEmpty()) cols.add(blocks)
+                blocks = ArrayList(); used = 0
+                if (cols.size == (if (two) 2 else 1)) { pages.add(cols); cols = ArrayList() }
+            }
+            for (g in all) {
+                var block: HelpBlock? = null
+                for (r in g.rows) {
+                    val h = lines(r)
+                    val head = if (block == null) (if (blocks.isEmpty()) 1 else 2) else 0
+                    if (used + head + h > room && blocks.isNotEmpty()) {
+                        closeColumn(); block = null
+                    }
+                    if (block == null) {
+                        val cont = g.rows.indexOf(r) > 0
+                        block = HelpBlock(if (cont) g.title + " (continued)" else g.title)
+                        used += (if (blocks.isEmpty()) 0 else 1) + 1
+                        blocks.add(block)
+                    }
+                    block.rows.add(r); used += h
+                }
+            }
+            closeColumn()
+            if (cols.isNotEmpty()) pages.add(cols)
+            SideEffect { navigator.helpPages = pages.size }
+            val page = navigator.helpPage.coerceIn(0, pages.size - 1)
             Panel("Keys · $title", Modifier.fillMaxWidth(), accent = Palette.Cta, background = Palette.Background) {
-                Label("Any key closes this map", color = Palette.Muted)
+                Label(if (pages.size > 1) "Page ${page + 1} of ${pages.size}  ·  ← → or Space: other pages  ·  any other key closes" else "Any key closes this map", color = Palette.Muted)
                 VGap()
                 Row(Modifier.fillMaxWidth()) {
-                    for ((i, group) in (if (two) listOf(left, right) else listOf(left)).withIndex()) {
+                    for ((i, group) in pages[page].withIndex()) {
                         Stack(Modifier.weight(1f)) {
-                            val keyWidth = group.maxOfOrNull { g -> g.rows.maxOf { it.first.length } } ?: 0
-                            group.forEachIndexed { n, g ->
+                            val keyWidth = group.maxOfOrNull { b -> b.rows.maxOfOrNull { it.first.length } ?: 0 } ?: 0
+                            group.forEachIndexed { n, b ->
                                 if (n > 0) VGap()
-                                Label(g.title, color = Palette.Muted, textStyle = TextStyle.Bold)
-                                g.rows.forEach { (key, text) -> KeyRow(key, text, keyWidth, if (g.title == "Everywhere") Palette.Cta else Palette.Accent) }
+                                Label(b.title, color = Palette.Muted, textStyle = TextStyle.Bold)
+                                b.rows.forEach { (key, text) -> KeyRow(key, text, keyWidth, if (b.title.startsWith("Everywhere")) Palette.Cta else Palette.Accent) }
                             }
                         }
-                        if (two && i == 0) HGap()
+                        if (two && i == 0 && pages[page].size > 1) HGap()
                     }
                 }
             }
@@ -606,14 +637,16 @@ private fun KeyMap(title: String, screenHint: String, sections: List<KeySection>
     }
 }
 
+private class HelpBlock(val title: String, val rows: MutableList<Pair<String, String>> = ArrayList())
+
 @Composable
 private fun KeyRow(key: String, text: String, keyWidth: Int, accent: Color = Palette.Accent) {
     if (key.isEmpty()) {
-        Label(text, color = Palette.Muted)
+        Label(text, color = Palette.Muted, wrap = true)
     } else {
         Row {
             Label(" ${key.padEnd(keyWidth)} ", color = Palette.Ink, background = accent, textStyle = TextStyle.Bold)
-            Label(" $text", color = Palette.Text)
+            Label(" $text", color = Palette.Text, modifier = Modifier.weight(1f), wrap = true)
         }
     }
 }

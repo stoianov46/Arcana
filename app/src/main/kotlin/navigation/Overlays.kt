@@ -32,7 +32,7 @@ fun paletteCommands(app: AppContext, navigator: Navigator, onQuit: () -> Unit): 
     add(Command(if (app.config.sidebarCollapsed) "Unfold the sidebar" else "Fold the sidebar", "Appearance", "Ctrl+B") {
         app.update(app.config.copy(sidebarCollapsed = !app.config.sidebarCollapsed))
     })
-    add(Command("Keys of this screen", "Help", "?") { navigator.helpHint = navigator.hint; navigator.helpOpen = true })
+    add(Command("Keys of this screen", "Help", "?") { navigator.helpHint = navigator.hint; navigator.helpPage = 0; navigator.helpOpen = true })
     add(Command("Quit Arcana", "Arcana", "Ctrl+C ×2") {
         onQuit()
     })
@@ -44,7 +44,12 @@ fun paletteCommands(app: AppContext, navigator: Navigator, onQuit: () -> Unit): 
  */
 fun overlayKey(key: Key, app: AppContext, navigator: Navigator, commands: List<Command>): Boolean {
     when {
-        navigator.helpOpen -> navigator.helpOpen = false
+        // a key map with several pages turns them with the arrows, Tab, Space and PageDown / PageUp; any other key closes it
+        navigator.helpOpen -> when {
+            navigator.helpPages > 1 && (key == Key.Right || key == Key.Down || key == Key.Tab || key.char == ' ') -> navigator.helpPage = Math.floorMod(navigator.helpPage + 1, navigator.helpPages)
+            navigator.helpPages > 1 && (key == Key.Left || key == Key.Up || key == Key.BackTab) -> navigator.helpPage = Math.floorMod(navigator.helpPage - 1, navigator.helpPages)
+            else -> navigator.helpOpen = false
+        }
         navigator.paletteOpen -> {
             val shown = navigator.palette.visible(commands) { it.label }
             when {
