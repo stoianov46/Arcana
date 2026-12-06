@@ -1,6 +1,6 @@
 # 0014 · Long agentic runs on local models: less re-reading, fewer rewrites, a fence round the run folder
 
-Status: **accepted** (2026-12-06; phases 1, 2, 3 and 5 are to be built, phase 4 is parked on purpose: the owner keeps the compaction trigger by percent for now)
+Status: **phases 1, 2 (totals), 3 and 5 built** (2026-12-06; phase 4 is parked on purpose: the owner keeps the compaction trigger by percent for now). Not yet measured on a real run: phase 1 is off by default until a benchmark run compares time with and without it. Phase 2 has the totals in `chat_stats_json`; the per-round trace line is still to do.
 
 ## Problem (measured on one real run)
 
