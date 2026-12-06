@@ -620,6 +620,19 @@ fun ChatScreen(app: AppContext) {
         }
     }
 
+    /** `/fence <folder>`: the file tools and shell commands of this chat work only inside that folder ([com.arcana.brain.core.RunFence]); `/fence off` removes it, `/fence` says where it stands. */
+    fun fenceCommand(args: String) {
+        val a = args.trim()
+        when {
+            a.isEmpty() -> toast(if (chat.fence.isBlank()) "No fence: the tools may use every allowed folder. /fence <folder> limits this chat to one folder." else "Fenced to ${chat.fence}. /fence off removes it.")
+            a.equals("off", true) || a.equals("none", true) -> { chat.fence = ""; toast("Fence removed: the tools may use every allowed folder again.") }
+            !app.config.toolsEnabled -> toast("Tools are off, so there is nothing to fence. Turn them on with /tools.", error = true)
+            else -> runCatching { chat.resolveFence(a) }
+                .onSuccess { chat.fence = it.toString(); toast("Fenced to $it: files and shell commands work only there. /fence off removes it.") }
+                .onFailure { toast(it.message ?: "Could not use that folder.", error = true) }
+        }
+    }
+
     fun toggleAutoRun() {
         if (!app.config.toolShell) return toast("Shell commands are off. Turn them on in Settings → Tools first.", error = true)
         val on = !app.config.toolAutoShell
@@ -689,6 +702,7 @@ fun ChatScreen(app: AppContext) {
             "/goal" -> runGoal(args)
             "/mode" -> cycleMode()
             "/autorun" -> toggleAutoRun()
+            "/fence" -> fenceCommand(args)
             "/effort", "/think" -> if (args.isBlank()) openThinkPicker() else setEffortFromText(args)
             "/sampling" -> openSampling(args)
             "/model" -> modelCommand(args)

@@ -5,12 +5,13 @@ package com.arcana.brain.core
  * The note's text is the prompt; `description` (a property) is the one line shown in the list; `skill` (a property, a skill's name) is a skill and `notes` (a property, a list of note paths) are notes that are attached to the
  * chat the template runs in (blank = none). A `{{name}}` in the text is a blank to fill when it runs.
  */
-data class PromptTemplate(val path: String, val name: String, val description: String, val body: String, val skill: String = "", val notes: List<String> = emptyList()) {
+data class PromptTemplate(val path: String, val name: String, val description: String, val body: String, val skill: String = "", val notes: List<String> = emptyList(),
+    /** The run folder (`folder` property, may hold `{{blanks}}`): the chat the template starts is fenced to it ([RunFence]); blank = no fence. */ val folder: String = "") {
     /** The blanks to fill, in the order they first appear, each once. */
     val placeholders: List<String> get() = PromptTemplates.placeholders(body)
 
-    /** The blanks the user is asked: [placeholders] without `run`, which is worked out from the model and the effort. */
-    val asked: List<String> get() = placeholders.filter { it != PromptTemplates.RUN }
+    /** The blanks the user is asked: [placeholders] (of the text and of the folder) without `run`, which is worked out from the model and the effort. */
+    val asked: List<String> get() = (placeholders + PromptTemplates.placeholders(folder)).distinct().filter { it != PromptTemplates.RUN }
 }
 
 /** The prompt templates of the vault: reading them, the blanks in them, and writing a new one. */
@@ -55,7 +56,7 @@ object PromptTemplates {
         val body = Vault.splitFrontmatter(text).second.trim()
         val description = Skills.frontmatter(text)["description"].orEmpty().ifBlank { body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
         val skill = Skills.frontmatter(text)["skill"].orEmpty().trim().removePrefix("/")
-        return PromptTemplate(path, name, description.replace(Regex("\\s+"), " ").trim().take(120), body, skill, parseNotes(Skills.frontmatter(text)["notes"].orEmpty()))
+        return PromptTemplate(path, name, description.replace(Regex("\\s+"), " ").trim().take(120), body, skill, parseNotes(Skills.frontmatter(text)["notes"].orEmpty()), Skills.frontmatter(text)["folder"].orEmpty().trim())
     }
 
     /** Every template in [FOLDER] (and its sub-folders), by name; an unreadable note is left out. */

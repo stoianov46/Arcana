@@ -124,6 +124,9 @@ object ChatStats {
     /** A pause between two messages longer than this is left out of the active time (lunch, the night). */
     const val PAUSE_LIMIT_MILLIS = 30 * 60 * 1000L
 
+    /** A request that spent more than this reading its prompt is counted as a slow read in `chat_stats_json` (a sign the prompt cache did not help). */
+    const val SLOW_READ_MILLIS = 60_000L
+
     /** The time from the first to the last message, and the same without the long pauses; null when fewer than two messages carry a time (an older chat). */
     fun spans(messages: List<ChatMessage>): Pair<Long, Long>? {
         val times = messages.map { it.at }.filter { it > 0 }
@@ -203,6 +206,14 @@ object ChatStats {
                 put("pause_limit_seconds", PAUSE_LIMIT_MILLIS / 1000)
                 put("generation_seconds", seconds(millis))
                 put("tokens_per_second", if (generated > 0 && millis > 0) generated * 1000.0 / millis else 0.0)
+                // where the time of the requests went (0 for chats saved before Arcana kept these): reading the prompt, loading the model, writing the answer
+                val reads = stats.filter { it.promptMillis > 0 }
+                put("prompt_read_seconds", seconds(stats.sumOf { it.promptMillis }))
+                put("model_load_seconds", seconds(stats.sumOf { it.loadMillis }))
+                put("answer_writing_seconds", seconds(stats.sumOf { it.evalMillis }))
+                put("prompt_read_share_percent", if (millis > 0) stats.sumOf { it.promptMillis } * 100.0 / millis else 0.0)
+                put("slow_prompt_reads", reads.count { it.promptMillis > SLOW_READ_MILLIS })
+                put("slowest_prompt_read_seconds", seconds(reads.maxOfOrNull { it.promptMillis } ?: 0L))
             }
             putJsonObject("cost") {
                 put("estimated_dollars", cost)

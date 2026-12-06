@@ -252,6 +252,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     fun execute(call: ToolCall): String {
         OFF_TOOLS[call.name]?.takeIf { it in switchedOff }?.let { what -> return "Error: ${call.name} is switched off. Call $TURN_ON_TOOLS with what: \"$what\" and a reason to ask the user to turn it on." }
         val spec = find(call.name) ?: return "Error: there is no tool called ${call.name}. Available: ${specs.joinToString { it.name }}." + wrongNameHint(call.name)
+        fenceReason(call)?.let { return "Error: blocked: the run is fenced to ${fence}: $it" }
         // the arguments against the tool's schema: harmless slips fixed, the rest sent back (the chat checks before asking the user; this covers every other caller)
         val checked = ToolArgs.check(spec.name, spec.parameters, call.arguments)
         if (!checked.ok) return ToolArgs.error(spec.name, spec.parameters, checked)
@@ -277,7 +278,27 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
 
     // ----- files -----
 
-    internal val base: Path? get() = project ?: vault?.root
+    /** The run folder this toolbox is fenced to ([RunFence]); null = no fence. Set by the chat from `/fence` or a template's `folder` property. */
+    var fence: Path? = null
+
+    internal val base: Path? get() = fence ?: project ?: vault?.root
+
+    /** Why [call] may not run inside the fence, or null (no fence, or the call stays inside). */
+    internal fun fenceReason(call: ToolCall): String? {
+        val f = fence ?: return null
+        fun text(key: String) = (call.arguments[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        when {
+            call.name == "run_command" || call.name.startsWith("git_") -> {
+                text("cwd")?.let { raw -> runCatching { access.resolve(raw, f) }.getOrNull()?.let { p -> RunFence.path(raw, p, f)?.let { return it } } }
+                if (call.name == "run_command") text("command")?.let { RunFence.command(it, f, project)?.let { r -> return r } }
+            }
+            call.name in FILE_TOOLS -> for (key in listOf("path", "from", "to")) {
+                val raw = text(key) ?: continue
+                runCatching { access.resolve(raw, f) }.getOrNull()?.let { p -> RunFence.path(raw, p, f)?.let { return it } }
+            }
+        }
+        return null
+    }
 
     /** What a relative path or a default folder means: the project when one is set, else the vault. */
     internal val relativeTo: String get() = if (project != null) "the project folder" else "the vault"

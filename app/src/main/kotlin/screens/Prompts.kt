@@ -39,7 +39,7 @@ internal enum class PromptMode { List, Fill, Confirm, NewName, Edit, ConfirmDisc
 
 /** One line of the attach picker: [kind] `x` = remove the skill and notes, `s` = a skill, `n` = a note; [name] is what is shown, [detail] a short description. */
 /** A run waiting for the user's yes: the template, the finished prompt, the answers and the chosen model and effort. */
-private data class PendingRun(val t: PromptTemplate, val text: String, val values: Map<String, String>, val model: String, val effort: String)
+private data class PendingRun(val t: PromptTemplate, val text: String, val values: Map<String, String>, val model: String, val effort: String, val folder: String = "")
 
 /** Where a chosen model and effort apply: this chat only, or also as the default (Settings). */
 private data class ScopeChoice(val saveAsDefault: Boolean, val name: String, val note: String)
@@ -120,7 +120,7 @@ fun PromptsScreen(app: AppContext) {
     }
 
     /** A new chat with [text] in the message field, sent at once. */
-    fun runNow(text: String, t: PromptTemplate? = null, model: String = "", effort: String = "", saveAsDefault: Boolean = false) {
+    fun runNow(text: String, t: PromptTemplate? = null, model: String = "", effort: String = "", saveAsDefault: Boolean = false, folder: String = "") {
         app.scope.launch {
             app.chat.startNew()   // first: it puts back the model an earlier "this chat only" run switched
             // the chosen model becomes the chat model first (and Ollama says what it can do), so the reasoning level is checked against its own list
@@ -133,6 +133,7 @@ fun PromptsScreen(app: AppContext) {
             if (t != null) attachAll(t.skill, t.notes)
             app.chat.input.set(text)
             if (effort.isNotBlank()) app.chat.thinkNext = effort
+            if (folder.isNotBlank()) runCatching { app.chat.resolveFence(folder) }.onSuccess { app.chat.fence = it.toString() }.onFailure { navigator.showToast("Could not fence the chat to “$folder”: ${it.message}", true) }
             app.chat.autoSend = true
             navigator.navigate(Screen.Chat)
         }
@@ -161,7 +162,7 @@ fun PromptsScreen(app: AppContext) {
 
     fun run(t: PromptTemplate) {
         if (t.body.isBlank()) return navigator.showToast("“${t.name}” is empty: press e to write it.", true)
-        if (t.asked.isEmpty()) { pending = PendingRun(t, PromptTemplates.fillRun(t.body, emptyMap()), emptyMap(), "", ""); mode = PromptMode.Confirm; scopePicker.reset(); return }
+        if (t.asked.isEmpty()) { pending = PendingRun(t, PromptTemplates.fillRun(t.body, emptyMap()), emptyMap(), "", "", PromptTemplates.fillRun(t.folder, emptyMap())); mode = PromptMode.Confirm; scopePicker.reset(); return }
         filling = t; fillIndex = 0; fillValues.clear(); fillField.clear(); mode = PromptMode.Fill
         enterBlank()
     }
@@ -196,7 +197,7 @@ fun PromptsScreen(app: AppContext) {
         fillField.clear()
         if (fillIndex + 1 < t.asked.size) { fillIndex++; enterBlank() } else {
             filling = null
-            pending = PendingRun(t, PromptTemplates.fillRun(t.body, fillValues.toMap()), fillValues.toMap(), fillValues[PromptTemplates.MODEL].orEmpty(), fillValues[PromptTemplates.EFFORT].orEmpty())
+            pending = PendingRun(t, PromptTemplates.fillRun(t.body, fillValues.toMap()), fillValues.toMap(), fillValues[PromptTemplates.MODEL].orEmpty(), fillValues[PromptTemplates.EFFORT].orEmpty(), PromptTemplates.fillRun(t.folder, fillValues.toMap()))
             mode = PromptMode.Confirm; scopePicker.reset()
         }
     }
@@ -301,7 +302,7 @@ fun PromptsScreen(app: AppContext) {
             PromptMode.ConfirmDiscard -> { mode = if (key.char == 'y' || key.char == 'Y') PromptMode.List else PromptMode.Edit; true }
             PromptMode.Confirm -> when (key) {
                 Key.Escape -> { pending = null; mode = PromptMode.List; true }
-                Key.Enter -> { pending?.let { runNow(it.text, it.t, it.model, it.effort, scopePicker.index == 1) }; pending = null; mode = PromptMode.List; true }
+                Key.Enter -> { pending?.let { runNow(it.text, it.t, it.model, it.effort, scopePicker.index == 1, it.folder) }; pending = null; mode = PromptMode.List; true }
                 else -> { if (pending?.model?.isNotBlank() == true) scopePicker.handle(key, scopeChoices) { it.name }; true }
             }
             PromptMode.ConfirmDelete -> { if (key.char == 'y' || key.char == 'Y') current?.let { trash(it) }; mode = PromptMode.List; true }
@@ -405,6 +406,7 @@ fun PromptsScreen(app: AppContext) {
                         Label("Folder   Arcana Workdir/$folder", color = Palette.Text)
                     }
                     for ((k, v) in r.values) if (k != PromptTemplates.MODEL && k != PromptTemplates.EFFORT) Label("${PromptTemplates.label(k).padEnd(8)} $v", color = Palette.Text)
+                    if (r.folder.isNotBlank()) Label("Fence    ${r.folder}  (files and shell stay inside)", color = Palette.Text, wrap = true)
                     if (r.t.skill.isNotBlank()) Label("Skill    ${r.t.skill}", color = Palette.Text)
                     if (r.t.notes.isNotEmpty()) Label("Notes    " + r.t.notes.joinToString(", "), color = Palette.Text, wrap = true)
                     VGap()

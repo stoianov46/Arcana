@@ -3,6 +3,7 @@ package com.arcana.brain.core
 import java.nio.file.Files
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -144,6 +145,22 @@ class ChatStatsTest {
         assertEquals(90.0, num("arcana_running_seconds"), 0.001)
         // same figures as the text version
         assertTrue("$0.0150" in ChatStats.describe(messages, "qwen3:30b", 8000, 3, 15, 90_000))
+    }
+
+    @Test
+    fun chatStatsJsonSaysHowMuchTimeWentToReadingThePrompt() {
+        val messages = listOf(
+            ChatMessage.user("go"),
+            ChatMessage.assistant("a", ReplyStats(90_000, 100, 400_000, evalMillis = 20_000, promptMillis = 360_000, loadMillis = 5_000)),
+            ChatMessage.assistant("b", ReplyStats(1_000, 100, 30_000, evalMillis = 20_000, promptMillis = 8_000)),
+        )
+        val time = kotlinx.serialization.json.Json.parseToJsonElement(ChatStats.describeJson(messages, "m", 262144, 0, 0)).jsonObject.getValue("time").jsonObject
+        assertEquals(368.0, time.getValue("prompt_read_seconds").jsonPrimitive.double, 0.001)
+        assertEquals(5.0, time.getValue("model_load_seconds").jsonPrimitive.double, 0.001)
+        assertEquals(40.0, time.getValue("answer_writing_seconds").jsonPrimitive.double, 0.001)
+        assertEquals(1, time.getValue("slow_prompt_reads").jsonPrimitive.int)
+        assertEquals(360.0, time.getValue("slowest_prompt_read_seconds").jsonPrimitive.double, 0.001)
+        assertEquals(85.6, time.getValue("prompt_read_share_percent").jsonPrimitive.double, 0.1)
     }
 
     @Test

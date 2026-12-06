@@ -37,6 +37,10 @@ class ToolsTest {
         assertTrue(Files.readString(vaultDir.resolve("Arcana/Plan.md")).let { "first" in it && "second" in it })
         box.execute(call("write_file", "path" to "data.txt", "content" to "v1"))
         assertTrue(box.execute(call("write_file", "path" to "data.txt", "content" to "v2")).contains("backed up"))
+        // append: a long file is written in parts, nothing is replaced or backed up
+        assertTrue(box.execute(call("write_file", "path" to "long.txt", "content" to "part1\n", "append" to "true")).startsWith("Appended"))
+        assertTrue(box.execute(call("write_file", "path" to "long.txt", "content" to "part2\n", "append" to "true")).startsWith("Appended"))
+        assertEquals("part1\npart2\n", box.execute(call("read_file", "path" to "long.txt")).let { r -> r.lines().filter { it == "part1" || it == "part2" }.joinToString("\n", postfix = "\n") })
         assertEquals(listOf("v1"), Files.list(root.resolve("backups")).use { it.toList() }.map { Files.readString(it) })
         assertTrue(box.execute(call("edit_file", "path" to "data.txt", "old" to "v2", "new" to "v3")).startsWith("Edited"))
         assertEquals(setOf("v1", "v2"), Files.list(root.resolve("backups")).use { it.toList() }.map { Files.readString(it) }.toSet())

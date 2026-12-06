@@ -96,4 +96,13 @@ class PromptTemplatesTest {
         assertTrue(PromptTemplates.isPicked(b) && PromptTemplates.isPicked("model") && !PromptTemplates.isPicked("topic"))
         assertEquals("Do hard", PromptTemplates.fill("Do {{level: easy | hard}}", mapOf(b to "hard")))
     }
+
+    @Test
+    fun aTemplateFolderIsReadAndItsBlanksAreAsked() {
+        val t = PromptTemplates.parse("Prompts/R.md", "---\ntype: prompt\nfolder: Arcana Workdir/{{run}}/Octopus/{{part}}\n---\nDo {{model}} {{effort}}")
+        assertEquals("Arcana Workdir/{{run}}/Octopus/{{part}}", t.folder)
+        assertEquals(listOf("model", "effort", "part"), t.asked)
+        assertEquals("Arcana Workdir/m_high/Octopus/x", PromptTemplates.fillRun(t.folder, mapOf("model" to "m", "effort" to "high", "part" to "x")))
+        assertEquals("", PromptTemplates.parse("Prompts/Q.md", "Body").folder)
+    }
 }

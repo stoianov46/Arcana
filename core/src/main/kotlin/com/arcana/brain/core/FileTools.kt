@@ -282,19 +282,21 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         ToolRisk.Read, { it.str("path") },
     ) { a -> readFile(buildJsonObject { put("path", a.str("path")); put("start_line", 1) }) },
     ToolSpec(
-        "write_file", "Create a text file, or replace an existing one completely. The old version of a replaced file is kept as a backup.",
+        "write_file", "Create a new text file, replace an existing one completely, or (append: true) add text to the end of a file. To CHANGE a file that exists use edit_file instead: it sends only the changed piece, so it is far cheaper than writing the whole file again. A long file can be written in parts: the first part with write_file, each next part with append: true. The old version of a replaced file is kept as a backup.",
         schema(
             "path" to ("string" to "File: absolute, ~/…, or relative to $relativeTo"),
-            "content" to ("string" to "The complete new text of the file"),
+            "content" to ("string" to "The complete new text of the file (with append: true, the text to add at its end)"),
+            "append" to ("boolean" to "true: add the content at the end of the file (it is created when missing) instead of replacing the file"),
             required = listOf("path", "content"),
         ),
         ToolRisk.Write, { it.str("path") },
         { a ->
             val exists = runCatching { Files.exists(access.resolve(a.str("path"), base)) }.getOrDefault(false)
-            val head = (if (exists) "Replace " else "Create ") + a.str("path") + " (${a.str("content").length} characters)"
-            val diff = if (exists) currentText(a.str("path"))?.let { Diff.unified(it, a.str("content")) } else null
+            val append = a.bool("append")
+            val head = (if (append) "Append to " else if (exists) "Replace " else "Create ") + a.str("path") + " (${a.str("content").length} characters)"
+            val diff = if (exists && !append) currentText(a.str("path"))?.let { Diff.unified(it, a.str("content")) } else null
             when {
-                diff == null -> listOf(head) + a.str("content").lines().take(PREVIEW_LINES).map { "+ $it" }
+                append || diff == null -> listOf(head) + a.str("content").lines().take(PREVIEW_LINES).map { "+ $it" }
                 diff.isEmpty() -> listOf(head, "The file already has exactly this text; nothing changes.")
                 else -> listOf(head) + diff.take(MAX_DIFF_LINES)  + (if (diff.size > MAX_DIFF_LINES) listOf("… ${diff.size - MAX_DIFF_LINES} more lines of the diff") else emptyList())
             }
@@ -302,13 +304,18 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
     ) { a ->
         val file = writable(a.str("path"))
         val existed = Files.exists(file)
+        if (a.bool("append")) {
+            file.parent?.let { Files.createDirectories(it) }
+            Files.writeString(file, a.str("content"), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+            return@ToolSpec "Appended ${a.str("content").length} characters to ${a.str("path")} (now ${Files.size(file)} bytes)."
+        }
         if (existed) backup(file)
         file.parent?.let { Files.createDirectories(it) }
         Files.writeString(file, a.str("content"))
         (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + if (existed) ". The old version is backed up." else ""
     },
     ToolSpec(
-        "edit_file", "Change a text file by replacing one exact piece of text with another. The old text must occur exactly once.",
+        "edit_file", "Change a text file by replacing one exact piece of text with another. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. The old text must occur exactly once (add a line or two around it when it does not).",
         schema(
             "path" to ("string" to "File: absolute, ~/…, or relative to $relativeTo"),
             "old" to ("string" to "The exact text to replace (must be unique in the file)"),

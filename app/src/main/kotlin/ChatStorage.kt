@@ -124,6 +124,7 @@ fun ChatSession.startNew() {
     run = null
     skillRun = null
     thinkNext = ""
+    fence = ""
     clearRoles()
     clearGoal()
     artifacts.clear()
@@ -139,6 +140,7 @@ fun ChatSession.startNew() {
 
 fun ChatSession.open(chat: StoredChat) {
     restoreChatModel()
+    fence = ""
     clearRoles()
     clearGoal()
     artifacts.clear()

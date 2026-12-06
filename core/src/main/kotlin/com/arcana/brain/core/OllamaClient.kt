@@ -112,6 +112,10 @@ data class ChatChunk(
     val totalMillis: Long = 0,
     /** Time spent generating the reply itself (without loading the model or reading the prompt), in milliseconds. */
     val evalMillis: Long = 0,
+    /** Time spent reading the prompt (what its cache could not give), in milliseconds; 0 when Ollama did not say. */
+    val promptMillis: Long = 0,
+    /** Time spent loading the model into memory for this request, in milliseconds. */
+    val loadMillis: Long = 0,
     /** Tools the model asked for (usually in the last chunk). */
     val toolCalls: List<ToolCall> = emptyList(),
     /** On the last chunk, why the reply ended: `stop` (it finished), `length` (it hit the token or context limit and was cut off), `load`, `unload`; blank when not said. */
@@ -122,12 +126,12 @@ data class ChatChunk(
 
     /** What to show under a finished reply; null when Ollama reported no token counts. */
     fun toStats(): ReplyStats? =
-        if (promptTokens > 0 || completionTokens > 0) ReplyStats(promptTokens, completionTokens, totalMillis, evalMillis) else null
+        if (promptTokens > 0 || completionTokens > 0) ReplyStats(promptTokens, completionTokens, totalMillis, evalMillis, promptMillis, loadMillis) else null
 }
 
 /** What one reply cost: tokens in and out, and how long it took. Kept with the message, so a saved chat still shows it. */
 @Serializable
-data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0) {
+data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0) {
     /** Generated tokens per second, from the time spent generating (or the whole time when that is unknown); 0 when unknown. */
     val tokensPerSecond: Double
         get() = (if (evalMillis > 0) evalMillis else totalMillis).let { if (it <= 0) 0.0 else completionTokens * 1000.0 / it }
@@ -186,6 +190,8 @@ private data class WireChunk(
     @SerialName("eval_count") val evalCount: Int = 0,
     @SerialName("total_duration") val totalDuration: Long = 0,
     @SerialName("eval_duration") val evalDuration: Long = 0,
+    @SerialName("prompt_eval_duration") val promptEvalDuration: Long = 0,
+    @SerialName("load_duration") val loadDuration: Long = 0,
     @SerialName("done_reason") val doneReason: String = "",
 )
 
@@ -269,6 +275,8 @@ object OllamaProtocol {
             completionTokens = chunk.evalCount,
             totalMillis = chunk.totalDuration / 1_000_000,
             evalMillis = chunk.evalDuration / 1_000_000,
+            promptMillis = chunk.promptEvalDuration / 1_000_000,
+            loadMillis = chunk.loadDuration / 1_000_000,
             toolCalls = chunk.message?.toolCalls.orEmpty(),
             doneReason = chunk.doneReason,
         )

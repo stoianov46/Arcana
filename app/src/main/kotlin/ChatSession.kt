@@ -475,12 +475,32 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         }
     }
 
+    /** The folder this chat is fenced to ([com.arcana.brain.core.RunFence]), as typed or set by a template; blank = no fence. Cleared when the chat ends. */
+    var fence by androidx.compose.runtime.mutableStateOf("")
+
+    /** [raw] as a folder: absolute, `~/…`, or relative to the home folder when it starts with the project folder's name (`Arcana Workdir/x`), else to the project folder; made when missing. */
+    fun resolveFence(raw: String, config: AppConfig = app.config): java.nio.file.Path {
+        val text = raw.trim().trim('`', '"', '\'').trimEnd('/')
+        require(text.isNotEmpty()) { "Give a folder." }
+        val home = java.nio.file.Path.of(System.getProperty("user.home"))
+        val project = projectFolder(config)
+        val path = when {
+            text == "~" || text.startsWith("~/") -> home.resolve(text.removePrefix("~").trimStart('/'))
+            text.startsWith("/") -> java.nio.file.Path.of(text)
+            project != null && (text == project.fileName.toString() || text.startsWith(project.fileName.toString() + "/")) -> (project.parent ?: home).resolve(text)
+            project != null -> project.resolve(text)
+            else -> home.resolve(text)
+        }.toAbsolutePath().normalize()
+        java.nio.file.Files.createDirectories(path)
+        return path
+    }
+
     /** The tools for the current settings, or null when tools are off. [startMcp] false leaves the MCP servers alone (the start screen only counts what is there; a server starts when a message needs it). */
     fun toolboxFor(config: AppConfig, startMcp: Boolean = true): ToolBox? {
         if (!config.toolsEnabled) return null
         val vault = app.openVault().getOrNull()
         val settings = com.arcana.brain.core.ToolSettings.of(config, ConfigStore.defaultPath().resolveSibling("backups"), app.skillsFolder(config), semantic.notesSearched(config))
-        return ToolBox(
+        val box = ToolBox(
             vault, settings,
             semantic = semantic.semanticIndexFor(config, vault)?.let { SemanticSearch(it) },
             projectSearch = semantic.projectRoots(config).takeIf { it.isNotEmpty() }?.let { roots ->
@@ -490,6 +510,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             // MCP tools cost context on every request: with the master switch off none is offered and every server is stopped
             outside = if (!startMcp || config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
         )
+        if (fence.isNotBlank()) box.fence = java.nio.file.Path.of(fence)
+        return box
     }
 
     /** Semantic search: the indexes, `/reindex` and the embedding model's download (proposal 0007, phase 7). */
@@ -741,7 +763,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
                     val sent = Prompts.userContent(last, hits, noteTexts(vault, listOf(last)), box != null, changed)
                     messages[at] = last.copy(sent = sent)
                 }
-                val history = Compaction.forModel(messages.toList())
+                val history = Compaction.forModel(messages.toList()).let { if (config.stubOldWrites) com.arcana.brain.core.WriteStubs.apply(it) else it }
                 return Prompts.chatMessages(config, history, null, noteTexts(vault, Prompts.window(config.chatHistory, history)), tools = box != null, system = system)
                     .also { request ->
                         promptEstimate = request.sumOf { Compaction.messageTokens(it) }
