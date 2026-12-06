@@ -249,6 +249,7 @@ private val declared: List<Setting> = listOf(
         "How long Ollama keeps the chat model in memory after your last message. Ollama's default is 5 minutes: after a longer pause the model is loaded again and the whole conversation is read again (a 26-minute pause cost one turn 7 minutes in a real log). A longer time avoids that but keeps the memory taken; Always holds it until Ollama stops. Sent only with requests to the chat model.",
         listOf("" to "Ollama default (5 min)", "30m" to "30 minutes", "1h" to "1 hour", "-1" to "Always"), { it.keepAlive }, { c, v -> c.copy(keepAlive = v) },
     ),
+    stepper(Group.Ollama, "Thinking limit", "The most a round may think before it has written anything or called a tool, in thousands of tokens: past it the round is stopped and the model is told to decide (Settings → Prompts → Agent loop · Thinking too long; it shows in the chat). 0 = no limit. Good for models that think for ten minutes and then say nothing.", 0..64, 2, { it.thinkingLimitK }, { c, v -> c.copy(thinkingLimitK = v) }, unit = "k tokens", zero = "no limit"),
     stepper(Group.Ollama, "Timeout", "How long Ollama may take to start a reply (loading the model and reading the conversation come first); a reply already streaming is never cut by it, only one silent for 10 minutes. ←/→ step by 15 s.", 5..3600, 15, { it.timeoutSeconds }, { c, n -> c.copy(timeoutSeconds = n) }, " s"),
 
     Setting(
@@ -409,7 +410,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context, empty-replies) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),
@@ -435,6 +436,9 @@ private val declared: List<Setting> = listOf(
     choice(Group.Tools, "Old tool output", "What the model is sent of tool results from EARLIER questions in a chat. Whole (default): nothing is cut, so it never reads again what it could no longer see and never answers from half a file; the context gauge shows the cost, and /compact or the automatic compaction makes room. Shorten: each old result is cut to 1,200 characters (the model is told it was cut and can call the tool again), for small context windows. The results of the current question are never cut by this.", listOf("whole" to "Whole", "shorten" to "Shorten"), { it.oldToolOutput }, { c, v -> c.copy(oldToolOutput = v) }),
     stepper(Group.Tools, "Remember repeated reads", "When the model asks for the exact same read, search or web page again in one question, and nothing has changed since, Arcana answers \"you already made this call, the result is above\" instead of running it (and asking you) again. This is how many SECONDS that memory lasts; after that the call runs again, so a note you edited meanwhile is read fresh. 0 = off, every call runs. A change, a command, http_request, a wait, your next message and any failed result (an error, HTTP 429) clear or skip it; wait and the clock tools always run. Nothing is kept between questions.", 0..300, 15, { it.repeatMemorySeconds }, { c, n -> c.copy(repeatMemorySeconds = n) }, " s"),
     choice(Group.Tools, "At the step limit", "What happens when a question has used its steps and the model still wants tools. Ask: a dialog offers more steps. Auto: more steps are given at once, up to ${STEP_LIMIT_AUTO_ROUNDS} times (then it asks); warning: a long run can take a lot of time and tokens, and in Mode Auto its changes run without asking. Changes, commands and web addresses keep their own approval (see Mode and the web settings). Stop: the model answers with what it has.", listOf("ask" to "Ask", "auto" to "Auto", "stop" to "Stop"), { it.stepLimit }, { c, v -> c.copy(stepLimit = v) }),
+    stepper(Group.Tools, "Retries after an empty reply", "How often a round that ended with nothing (no text, no tool call) is asked again, out of the way, before it is an error. The message it is sent is Settings → Prompts → Agent loop · Empty reply, and it shows in the chat as a system block.", 0..5, 1, { it.emptyRetries }, { c, v -> c.copy(emptyRetries = v) }, zero = "none"),
+    stepper(Group.Tools, "Retries after a broken call", "How often a tool call Ollama could not read (broken JSON, usually inside a long file) is asked again before it is an error (Settings → Prompts → Agent loop · Broken tool call).", 0..5, 1, { it.badCallRetries }, { c, v -> c.copy(badCallRetries = v) }, zero = "none"),
+    stepper(Group.Tools, "Nudges to carry on", "How often a model that said it would use a tool but did not call it is told to call it (Settings → Prompts → Agent loop · Described, did not call).", 0..5, 1, { it.continueNudges }, { c, v -> c.copy(continueNudges = v) }, zero = "none"),
     stepper(Group.Tools, "Steps per question", "How many rounds of tool use one question may take before the model has to answer. A round may read several files; raise this for big reviews or coding (up to 1000, or type a number). Unlimited (step down from 1, or type 0): the model is never stopped for using many rounds, for long tasks; warning: a long run can take a lot of time and tokens, and in Mode Auto its changes run without asking. The loop guards (Opinions) still stop a model that repeats itself, Esc stops the run, and changes, commands and web addresses keep their own approval.", 0..1000, 1, { it.toolSteps }, { c, n -> c.copy(toolSteps = n) }, zero = "Unlimited"),
 
     stepper(Group.Ollama, "Price: prompt tokens", "Only for the estimated price in the status bars: what a million prompt tokens would cost on a paid service, in US dollars. Local models cost nothing; this shows what the same work would cost elsewhere.", 0..200, 1, { it.estPriceIn }, { c, n -> c.copy(estPriceIn = n) }, " $/M"),
@@ -448,6 +452,12 @@ private val declared: List<Setting> = listOf(
     toggle(Group.Prompts, "Memory file", "Adds your memory file (see Memory file path for where it is: by default .arcana/ARCANA.md in the vault; standing instructions and facts, like a CLAUDE.md) to every chat, after your own ~/.config/arcana/ARCANA.md, up to 8,000 characters. Its text is not shown here: it is sent with each message, and the Chat status bar shows ✎ memory while it is in use. /memory in Chat opens it, and creates it from a template the first time. It counts against the context window.", { it.memoryEnabled }, { c, v -> c.copy(memoryEnabled = v) }),
     text(Group.Prompts, "System prompt", "Tells the model who it is. Sent with every request.", { it.systemPrompt }, { c, v -> c.copy(systemPrompt = v) }),
     text(Group.Prompts, "Summary prompt", "The instruction used by Summarize.", { it.summaryPrompt }, { c, v -> c.copy(summaryPrompt = v) }),
+    // every other instruction Arcana writes into what a model reads: nothing is sent that is not listed here (see PromptCatalog)
+    *com.arcana.brain.core.PromptCatalog.entries.map { e ->
+        text(Group.Prompts, "${e.group} · ${e.title}", "${e.used} Enter edits the text; clearing it (or typing the built-in text) goes back to the built-in one.",
+            { c -> c.promptOverrides[e.id]?.takeIf { it.isNotBlank() } ?: e.default },
+            { c, v -> c.copy(promptOverrides = if (v.isBlank() || v == e.default) c.promptOverrides - e.id else c.promptOverrides + (e.id to v)) }, allowEmpty = true, emptyLabel = e.default)
+    }.toTypedArray(),
 
     toggle(Group.Helpers, "Helper models", "The master switch for every helper model: the Oracul and its second opinions, the judge, the flow, the specialists (consult tool) and the router. Off: only the chat model works; the models below stay set, so switching back loses nothing. Skill roles have their own switch below. /helpers in Chat does the same.", { it.oraculEnabled }, { c, v -> c.copy(oraculEnabled = v) }),
     Setting(Group.Helpers, "Oracul model", "A second model that reads the worker's answer and says what is wrong or missing (a second opinion), and answers the same question for a comparison. It advises only; its text appears in the chat as a Ψ block. None = the Oracul is off. Enter lists the installed models; a bigger or different one from the worker is the point (loading it replaces the worker in memory for a while on a small machine).", { it.oraculModel.ifEmpty { "(none: off)" } }, editor = OraculModel),
@@ -522,7 +532,7 @@ private val declared: List<Setting> = listOf(
 private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
     Group.Ollama to listOf(
         "Connection" to listOf("Ollama URL", "Model", "Timeout"),
-        "Generation" to listOf("Sampling", *Sampling.params.map { it.label }.toTypedArray(), "Context window", "Thinking & effort", "Keep model loaded"),
+        "Generation" to listOf("Sampling", *Sampling.params.map { it.label }.toTypedArray(), "Context window", "Thinking & effort", "Thinking limit", "Keep model loaded"),
         "Display and cost" to listOf("Model abilities in the bottom bar", "Price: prompt tokens", "Price: reply tokens"),
     ),
     Group.Vault to listOf(
@@ -1520,7 +1530,7 @@ private fun OptionList(config: AppConfig, items: List<Setting>, selected: Int) {
         val on = i == selected
         val bg = if (on) Palette.Selected else if (i % 2 == 0) Palette.EntryBg else Palette.Surface
         val off = inactive(config, s)
-        val value = s.value(config) + if (off) "  · off" else ""
+        val value = s.value(config).replace(Regex("\\s*\\n\\s*"), " ⏎ ") + if (off) "  · off" else ""
         val section = sectionOf(s)
         if (section != null && section != sectionOf(items.getOrNull(i - 1) ?: s).takeIf { i > 0 }) {
             Label("  ── $section ".padEnd((panelWidth() - 2).coerceAtLeast(10), '─'), color = Palette.Muted, textStyle = TextStyle.Bold)

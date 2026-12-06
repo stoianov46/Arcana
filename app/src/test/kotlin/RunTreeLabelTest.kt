@@ -32,4 +32,17 @@ class StatusBarRowTest {
         kotlin.test.assertTrue(narrow.none { "cpu" in it.parts[0].text || "gpu" in it.parts[0].text })
         kotlin.test.assertEquals(1, com.arcana.brain.app.navigation.oneRow(all, 3, 3).size, "never empty")
     }
+
+    @kotlin.test.Test
+    fun wordsBecomeIconsBeforeAnyFactIsDropped() {
+        val cpu = seg("cpu 19%", 1); val gpu = seg("gpu 52%", 1); val traits = seg("vision · thinking · tools  MoE 128", 4)
+        val all = listOf(seg("model-name", 9), traits, cpu, gpu)
+        val shorts = mapOf(cpu to seg("⚙19%", 1), gpu to seg("▣52%", 1), traits to seg("◉ ✦ ƒ ⬡128", 4))
+        fun text(r: List<com.idea.ink.ui.StatusSegment>) = r.map { it.parts.joinToString("") { p -> p.text } }
+        kotlin.test.assertEquals(4, com.arcana.brain.app.navigation.oneRow(all, 200, 3, shorts).size)
+        val narrow = com.arcana.brain.app.navigation.oneRow(all, 40, 3, shorts)
+        kotlin.test.assertEquals(4, narrow.size, "nothing is dropped while icons fit: " + text(narrow))
+        kotlin.test.assertTrue(narrow.sumOf { it.width } + 9 <= 40)
+        kotlin.test.assertTrue(text(narrow).any { it.startsWith("⚙") })
+    }
 }

@@ -56,7 +56,7 @@ class AppContext(
     /** The eval run under way, kept here so it goes on when the user visits another screen. */
     val evalRun = com.arcana.brain.app.screens.EvalRunHolder()
 
-    var config by mutableStateOf(store.load())
+    var config by mutableStateOf(store.load().also { com.arcana.brain.core.PromptCatalog.overrides = it.promptOverrides })
         private set
     var connection by mutableStateOf<Connection>(Connection.Checking)
         private set
@@ -352,6 +352,7 @@ class AppContext(
 
     fun update(new: AppConfig) {
         config = new
+        com.arcana.brain.core.PromptCatalog.overrides = new.promptOverrides
         store.save(new)
         ScreenOrder.use(new.tabOrder)
     }

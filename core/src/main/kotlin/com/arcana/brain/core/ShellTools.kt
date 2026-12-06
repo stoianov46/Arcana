@@ -58,7 +58,7 @@ internal fun ToolBox.shellTool() = ToolSpec(
             "It runs with your user's rights and is NOT limited to the allowed folders.")
     },
 ) { a ->
-    val command = a.str("command").trim()
+    val command = a.str("command").trim().let { c -> fence?.let { RunFence.rebaseCommand(c, it) } ?: c }
     require(command.isNotEmpty()) { "Give the command to run." }
     ShellPolicy.blockedReason(command)?.let { throw IllegalArgumentException("Arcana never runs this kind of command: $it.") }
     val raw = a.str("cwd").ifBlank { "." }

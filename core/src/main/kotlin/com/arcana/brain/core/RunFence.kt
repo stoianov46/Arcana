@@ -51,6 +51,35 @@ object RunFence {
     }
 
     /**
+     * A prompt names the run folder from the project folder (`ArcanaRuns/model_effort/Task`), but a fenced run starts inside that folder, so a model that uses the
+     * same words as a relative path would make `Task/ArcanaRuns/model_effort/Task`. A relative [raw] that begins with the last 2 or more segments of [folder] is
+     * made absolute (the folder's own path); anything else is returned as it was.
+     */
+    fun rebase(raw: String, folder: Path): String {
+        if (raw.startsWith("/") || raw.startsWith("~")) return raw
+        val segments = folder.toAbsolutePath().normalize().map { it.toString() }
+        val parts = raw.split('/').filter { it.isNotEmpty() && it != "." }
+        for (k in minOf(segments.size, parts.size) downTo 2) {
+            if (segments.takeLast(k) == parts.take(k)) return folder.toAbsolutePath().normalize().resolve(parts.drop(k).joinToString("/")).toString()
+        }
+        return raw
+    }
+
+    /** [command] with the run folder's project-relative name (see [rebase]) written as the folder's absolute path. */
+    fun rebaseCommand(command: String, folder: Path): String {
+        val f = folder.toAbsolutePath().normalize()
+        val segments = f.map { it.toString() }
+        for (k in segments.size downTo 2) {
+            val name = segments.takeLast(k).joinToString("/")
+            val tail = f.toString().removeSuffix("/" + name)
+            if (tail == f.toString()) continue
+            val pattern = Regex("(?<![\\w/.~$-])" + Regex.escape(name) + "(?![\\w])")
+            if (pattern.containsMatchIn(command)) return pattern.replace(command) { f.toString() }
+        }
+        return command
+    }
+
+    /**
      * Why [command] may not run in a run fenced to [folder], or null. [root] is the project folder that holds the attempts (a place inside it, but not inside [folder], is another attempt's).
      * A place that is a parent of [folder] is refused too: listing or searching it shows the others.
      */

@@ -36,7 +36,7 @@ import com.jakewharton.mosaic.ui.TextStyle
 /*
  * The status pane: a column on the right of the Chat conversation that gathers what shapes the answers, in three sections: Model (its name, where it runs), Sampling (every option as
  * a value and a small slider, editable in place with Ctrl+R) and Context (how full the window is, drawn as ▰▰▰▰▰▰▰▱▱▱, and the compaction state: where auto-compact starts, how much room is
- * left before it, a summary being written). Its side's size keys are the dock's (`{` `}` on the right, `]` `[` on the left; see Docks.kt).
+ * left before it, a summary being written). Its side's size keys are the dock's (`{` `}` on the right, `[` `]` on the left; the right key of a pair enlarges; see Docks.kt).
  */
 
 

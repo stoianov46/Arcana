@@ -23,7 +23,7 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
     schema(
         "action" to ("string" to "models, runs, failures, case or compare"),
         "model" to ("string" to "Part of a model variant name, e.g. qwen4 or `qwen4:35b-a3b-iq3_xxs · off`; for compare several, separated by commas"),
-        "suite" to ("string" to "Part of a suite name (tools-core, safety, long-context, basic, conversation, answers…); for compare several, separated by commas"),
+        "suite" to ("string" to "Part of a suite name (tools-core, safety, long-context, empty-replies, basic, conversation, answers…); for compare several, separated by commas"),
         "case_id" to ("string" to "The case id, for action case"),
         required = listOf("action"),
     ),

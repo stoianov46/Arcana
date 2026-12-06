@@ -22,7 +22,9 @@ fun replyFooter(stats: ReplyStats, plain: Boolean, step: Boolean = false): Line 
     }
     val speed = if (stats.tokensPerSecond >= 1) "%.0f tok/s".format(stats.tokensPerSecond) else null
     val head = if (step) (if (plain) "step" else "· step") else if (plain) "Done" else "✓ Done"
-    val rest = listOfNotNull(time, tokens, speed).joinToString(" · ", prefix = " · ")
+    // when the round ended (local clock), so a trace or an interruption can be placed in time
+    val clock = if (stats.at > 0) java.time.LocalTime.ofInstant(java.time.Instant.ofEpochMilli(stats.at), java.time.ZoneId.systemDefault()).withNano(0).toString().let { if (it.length == 5) "$it:00" else it } else null
+    val rest = listOfNotNull(clock, time, tokens, speed).joinToString(" · ", prefix = " · ")
     val runs = listOf(
         if (step) Run(head, Palette.ConsoleDim) else Run(head, Palette.Green, style = TextStyle.Bold),
         Run(rest, Palette.ConsoleDim),

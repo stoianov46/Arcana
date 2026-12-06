@@ -347,8 +347,13 @@ private fun Logo(text: String, busy: Boolean) = RainbowText(text, busy, Palette.
  * What the bottom bar says, as plain coloured text (no blocks of colour): the model and its connection, the Oracul, the tokens used since Arcana started, then everything about the
  * machine: whether the model is loaded and what all models take, the processor, a wait or a compaction, and the warnings.
  */
-private fun footerSegments(app: AppContext, navigator: Navigator): List<StatusSegment> {
+private class FooterFacts(val segments: List<StatusSegment>, val shorts: Map<StatusSegment, StatusSegment>)
+
+private fun footerSegments(app: AppContext, navigator: Navigator): FooterFacts {
     val plain = app.config.plainGlyphs
+    // a narrower spelling of a fact (icons instead of words), used before any fact is dropped
+    val shorts = java.util.IdentityHashMap<StatusSegment, StatusSegment>()
+    fun StatusSegment.shortened(short: StatusSegment?): StatusSegment { if (short != null) shorts[this] = short; return this }
     val model = when (val c = app.connection) {
         Connection.Checking -> statusSegment("", "○ checking", Palette.Muted)
         is Connection.Online -> statusSegment("", "● ${app.config.model}", Palette.Green, bold = true)
@@ -357,7 +362,7 @@ private fun footerSegments(app: AppContext, navigator: Navigator): List<StatusSe
     }
     val oracul = oraculBadge(app, navigator.current == Screen.Chat)?.let { statusSegment("", it.first.trim(), it.second, bold = true) }
     val asking = app.chat.consulting != null && oracul != null
-    return buildList {
+    val segments = buildList {
         // the model that works now comes first: the worker, or the Oracul (orange) while it is being asked
         // while an eval runs, the model it tests is the one working (first, in the call-to-action colour); the chat model is shown dimmed after it
         val evalModel = app.evalRun.session?.takeIf { it.phase == com.arcana.brain.app.EvalSession.Phase.Running && it.needsModel }
@@ -365,21 +370,22 @@ private fun footerSegments(app: AppContext, navigator: Navigator): List<StatusSe
         else if (asking) { add(oracul!!); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
         else { add(model.keep(9)); oracul?.let { add(it.keep(6)) } }
         // what the chat model can take in, as Ollama reports it: pictures, sound, and a mixture of experts (only the experts it needs run per token); left out while an eval runs another model
-        if (app.config.showModelTraits && app.connection is Connection.Online && evalModel == null) modelTraits(app, plain)?.let { add(it.keep(4)) }
+        if (app.config.showModelTraits && app.connection is Connection.Online && evalModel == null) modelTraits(app, plain)?.let { add(it.keep(4).shortened(modelTraitsShort(app, plain))) }
         // tokens used since Arcana started: grows after every reply; the Usage screen has the full picture
-        if (app.sessionTokens > 0) add(statusSegment("", "⚡ ${UsageStats.compact(app.sessionTokens)} tok", Palette.Blue, 2))
+        if (app.sessionTokens > 0) add(statusSegment("", "⚡ ${UsageStats.compact(app.sessionTokens)} tok", Palette.Blue, 2).shortened(statusSegment("", "⚡${UsageStats.compact(app.sessionTokens)}", Palette.Blue, 2)))
         // the machine: where the model sits and what all loaded models take, the processor, the memory file
-        com.arcana.brain.app.screens.modelStateSegment(app, plain)?.let { add(it.keep(6)) }
-        com.arcana.brain.app.screens.embedSegment(app, plain)?.let { add(it.keep(3)) }
-        com.arcana.brain.app.screens.memoryMeter(app, plain)?.let { add(it.keep(5)) }
-        app.cpuPercent?.let { add(statusSegment("cpu", "$it%", if (it >= 85) Palette.Red else if (it >= 60) Palette.Orange else Palette.Green, 1)) }
+        com.arcana.brain.app.screens.modelStateSegment(app, plain)?.let { add(it.keep(6).shortened(com.arcana.brain.app.screens.modelStateSegment(app, plain, compact = true)?.keep(6))) }
+        com.arcana.brain.app.screens.embedSegment(app, plain)?.let { add(it.keep(3).shortened(com.arcana.brain.app.screens.embedSegment(app, plain, compact = true)?.keep(3))) }
+        com.arcana.brain.app.screens.memoryMeter(app, plain)?.let { add(it.keep(5).shortened(com.arcana.brain.app.screens.memoryMeter(app, plain, compact = true)?.keep(5))) }
+        app.cpuPercent?.let { val c = if (it >= 85) Palette.Red else if (it >= 60) Palette.Orange else Palette.Green; add(statusSegment("cpu", "$it%", c, 1).shortened(statusSegment(if (plain) "c" else "▣", "$it%", c, 1))) }
         // the graphics processor: where Ollama runs a model on a Mac, so this is the real load of a reply or a run (busy is good here: it is working, not short of anything)
-        app.gpu?.let { g -> add(statusSegment("gpu", "${g.percent}%" + if (g.memoryBytes > 0) " · ${"%.1f".format(java.util.Locale.ROOT, g.memoryBytes / 1e9)} GB" else "", if (g.percent >= 5) Palette.Green else Palette.Muted, 1)) }
+        app.gpu?.let { g -> add(statusSegment("gpu", "${g.percent}%" + if (g.memoryBytes > 0) " · ${"%.1f".format(java.util.Locale.ROOT, g.memoryBytes / 1e9)} GB" else "", if (g.percent >= 5) Palette.Green else Palette.Muted, 1).shortened(statusSegment(if (plain) "g" else "▦", "${g.percent}%", if (g.percent >= 5) Palette.Green else Palette.Muted, 1))) }
         if (app.chat.compacting) add(statusSegment("", if (plain) "compacting" else "◌ compacting…", Palette.Blue, 7))
         com.arcana.brain.app.screens.hardwareWarnings(app, plain).forEach { (text, color) -> add(statusSegment("", text, color, 8, bold = true)) }
         if (app.searxDown) add(statusSegment("", if (plain) "SearXNG offline" else "⚠ SearXNG offline", Palette.Warn, 8, bold = true))
         if (navigator.focusMode) add(statusSegment("", "✎ EDITING  Esc", Palette.Cta, 10, bold = true))
     }
+    return FooterFacts(segments, shorts)
 }
 
 /** `vision · thinking · tools  ♪ audio  MoE 128` (or `dense`): what the chat model supports, from `/api/show`; null when it supports none of these or Ollama did not say. */
@@ -393,9 +399,21 @@ private fun modelTraits(app: AppContext, plain: Boolean): StatusSegment? {
     return if (traits.isEmpty()) null else statusSegment("", traits.joinToString("  "), Palette.Blue, 4)
 }
 
+/** The same traits in short words (an icon says nothing): `vis think tools MoE128` (vision, thinking, tools, audio as `aud`, MoE experts, or `dense`). */
+private fun modelTraitsShort(app: AppContext, plain: Boolean): StatusSegment? {
+    val icons = buildList {
+        if (app.vision == true) add("vis")
+        if (app.thinking == true) add("think")
+        if (app.tools == true) add("tools")
+        if (app.audio == true) add("aud")
+        if (app.experts > 1) add("MoE${app.experts}") else if (app.dense) add("dense")
+    }
+    return if (icons.isEmpty()) null else statusSegment("", icons.joinToString(" "), Palette.Blue, 4)
+}
+
 /** The footer's facts laid out in rows that fit [columns] (it wraps like the status bars, nothing is hidden); the hints share the last row. */
 private fun footerRows(app: AppContext, navigator: Navigator, columns: Int): List<List<StatusSegment>> =
-    listOf(oneRow(footerSegments(app, navigator), columns - 2, 3))
+    footerSegments(app, navigator).let { listOf(oneRow(it.segments, columns - 2, 3, it.shorts)) }
 
 /** The same facts with another [StatusSegment.priority]. */
 internal fun StatusSegment.keep(priority: Int) = StatusSegment(parts, priority, second)
@@ -404,9 +422,14 @@ internal fun StatusSegment.keep(priority: Int) = StatusSegment(parts, priority, 
  * The status bar is one line, always: when the facts do not fit, the least important go first (the processor, tokens, the embedding model; then the memory meter, the Oracul; warnings and the model last).
  * Among equals the one furthest right goes first. Everything dropped is still on its own screen (Usage, Settings → Console).
  */
-internal fun oneRow(segments: List<StatusSegment>, width: Int, gap: Int): List<StatusSegment> {
+internal fun oneRow(segments: List<StatusSegment>, width: Int, gap: Int, shorts: Map<StatusSegment, StatusSegment> = emptyMap()): List<StatusSegment> {
     val kept = segments.toMutableList()
     fun total() = kept.sumOf { it.width } + gap * (kept.size - 1).coerceAtLeast(0)
+    // first the words become icons (the least important fact first, then the next), only then does a fact go
+    for (i in kept.indices.sortedWith(compareBy({ kept[it].priority }, { -it }))) {
+        if (total() <= width) break
+        shorts[kept[i]]?.let { kept[i] = it }
+    }
     while (kept.size > 1 && total() > width) {
         val lowest = kept.minOf { it.priority }
         kept.removeAt(kept.indexOfLast { it.priority == lowest })

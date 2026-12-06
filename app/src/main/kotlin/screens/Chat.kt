@@ -324,7 +324,7 @@ fun ChatScreen(app: AppContext) {
     /** The footer's pane keys: the size keys of each side that holds a pane (`{ }  right side`), `Ctrl+T` when a slot has tabs, `Ctrl+L` when a pane is on. */
     fun paneHints(): Array<String> {
         val c = app.config
-        val sides = com.idea.ink.layout.Dock.entries.filter { Docks.panesOn(c, it).isNotEmpty() }.map { d -> Docks.KEYS.getValue(d).let { (w, n) -> "$w $n  ${d.id} side" } }
+        val sides = com.idea.ink.layout.Dock.entries.filter { Docks.panesOn(c, it).isNotEmpty() }.map { d -> Docks.KEYS.getValue(d).let { (w, n) -> "$n $w  ${d.id} side" } }
         val tabs = PaneId.entries.filter { Docks.enabled(c, it) && Docks.placement(c, it).dock !in Docks.hidden(c) }.groupBy { Docks.placement(c, it) }.any { it.value.size > 1 }
         return (sides + listOfNotNull("Ctrl+T  tab".takeIf { tabs }, "Ctrl+L  move pane".takeIf { sides.isNotEmpty() })).toTypedArray()
     }
@@ -406,7 +406,7 @@ fun ChatScreen(app: AppContext) {
     }
 
     /**
-     * A side's size key (empty field or browsing): `]` / `[` the left side, `{` / `}` the right, `(` / `)` the bottom, `<` / `>` the top. The size belongs to the side, whatever panes
+     * A side's size key (empty field or browsing): `[` `]` the left side, `{` `}` the right, `(` `)` the bottom, `<` `>` the top: the right key of each pair makes the side larger, the left key smaller. The size belongs to the side, whatever panes
      * it holds; at the smallest size the smaller key folds the side away (its panes stay on) and the larger key brings it back. The rules are in [Docks.sideStep].
      */
     fun stepSide(dock: com.idea.ink.layout.Dock, larger: Boolean) {
@@ -1099,7 +1099,7 @@ fun ChatScreen(app: AppContext) {
                 key.char == '?' && input.text.isEmpty() && !browsing && slashMatches.isEmpty() -> false
                 // a digit with an empty field during a reply is a screen number: leave it to the shell
                 gen.state == GenState.Running && input.text.isEmpty() && !browsing && key.char?.let { it in '0'..'9' } == true -> false
-                // a side's size keys (] [ left, { } right, ( ) bottom, < > top): only with nothing typed yet (or while browsing), and only for a side that holds a pane (shown or folded),
+                // a side's size keys ([ ] left, { } right, ( ) bottom, < > top): only with nothing typed yet (or while browsing), and only for a side that holds a pane (shown or folded),
                 // so a bracket opening a message is still typed when no pane docks there
                 key.char?.let { Docks.sideOfKey(it) }?.let { (dock, _) -> Docks.panesOn(app.config, dock).isNotEmpty() } == true && (input.text.isEmpty() || browsing) ->
                     { Docks.sideOfKey(key.char!!)!!.let { (dock, larger) -> stepSide(dock, larger) }; true }

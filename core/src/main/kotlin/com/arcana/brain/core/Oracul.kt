@@ -83,7 +83,7 @@ object Oracul {
 
     /** A message Arcana itself sent to the model in the user's name (a redo, a todo reminder, an unmet goal, a revise): the user did not write it. */
     fun isSystemPrompt(message: ChatMessage): Boolean = message.role == "user" && !isOpinion(message) &&
-        listOf(REDO_PROMPT, TODO_PROMPT, GOAL_PROMPT, REVISE_PROMPT).any { message.content.startsWith(it) }
+        (listOf(REDO_PROMPT, TODO_PROMPT, GOAL_PROMPT, REVISE_PROMPT).any { message.content.startsWith(it) } || PromptCatalog.nudgeOf(message.content) != null)
 
     /** Which part of Arcana sent a [isSystemPrompt] message, for its title in the chat (read from the text, nothing is stored); null for any other message. */
     fun systemSource(message: ChatMessage): String? = when {
@@ -91,6 +91,7 @@ object Oracul {
         message.content.startsWith(REDO_PROMPT) -> "Controller · redo"
         message.content.startsWith(TODO_PROMPT) -> "Todo · open steps"
         message.content.startsWith(GOAL_PROMPT) -> "Goal checker · goal not met"
+        PromptCatalog.nudgeOf(message.content) != null -> PromptCatalog.nudgeOf(message.content)!!.let { "${it.group} · ${it.title}" }
         else -> "Reviewer · revise"
     }
 
@@ -108,19 +109,27 @@ object Oracul {
     fun isReview(message: ChatMessage): Boolean = isOpinion(message) && !isPlan(message) && !isAnalysis(message) && !isControl(message) && !isVerdict(message) && !isGoal(message)
 
     /** What the worker is told about a plan, in the plan block itself. */
-    private const val PLAN_INTRO = "A planner (another model) wrote this plan for the task. Follow it where it is right; if a step is wrong, say why in one line and do the right thing."
-    private const val ANALYSIS_INTRO = "An analyst (another model) read the user's request before the work began. Use it to see what is really asked; if it is wrong, say why in one line and do the right thing."
-    private const val VERDICT_INTRO = "A judge (another model) checked the reviewer's opinion about your last answer:"
-    private const val GOAL_INTRO = "A checker (another model) compared your last answer with the goal:"
-    private const val CONTROL_INTRO = "A controller (another model) checked your last answer against the request:"
-    private const val REVIEW_INTRO = "A reviewer (another model) read your last answer and says:"
+    val PLAN_INTRO: String get() = PromptCatalog.text("plan-intro", PLAN_INTRO_DEFAULT)
+    const val PLAN_INTRO_DEFAULT = "A planner (another model) wrote this plan for the task. Follow it where it is right; if a step is wrong, say why in one line and do the right thing."
+    val ANALYSIS_INTRO: String get() = PromptCatalog.text("analysis-intro", ANALYSIS_INTRO_DEFAULT)
+    const val ANALYSIS_INTRO_DEFAULT = "An analyst (another model) read the user's request before the work began. Use it to see what is really asked; if it is wrong, say why in one line and do the right thing."
+    val VERDICT_INTRO: String get() = PromptCatalog.text("verdict-intro", VERDICT_INTRO_DEFAULT)
+    const val VERDICT_INTRO_DEFAULT = "A judge (another model) checked the reviewer's opinion about your last answer:"
+    val GOAL_INTRO: String get() = PromptCatalog.text("goal-intro", GOAL_INTRO_DEFAULT)
+    const val GOAL_INTRO_DEFAULT = "A checker (another model) compared your last answer with the goal:"
+    val CONTROL_INTRO: String get() = PromptCatalog.text("control-intro", CONTROL_INTRO_DEFAULT)
+    const val CONTROL_INTRO_DEFAULT = "A controller (another model) checked your last answer against the request:"
+    val REVIEW_INTRO: String get() = PromptCatalog.text("review-intro", REVIEW_INTRO_DEFAULT)
+    const val REVIEW_INTRO_DEFAULT = "A reviewer (another model) read your last answer and says:"
 
     /** Said to the worker after a reviewer's intro: the reviewer saw only part of the conversation, so it can be wrong about what the user meant. */
-    private const val CAVEAT = "It was shown only part of the conversation: check what it says against the chat before you agree."
+    val CAVEAT: String get() = PromptCatalog.text("caveat", CAVEAT_DEFAULT)
+    const val CAVEAT_DEFAULT = "It was shown only part of the conversation: check what it says against the chat before you agree."
 
     fun analysisMessage(model: String, analysis: String): ChatMessage = ChatMessage.user("$MARK_ANALYSIS · $model]\n$ANALYSIS_INTRO\n\n${analysis.trim()}")
 
-    const val ANALYSIS_INSTRUCTIONS = "You analyse a request before other assistants plan and do the work. Do not do the work and do not answer it. Write, briefly and in the language " +
+    val ANALYSIS_INSTRUCTIONS: String get() = PromptCatalog.text("analysis", ANALYSIS_INSTRUCTIONS_DEFAULT)
+    const val ANALYSIS_INSTRUCTIONS_DEFAULT = "You analyse a request before other assistants plan and do the work. Do not do the work and do not answer it. Write, briefly and in the language " +
         "of the request: 1) what is really asked, in one or two sentences; 2) what is unclear or missing, each with the assumption you would make; 3) constraints and things to " +
         "avoid; 4) what a good result looks like, in a way that can be checked. At most 150 words."
 
@@ -133,7 +142,8 @@ object Oracul {
 
     fun verdictMessage(model: String, text: String): ChatMessage = ChatMessage.user("$MARK_VERDICT · $model]\n$VERDICT_INTRO\n\n${text.trim()}")
 
-    const val VERDICT_INSTRUCTIONS = "You judge a reviewer's opinion about an answer. You are given the request, the answer and the opinion. Decide whether the opinion is right and worth acting on. " +
+    val VERDICT_INSTRUCTIONS: String get() = PromptCatalog.text("verdict", VERDICT_INSTRUCTIONS_DEFAULT)
+    const val VERDICT_INSTRUCTIONS_DEFAULT = "You judge a reviewer's opinion about an answer. You are given the request, the answer and the opinion. Decide whether the opinion is right and worth acting on. " +
         "Your first line must be exactly one of: `AGREE` (the opinion is right, the answer should change), `PARTLY` (some of it is right) or `DISAGREE` (the answer was fine or the opinion is wrong). " +
         "Then say in at most 3 short lines why, and name which points are right. Keep the language of the request."
 
@@ -150,7 +160,8 @@ object Oracul {
     fun goalMessage(model: String, check: GoalCheck): ChatMessage =
         ChatMessage.user("$MARK_GOAL · $model]\n$GOAL_INTRO\n\n${if (check.met) "Goal met." else "Goal not met yet."}" + if (check.notes.isBlank()) "" else "\n\n${check.notes.trim()}")
 
-    const val GOAL_INSTRUCTIONS = "You check whether a goal has been reached. You are given the goal and the assistant's latest answer. Be strict about what the goal says and nothing else. " +
+    val GOAL_INSTRUCTIONS: String get() = PromptCatalog.text("goal-check", GOAL_INSTRUCTIONS_DEFAULT)
+    const val GOAL_INSTRUCTIONS_DEFAULT = "You check whether a goal has been reached. You are given the goal and the assistant's latest answer. Be strict about what the goal says and nothing else. " +
         "Your first line must be exactly `VERDICT: MET` or `VERDICT: NOT MET`. After NOT MET, say in at most 4 short lines what is still missing. After MET you may add one line."
 
     /** The shape a goal check's reply is held to (Ollama's structured outputs): `{"verdict": "MET" | "NOT MET", "notes": "…"}`. */
@@ -169,7 +180,8 @@ object Oracul {
     )
 
     /** The start of what the worker is told when a goal is not met; the check's notes and the goal follow. */
-    const val GOAL_PROMPT = "The goal is not met yet (see the checker's notes above)."
+    val GOAL_PROMPT: String get() = PromptCatalog.text("goal-continue", GOAL_PROMPT_DEFAULT)
+    const val GOAL_PROMPT_DEFAULT = "The goal is not met yet (see the checker's notes above)."
 
     fun goalContinue(goal: String): String = "$GOAL_PROMPT Goal: ${goal.trim()}\nKeep working toward it: do what is missing, use your tools to check, and give the complete result."
 
@@ -179,7 +191,8 @@ object Oracul {
     fun controlMessage(model: String, control: Control): ChatMessage =
         ChatMessage.user("$MARK_CONTROL · $model]\n$CONTROL_INTRO\n\nVerdict: ${if (control.done) "done" else "redo"}" + if (control.notes.isBlank()) "" else "\n\n${control.notes.trim()}")
 
-    const val CONTROL_INSTRUCTIONS = "You are the controller of a team of assistants. You are given a request, what a good result looks like (when an analyst wrote it), an answer and what a " +
+    val CONTROL_INSTRUCTIONS: String get() = PromptCatalog.text("control", CONTROL_INSTRUCTIONS_DEFAULT)
+    const val CONTROL_INSTRUCTIONS_DEFAULT = "You are the controller of a team of assistants. You are given a request, what a good result looks like (when an analyst wrote it), an answer and what a " +
         "reviewer said about it. Decide whether the answer is good enough to give to the user. Answer DONE unless there is a real error, a missing part of the request or a claim " +
         "that was not checked; do not ask for redoing because of style. Your first line must be exactly `VERDICT: DONE` or `VERDICT: REDO`. After REDO, list in at most 5 short lines what " +
         "must change. After DONE you may add one line. Keep the language of the request."
@@ -213,17 +226,20 @@ object Oracul {
     const val CHOICE_ALWAYS = "Revise automatically from now on"
 
     /** The start of what the worker is told when it ended its turn with open steps on its own todo list; the open steps follow. */
-    const val TODO_PROMPT = "You still have open steps on your todo list"
+    val TODO_PROMPT: String get() = PromptCatalog.text("todo-reminder", TODO_PROMPT_DEFAULT)
+    const val TODO_PROMPT_DEFAULT = "You still have open steps on your todo list"
 
     fun todoNudge(open: List<String>): String =
         "$TODO_PROMPT: ${open.joinToString("; ")}. Finish them now, or, if one is no longer needed, mark it done or clear the list with the todo tool, and then give the final answer."
 
-    const val REDO_PROMPT = "The controller says your last answer is not good enough yet (see its verdict above). Fix what it names, use your tools to check where you need to, " +
+    val REDO_PROMPT: String get() = PromptCatalog.text("redo", REDO_PROMPT_DEFAULT)
+    const val REDO_PROMPT_DEFAULT = "The controller says your last answer is not good enough yet (see its verdict above). Fix what it names, use your tools to check where you need to, " +
         "and give the complete corrected answer."
 
     fun planMessage(model: String, plan: String): ChatMessage = ChatMessage.user("$MARK_PLAN · $model]\n$PLAN_INTRO\n\n${plan.trim()}")
 
-    const val PLAN_INSTRUCTIONS = "You plan work for another assistant that has tools. Read the task and the skill's instructions and write a short numbered plan " +
+    val PLAN_INSTRUCTIONS: String get() = PromptCatalog.text("plan", PLAN_INSTRUCTIONS_DEFAULT)
+    const val PLAN_INSTRUCTIONS_DEFAULT = "You plan work for another assistant that has tools. Read the task and the skill's instructions and write a short numbered plan " +
         "(at most 8 steps): what to look at first, what to do in which order, what to check at the end, and where the result goes. Do not do the work and do not answer " +
         "the task yourself. Keep the language of the task."
 
@@ -327,15 +343,18 @@ object Oracul {
         ChatMessage.user("$MARK_COMPARE · $worker vs ${others.joinToString(", ") { it.first }}, judged by $judge]\n## $worker (the answer above)\n\n${workerAnswer.trim()}\n\n" +
             others.joinToString("") { "## ${it.first}\n\n${it.second.trim()}\n\n" } + "## Verdict\n\n${verdict.trim()}")
 
-    const val REVIEW_INSTRUCTIONS = "You are a careful reviewer. Another assistant answered a user. Read the question and the answer and say, briefly, what is wrong, " +
+    val REVIEW_INSTRUCTIONS: String get() = PromptCatalog.text("review", REVIEW_INSTRUCTIONS_DEFAULT)
+    const val REVIEW_INSTRUCTIONS_DEFAULT = "You are a careful reviewer. Another assistant answered a user. Read the question and the answer and say, briefly, what is wrong, " +
         "missing, unsafe or unsupported, and what to do about it. Check numbers, names, file paths and claims; do not praise and do not repeat the answer. " +
         "If the answer is correct and complete say so in one sentence. Keep the language of the question."
 
-    const val JUDGE_INSTRUCTIONS = "You judge answers to the same question (two or more). Say which one is best and why in at most five lines, then give the best final answer " +
+    val JUDGE_INSTRUCTIONS: String get() = PromptCatalog.text("judge", JUDGE_INSTRUCTIONS_DEFAULT)
+    const val JUDGE_INSTRUCTIONS_DEFAULT = "You judge answers to the same question (two or more). Say which one is best and why in at most five lines, then give the best final answer " +
         "(one of them, or a merge that keeps what is right in both) under the heading 'Best answer'. Do not invent facts that are in neither. Keep the language of the question."
 
     /** Added to the instructions when the Oracul has the worker's tools: check with them, and never change anything on its own initiative. */
-    const val TOOLS_NOTE = " You have the same tools as the assistant. Use them to CHECK the answer (read the files, search the notes, run a harmless check) instead of guessing. " +
+    val TOOLS_NOTE: String get() = PromptCatalog.text("helper-tools", TOOLS_NOTE_DEFAULT)
+    const val TOOLS_NOTE_DEFAULT = " You have the same tools as the assistant. Use them to CHECK the answer (read the files, search the notes, run a harmless check) instead of guessing. " +
         "Do not change anything unless the user asked for it; if something should be fixed, say what to do. Every change, command or web access you try asks the user first."
 
     fun reviewRequest(question: String, answer: String, toolsUsed: List<String>, withTools: Boolean = false, background: String = ""): List<ChatMessage> = listOf(
@@ -378,7 +397,8 @@ object Oracul {
     }
 
     /** What the worker is told when the user applies a second opinion (`/revise`): the opinion is already in its history. */
-    const val REVISE_PROMPT = "Please revise your last answer using what the reviewer said above. Fix what is really wrong (use your tools to check if you need to), " +
+    val REVISE_PROMPT: String get() = PromptCatalog.text("revise", REVISE_PROMPT_DEFAULT)
+    const val REVISE_PROMPT_DEFAULT = "Please revise your last answer using what the reviewer said above. Fix what is really wrong (use your tools to check if you need to), " +
         "keep what is right, and say in one line where you disagree with the reviewer."
 
     /** Whether the chat has a second opinion that has not been answered yet: the last Oracul block comes after the last real message of the worker. */
@@ -451,12 +471,14 @@ object Oracul {
     /** How many times the Oracul should already have stepped in during this turn: one per [AppConfig.stuckCalls] failed tool calls so far (0 when that setting is 0 = never). */
     fun stuckLevel(facts: TurnFacts, config: AppConfig): Int = if (config.stuckCalls <= 0) 0 else facts.toolErrors / config.stuckCalls
 
-    private const val STUCK_INTRO = "A reviewer (another model) read your attempts so far, which keep failing, and says:"
+    val STUCK_INTRO: String get() = PromptCatalog.text("stuck-intro", STUCK_INTRO_DEFAULT)
+    const val STUCK_INTRO_DEFAULT = "A reviewer (another model) read your attempts so far, which keep failing, and says:"
 
     /** What the worker is told in the middle of its own tool loop: the Oracul's advice on the attempts so far. A review block, so it is shown and stored like one. */
     fun stuckMessage(model: String, text: String): ChatMessage = ChatMessage.user("$MARK · $model]\n$STUCK_INTRO $CAVEAT\n\n${text.trim()}")
 
-    const val STUCK_INSTRUCTIONS = "An assistant is trying to do what the user asked and keeps failing. Read the attempts below. Say briefly: what is really going wrong (the " +
+    val STUCK_INSTRUCTIONS: String get() = PromptCatalog.text("stuck", STUCK_INSTRUCTIONS_DEFAULT)
+    const val STUCK_INSTRUCTIONS_DEFAULT = "An assistant is trying to do what the user asked and keeps failing. Read the attempts below. Say briefly: what is really going wrong (the " +
         "cause, not the symptom), which of the attempts repeat the same mistake or cannot work, and what to do differently next, concretely. If it is stuck in a loop, " +
         "say so and name a different approach. Do not do the task yourself. Keep the language of the task."
 

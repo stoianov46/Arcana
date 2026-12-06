@@ -14,7 +14,8 @@ internal fun customLines(table: CustomCompare.Table, width: Int): List<List<Run>
     val out = ArrayList<List<Run>>()
     fun r(text: String, color: com.jakewharton.mosaic.ui.Color = Palette.Text) = Run(text, color)
     if (table.models.isEmpty() || table.aspects.isEmpty()) return listOf(listOf(r("Nothing to compare yet: run a suite that needs a chat model (Run page), then tick models and aspects here.", Palette.Dim)))
-    val nameW = (table.models.maxOf { variantLabel(it).length } + 1).coerceIn(12, 34)
+    // the model and its effort are the main information: the column is as wide as the longest one (a narrow window is the only reason to cut)
+    val nameW = (table.models.maxOf { variantLabel(it).length } + 1).coerceIn(12, (width - 44).coerceAtLeast(34))
     val barW = (width - nameW - 36).coerceIn(8, 28)
     out += listOf(r("Verdict (worked out from the saved runs by rules; no model involved)", Palette.Accent))
     CustomCompare.verdict(table, ::variantLabel).forEach { line ->

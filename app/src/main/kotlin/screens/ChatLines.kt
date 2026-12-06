@@ -111,8 +111,10 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
         return buildList {
             val source = Oracul.systemSource(message) ?: "Arcana"
             // one selectable entry like any message, so the cursor never rests on rows that are not there
-            add(Line(if (app.config.plainGlyphs) "[system] $source -> model" else "⚙ System · $source → model", Palette.ConsoleTool, bold = true, entry = entry))
+            add(Line(if (app.config.plainGlyphs) "[arcana -> model] $source" else "⚙ Arcana → model · $source", Palette.ConsoleLink, bold = true, entry = entry))
             wrapText(sanitizeForTerminal(message.content), (width - 2).coerceAtLeast(10)).forEach { add(Line("  $it", Palette.Muted, entry = entry)) }
+            // where to change the text, for every message Arcana wrote (nothing is sent that cannot be found and changed)
+            com.arcana.brain.core.PromptCatalog.nudgeOf(message.content)?.let { n -> add(Line("  ↳ Arcana wrote this, not you: it was sent to the model. Change it in Settings → Prompts → ${n.title}", Palette.Dim, entry = entry)) }
             add(Line(""))
         }
     }

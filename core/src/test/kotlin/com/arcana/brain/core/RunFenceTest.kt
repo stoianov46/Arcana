@@ -70,4 +70,15 @@ class RunFenceTest {
         box.fence = mine
         assertTrue(box.execute(call("run_command", "command" to "pwd")).trim().endsWith("a_off/Octopus"))
     }
+
+    @org.junit.jupiter.api.Test
+    fun aProjectRelativeRunFolderIsNotDoubledInsideTheFence() {
+        val f = java.nio.file.Path.of("/w/Arcana Workdir/m_off/Task")
+        kotlin.test.assertEquals("/w/Arcana Workdir/m_off/Task/index.html", RunFence.rebase("Arcana Workdir/m_off/Task/index.html", f))
+        kotlin.test.assertEquals("/w/Arcana Workdir/m_off/Task", RunFence.rebase("Arcana Workdir/m_off/Task", f))
+        kotlin.test.assertEquals("src/main.ts", RunFence.rebase("src/main.ts", f))
+        kotlin.test.assertEquals("Task/x", RunFence.rebase("Task/x", f), "one segment is a real subfolder")
+        kotlin.test.assertEquals("ls \"/w/Arcana Workdir/m_off/Task/verify\"", RunFence.rebaseCommand("ls \"Arcana Workdir/m_off/Task/verify\"", f))
+        kotlin.test.assertEquals("cat /w/Arcana Workdir/m_off/Task/a", RunFence.rebaseCommand("cat /w/Arcana Workdir/m_off/Task/a", f), "absolute stays")
+    }
 }

@@ -35,7 +35,7 @@ import com.jakewharton.mosaic.ui.Box
 import com.jakewharton.mosaic.ui.Row
 
 /** What the Prompts screen is doing. */
-internal enum class PromptMode { List, Fill, Confirm, NewName, Edit, ConfirmDiscard, ConfirmDelete, PickAttach }
+internal enum class PromptMode { List, Fill, Confirm, NewName, Edit, ConfirmDiscard, ConfirmDelete, PickAttach, PickBlank }
 
 /** One line of the attach picker: [kind] `x` = remove the skill and notes, `s` = a skill, `n` = a note; [name] is what is shown, [detail] a short description. */
 /** A run waiting for the user's yes: the template, the finished prompt, the answers and the chosen model and effort. */
@@ -43,6 +43,16 @@ private data class PendingRun(val t: PromptTemplate, val text: String, val value
 
 /** Where a chosen model and effort apply: this chat only, or also as the default (Settings). */
 private data class ScopeChoice(val saveAsDefault: Boolean, val name: String, val note: String)
+
+/** One fact of the Run this? screen: a quiet name and its value in a colour, bold, so what matters (model, effort, folder, attachments) stands out. */
+@Composable
+private fun Fact(name: String, value: String, color: com.jakewharton.mosaic.ui.Color, note: String = "") {
+    com.jakewharton.mosaic.ui.Row {
+        Label(name.padEnd(9), color = Palette.FieldLabel)
+        Label(value, color = color, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
+        if (note.isNotEmpty()) Label("   $note", color = Palette.Muted)
+    }
+}
 
 private data class FillChoice(val value: String, val note: String = "")
 
@@ -98,7 +108,8 @@ fun PromptsScreen(app: AppContext) {
         PromptMode.List -> if (picker.filtering) Hints("↑↓  move", "Enter  run", "Esc  clear filter") else Hints("↑↓  move", "Enter  run in a new chat", "u  use in this chat", "s  skill / notes", "n  new", "e  edit", "d  trash", "[ ]  list width", "/  filter")
         PromptMode.Fill -> Hints("Enter  next", "Esc  cancel")
         PromptMode.NewName -> Hints("Enter  write the prompt", "Esc  cancel")
-        PromptMode.Edit -> Hints("Ctrl+S  save", "Ctrl+O  attach a skill or note", "Esc  leave")
+        PromptMode.Edit -> Hints("Ctrl+S  save", "Ctrl+O  attach a skill or note", "Ctrl+G  insert model / effort", "Esc  leave")
+        PromptMode.PickBlank -> Hints("↑↓  move", "Enter  insert", "Esc  cancel")
         PromptMode.ConfirmDiscard -> Hints("y  discard", "any other key  keep editing")
         PromptMode.Confirm -> Hints("↑↓  this chat or default", "Enter  run it", "Esc  cancel")
         PromptMode.ConfirmDelete -> Hints("y  move to trash", "any other key  keep")
@@ -202,6 +213,15 @@ fun PromptsScreen(app: AppContext) {
         }
     }
 
+    /** What Ctrl+G inserts into a template being written: a blank that is asked (picked) each time it runs. */
+    val blankChoices = listOf(
+        "Model: pick an installed model, the chat switches to it" to "{{model}}",
+        "Effort: pick how hard it thinks" to "{{effort}}",
+        "Run name: model_effort, for a results folder" to "{{run}}",
+        "A blank of your own (asked as text, name it after the braces)" to "{{}}",
+    )
+    val blankPicker = remember { PickerState() }
+
     fun openAttach(from: PromptMode) {
         attachFrom = from
         attachPicker.reset()
@@ -295,9 +315,19 @@ fun PromptsScreen(app: AppContext) {
             PromptMode.Edit -> when {
                 key == Key.Save -> { save(); true }
                 key == Key.Browse -> { if (vault.isSuccess) openAttach(PromptMode.Edit); true }
+                key == Key.Effort -> { blankPicker.reset(); mode = PromptMode.PickBlank; true }
                 key == Key.Escape -> { mode = if (editField.text == editOriginal) PromptMode.List else PromptMode.ConfirmDiscard; true }
                 key == Key.Enter -> editField.onKey(Key.PastedNewline)
                 else -> editField.onKey(key)
+            }
+            PromptMode.PickBlank -> {
+                val label = { c: Pair<String, String> -> c.first }
+                when {
+                    key == Key.Escape -> { mode = PromptMode.Edit; true }
+                    blankPicker.handle(key, blankChoices, label = label) -> true
+                    key == Key.Enter -> { blankPicker.selected(blankChoices, label)?.let { c -> c.second.forEach { editField.onKey(Key.Text(it)) } }; mode = PromptMode.Edit; true }
+                    else -> true
+                }
             }
             PromptMode.ConfirmDiscard -> { mode = if (key.char == 'y' || key.char == 'Y') PromptMode.List else PromptMode.Edit; true }
             PromptMode.Confirm -> when (key) {
@@ -344,7 +374,8 @@ fun PromptsScreen(app: AppContext) {
         )
         PromptMode.Fill -> listOf(ActionItem("Enter", "Next", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
         PromptMode.NewName -> listOf(ActionItem("Enter", "Write the prompt", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
-        PromptMode.Edit -> listOf(ActionItem("Ctrl+S", "Save", accent = Palette.Cta), ActionItem("Ctrl+O", "Attach skill or note"), ActionItem("Esc", "Leave"))
+        PromptMode.Edit -> listOf(ActionItem("Ctrl+S", "Save", accent = Palette.Cta), ActionItem("Ctrl+O", "Attach skill or note"), ActionItem("Ctrl+G", "Insert model / effort"), ActionItem("Esc", "Leave"))
+        PromptMode.PickBlank -> listOf(ActionItem("Enter", "Insert", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
         PromptMode.ConfirmDiscard -> listOf(ActionItem("y", "Discard the changes", accent = Palette.Red), ActionItem("any other key", "Keep editing", accent = Palette.Cta))
         PromptMode.Confirm -> listOf(ActionItem("↑↓", "This chat / default"), ActionItem("Enter", "Run it", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
         PromptMode.ConfirmDelete -> listOf(ActionItem("y", "Move to trash", accent = Palette.Red), ActionItem("any other key", "Keep", accent = Palette.Cta))
@@ -366,9 +397,9 @@ fun PromptsScreen(app: AppContext) {
                     else {
                         Label(if (name == PromptTemplates.MODEL) "Model: the chat switches to it (Settings → Ollama → Model)" else if (name == PromptTemplates.EFFORT) "Effort: the reasoning level this chat is sent with (the levels ${fillValues[PromptTemplates.MODEL] ?: app.config.model} offers)" else "Pick a value for ${PromptTemplates.label(name)}", color = Palette.Muted)
                         Picker(
-                            items = fillChoices, state = fillPicker, label = { c -> c.value },
+                            items = fillChoices, state = fillPicker, label = { c -> if (name == PromptTemplates.EFFORT && c.note.isNotEmpty()) (if (c.note.startsWith(c.value)) c.note else "${c.value} (${c.note})") else c.value },
                             rows = (listRows - 6).coerceAtLeast(3), icon = { "◆" }, iconColor = { Palette.Accent },
-                            meta = { c -> c.note }, placeholder = "Type to filter", emptyText = "Loading…",
+                            meta = { c -> if (name == PromptTemplates.EFFORT) "" else c.note }, placeholder = "Type to filter", emptyText = "Loading…",
                         )
                     }
                     Hint("When the last blank is answered, a new chat starts and sends the prompt.")
@@ -376,11 +407,15 @@ fun PromptsScreen(app: AppContext) {
             }
             mode == PromptMode.NewName -> Panel("New prompt template", accent = Palette.Cta) {
                 TextInput("Name", nameField, true, "For example: Weekly review")
-                Hint("It becomes a note in the ${PromptTemplates.FOLDER} folder of your vault. Next you write the prompt; put {{name}} where a value is asked each time you run it.")
+                Hint("It becomes a note in the ${PromptTemplates.FOLDER} folder of your vault. Next you write the prompt: put {{name}} where a value is asked each time you run it. In the editor Ctrl+G inserts {{model}} / {{effort}} (picked from lists) and Ctrl+O attaches a skill or a note.")
             }
             (mode == PromptMode.Edit || mode == PromptMode.ConfirmDiscard) -> Panel("Edit · ${editing?.path ?: "${PromptTemplates.FOLDER}/$newName.md"}${if (editField.text != editOriginal) "  ·  unsaved" else ""}", accent = if (mode == PromptMode.ConfirmDiscard) Palette.Red else Palette.Cta) {
                 if (mode == PromptMode.ConfirmDiscard) Warning("Discard what you changed? Nothing has been saved.")
                 TextValue(editField, mode == PromptMode.Edit, "", maxRows = (listRows - 2 - (if (mode == PromptMode.ConfirmDiscard) 1 else 0)).coerceAtLeast(3))
+            }
+            mode == PromptMode.PickBlank -> Panel("Insert a blank", accent = Palette.Cta) {
+                Hint("It is asked each time the template runs; {{model}} and {{effort}} are picked from lists and also set the chat's model and effort.")
+                Picker(items = blankChoices, state = blankPicker, label = { c -> c.first }, rows = (listRows - 3).coerceAtLeast(3), icon = { "◆" }, iconColor = { Palette.Accent }, placeholder = "", emptyText = "")
             }
             mode == PromptMode.PickAttach -> {
                 val options = attachChoices()
@@ -401,14 +436,14 @@ fun PromptsScreen(app: AppContext) {
                 val folder = if (r.model.isNotBlank()) PromptTemplates.runName(r.model, r.effort) else ""
                 Panel("Run this? · ${r.t.name}", accent = Palette.Cta) {
                     if (r.model.isNotBlank()) {
-                        Label("Model    ${r.model}" + (if (r.model != app.config.model) "   (the chat switches from ${app.config.model})" else "   (already the chat model)"), color = Palette.Text)
-                        Label("Effort   ${if (r.effort.isBlank()) "Settings value" else r.effort}", color = Palette.Text)
-                        Label("Folder   Arcana Workdir/$folder", color = Palette.Text)
+                        Fact("Model", r.model, Palette.Accent, if (r.model != app.config.model) "(the chat switches from ${app.config.model})" else "(already the chat model)")
+                        Fact("Effort", if (r.effort.isBlank()) "Settings value" else r.effort, Palette.Orange)
+                        Fact("Folder", "ArcanaRuns/$folder", Palette.Blue)
                     }
-                    for ((k, v) in r.values) if (k != PromptTemplates.MODEL && k != PromptTemplates.EFFORT) Label("${PromptTemplates.label(k).padEnd(8)} $v", color = Palette.Text)
-                    if (r.folder.isNotBlank()) Label("Fence    ${r.folder}  (files and shell stay inside)", color = Palette.Text, wrap = true)
-                    if (r.t.skill.isNotBlank()) Label("Skill    ${r.t.skill}", color = Palette.Text)
-                    if (r.t.notes.isNotEmpty()) Label("Notes    " + r.t.notes.joinToString(", "), color = Palette.Text, wrap = true)
+                    for ((k, v) in r.values) if (k != PromptTemplates.MODEL && k != PromptTemplates.EFFORT) Fact(PromptTemplates.label(k), v, Palette.Cta)
+                    if (r.folder.isNotBlank()) Fact("Fence", r.folder, Palette.Blue, "(files and shell stay inside)")
+                    if (r.t.skill.isNotBlank()) Fact("Skill", r.t.skill, Palette.Accent)
+                    if (r.t.notes.isNotEmpty()) r.t.notes.forEachIndexed { i, n -> Fact(if (i == 0) "Notes" else "", n, Palette.Green) }
                     VGap()
                     Label("The prompt, as it will be sent in a NEW chat:", color = Palette.Muted)
                     Label(r.text.lines().take((listRows - 12).coerceAtLeast(3)).joinToString("\n"), color = Palette.Text, wrap = true)

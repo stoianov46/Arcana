@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import com.arcana.brain.core.ChatChunk
 import com.arcana.brain.core.ChatMessage
 import com.arcana.brain.core.LoopGuard
+import com.arcana.brain.core.PromptCatalog
 import com.arcana.brain.core.ReplyStats
 import com.arcana.brain.core.TextToolCalls
 import com.arcana.brain.core.ToolCall
@@ -77,7 +78,20 @@ class Generation(
     private val traceModel: () -> String = { "" },
     /** Told when the reply stops running, with how it ended (done, failed, cancelled): the owner closes the turn's trace. */
     private val onEnd: (GenState) -> Unit = {},
+    /** How often a round that ended with nothing is asked again (Settings → Tools), before it is an error. */
+    private val maxEmptyRetries: () -> Int = { 1 },
+    /** How often a tool call Ollama could not read is asked again before it is an error. */
+    private val maxBadCallRetries: () -> Int = { 2 },
+    /** How often a model that described a tool without calling it is told to call it. */
+    private val maxNudges: () -> Int = { 2 },
+    /** The most tokens a round may think before it has written anything or called a tool; 0 = no limit. */
+    private val thinkingLimit: () -> Int = { 0 },
+    /** Told the text of every message Arcana itself puts into the conversation (a nudge, a retry): the chat shows it as a system block, so nothing is sent unseen. */
+    private val onNote: (String) -> Unit = {},
 ) {
+    /** A message Arcana writes to the model in the user's name (a nudge): reported to the chat so it is visible, and returned to be added to this turn's request. */
+    private fun note(@Suppress("UNUSED_PARAMETER") id: String, text: String): ChatMessage { onNote(text); return ChatMessage.user(text) }
+
     var state by mutableStateOf(GenState.Idle)
         private set
     var text by mutableStateOf("")
@@ -85,6 +99,8 @@ class Generation(
     var thinking by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
+    /** When a failure or a cancel happened (epoch millis), so the line can say at what time; 0 before. */
+    var endedAt = 0L
         private set
 
     /** The thoughts of the round being streamed, following the stream (updated every 100 ms at most): what the Chat's thinking pane shows live. Cleared when a new reply starts. */
@@ -151,6 +167,7 @@ class Generation(
                 var emptyRetries = 0
                 var loopRetries = 0
                 var badCallRetries = 0
+                var thinkStops = 0
                 var requests = 0
                 while (true) {
                     val buffer = StringBuilder()
@@ -181,6 +198,8 @@ class Generation(
                     val textTail = StringBuilder()
                     // Ollama says the round ended at a limit (`done_reason: length`), not because the model was done
                     var cut = false
+                    var thoughtChars = 0
+                    var thinkStopped = false
                     try {
                         client.chat(messages, json, offered, repeatPenalty = if (loopRetries > 0) LOOP_RETRY_PENALTY else null).collect { chunk ->
                             if (chunk.done && (chunk.promptTokens > 0 || chunk.completionTokens > 0)) {
@@ -200,7 +219,7 @@ class Generation(
                             if (chunk.cutOff) cut = true
                             if (chunk.done) {
                                 // Ollama's own counts when it sent them; otherwise what we measured ourselves, for this round only
-                                stats = chunk.toStats() ?: ReplyStats(0, pieces, System.currentTimeMillis() - roundStartedAt)
+                                stats = chunk.toStats() ?: ReplyStats(0, pieces, System.currentTimeMillis() - roundStartedAt, at = System.currentTimeMillis())
                             }
                             if (chunk.content.isNotEmpty()) {
                                 buffer.append(chunk.content)
@@ -212,6 +231,9 @@ class Generation(
                                 liveTail.append(chunk.thinking)
                                 if (liveTail.length > MAX_THINKING_CHARS) { val cut = liveTail.length - MAX_THINKING_CHARS; liveTail.delete(0, cut); droppedThoughts += cut }
                                 if (chunk.content.isEmpty()) thinking = true
+                                thoughtChars += chunk.thinking.length
+                                val limitTokens = thinkingLimit()
+                                if (limitTokens > 0 && buffer.isEmpty() && calls.isEmpty() && thoughtChars / 4 > limitTokens) { thinkStopped = true; throw LoopStop() }
                                 val now = System.currentTimeMillis()
                                 if (now - liveThinkingAt >= 100) { liveThinking = liveThoughts(liveTail, droppedThoughts); liveThinkingChars = liveTail.length + droppedThoughts; liveThinkingAt = now }
                             }
@@ -233,9 +255,9 @@ class Generation(
                         onBadCall()
                         trace?.close(span, TraceStatus.ERROR, "wrote a tool call Ollama could not read", tokensIn, tokensOut)
                         trace?.point(TraceKind.GUARD, "malformed call: asked again", TraceStatus.BLOCKED, parent = span)
-                        if (badCallRetries >= MAX_BAD_CALL_RETRIES) throw e
+                        if (badCallRetries >= maxBadCallRetries()) throw e
                         badCallRetries++
-                        messages = messages + ChatMessage.user(BAD_CALL_NUDGE)
+                        messages = messages + note("bad-call", PromptCatalog.text("bad-call"))
                         text = ""
                         liveThinking = ""; liveThinkingChars = 0
                         stats = null
@@ -250,7 +272,23 @@ class Generation(
                         // a cancelled or failed request never gets exact figures: do not leave its estimate in the counters
                         if (liveAdded != 0) onLive(-liveAdded)
                     }
-                    trace?.close(span, if (looped) TraceStatus.BLOCKED else TraceStatus.OK, tokensIn = tokensIn, tokensOut = tokensOut)
+                    trace?.close(span, if (looped || thinkStopped) TraceStatus.BLOCKED else TraceStatus.OK, tokensIn = tokensIn, tokensOut = tokensOut)
+                    if (thinkStopped) {
+                        // it thought past the limit and has written nothing: stop the round, keep what it thought, tell it to decide (the limit is Settings → Ollama → Thinking limit)
+                        trace?.point(TraceKind.GUARD, "thinking limit: stopped after ~${thoughtChars / 4} tokens, told to decide", TraceStatus.BLOCKED, parent = span)
+                        if (thinkStops >= MAX_THINK_STOPS) {
+                            error = "The model kept thinking past the limit (Settings → Ollama → Thinking limit) and wrote no answer. Lower its effort (Ctrl+G), raise the limit or ask more narrowly."
+                            transition(GenState.Failed)
+                            break
+                        }
+                        thinkStops++
+                        roundThinking = ""
+                        messages = messages + note("think-limit", PromptCatalog.text("think-limit"))
+                        text = ""
+                        liveThinking = ""; liveThinkingChars = 0
+                        stats = null
+                        continue
+                    }
                     if (looped) {
                         onLoop("text")
                         trace?.point(TraceKind.GUARD, "loop guard: the text repeated itself", TraceStatus.BLOCKED, if (loopRetries < MAX_LOOP_RETRIES) "asked again with a stronger repeat penalty" else "stopped", parent = span)
@@ -260,7 +298,7 @@ class Generation(
                         if (loopRetries < MAX_LOOP_RETRIES) {
                             loopRetries++
                             roundThinking = ""
-                            messages = messages + (if (answered.isBlank()) emptyList() else listOf(ChatMessage.assistant(answered))) + ChatMessage.user(LoopGuard.TEXT_NUDGE)
+                            messages = messages + (if (answered.isBlank()) emptyList() else listOf(ChatMessage.assistant(answered))) + note("loop-text", LoopGuard.TEXT_NUDGE)
                             text = ""
                             liveThinking = ""; liveThinkingChars = 0
                             stats = null
@@ -301,10 +339,10 @@ class Generation(
                         continue
                     }
                     // the model said what it is about to do instead of doing it: the loop would end and wait for the user, so push it on
-                    if (calls.isEmpty() && onToolRound != null && offered != null && nudges < MAX_NUDGES && announcesAction(buffer.toString())) {
+                    if (calls.isEmpty() && onToolRound != null && offered != null && nudges < maxNudges() && announcesAction(buffer.toString())) {
                         nudges++
                         trace?.point(TraceKind.GUARD, "announced a step without doing it: pushed on", parent = span)
-                        messages = messages + onToolRound.invoke(buffer.toString().trim(), emptyList(), stats) + ChatMessage.user(NUDGE)
+                        messages = messages + onToolRound.invoke(buffer.toString().trim(), emptyList(), stats) + note("continue", PromptCatalog.text("continue"))
                         text = ""
                         stats = null
                         continue
@@ -329,10 +367,10 @@ class Generation(
                         break
                     }
                     // some models end a round, or a finished skill, with nothing at all: ask once more, out of sight, before calling it a failure
-                    if (buffer.isBlank() && calls.isEmpty() && emptyRetries < MAX_EMPTY_RETRIES) {
+                    if (buffer.isBlank() && calls.isEmpty() && emptyRetries < maxEmptyRetries()) {
                         emptyRetries++
                         trace?.point(TraceKind.GUARD, "empty reply: asked again", parent = span)
-                        messages = messages + ChatMessage.user(EMPTY_NUDGE)
+                        messages = messages + note("empty-reply", PromptCatalog.text("empty-reply"))
                         text = ""
                         stats = null
                         continue
@@ -371,6 +409,7 @@ class Generation(
         val ended = state == GenState.Running && to != GenState.Running
         if (ended) onBusy(false)
         state = to
+        if (to == GenState.Failed || to == GenState.Cancelled) endedAt = System.currentTimeMillis()
         if (ended) onEnd(to)
     }
 
@@ -406,7 +445,6 @@ fun rememberGeneration(app: AppContext, feature: String): Generation {
 }
 
 /** How many announcements in a row (without a tool call in between) are pushed on before the reply is accepted as it is. */
-private const val MAX_NUDGES = 2
 
 /** How often a round that repeated itself is asked again (with [LOOP_RETRY_PENALTY]) before the reply ends. */
 private const val MAX_LOOP_RETRIES = 1
@@ -431,12 +469,9 @@ internal fun liveThoughts(tail: CharSequence, dropped: Int): String =
 internal const val CUT_NOTE = "\n\n_⚠ This reply was cut off: the model reached its length or context limit. Ask it to continue, or raise Settings → Ollama → Context window._"
 internal const val CUT_EMPTY = "The model used up its length or context limit while thinking and wrote no answer. Raise Settings → Ollama → Context window, lower the thinking effort (Ctrl+G), or ask a narrower question."
 
-/** How often an empty reply is answered with [EMPTY_NUDGE] before it counts as an error. */
-private const val MAX_EMPTY_RETRIES = 1
+/** How often a round stopped for thinking too long is told to decide before the turn fails. */
+private const val MAX_THINK_STOPS = 2
 
-/** How often a tool call Ollama could not parse is answered with [BAD_CALL_NUDGE] before it counts as an error. */
-private const val MAX_BAD_CALL_RETRIES = 2
-private const val BAD_CALL_NUDGE = "Your last tool call was malformed (invalid JSON) and was not run. Make it again with plain, correctly escaped arguments; for a long file, write a shorter first version and extend it afterwards."
 
 
 /** Fewer pieces than this, or less time since the first one than [LIVE_SPEED_MIN_MILLIS], and the live speed is not shown yet (a figure from two pieces jumps about). */
@@ -456,8 +491,6 @@ internal fun liveSpeed(pieces: Int, firstAt: Long, now: Long): Double? {
 
 /** The live token counters move in steps of this many streamed pieces (one recomposition per piece would be wasteful). */
 private const val LIVE_BATCH = 4
-private const val EMPTY_NUDGE = "Your last reply was empty. Reply now with a short answer: what you did and the result, or what you need from me."
-private const val NUDGE = "Continue now: call the tool you just described. Do not describe it again, and do not ask me to confirm."
 
 /** True when [reply] ends by announcing a next step ("Next, I will read …") rather than giving an answer or asking the user something. */
 internal fun announcesAction(reply: String): Boolean {

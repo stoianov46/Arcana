@@ -65,7 +65,8 @@ class OllamaProtocolTest {
     fun replyStatsComeFromTheFinalChunkAndAreStoredWithTheMessage() {
         val chunk = OllamaProtocol.parseChunk("""{"message":{"role":"assistant","content":""},"done":true,"prompt_eval_count":66,"eval_count":300,"total_duration":6000000000,"eval_duration":4000000000}""")
         val stats = chunk.toStats()!!
-        assertEquals(ReplyStats(66, 300, 6000, 4000), stats)
+        assertEquals(ReplyStats(66, 300, 6000, 4000), stats?.copy(at = 0))
+        org.junit.jupiter.api.Assertions.assertTrue((stats?.at ?: 0) > 0, "the round says when it ended")
         assertEquals(75.0, stats.tokensPerSecond, "speed is measured over the generating time")
         assertEquals(6.0, stats.seconds)
         assertNull(ChatChunk(content = "hi").toStats())

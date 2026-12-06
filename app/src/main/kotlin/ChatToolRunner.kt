@@ -352,7 +352,9 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         val warn = loopStep == LoopGuard.Step.Warn
         app.recordEvent(Events.LOOP, if (warn) "calls" else "halt")
         trace.point(com.arcana.brain.core.TraceKind.GUARD, if (warn) "loop guard: repeated calls, told to step back" else "loop guard: tools taken away", com.arcana.brain.core.TraceStatus.BLOCKED)
-        added += ChatMessage.user(if (warn) LoopGuard.CALLS_NUDGE else LoopGuard.HALT_NUDGE)
+        val nudge = ChatMessage.user(if (warn) LoopGuard.CALLS_NUDGE else LoopGuard.HALT_NUDGE)
+        add(nudge) // shown in the chat as a system block, like every message Arcana puts into the conversation
+        added += nudge
     }
     // the turn keeps failing: the Oracul reads the attempts and its advice joins the loop, so the next round starts from it
     stuckAdvice()?.let { add(it); added += it }

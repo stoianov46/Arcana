@@ -615,20 +615,21 @@ internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
     val out = ArrayList<List<Run>>()
     out += heading("Pass rate over time (the bar is the latest run; marks are every run, oldest left, 0% to 100%)")
     val pairs = runs.map { it.suite to it.model }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
+    val nameW = (runs.maxOf { variantLabel(it.model).length }).coerceIn(24, (width - 90).coerceAtLeast(24))
     pairs.forEach { (suite, model) ->
         val t = EvalStats.trend(runs, suite, model)
         val last = t.last()
         val filled = Math.round(last.rate * 10).toInt().coerceIn(0, 10)
-        out += listOf(run("  ${suite.padEnd(12)} ${variantShort(model, 24).padEnd(24)} ", Palette.Text), run("█".repeat(filled), passColor(last.rate)), run("░".repeat(10 - filled) + "  ", Palette.Dim),
+        out += listOf(run("  ${suite.padEnd(12)} ${variantShort(model, nameW).padEnd(nameW)} ", Palette.Text), run("█".repeat(filled), passColor(last.rate)), run("░".repeat(10 - filled) + "  ", Palette.Dim),
             run(trail(t.map { it.rate }.takeLast(12)).padEnd(14), Palette.ChartA), run("${t.size} run${if (t.size == 1) " " else "s"} · now ${pct(last.rate)}", passColor(last.rate)),
             run(if (t.size > 1) "  (${if (last.rate > t.first().rate) "+" else ""}${Math.round((last.rate - t.first().rate) * 100)} points since the first)" else "", Palette.Dim))
     }
     out += blank()
     out += heading("Latest runs")
-    out += listOf(run("  ${"when".padEnd(19)} ${"suite".padEnd(12)} ${"model".padEnd(24)} passed       mean   time", Palette.Dim))
+    out += listOf(run("  ${"when".padEnd(19)} ${"suite".padEnd(12)} ${"model".padEnd(nameW)} passed       mean   time", Palette.Dim))
     runs.sortedByDescending { it.at }.take(20).forEach { r ->
         val rate = if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size
-        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${variantShort(r.model, 24).padEnd(24)} ", Palette.Muted), run(r.tally().padEnd(28), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
+        out += listOf(run("  ${r.at.replace('T', ' ').padEnd(19)} ${r.suite.padEnd(12)} ${variantShort(r.model, nameW).padEnd(nameW)} ", Palette.Muted), run(r.tally().padEnd(28), passColor(rate)), run("${"%.2f".format(java.util.Locale.ROOT, r.score)}   ", Palette.Muted), run(clock(r.millis), Palette.Dim))
     }
     return out
 }
@@ -671,7 +672,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     para("Setup: reasoning, sampling and context change what a model does; every run keeps them (Details shows them, and warns when two models were set up differently). m on the Ready screen sets the model(s) and reasoning for one run; ticking several models runs them one after another, each started by you.")
     para("Judge: answer cases are graded by the Eval judge model (Settings → Evals), which must quote its evidence; a model is not its own judge unless no other is set, and the Ready screen says so.")
     title("The suites that ship")
-    para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), mcp-open (real MCP servers, needs internet).")
+    para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), empty-replies (the Octopus benchmark prompt, copied in: a failure is the model ending a round with no text and no call, even when the nudge got an answer afterwards), mcp-open (real MCP servers, needs internet).")
     title("Your own cases")
     para("Your own suites are JSON files in <vault>/.arcana/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
     title("From a terminal")
@@ -1120,10 +1121,11 @@ fun EvalsScreen(app: AppContext) {
         return
     }
     if (ses != null) {
-        Stack {
-            EvalRunView(ses, "Evals")
-            if (confirmDiscard) Warning("Discard this finished run for good? Its results are lost.   y discard · any other key keep it")
-        }
+        if (confirmDiscard) {
+            ScreenHeader("Evals", "Discard this run?")
+            VGap()
+            ConfirmDialog("Discard this finished run for good?", "Discard run", danger = true, message = "Its results are lost: they were never saved. Any other key keeps the run (Enter then saves it).", keepLabel = "Keep it")
+        } else EvalRunView(ses, "Evals")
         return
     }
     Stack {
@@ -1249,8 +1251,8 @@ fun EvalsScreen(app: AppContext) {
             }
             val runPanel: @Composable () -> Unit = {
                 Panel(if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${runVariant(chosenRun)}", if (split) Modifier.height(fullH) else Modifier) {
-                    if (deleting != null) Warning("Delete this saved run for good? It disappears from every page.   y delete · any other key keep it")
-                    ScrollView(lines, rowsOf, output)
+                    if (deleting != null) ConfirmDialog("Delete this saved run for good?", "Delete run", danger = true, message = "It disappears from every page. Any other key keeps it.", keepLabel = "Keep it")
+                    else ScrollView(lines, rowsOf, output)
                 }
             }
             if (split) {

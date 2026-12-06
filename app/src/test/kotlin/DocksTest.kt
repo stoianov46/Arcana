@@ -95,9 +95,14 @@ class DocksTest {
     @Test
     fun theSizeKeysGrowShrinkFoldAndUnfoldASide() {
         assertEquals(Dock.Left to true, Docks.sideOfKey(']'))
-        assertEquals(Dock.Right to false, Docks.sideOfKey('}'))
-        assertEquals(Dock.Bottom to true, Docks.sideOfKey('('))
-        assertEquals(Dock.Top to false, Docks.sideOfKey('>'))
+        assertEquals(Dock.Left to false, Docks.sideOfKey('['))
+        // one rule for every side: the closing key (right of the pair) larger, the opening key (left) smaller
+        assertEquals(Dock.Right to true, Docks.sideOfKey('}'))
+        assertEquals(Dock.Right to false, Docks.sideOfKey('{'))
+        assertEquals(Dock.Bottom to true, Docks.sideOfKey(')'))
+        assertEquals(Dock.Bottom to false, Docks.sideOfKey('('))
+        assertEquals(Dock.Top to true, Docks.sideOfKey('>'))
+        assertEquals(Dock.Top to false, Docks.sideOfKey('<'))
         assertNull(Docks.sideOfKey('a'))
         // every press moves the side: one step each way, no extra presses
         assertEquals(35, Docks.sideStep(Dock.Right, 30, folded = false, larger = true).percent)
@@ -105,7 +110,7 @@ class DocksTest {
         assertEquals(30, Docks.sideStep(Dock.Right, 33, folded = false, larger = false).percent, "steps land on multiples of 5")
         // at the smallest size the smaller key folds the side away, the larger one brings it back at that size
         val fold = Docks.sideStep(Dock.Right, 10, folded = false, larger = false)
-        assertTrue(fold.hidden && fold.message.contains("folded away") && fold.message.contains("{ brings it back"), fold.message)
+        assertTrue(fold.hidden && fold.message.contains("folded away") && fold.message.contains("} brings it back"), fold.message)
         val back = Docks.sideStep(Dock.Right, 10, folded = true, larger = true)
         assertTrue(!back.hidden && back.percent == 10)
         assertEquals("", Docks.sideStep(Dock.Right, 10, folded = true, larger = false).message, "smaller does nothing while folded")

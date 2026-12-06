@@ -44,4 +44,13 @@ class TraceWrapTest {
         val real = text(traceRowLines(failed, 26, false)).drop(2).joinToString(" ") { it.trim() }
         assertTrue("Requested repos: stoianov46/Arcana" in real, real)
     }
+
+    @Test fun aLongPathIsBrokenIntoLines_notCutOff() {
+        val path = "/Users/stoianovk/ArcanaRuns/qwen4_35b-a3b-iq3_xxs_default/AgentMissionControl/index.html"
+        val row = TraceRow(1, "write_file  20ms  $path", TraceStatus.OK, TraceKind.TOOL, "m", path)
+        val lines = text(traceRowLines(row, 40, false))
+        assertTrue(lines.size >= 3, lines.toString())
+        assertTrue(lines.joinToString("") { it.trim() }.endsWith("AgentMissionControl/index.html"), lines.toString())
+        assertTrue(lines.all { it.length <= 40 }, lines.toString())
+    }
 }

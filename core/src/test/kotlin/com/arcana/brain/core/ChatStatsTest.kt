@@ -272,4 +272,15 @@ class ChatStatsTest {
         assertEquals(listOf(Events.FLOW, Events.ROUTE), store.load().map { it.kind })
         store.clear(); assertEquals(emptyList(), store.load())
     }
+
+    @Test fun aSlowReadOfALongPromptSaysTheCacheWasLost() {
+        val lost = ReplyStats(74_000, 70, 190_000, 1000, 188_000)
+        val cached = ReplyStats(74_000, 70, 8_000, 1000, 3_000)
+        assertTrue(ModelStatus.cacheLost(lost))
+        assertTrue(!ModelStatus.cacheLost(cached) && !ModelStatus.cacheLost(null) && !ModelStatus.cacheLost(ReplyStats(2_000, 5, 40_000, 1000, 35_000)))
+        val m = listOf(LoadedModel("m", 1, 1, 8192))
+        val text = ModelStatus.describe("m", m, 12_400, null, lost)
+        assertTrue("cache lost" in text && "74" in text && "188 s" in text, text)
+        assertTrue("reading about 12" in ModelStatus.describe("m", m, 12_400, null, cached))
+    }
 }

@@ -86,7 +86,13 @@ object ModelStatus {
     /** A swap file this full means the machine is short of memory. */
     const val TIGHT_SWAP = 80
 
-    fun describe(model: String, loaded: List<LoadedModel>?, promptTokens: Int, swapPercent: Int?): String {
+    /**
+     * The last round read most of its prompt again instead of taking it from Ollama's cache (the cache is dropped when memory is tight, or when another request got in): a long
+     * prompt (8k tokens or more) whose reading took 30 s or more. A cached round reads a few thousand tokens in seconds, so this is what Ollama measured, not a guess.
+     */
+    fun cacheLost(last: ReplyStats?): Boolean = last != null && last.promptTokens >= 8_000 && last.promptMillis >= 30_000
+
+    fun describe(model: String, loaded: List<LoadedModel>?, promptTokens: Int, swapPercent: Int?, last: ReplyStats? = null): String {
         val parts = ArrayList<String>()
         if (loaded == null) parts += "Ollama does not answer the status question"
         else {
@@ -95,7 +101,8 @@ object ModelStatus {
                 val others = loaded.map { it.name }
                 parts += "loading $model into memory" + if (others.isEmpty()) "" else " (${others.joinToString(", ")} ${if (others.size == 1) "is" else "are"} loaded and may be unloaded first)"
             } else {
-                parts += if (promptTokens > 0) "loaded, reading about ${UsageStats.compact(promptTokens.toLong())} tokens of conversation" else "loaded, reading the prompt"
+                parts += if (cacheLost(last)) "loaded, cache lost: reading all ~${UsageStats.compact(last!!.promptTokens.toLong())} tokens again (the last read took ${last.promptMillis / 1000} s)"
+                    else if (promptTokens > 0) "loaded, reading about ${UsageStats.compact(promptTokens.toLong())} tokens of conversation" else "loaded, reading the prompt"
                 if (mine.cpuPercent >= 10) parts += "${mine.cpuPercent}% of it runs on the CPU, so slowly"
                 if (loaded.size > 1) parts += "${loaded.size - 1} other model${if (loaded.size == 2) "" else "s"} also in memory"
             }

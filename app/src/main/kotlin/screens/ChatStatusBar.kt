@@ -115,7 +115,7 @@ internal fun modelsSegment(workerLabel: String, asking: String?, config: AppConf
 }
 
 /** The model-state indicator of the Chat status bar: the reason for a wait (orange), or `● loaded 7.7 GB 100% GPU` when the chat model is loaded, or `○ not loaded` (it loads with the next message); with more than one model in memory, `· 2 models 17.3 GB` is what they take together; null until Ollama has been asked. */
-internal fun modelStateSegment(app: AppContext, plain: Boolean): StatusSegment? {
+internal fun modelStateSegment(app: AppContext, plain: Boolean, compact: Boolean = false): StatusSegment? {
     val loaded = app.loaded
     val mine = loaded?.firstOrNull { com.arcana.brain.core.ModelStatus.sameModel(it.name, app.workingModel) }
     // the memory figure lives in the ram meter; this says only where the model sits
@@ -124,19 +124,22 @@ internal fun modelStateSegment(app: AppContext, plain: Boolean): StatusSegment? 
     // one indicator, one place: while a wait lasts it says what is going on (orange), after it the state of the model
     if (app.modelWhy.isNotEmpty()) {
         val why = app.modelWhy.substringBefore(";").replace("reading about ", "reading ").replace(" tokens of conversation", " tokens")
-        val text = if (mine != null) "loaded$detail$all · " + why.removePrefix("loaded, ") else why // the whole sentence is in the reply line
+        val text = if (compact) why.removePrefix("loaded, ").replace(" tokens", "").substringAfterLast("· ") // narrow bar: only what it waits for
+            else if (mine != null) "loaded$detail$all · " + why.removePrefix("loaded, ") else why // the whole sentence is in the reply line
         return statusSegment("", (if (plain) "wait: " else "◌ ") + text, Palette.Orange, 10, second = false)
     }
     if (loaded == null) return null
-    if (mine == null) return statusSegment("", if (plain) "not loaded" else "○ not loaded", Palette.Muted, 4)
+    if (mine == null) return statusSegment("", if (compact) (if (plain) "-" else "○") else if (plain) "not loaded" else "○ not loaded", Palette.Muted, 4)
     // loaded: where it sits is one word (GPU), with the share only when part of it has spilled to the CPU; the memory is the ram meter's business
     val where = if (mine.sizeBytes <= 0) "" else if (mine.cpuPercent == 0) " GPU" else " ${100 - mine.cpuPercent}% GPU"
+    if (compact) return statusSegment("", (if (plain) "" else "● ") + where.trim().ifEmpty { "loaded" }, if (mine.cpuPercent >= 10) Palette.Orange else Palette.Green, 6)
     return statusSegment("", (if (plain) "loaded" else "● loaded") + where, if (mine.cpuPercent >= 10) Palette.Orange else Palette.Green, 6)
 }
 
 /** `◇ embed 0.6 GB`: the semantic search's embedding model is loaded too (it takes memory next to the chat model); null when it is not loaded or none is set. */
-internal fun embedSegment(app: AppContext, plain: Boolean): StatusSegment? {
+internal fun embedSegment(app: AppContext, plain: Boolean, compact: Boolean = false): StatusSegment? {
     val m = com.arcana.brain.core.ModelStatus.embedLoaded(app.loaded, app.config.embedModel, app.config.model) ?: return null
+    if (compact) return statusSegment("", (if (plain) "e" else "◇") + (if (m.sizeBytes > 0) " %.1fG".format(m.sizeBytes / 1e9) else ""), Palette.Blue, 4)
     val size = if (m.sizeBytes > 0) " %.1f GB".format(m.sizeBytes / 1e9) else ""
     return statusSegment("", (if (plain) "embed" else "◇ embed") + size, Palette.Blue, 4)
 }
@@ -146,7 +149,7 @@ internal fun embedSegment(app: AppContext, plain: Boolean): StatusSegment? {
  * with the models' count and, when the model's cache size is known, about how many tokens of context fit next to the chat model's weights (an estimate). Null while nothing is loaded.
  * The processor and where the model sits stay percentages.
  */
-internal fun memoryMeter(app: AppContext, plain: Boolean): StatusSegment? {
+internal fun memoryMeter(app: AppContext, plain: Boolean, compact: Boolean = false): StatusSegment? {
     val loaded = app.loaded.orEmpty()
     val total = loaded.sumOf { it.sizeBytes }
     val ram = com.arcana.brain.core.ModelFit.physicalMemory()
@@ -154,12 +157,13 @@ internal fun memoryMeter(app: AppContext, plain: Boolean): StatusSegment? {
     val gb = { b: Long -> "%.1f".format(b / 1e9).removeSuffix(".0") }
     // the machine's whole use, never less than what the models take (the reading and the models' report come at different moments)
     val used = maxOf(app.usedMemory ?: total, total)
-    val detail = buildString {
+    // narrow bar: the bar and `used|total` only
+    val detail = if (compact) "${gb(used)}|${gb(ram)}G" else buildString {
         append("models ${gb(total)} · ${if (plain) "all" else "Σ"} ${gb(used)} | ${com.arcana.brain.core.ModelFit.gb(ram)}")
         if (loaded.size > 1) append(" · ${loaded.size} models")
         app.tokenRoom?.let { append(" · ~${UsageStats.contextSize(it)} ctx fits") }
     }
-    return memoryBarSegment(if (plain) "mem" else "ram", total.toDouble() / ram, (used - total).toDouble() / ram, detail, warn = used > com.arcana.brain.core.ModelFit.budget(ram) + total / 2 && total > com.arcana.brain.core.ModelFit.budget(ram), plain = plain)
+    return memoryBarSegment(if (plain) "mem" else "ram", total.toDouble() / ram, (used - total).toDouble() / ram, detail, warn = used > com.arcana.brain.core.ModelFit.budget(ram) + total / 2 && total > com.arcana.brain.core.ModelFit.budget(ram), plain = plain, cells = if (compact) 6 else 10)
 }
 
 /**
@@ -238,10 +242,18 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
         // a small window drops the oldest text without a word: say so before it matters (Settings → Ollama → Context window)
         // ↑ (prompt) is exact and moves when a request ends; ↓ (reply) also counts the pieces streaming right now, until the exact figure replaces them
         if (stats.isNotEmpty() || app.liveTokens > 0) add(StatusSegment(listOf(StatusPart("↑${compact(stats.sumOf { it.promptTokens.toLong() })}", Palette.Blue), StatusPart(" ↓${compact(stats.sumOf { it.completionTokens.toLong() } + app.liveTokens)}", Palette.Green)), 10))
+        // what the model spent on thinking in this chat: Ollama does not count thinking apart (it is inside ↓), so this is an estimate from the thoughts' length (about 4 characters a token), live while it thinks
+        val thoughtChars = chat.messages.sumOf { it.thinking.length.toLong() }.let { done -> maxOf(done, if (chat.gen.thinking) done + chat.gen.liveThinkingChars else done) }
+        if (thoughtChars >= 400) add(statusSegment("think", "~${compact(thoughtChars / 4)}", Palette.Purple, 6))
         // everything this session spent, every model and feature (the advisors, the flow, compaction): the figure the price below is worked out from; the arrows above are this chat's own model only
         add(statusSegment("Σ", "${compact(app.sessionTokens)} all models", Palette.Blue, 7))
         add(statusSegment("est.", priceText(cost), Palette.Orange, 7, bold = true))
-        add(statusSegment("", "◷ ${spanText(System.currentTimeMillis() - app.sessionStart)}", Palette.Accent, 2))
+        // this chat's own time: from its first message to the last reply (to now while it works); a chat without timestamps (saved before they were kept) shows none
+        chat.messages.firstOrNull { it.at > 0 }?.let { first ->
+            val last = chat.messages.maxOf { maxOf(it.at, it.stats?.at ?: 0L) }
+            val end = if (app.busy > 0) System.currentTimeMillis() else last
+            add(statusSegment("", "◷ ${spanText((end - first.at).coerceAtLeast(0))}", Palette.Accent, 2))
+        }
         // the skill being run: how many of its required steps are done (the gate sends the model back if it tries to finish early)
         chat.skillTick
         chat.skillRun?.let { run ->

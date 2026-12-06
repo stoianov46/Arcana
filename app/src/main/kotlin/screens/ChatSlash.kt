@@ -126,7 +126,7 @@ internal val SlashCommands = listOf(
     SlashItem("/compare", "The Oracul answers too and a judge compares the answers", false, usage = "e.g. /compare qwen3:30b   (answer with that model instead)"),
     SlashItem("/compact", "Summarize the older part of this chat to free the context window", false),
     SlashItem("/mode", "Cycle the tools mode: ask (each change asks), auto (runs at once), plan (read-only)", false),
-    SlashItem("/fence", "Fence this chat to one folder: files and shell stay inside it", false, usage = "/fence Arcana Workdir/run1   (/fence off removes it, /fence shows it)"),
+    SlashItem("/fence", "Fence this chat to one folder: files and shell stay inside it", false, usage = "/fence ArcanaRuns/run1   (/fence off removes it, /fence shows it)"),
     SlashItem("/autorun", "On/off: run shell commands without asking (needs Settings → Tools → Shell commands)", false),
     SlashItem("/model", "Switch the chat model: pick from the installed ones, or name one; the chat stays", false, usage = "/model qwen3:30b   or /model qwen3:30b --retry  (and run your last message again)   or just /model to pick"),
     SlashItem("/effort", "Reasoning effort for the next message: pick from the levels this model offers (Ctrl+G)", false, usage = "/effort xhigh   or just /effort to pick from the list", aliases = listOf("/think")),

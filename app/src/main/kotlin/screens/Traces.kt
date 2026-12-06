@@ -74,9 +74,18 @@ internal fun traceRowLines(r: TraceRow, width: Int, plain: Boolean): List<List<R
     val words = sanitizeForTerminal(r.detail).replace('\n', ' ').split(' ').filter { it.isNotEmpty() }
     val wrapped = ArrayList<String>()
     var current = StringBuilder()
-    for (w in words) {
-        val word = if (w.length > room) w.take(room) else w
-        if (current.isNotEmpty() && current.length + 1 + word.length > room) { wrapped += current.toString(); current = StringBuilder() }
+    // a word longer than a line (a path) is broken into lines, after a `/` where it can, not cut off: the file name at its end is the part that matters
+    fun pieces(w: String): List<String> {
+        if (w.length <= room) return listOf(w)
+        val out = ArrayList<String>(); var rest = w
+        while (rest.length > room) {
+            val cut = rest.lastIndexOf('/', room - 1).takeIf { it > room / 3 }?.plus(1) ?: room
+            out += rest.take(cut); rest = rest.drop(cut)
+        }
+        return out + rest
+    }
+    for (w in words) for (word in pieces(w)) {
+        if (current.isNotEmpty() && (current.length + 1 + word.length > room || word.length >= room / 2 && w.length > room)) { wrapped += current.toString(); current = StringBuilder() }
         if (current.isNotEmpty()) current.append(' ')
         current.append(word)
     }

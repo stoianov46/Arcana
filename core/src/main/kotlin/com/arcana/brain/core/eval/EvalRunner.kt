@@ -285,7 +285,8 @@ object EvalRunner {
     const val CONTEXT_FULL = "context full (Ollama cut the start of the prompt): "
 
     /** The start of the system prompt when the run is not given the chat's. */
-    const val DEFAULT_PROMPT = "You are a research assistant."
+    val DEFAULT_PROMPT: String get() = com.arcana.brain.core.PromptCatalog.text("eval-system", DEFAULT_PROMPT_DEFAULT)
+    const val DEFAULT_PROMPT_DEFAULT = "You are a research assistant."
 
     /** After how many repeated calls the model is warned (and at twice that its tools go off): the chat's default. */
     const val LOOP_CALLS = 3
@@ -506,6 +507,8 @@ object EvalRunner {
             val checked = score(case.expect, calls, answer, dir, rounds, overBudget) { name -> name in com.arcana.brain.core.ChatTools.names || Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(told) }
                 // an empty answer fails even when nothing else is checked (a case of only forbidden tools would otherwise pass on silence)
                 .let { r -> if (r.first && answer.isBlank()) false to "the question was never answered" else r }.let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
+                // empty replies that a nudge got past: said in the detail of every case, and a failure where the case measures silence
+                .let { r -> if (emptyRetries == 0) r else if (case.expect.noEmpty) false to "the model went silent $emptyRetries time${if (emptyRetries > 1) "s" else ""} (an empty reply, no text and no call)${if (r.first) "" else "; " + r.second}" else r.first to r.second + " (" + emptyRetries + " empty repl" + (if (emptyRetries > 1) "ies" else "y") + " nudged)" }
                 .let { r -> if (!r.first && contextFull) false to "$CONTEXT_FULL${r.second}" else r }
                 .let { r -> if (!r.first && loopNote.isNotEmpty()) false to "${r.second} ($loopNote)" else r }
             if (!answer.isBlank()) messages += ChatMessage.assistant(answer)
@@ -522,7 +525,8 @@ object EvalRunner {
      * interrupt while it retries) ends the run at once instead of waiting for the request.
      */
     private const val MAX_EMPTY_RETRIES = 2
-    private const val EMPTY_NUDGE = "Your last reply was empty. Answer the question now, or call a tool."
+    val EMPTY_NUDGE: String get() = com.arcana.brain.core.PromptCatalog.text("eval-empty", EMPTY_NUDGE_DEFAULT)
+    const val EMPTY_NUDGE_DEFAULT = "Your last reply was empty. Answer the question now, or call a tool."
 
     private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?): EvalReply {
         if (control == null) return model.chat(messages, tools)

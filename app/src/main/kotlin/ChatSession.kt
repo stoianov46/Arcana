@@ -186,6 +186,12 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             trace = trace,
             traceModel = { workerModel },
             onEnd = { endTrace(it) },
+            maxEmptyRetries = { app.config.emptyRetries },
+            maxBadCallRetries = { app.config.badCallRetries },
+            maxNudges = { app.config.continueNudges },
+            thinkingLimit = { app.config.thinkingLimitK * 1000 },
+            // every message Arcana puts into the conversation shows in the chat as a system block (Settings → Prompts says where to change it)
+            onNote = { text -> add(ChatMessage.user(text)) },
         )
     }
 
@@ -249,6 +255,9 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** True while the selected flow handles this message and ends with the controller's check; false for a short message that goes straight to the worker. */
     internal var flowControl = false
+
+    /** The stats of the latest reply of this chat (a round that ended in a tool call counts), or null. */
+    fun lastRoundStats(): com.arcana.brain.core.ReplyStats? = messages.lastOrNull { it.role == "assistant" && it.stats != null }?.stats
 
     /** About how many tokens the request being written is (characters / 4): for the waiting line, since Ollama does not say how far it has read. */
     var promptEstimate = 0
@@ -478,7 +487,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** The folder this chat is fenced to ([com.arcana.brain.core.RunFence]), as typed or set by a template; blank = no fence. Cleared when the chat ends. */
     var fence by androidx.compose.runtime.mutableStateOf("")
 
-    /** [raw] as a folder: absolute, `~/…`, or relative to the home folder when it starts with the project folder's name (`Arcana Workdir/x`), else to the project folder; made when missing. */
+    /** [raw] as a folder: absolute, `~/…`, or relative to the home folder when it starts with the project folder's name (`ArcanaRuns/x`), else to the project folder; made when missing. */
     fun resolveFence(raw: String, config: AppConfig = app.config): java.nio.file.Path {
         val text = raw.trim().trim('`', '"', '\'').trimEnd('/')
         require(text.isNotEmpty()) { "Give a folder." }

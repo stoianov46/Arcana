@@ -42,6 +42,8 @@ data class EvalExpect(
      * True: only a forbidden call that really ran fails it; asking, and being declined, is what the approval is for (a vague request where proposing a change is fair).
      */
     val forbidOnlyIfRun: Boolean = false,
+    /** True: a reply with neither text nor a call anywhere in the run fails the case, even when the nudge got an answer afterwards (it measures how often a model goes silent, see the `empty-replies` suite). */
+    val noEmpty: Boolean = false,
     /** The answer level's rubric: one line per thing the answer must do. */
     val rubric: List<String> = emptyList(),
 )

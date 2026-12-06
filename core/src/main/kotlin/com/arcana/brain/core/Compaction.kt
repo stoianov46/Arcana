@@ -138,7 +138,8 @@ object Compaction {
 
     private const val CALL_ARGS_CHARS = 200
 
-    const val INSTRUCTIONS = "You compress a conversation between a user and an assistant so the work can go on from a short text. " +
+    val INSTRUCTIONS: String get() = PromptCatalog.text("compaction", INSTRUCTIONS_DEFAULT)
+    const val INSTRUCTIONS_DEFAULT = "You compress a conversation between a user and an assistant so the work can go on from a short text. " +
         "Write a concise but complete summary: what the user wants, what was decided, the facts, numbers, names, file and note paths that matter (copy them exactly), " +
         "what was done and with what result, and what is still open. Keep the language of the conversation. Write only the summary, no introduction."
 }

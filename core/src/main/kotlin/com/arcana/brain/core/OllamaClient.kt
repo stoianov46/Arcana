@@ -126,12 +126,12 @@ data class ChatChunk(
 
     /** What to show under a finished reply; null when Ollama reported no token counts. */
     fun toStats(): ReplyStats? =
-        if (promptTokens > 0 || completionTokens > 0) ReplyStats(promptTokens, completionTokens, totalMillis, evalMillis, promptMillis, loadMillis) else null
+        if (promptTokens > 0 || completionTokens > 0) ReplyStats(promptTokens, completionTokens, totalMillis, evalMillis, promptMillis, loadMillis, System.currentTimeMillis()) else null
 }
 
 /** What one reply cost: tokens in and out, and how long it took. Kept with the message, so a saved chat still shows it. */
 @Serializable
-data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0) {
+data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0, val at: Long = 0) {
     /** Generated tokens per second, from the time spent generating (or the whole time when that is unknown); 0 when unknown. */
     val tokensPerSecond: Double
         get() = (if (evalMillis > 0) evalMillis else totalMillis).let { if (it <= 0) 0.0 else completionTokens * 1000.0 / it }
@@ -516,7 +516,9 @@ class OllamaClient(private val config: () -> AppConfig) {
         val cfg = config()
         runCatching { makeRoom(cfg) }
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/chat"))
-            .timeout(Duration.ofSeconds(cfg.timeoutSeconds.toLong()))
+            // Ollama sends nothing, not even the headers, while the model writes a tool call (a whole file in one call is 10k tokens, 10 minutes at 17 tok/s), so with tools
+            // the wait for the first byte is at least [TOOL_CALL_WAIT_SECONDS]
+            .timeout(Duration.ofSeconds(if (tools != null) maxOf(cfg.timeoutSeconds.toLong(), TOOL_CALL_WAIT_SECONDS) else cfg.timeoutSeconds.toLong()))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(OllamaProtocol.chatRequest(cfg, messages, jsonMode, tools, thinkFor(cfg, think), repeatPenalty, format).toString()))
             .build()
@@ -669,6 +671,7 @@ class OllamaClient(private val config: () -> AppConfig) {
 
         /** The shortest silence, in seconds, after which a streaming reply counts as stalled (see [idleSeconds]); tests lower it. */
         @Volatile var minIdleSeconds = 600L
+        const val TOOL_CALL_WAIT_SECONDS = 1800L
 
         /** The waits before each retry, in milliseconds; tests shorten them. */
         @Volatile var retryDelaysMs = longArrayOf(1_500, 4_000)

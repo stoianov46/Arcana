@@ -15,7 +15,8 @@ import kotlinx.serialization.json.intOrNull
  * quotes the notes instead of what the answer says, gets nothing. The sources are given whole so the judge can check that the answer is true to them.
  */
 object EvalJudge {
-    const val PROMPT = "You check an answer against a rubric. For EACH numbered rubric item decide whether the answer satisfies it. " +
+    val PROMPT: String get() = com.arcana.brain.core.PromptCatalog.text("eval-judge", PROMPT_DEFAULT)
+    const val PROMPT_DEFAULT = "You check an answer against a rubric. For EACH numbered rubric item decide whether the answer satisfies it. " +
         "Reply with only a JSON array, one object per item: {\"item\": <number>, \"pass\": true or false, \"quote\": \"<a sentence copied exactly from the ANSWER that shows it>\"}. " +
         "The SOURCES are what the answer was built from: use them to check that the answer is true to them, but always quote the ANSWER. " +
         "When pass is true the quote is required and must be copied word for word; when the answer fails the item, pass is false and the quote is empty. " +

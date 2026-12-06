@@ -73,8 +73,8 @@ internal object Docks {
     /** The panes switched on that dock on [dock] (shown or folded away). */
     fun panesOn(c: AppConfig, dock: Dock): List<PaneId> = PaneId.entries.filter { enabled(c, it) && placement(c, it).dock == dock }
 
-    /** The keys of each side: (wider, narrower). They point the way the side's inner edge moves; `(` `)` and `<` `>` for the strips. */
-    val KEYS: Map<Dock, Pair<Char, Char>> = mapOf(Dock.Left to (']' to '['), Dock.Right to ('{' to '}'), Dock.Bottom to ('(' to ')'), Dock.Top to ('<' to '>'))
+    /** The keys of each side: (wider, narrower). The same rule for every side: the closing key (the right one of the pair: `]` `}` `)` `>`) makes the side larger, the opening key (the left one: `[` `{` `(` `<`) smaller. */
+    val KEYS: Map<Dock, Pair<Char, Char>> = mapOf(Dock.Left to (']' to '['), Dock.Right to ('}' to '{'), Dock.Bottom to (')' to '('), Dock.Top to ('>' to '<'))
 
     /** The side a size key belongs to, and whether it makes it larger; null for any other character. */
     fun sideOfKey(ch: Char): Pair<Dock, Boolean>? = KEYS.entries.firstNotNullOfOrNull { (dock, keys) -> if (ch == keys.first) dock to true else if (ch == keys.second) dock to false else null }

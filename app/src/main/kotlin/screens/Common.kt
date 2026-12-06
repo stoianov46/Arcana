@@ -97,7 +97,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
                 val loaded = runCatching { app.client.loadedModels() }.getOrNull()
                 val swap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.SystemMemory.swapPercent() }
                 if (loaded != null) app.loaded = loaded
-                why = com.arcana.brain.core.ModelStatus.describe(target, loaded, if (consulting == null) app.chat.promptEstimate else 0, swap)
+                why = com.arcana.brain.core.ModelStatus.describe(target, loaded, if (consulting == null) app.chat.promptEstimate else 0, swap, if (consulting == null) app.chat.lastRoundStats() else null)
                 app.modelWhy = why
                 kotlinx.coroutines.delay(4_000)
             }
@@ -133,8 +133,8 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
             val tokens = if (gen.streamed > 0 && consulting == null && !reading) " · ${if (app.config.plainGlyphs) "" else "↓ "}${gen.streamed} tokens$speed" else ""
             "$what ${seconds}s$tokens${if (why.isEmpty()) "" else " · $why"} · Esc to cancel"
         }
-        GenState.Failed -> Label((if (app.config.plainGlyphs) "Error: " else "✕ ") + gen.error, color = Palette.Red, wrap = true)
-        GenState.Cancelled -> Label("Cancelled.", color = Palette.Warn)
+        GenState.Failed -> Label((if (app.config.plainGlyphs) "Error: " else "✕ ") + gen.error + atClock(gen.endedAt), color = Palette.Red, wrap = true)
+        GenState.Cancelled -> Label("Cancelled" + atClock(gen.endedAt) + ".", color = Palette.Warn)
         // the worker is done but another model is still working on its answer (reviewer, controller, judge, goal check): say so, it can take a minute on a local machine
         else -> if (consulting != null) Spinner {
             val judging = consulting == com.arcana.brain.core.Oracul.judge(app.config) && consulting != com.arcana.brain.core.Oracul.model(app.config)
@@ -157,3 +157,7 @@ fun relativeTime(millis: Long, now: Long = System.currentTimeMillis()): String {
 }
 
 fun saveFailure(e: Throwable) = Notice(e.message ?: e.toString(), isError = true)
+
+/** ` · at 14:32:07` (local clock) for something that happened at [millis]; empty when unknown. */
+internal fun atClock(millis: Long): String =
+    if (millis <= 0) "" else " · at " + java.time.LocalTime.ofInstant(java.time.Instant.ofEpochMilli(millis), java.time.ZoneId.systemDefault()).withNano(0).toString().let { if (it.length == 5) "$it:00" else it }

@@ -47,13 +47,16 @@ object LoopGuard {
     }
 
     /** What the model is told, out of sight, when its text went round in circles and the round was stopped. */
-    const val TEXT_NUDGE = "You were repeating yourself: the same text came again and again, so it was stopped. Do not think it through again from the start. " +
+    val TEXT_NUDGE: String get() = PromptCatalog.text("loop-text", TEXT_NUDGE_DEFAULT)
+    const val TEXT_NUDGE_DEFAULT = "You were repeating yourself: the same text came again and again, so it was stopped. Do not think it through again from the start. " +
         "Take the decision you were circling around, or the best answer you have so far, and give it now in a few sentences. Say what is still unclear."
 
     /** The first warning to a model that repeats a call, and the last one before tools are taken away. */
-    const val CALLS_NUDGE = "You keep making calls you already made, with the same arguments, and nothing has changed since. The result will be the same. " +
+    val CALLS_NUDGE: String get() = PromptCatalog.text("loop-calls", CALLS_NUDGE_DEFAULT)
+    const val CALLS_NUDGE_DEFAULT = "You keep making calls you already made, with the same arguments, and nothing has changed since. The result will be the same. " +
         "Step back: say in one sentence what you are trying to find out, then use a different tool or different arguments, or answer with what you already have."
-    const val HALT_NUDGE = "You are still repeating the same calls. Tools are switched off for the rest of this question. Answer now with what you have found so far, " +
+    val HALT_NUDGE: String get() = PromptCatalog.text("loop-halt", HALT_NUDGE_DEFAULT)
+    const val HALT_NUDGE_DEFAULT = "You are still repeating the same calls. Tools are switched off for the rest of this question. Answer now with what you have found so far, " +
         "and say plainly what you could not find or do."
 
     /** What a turn's repeated calls lead to. */

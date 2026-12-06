@@ -15,14 +15,14 @@ A benchmark run of `inkling-2-mini:26b` (reasoning off) on the Glass Octopus pro
 | generation speed | 4.3 tokens/s |
 | size of the context by kind (characters) | arguments of tool calls **175 k**, tool results 52 k, the model's own text 4 k, user 0.3 k |
 | auto compaction | never fired: threshold 80 %, the run peaked at 44 % |
-| a search that left the run folder | `find` over the whole home (timed out after 60 s) and over the whole `Arcana Workdir` (the folder that holds the other attempts) |
+| a search that left the run folder | `find` over the whole home (timed out after 60 s) and over the whole `ArcanaRuns` (the folder that holds the other attempts) |
 
 What this says:
 
 1. **The time goes to re-reading, and what is re-read is mostly code the model wrote itself.** The files are already on disk; their text stays in the history as the arguments of `write_file` and of `run_command` with a heredoc, and travels in every later request.
 2. **We do not know whether Ollama's prompt cache worked.** The Context pane says `~64.5k reused`, but a request of about 98 k tokens with 88 answer tokens took 363 s. Either the cache missed or it was never there; nothing we record can tell.
 3. **The model rewrote instead of editing.** `edit_file` exists and was used 0 times; files of 1 369 lines were built by `cat chunk >> main.ts`, each chunk a 7 to 14 k token answer at 4 tokens/s (8 to 10 minutes each).
-4. **Prompts alone do not keep a run inside its folder.** The clean-room rule in every benchmark prompt is strict, yet the model still searched the whole `Arcana Workdir` once (for its own temporary file). It found only its own file, but the tool allowed the look.
+4. **Prompts alone do not keep a run inside its folder.** The clean-room rule in every benchmark prompt is strict, yet the model still searched the whole `ArcanaRuns` once (for its own temporary file). It found only its own file, but the tool allowed the look.
 
 ## Goals and non-goals
 
@@ -52,8 +52,8 @@ Start compaction (or the stubbing of phase 1) also when a round takes longer tha
 
 ### Phase 5 · A fence round the run folder
 
-A **run folder** (set when a template or a skill says "work in this folder", or by `/fence <folder>`) limits `run_command`, `write_file`, `edit_file` and `read_file` to that folder (plus the vault's skills and the prompt note that was attached): a path outside it, or a command that lists, finds or greps its parent or a sibling (`ls ..`, `find "Arcana Workdir"`, `cd ..`, a `~` or absolute path outside), is refused with the reason, `blocked: the run is fenced to <folder>`, and the refusal is a line in the trace. A fenced run says so in the status bar. The check is best effort (a shell can always be tricked, as with `ShellPolicy`), so it refuses clear cases and leaves the rest to the prompt.
-Test: unit tests on the path and command rules (the cases from the real run: `find /Users/stoianovk -name x`, `find "Arcana Workdir" -name x`, `ls "Arcana Workdir/src/"`, `cat ../x`), the allowed cases (`npm run build`, `cat src/a.ts`, `node verify/verify.mjs`), and a pty look at the refusal.
+A **run folder** (set when a template or a skill says "work in this folder", or by `/fence <folder>`) limits `run_command`, `write_file`, `edit_file` and `read_file` to that folder (plus the vault's skills and the prompt note that was attached): a path outside it, or a command that lists, finds or greps its parent or a sibling (`ls ..`, `find "ArcanaRuns"`, `cd ..`, a `~` or absolute path outside), is refused with the reason, `blocked: the run is fenced to <folder>`, and the refusal is a line in the trace. A fenced run says so in the status bar. The check is best effort (a shell can always be tricked, as with `ShellPolicy`), so it refuses clear cases and leaves the rest to the prompt.
+Test: unit tests on the path and command rules (the cases from the real run: `find /Users/stoianovk -name x`, `find "ArcanaRuns" -name x`, `ls "ArcanaRuns/src/"`, `cat ../x`), the allowed cases (`npm run build`, `cat src/a.ts`, `node verify/verify.mjs`), and a pty look at the refusal.
 
 ## Open questions
 

@@ -80,6 +80,16 @@ data class AppConfig(
     val thinkingView: String = "summary",
     /** How Arcana's own prompts to the model (todo reminder, redo, unmet goal, revise) show in Chat: `marked` (a System block) or `hidden` (they are still sent). */
     val systemMessages: String = "marked",
+    /** The prompts the user changed (Settings → Prompts): id to text, see [PromptCatalog]; an id that is missing or blank uses the built-in text. */
+    val promptOverrides: Map<String, String> = emptyMap(),
+    /** How often a round that ended with nothing (no text, no tool call) is asked again, out of the way, before it is an error. */
+    val emptyRetries: Int = 1,
+    /** How often a tool call Ollama could not read (broken JSON) is asked again before it is an error. */
+    val badCallRetries: Int = 2,
+    /** How often a model that described a tool without calling it is told to call it. */
+    val continueNudges: Int = 2,
+    /** The most thinking, in thousands of tokens, a round may spend before it has written anything; then it is stopped and told to decide (see [PromptCatalog]); 0 = no limit. */
+    val thinkingLimitK: Int = 0,
     /** How a `/compare` result is drawn in Chat: `side` (the answers next to each other, when the window is wide enough) or `stacked` (one under another). */
     val comparisonView: String = "side",
     /** Compact the chat automatically (summarize the older part, see [Compaction]) before a message when the context window is this percent full; 0 turns it off. */

@@ -19,7 +19,8 @@ import kotlinx.serialization.json.putJsonObject
 // The prompts about tools and the definitions of the tools the chat answers itself (ask_user, request_access, turn_on_tools, request_mode); moved out of Tools.kt (proposal 0007).
 
 /** The word to put in the system prompt when tools are on, so the model knows what it can do and how to behave. */
-const val TOOLS_PROMPT = " You have tools to search, read and write the user's notes and to read and write files in the folders they allowed. " +
+val TOOLS_PROMPT: String get() = PromptCatalog.text("tools-on", TOOLS_PROMPT_DEFAULT)
+const val TOOLS_PROMPT_DEFAULT = " You have tools to search, read and write the user's notes and to read and write files in the folders they allowed. " +
     "To find NOTES about a topic, call search_vault first (it ranks passages by their words AND their meaning; describe what you look for), then read_note the best hits by the path in its answer. Do not guess note names, and do not read a long index or reference note (such as .arcana/reference/…) to look something up: search. To find CODE or DOCUMENTS (PDF, Word) in the user's folders call search_files, then read_file the best hit near the line or page it gives. " +
     "To find where something is used or defined, search inside files with grep_files; read long files in parts with start_line and end_line. This includes source code: you can read a project's .kt, .java, .xml, .gradle and other files and analyse them, not only notes. " +
     "Your tools are NOT limited to the vault: any folder on this computer can be used (except hidden and system ones), and the user is asked to allow a new one. " +
@@ -138,10 +139,12 @@ val REQUEST_MODE_DEFINITION: JsonObject = buildJsonObject {
 }
 
 /** For a model that can use tools while they are off: [REQUEST_ACCESS] is its way to get them. */
-const val REQUEST_ACCESS_PROMPT = " Tools are turned off in this chat. When the user asks you to read, search, create or change their notes or files, do not say you cannot: " +
+val REQUEST_ACCESS_PROMPT: String get() = PromptCatalog.text("tools-ask", REQUEST_ACCESS_PROMPT_DEFAULT)
+const val REQUEST_ACCESS_PROMPT_DEFAULT = " Tools are turned off in this chat. When the user asks you to read, search, create or change their notes or files, do not say you cannot: " +
     "call request_access with the reason. The user is asked right then; if they agree you get the tools and can carry on. To ask the user a question with options (or run a quiz), call ask_user."
 
 /** Said to the model when tools are off, so it explains how to get them instead of claiming it cannot do such things at all. */
-const val NO_TOOLS_PROMPT = " In this chat you have no tools turned on, so you cannot read or write the user's notes or files yourself. " +
+val NO_TOOLS_PROMPT: String get() = PromptCatalog.text("tools-none", NO_TOOLS_PROMPT_DEFAULT)
+const val NO_TOOLS_PROMPT_DEFAULT = " In this chat you have no tools turned on, so you cannot read or write the user's notes or files yourself. " +
     "If they ask you to, tell them they can turn tools on with /tools in Chat (or Settings → Tools), after which you can search, read and " +
     "write their notes and files, always asking before changing anything."
