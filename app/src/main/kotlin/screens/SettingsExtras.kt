@@ -435,7 +435,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     if (wide) {
         val total = LocalContentWidth.current
         // both columns end on the same line: the window height less the header, the left column is the progress and the question at their own height and the tree takes the rest
-        val tot = (LocalContentHeight.current - 4 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
+        val tot = (LocalContentHeight.current - 3 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
         val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 2 else 1) else 0)
         val askH = if (session.running) 11 else 0
         val treeH = (tot - progH - askH).coerceAtLeast(8)

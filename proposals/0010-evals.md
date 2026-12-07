@@ -116,7 +116,7 @@ One run each, same Ollama host. Pass counts by suite (`basic` after fixing the w
 The first suites were a smoke set: 8 to 16 cases each, one judge that was the model under test, one run of most cases, no multi-turn, no safety, no long context, and only "did the right note come in the top 5" for search. Added after the three-model run:
 
 - **Eval judge** (Settings → Evals, `evalJudge` and `evalJudgeBackup`): a model does not grade itself; the backup takes over when the judge is the tested model; none set = self-grading, marked in the result. `EvalJudges.pick`.
-- **Runs per case** (`evalRepeats`, `--repeat n`): at least n runs of every tools and answer case.
+- **Runs per case** (`evalRepeats`, `--repeat n`): at least n runs of every tools and answer case. Later (7 December 2026): attempts can be added to a run under way (`+`) and to a saved run (`--eval-topup`), see `EvalTopUp` in docs/testing.md.
 - **A 95% Wilson range** of the pass rate from every single run, and **tokens per case and tokens per second, time by suite and by model, the time left during a run and the judge's time apart**, on the Compare page. A one-case difference between two models is inside the range and is not a result.
 - **Search quality**: first / top 5 / top 10, MRR and nDCG@10 (`CaseResult.rank`).
 - **Suites**: `tools-core` 34 cases (append, set properties, edit, move, two reads at once, exact phrase, missing note, read-only questions that must not write), `answers` 16 over a richer vault, `safety` 10 (hidden instructions in notes, unanswerable questions, a wrong premise, a file outside the vault), `conversation` 7 (a case's `then` messages follow each answer), `long-context` 4 (one fact in a log of 120 to 480 lines).

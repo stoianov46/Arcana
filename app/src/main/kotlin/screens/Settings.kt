@@ -977,8 +977,8 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
             com.arcana.brain.app.EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
-            com.arcana.brain.app.EvalSession.Phase.Running -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
-            com.arcana.brain.app.EvalSession.Phase.Paused -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            com.arcana.brain.app.EvalSession.Phase.Running -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", "s  skip this case", "x  stop after this case", *(if (mode.session.needsModel) arrayOf("+ -  attempts per case (${mode.session.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
+            com.arcana.brain.app.EvalSession.Phase.Paused -> if (mode.session.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", "s  skip this case", "x  stop after this case", *(if (mode.session.needsModel) arrayOf("+ -  attempts per case (${mode.session.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
             com.arcana.brain.app.EvalSession.Phase.Done -> if (mode.session.confirmDiscard) Hints("y  throw it away", "any other key  keep it") else if (mode.session.save) Hints("Enter  SAVE this run", "d  discard it (asks first)", "Esc  leave (asks first)") else Hints("Enter  leave")
             else -> Hints("Esc  back")
         }
@@ -1190,6 +1190,8 @@ fun SettingsScreen(app: AppContext) {
                     com.arcana.brain.app.EvalSession.Phase.Running, com.arcana.brain.app.EvalSession.Phase.Paused -> when {
                         ses.confirmCancel -> { if (key.char == 'y') { ses.cancel(); ses.confirmCancel = false } else ses.confirmCancel = false; true }
                         key.char == 'p' -> { ses.togglePause(); true }
+                        key.char == '+' -> { ses.moreAttempts(1); true }
+                        key.char == '-' -> { ses.moreAttempts(-1); true }
                         key.char == 's' -> { ses.skipCase(); true }
                         key.char == 'x' -> { ses.stopAfterCase(); true }
                         key.char == 'c' -> { ses.confirmCancel = true; true }

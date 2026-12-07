@@ -10,6 +10,7 @@ import com.arcana.brain.core.OllamaClient
 import com.arcana.brain.core.eval.CaseResult
 import com.arcana.brain.core.eval.EvalCancelled
 import com.arcana.brain.core.eval.EvalCase
+import com.arcana.brain.core.eval.EvalTopUp
 import com.arcana.brain.core.eval.EvalStats
 import com.arcana.brain.core.eval.EvalPrepare
 import com.arcana.brain.core.eval.JournalHead
@@ -75,6 +76,15 @@ class EvalSession(
     /** How the run records its judge: the model and its fixed settings, or the tested model grading itself. */
     val judgeLabel: String = if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)
     val minRepeat: Int = repeatOverride ?: app.config.evalRepeats
+    /** The attempts every tools and answer case should end with: [minRepeat] at the start, raised with `+` while the run goes: when the run ends, every case with fewer attempts is asked again for the missing ones (see [EvalTopUp]). */
+    @Volatile var targetRepeat: Int = minRepeat; private set
+    fun moreAttempts(by: Int) {
+        if (!running || !needsModel) return
+        val next = (targetRepeat + by).coerceIn(maxOf(minRepeat, 1), 10)
+        if (next == targetRepeat) { note(if (by < 0) "attempts per case: back at the $minRepeat this run began with" else "attempts per case: 10 is the most"); return }
+        targetRepeat = next
+        note("attempts per case: at least $next. The missing attempts are asked when the run ends, before it is saved.")
+    }
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
     val runCount: Int = cases.sumOf { c -> if (c.level == EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
@@ -237,8 +247,10 @@ class EvalSession(
                 }
                 val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = minRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), done, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (done.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
+                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
+                // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
+                val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, chat, judgeModel, cfg.systemPrompt, EvalWatch(listener, control)) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }

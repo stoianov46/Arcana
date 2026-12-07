@@ -34,3 +34,5 @@ On the Evals screen the pass rate comes with a **95% range** (every single run c
 - Each finished case goes to `<vault>/.arcana/evals/journal/` as it finishes; a cancelled or lost run can be continued (`u` on the Run page) or saved as it is (`U`).
 - A failed case keeps its whole conversation in `<vault>/.arcana/evals/traces/<run>/<case>.md`.
 - Each run records a fingerprint of its cases and of the chat's system prompt it started with; the screens warn when runs being compared differ.
+
+**More attempts.** `--repeat n` asks every tools and answer case at least n times. To add attempts afterwards: `+` / `-` on a running eval, or `arcana --eval-topup <suite> --repeat n` on the latest saved run of that suite by `--model` (only when model, reasoning, sampling, prompt and cases are unchanged). A case that passes some attempts but not all is marked *flaky* on the run's page.

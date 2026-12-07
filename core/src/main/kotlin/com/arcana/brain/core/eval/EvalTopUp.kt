@@ -1,0 +1,58 @@
+package com.arcana.brain.core.eval
+
+/**
+ * More attempts for cases already run: a case that was asked once is asked again until it has [target] attempts, and the new attempts are added to what it has
+ * (`3/5` becomes `5/8`). It is how a saved run, or a run that is still going when the target is raised, gets a steadier pass rate without being run again from the start.
+ *
+ * Only the same conditions may be added together: the caller checks that the model, reasoning and cases are those of the run ([sameConditions]).
+ */
+object EvalTopUp {
+    /** The cases of [results] that have fewer than [target] attempts and can be asked again, with how many more each needs. Retrieval cases never vary, and a skipped case or one that could not run is not topped up. */
+    fun missing(results: List<CaseResult>, cases: List<EvalCase>, target: Int): List<Pair<EvalCase, Int>> =
+        cases.filter { it.level != EvalLevel.RETRIEVAL }.mapNotNull { case ->
+            val r = results.firstOrNull { it.id == case.id } ?: return@mapNotNull null
+            if (r.skipped || r.error || r.runs >= target) null else case to (target - r.runs)
+        }
+
+    /** [old] and the [extra] attempts of the same case as one result: the attempts and passes add up, the score is the mean over all attempts, a failure's detail and trace are kept. */
+    fun merge(old: CaseResult, extra: CaseResult): CaseResult {
+        val runs = old.runs + extra.runs
+        val passes = old.passes + extra.passes
+        fun raw(c: CaseResult) = c.detail.replaceFirst(Regex("^\\d+/\\d+: "), "")
+        val shown = listOf(old, extra).firstOrNull { it.passes < it.runs }?.let(::raw) ?: raw(old)
+        return old.copy(
+            passed = passes == runs, score = (old.score * old.runs + extra.score * extra.runs) / runs, detail = "$passes/$runs: $shown", runs = runs, passes = passes,
+            millis = old.millis + extra.millis, tokens = old.tokens + extra.tokens, genTokens = old.genTokens + extra.genTokens, genMillis = old.genMillis + extra.genMillis,
+            judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace },
+        )
+    }
+
+    /**
+     * Asks the cases that need it again and returns [results] with the new attempts added. An extra batch that could not run (Ollama gone, the judge failing) adds nothing:
+     * the result stays as it was. [onCase] sees each case that was topped up; a cancelled run ([watch]) throws [EvalCancelled] and nothing is returned.
+     */
+    fun apply(
+        results: List<CaseResult>, cases: List<EvalCase>, target: Int, model: EvalModel, judge: EvalModel? = model, systemPrompt: String? = null, watch: EvalWatch? = null,
+        onCase: (CaseResult) -> Unit = {},
+    ): List<CaseResult> {
+        val more = missing(results, cases, target).associateBy { it.first.id }
+        if (more.isEmpty()) return results
+        val out = results.toMutableList()
+        for ((id, pair) in more) {
+            watch?.control?.checkpoint()
+            val (case, extra) = pair
+            val added = EvalRunner.tools(case.copy(repeat = extra), model, judge, watch, 0, systemPrompt)
+            if (added.error || added.skipped) continue
+            val at = out.indexOfFirst { it.id == id }
+            out[at] = merge(out[at], added).also(onCase)
+        }
+        return out
+    }
+
+    /** The setup without how many cases ran at once: that changes the times, not the answers. */
+    private fun unparallel(setup: String) = setup.replace(Regex(" · parallel \\d+"), "")
+
+    /** Whether a saved run may be topped up by a run made now: the same model, the same setup (reasoning, sampling, prompt) and the same cases. A blank setup or fingerprint (an old run) never matches; cases at once do not matter. */
+    fun sameConditions(run: EvalRun, model: String, setup: String, suiteHash: String): Boolean =
+        run.model == model && run.setup.isNotBlank() && unparallel(run.setup) == unparallel(setup) && run.suiteHash.isNotBlank() && run.suiteHash == suiteHash
+}

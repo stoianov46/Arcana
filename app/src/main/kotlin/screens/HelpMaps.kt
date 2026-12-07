@@ -111,6 +111,7 @@ internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
         "p" to if (paused) "resume" else "pause (holds at the next step; a request already out goes on)",
         "s" to "skip this case (counts as neither pass nor fail)",
         "x" to "stop after this case",
+        "+ -" to "attempts per case; done cases get the missing ones at the end",
         "c" to "cancel the run now (asks y first)",
         "Esc, 1-0" to "leave this screen: the run goes on (the tab shows it)",
     )),

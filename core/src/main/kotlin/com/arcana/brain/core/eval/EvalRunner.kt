@@ -342,8 +342,8 @@ object EvalRunner {
     }
 
     /** The case [case.repeat] times against [model]; passes when every run does. The judge grades at once. */
-    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null, minRepeat: Int = 0): CaseResult =
-        toolsCase(case, model, judge, watch, minRepeat, null, false, null, DEFAULT_PROMPT).first
+    fun tools(case: EvalCase, model: EvalModel, judge: EvalModel? = model, watch: EvalWatch? = null, minRepeat: Int = 0, /** The start of the system prompt, as in [run]; null = [DEFAULT_PROMPT]. */ systemPrompt: String? = null): CaseResult =
+        toolsCase(case, model, judge, watch, minRepeat, null, false, null, systemPrompt ?: DEFAULT_PROMPT).first
 
     /** The case, and (with [deferJudge]) what still waits for the judge; its MCP servers come from the run's [shared] registry when there is one. */
     private fun toolsCase(case: EvalCase, model: EvalModel, judge: EvalModel?, watch: EvalWatch?, minRepeat: Int, shared: Shared?, deferJudge: Boolean, traceDir: Path?, prompt: String): Pair<CaseResult, Later?> {

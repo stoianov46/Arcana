@@ -104,7 +104,7 @@ internal class RunForm(
 
     private fun change(o: FormRow.Option, by: Int) = when (o) {
         FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.CHOICES.let { c -> sampling = c[(c.indexOf(sampling) + by).mod(c.size)] }
-        FormRow.Option.Repeat -> repeat = (repeat + by).mod(4)
+        FormRow.Option.Repeat -> repeat = (repeat + by).mod(11)
         FormRow.Option.Parallel -> parallel = (parallel - 1 + by).mod(4) + 1
         FormRow.Option.Auto -> auto = !auto
     }

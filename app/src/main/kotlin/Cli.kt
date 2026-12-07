@@ -41,6 +41,9 @@ Usage:
       --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else as set for the chat; the run keeps it)
       --repeat <n>               at least n attempts of every tools and answer case (Settings → Evals → Attempts per case)
       --parallel <n>             ask n cases at the same time (Ollama must allow it: OLLAMA_NUM_PARALLEL); faster, but times per case are not comparable
+  arcana --eval-topup <suite> --repeat <n>   add attempts to the latest saved run of the suite (by --model, at --thinking): every tools and answer case
+                                 with fewer than n attempts is asked again and the new attempts are added to its pass rate (3/5 becomes 5/8).
+                                 Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --case <id,id>             run only these cases
@@ -95,6 +98,34 @@ Usage:
             }
             return if (failed) 1 else 0
         } finally { registry.stopAll() }
+    }
+
+    /** `--eval-topup <suite> --repeat <n>`: more attempts for the latest saved run of the suite by the model (see [com.arcana.brain.core.eval.EvalTopUp]); the run is saved back under its own name. */
+    private fun topUp(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
+        fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
+        val path = option("--eval-topup") ?: run { out("--eval-topup needs a suite: arcana --eval-topup tools-core --repeat 5"); return 2 }
+        val target = option("--repeat")?.toIntOrNull()?.takeIf { it in 2..10 } ?: run { out("--repeat needs the attempts to end with, 2 to 10: arcana --eval-topup $path --repeat 5"); return 2 }
+        val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
+        val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
+        val suite = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
+        val runs = EvalCatalog.store(vaultRoot) ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
+        val setup = com.arcana.brain.core.eval.EvalSetup.describe(config)
+        val saved = runs.runs(suite.name, config.model)
+        val run = saved.lastOrNull { r -> com.arcana.brain.core.eval.EvalTopUp.sameConditions(r, config.model, setup, com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> r.results.any { it.id == c.id } })) }
+            ?: run { out(if (saved.isEmpty()) "No saved run of ${suite.name} by ${config.model}. Run it first: arcana --eval ${suite.name}" else "No saved run of ${suite.name} by ${config.model} was made under the same conditions as now (reasoning, sampling, context, prompt, cases): adding attempts across conditions would mix them. Give --thinking as the run had, or run the suite again."); return 1 }
+        val cases = suite.cases.filter { c -> run.results.any { it.id == c.id } }
+        val need = com.arcana.brain.core.eval.EvalTopUp.missing(run.results, cases, target)
+        if (need.isEmpty()) { out("Every case of that run already has $target attempts or more."); return 0 }
+        out("Topping up ${need.size} case${if (need.size == 1) "" else "s"} of the run ${run.at} to $target attempts with ${config.model}…")
+        val model = OllamaEvalModel(OllamaClient { config })
+        val judgePick = option("--judge")?.let { EvalJudges.Pick(it, it == config.model) } ?: EvalJudges.pick(config.evalJudge, config.evalJudgeBackup, config.model)
+        val judge = if (judgePick.self) model else OllamaEvalModel(OllamaClient { EvalJudges.config(config, judgePick.model) })
+        com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, emptySet()) { out("  $it") }.also { model.contextLimit = it.context }
+        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, model, judge, config.systemPrompt) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
+        val topped = run.copy(results = results)
+        EvalStore.table(topped).forEach(out)
+        out("Saved: " + runs.save(topped))
+        return 0
     }
 
     /** `--eval-keep-failures`: the cases that failed in the latest saved runs are copied into the vault's `regressions` suite, so a problem that was fixed stays checked. */
@@ -179,6 +210,7 @@ Usage:
         if ("--migrate" in args) return migrate(store, out)
         if ("--eval-keep-failures" in args) return keepFailures(store, out)
         if ("--eval-generate" in args) return generate(args, store, out)
+        if ("--eval-topup" in args) return topUp(args, store, out)
         if ("--eval" in args) return eval(args, store, out)
         if ("--mcp-serve" in args) return mcpServe(store, out)
         if ("--mcp" in args) return mcp(store, out)

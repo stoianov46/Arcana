@@ -534,6 +534,9 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
     EvalStats.wilson(ran.count { it.passed }, ran.size).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from ${ran.size} cases ($trials runs)${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
+    val flaky = ran.count { it.runs > 1 && it.passes in 1 until it.runs }
+    if (flaky > 0) out += listOf(run("  $flaky flaky case${if (flaky == 1) "" else "s"}: passed some attempts, not all. Their rate is less sure than a case that always passes or always fails; more attempts (Settings → Evals, + while a run goes, arcana --eval-topup) settle it.", Palette.Orange))
+    else if (trials == ran.size && ran.isNotEmpty()) out += note("  one attempt per case: a lucky or unlucky run cannot be told from the model. Attempts per case (Settings → Evals) show it.")
     if (run.setup.isNotBlank()) out += listOf(run("  reasoning  ", Palette.Dim), run(levelLabel(run.model, EvalSetup.reasoning(run.setup)), Palette.Accent))
     if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
     if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
@@ -547,7 +550,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val failed = run.results.filter { !it.passed && !it.skipped }
     out += heading(if (failed.isEmpty()) "Every case passed" else "Failed (${failed.size})")
     failed.forEach { c ->
-        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs" else ""} · ${clock(c.millis)}", Palette.Dim))
+        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs (${pct(c.passes.toDouble() / c.runs).trim()})${if (c.passes > 0) " · flaky" else ""}" else ""} · ${clock(c.millis)}", Palette.Dim))
         wrapText(c.detail, w, "    ").forEach { out += listOf(run("    $it", Palette.Muted)) }
         if (c.trace.isNotBlank()) out += listOf(run("    the whole conversation: ", Palette.Dim), run(c.trace, Palette.Accent))
     }
@@ -580,7 +583,7 @@ internal fun casesLines(runs: List<EvalRun>, suite: String?, width: Int): List<L
         } + listOf(run(" ${pct(c.mean)}", passColor(c.mean)))
     }
     out += blank()
-    out += note("  ≠ the models disagree on this case · ✓ passed ✕ failed ↷ skipped · n/m = runs passed of runs made · · = not run")
+    out += note("  ≠ the models disagree on this case · ✓ passed ✕ failed ↷ skipped · n/m = attempts passed of attempts made · · = not run")
     return out
 }
 
@@ -952,8 +955,8 @@ fun EvalsScreen(app: AppContext) {
         form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Enter  start", "Esc  back")
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
-            EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
-            EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", "c  cancel (asks first)")
+            EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
+            EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
             EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  SAVE this run" else "Enter  leave", "d  discard it (asks first)")
             else -> Hints("Esc  back")
         }
@@ -1026,6 +1029,8 @@ fun EvalsScreen(app: AppContext) {
                 EvalSession.Phase.Running, EvalSession.Phase.Paused -> when {
                     s.confirmCancel -> { if (key.char == 'y') { s.cancel(); s.confirmCancel = false } else s.confirmCancel = false; true }
                     key.char == 'p' -> { s.togglePause(); true }
+                    key.char == '+' -> { s.moreAttempts(1); true }
+                    key.char == '-' -> { s.moreAttempts(-1); true }
                     key.char == 's' -> { s.skipCase(); true }
                     key.char == 'x' -> { s.stopAfterCase(); true }
                     key.char == 'c' -> { s.confirmCancel = true; true }
@@ -1121,11 +1126,12 @@ fun EvalsScreen(app: AppContext) {
         return
     }
     if (ses != null) {
-        if (confirmDiscard) {
+        // a screen's top-level children must sit in a Stack, or they are drawn on top of each other (the panels covered the run's header)
+        Stack { if (confirmDiscard) {
             ScreenHeader("Evals", "Discard this run?")
             VGap()
             ConfirmDialog("Discard this finished run for good?", "Discard run", danger = true, message = "Its results are lost: they were never saved. Any other key keeps the run (Enter then saves it).", keepLabel = "Keep it")
-        } else EvalRunView(ses, "Evals")
+        } else EvalRunView(ses, "Evals") }
         return
     }
     Stack {
