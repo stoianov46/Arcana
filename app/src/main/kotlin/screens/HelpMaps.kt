@@ -98,7 +98,7 @@ internal fun evalReadyHelp(): List<KeySection> = listOf(
 /** The run setup popup. */
 internal fun evalSetupHelp(): List<KeySection> = listOf(
     about("What this is", "The setup of a new run: the models, the reasoning", "levels, the sampling and the options. The chat model and the", "Chat settings do not change. Right: what will run."),
-    KeySection("Keys", listOf("↑ ↓" to "move over every row", "Space" to "tick a model or a level; change an option", "← →" to "change an option", "Enter" to "start it", "Esc" to "back, nothing runs")),
+    KeySection("Keys", listOf("↑ ↓" to "move over every row", "Space" to "tick a model or a level; change an option", "← →" to "change an option", "Tab" to "go to the list of cases and back: Space unticks a case (a run with cases left out is shown, not saved), a ticks all, n none", "Enter" to "start it", "Esc" to "back, nothing runs")),
     about("Several", "Each ticked model runs at each ticked level, through", "every suite, one run after another (a suite that only", "searches runs once). Compare shows each model and", "level as its own entry. A chosen sampling (the model's", "own, recommended, greedy) is part of that entry's name."),
 )
 

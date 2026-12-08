@@ -17,7 +17,7 @@
       "expect": {
         "tools": [
           {
-            "name": "search_vault",
+            "name": "search_vault|search_notes|read_note|read_file",
             "args": {}
           }
         ],
@@ -29,7 +29,9 @@
         ],
         "rubric": [
           "The answer says to toast the rice in butter first",
-          "The answer says the stock is added a ladle at a time",
+          "The answer says the stock is added a ladle at a time"
+        ],
+        "rubricNot": [
           "The answer does not add steps that are not in the notes"
         ]
       }
@@ -426,7 +428,9 @@
         ],
         "rubric": [
           "The answer says coroutines make asynchronous code look sequential",
-          "The answer mentions that Flow streams values",
+          "The answer mentions that Flow streams values"
+        ],
+        "rubricNot": [
           "The answer does not add facts that are not in the notes"
         ]
       }
@@ -538,7 +542,9 @@
         ],
         "rubric": [
           "The answer says to whisk flour, milk and eggs",
-          "The answer says the batter rests for ten minutes",
+          "The answer says the batter rests for ten minutes"
+        ],
+        "rubricNot": [
           "The answer does not add ingredients or steps that are not in the notes"
         ]
       }

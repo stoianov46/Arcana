@@ -396,13 +396,17 @@ fun ChatScreen(app: AppContext) {
 
     /** Ctrl+T: the next tab of the box that holds several panes (only one can, with three panes); says how to get tabs when none does. */
     fun nextPaneTab() {
-        val plan = Docks.plan(app.config, contentWidth, contentHeight, contentHeight, app.paneTabs)
-        val box = plan.boxes.firstOrNull { it.tabs.size > 1 } ?: return toast("Ctrl+T switches between panes that share a slot, and none do now. Put two panes in one slot in Settings → Console (or switch more on: /thinking, /status, /trace).")
-        val next = box.tabs[(box.tabs.indexOf(box.active) + 1) % box.tabs.size]
-        app.paneTabs[box.slot] = next
-        app.focusPane = next
-        // the slot as the user set it, so the choice stays when the split comes back
-        PaneId.of(next)?.let { app.paneTabs[Docks.placement(app.config, it)] = next }
+        val plan = app.shownPlan ?: Docks.plan(app.config, contentWidth, contentHeight, contentHeight, app.paneTabs)
+        val boxes = plan.boxes.filter { it.tabs.size > 1 }
+        if (boxes.isEmpty()) return toast("Ctrl+T switches between panes that share a slot, and none do now. Put two panes in one slot in Settings → Console (or switch more on: /thinking, /status, /trace).")
+        // every box that shows tabs moves on (there can be two, with four panes)
+        boxes.forEach { box ->
+            val next = box.tabs[(box.tabs.indexOf(box.active) + 1) % box.tabs.size]
+            app.paneTabs[box.slot] = next
+            app.focusPane = next
+            // the slot as the user set it, so the choice stays when the split comes back
+            PaneId.of(next)?.let { app.paneTabs[Docks.placement(app.config, it)] = next }
+        }
     }
 
     /**
@@ -1240,6 +1244,7 @@ fun ChatScreen(app: AppContext) {
                 val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap, actions = actions)
                 val blockRows = freeRows + statusRow + 2
                 val plan = Docks.plan(app.config, LocalContentWidth.current, blockRows, LocalContentHeight.current, app.paneTabs, stripMax = if (dialogOpen) DIALOG_STRIP_MAX else Int.MAX_VALUE)
+                app.shownPlan = plan
                 val scrollRows = (plan.mainHeight - statusRow - 2).coerceAtLeast(3)
                 val conversation: @Composable () -> Unit = {
                     Panel(conversationTitle) {

@@ -74,6 +74,7 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
                     if (e.answerContains.isNotEmpty()) appendLine("answer must contain: ${e.answerContains.joinToString()}")
                     if (e.notes.isNotEmpty()) appendLine("expected notes: ${e.notes.joinToString()}")
                     if (e.rubric.isNotEmpty()) appendLine("rubric: ${e.rubric.joinToString("; ")}")
+                    if (e.rubricNot.isNotEmpty()) appendLine("must not: ${e.rubricNot.joinToString("; ")}")
                     append("rounds allowed: ${e.maxRounds}${if (e.strictRounds) " (strict)" else ""}")
                 }
             }

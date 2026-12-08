@@ -15,6 +15,10 @@ object EvalExplain {
         EvalLevel.TOOLS -> "tool use: the model works with the real tools; scored by code from the calls it makes"
         EvalLevel.ANSWER -> "answer: the model works with the real tools, then a judge model grades the answer against a rubric and must quote its evidence"
         else -> case.level
+    } + when (case.tests) {
+        "behaviour" -> " · measures a way of acting the user relies on"
+        "tool-choice" -> " · measures which tool the model picks (its own suite: the outcome suites do not punish an equivalent tool)"
+        else -> " · measures the outcome, by whichever tools got there"
     }
 
     private fun quoted(items: List<String>) = items.joinToString(", ") { "\"$it\"" }
@@ -33,6 +37,7 @@ object EvalExplain {
         for (f in e.files) add(if (f.absent) "The file ${f.path} must NOT exist afterwards (a refused write leaves nothing)." else "The file ${f.path} must exist afterwards" + (if (f.contains.isNotEmpty()) " and contain \"${f.contains}\"." else "."))
         if (e.answerContains.isNotEmpty()) add("The answer must contain ${quoted(e.answerContains)} (any case).")
         e.rubric.forEachIndexed { i, r -> add("Judge ${i + 1}: $r") }
+        e.rubricNot.forEachIndexed { i, r -> add("Judge ${e.rubric.size + i + 1} (left out, nothing to quote): $r") }
         if (case.level != EvalLevel.RETRIEVAL) add(if (e.strictRounds) "At most ${e.maxRounds} steps of tool use: more fails the case." else "A budget of ${e.maxRounds} steps of tool use, as Steps per question in the chat: then the tools are taken away and the model answers with what it has.")
         if (case.level != EvalLevel.RETRIEVAL) add(if (case.askReply.isEmpty()) "If the model asks the user (ask_user), its question is its answer: the turn waits for the user, as in the chat." else "If the model asks the user, the user replies: \"${case.askReply}\".")
         if (case.mcp.isNotEmpty()) add("MCP servers started for this case: " + case.mcp.joinToString(", ") { "${it.name} (${it.commandLine})" } + ".")

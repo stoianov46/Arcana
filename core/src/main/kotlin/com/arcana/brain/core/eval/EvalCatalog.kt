@@ -8,7 +8,7 @@ import java.nio.file.Path
  * app). Also the saved runs (`<vault>/.arcana/evals/runs`) and the one-line summary of a run that `/eval` shows.
  */
 object EvalCatalog {
-    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies")
+    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice")
     /** The suite of cases that once failed ([keepFailures]), kept in the vault so a fixed problem is checked for ever. */
     const val REGRESSIONS = "regressions"
     private const val FOLDER = ".arcana/evals"
@@ -16,10 +16,38 @@ object EvalCatalog {
     fun userFolder(vaultRoot: Path): Path = vaultRoot.resolve(FOLDER)
 
     /** The store of saved runs of the vault; null when there is no vault. */
-    fun store(vaultRoot: Path?): EvalStore? = vaultRoot?.let { EvalStore(userFolder(it).resolve("runs")) }
+    fun store(vaultRoot: Path?): EvalStore? = vaultRoot?.let { sweepOld(it); EvalStore(userFolder(it).resolve("runs")) }
+
+    /**
+     * The scoring this Arcana judges by. Raised whenever a change makes the same answer score differently (a fixed rubric, a rewritten case): every run, trace and journal made under another
+     * number is removed, never converted or read with defaults, because a number from the old scoring means something else. Kept in `<vault>/.arcana/evals/scoring`.
+     */
+    const val SCORING = 2
+    private val swept = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val sweepNotes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Removes the runs, traces and journals of an older scoring (once per vault per start); returns how many files went. */
+    fun sweepOld(vaultRoot: Path): Int = swept.computeIfAbsent(vaultRoot.toAbsolutePath().toString()) {
+        val folder = userFolder(vaultRoot)
+        val marker = folder.resolve("scoring")
+        if (runCatching { Files.readString(marker).trim() }.getOrNull() == SCORING.toString()) return@computeIfAbsent 0
+        var removed = 0
+        for (name in listOf("runs", "traces", "journal")) {
+            val dir = folder.resolve(name)
+            if (!Files.isDirectory(dir)) continue
+            removed += Files.walk(dir).use { w -> w.filter { Files.isRegularFile(it) }.count().toInt() }
+            Files.walk(dir).use { w -> w.sorted(Comparator.reverseOrder()).forEach { runCatching { Files.deleteIfExists(it) } } }
+        }
+        runCatching { Files.createDirectories(folder); Files.writeString(marker, SCORING.toString()) }
+        if (removed > 0) sweepNotes[vaultRoot.toAbsolutePath().toString()] = "$removed old eval file${if (removed == 1) "" else "s"} (runs, traces, journals) from before scoring $SCORING were removed: the cases and the judge changed, so their numbers meant something else."
+        removed
+    }
+
+    /** What the last sweep removed, once: for the Evals screen to say; null when it removed nothing or was already said. */
+    fun takeSweepNote(vaultRoot: Path?): String? = vaultRoot?.let { sweepNotes.remove(it.toAbsolutePath().toString()) }
 
     /** The journals of runs not saved yet (see [EvalJournal]); null when there is no vault. */
-    fun journal(vaultRoot: Path?): EvalJournal? = vaultRoot?.let { EvalJournal(userFolder(it).resolve("journal")) }
+    fun journal(vaultRoot: Path?): EvalJournal? = vaultRoot?.let { sweepOld(it); EvalJournal(userFolder(it).resolve("journal")) }
 
     /** The suite named [ref]: an existing file, then the user's own, then a built-in one. Throws [IllegalArgumentException] naming what exists. */
     fun load(ref: String, vaultRoot: Path?): EvalSuite {

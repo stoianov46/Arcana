@@ -61,15 +61,15 @@ internal fun runSteps(suites: List<String>, models: List<String>, levels: List<S
  * One run of a sequence. Its label always says the model and the reasoning it runs with (`qwen3:8b · off › basic`; [shownModel] and [shownLevel] are the chat's when the step
  * leaves them to it), because reasoning changes the score; a suite that only searches is `search only › retrieval`.
  */
-private class Step(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, val shownModel: String, val shownLevel: String) {
-    fun label() = if (needsModel) "$shownModel · ${levelLabel(shownModel, shownLevel)} › $suite" else "search only › $suite"
+private class Step(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, val shownModel: String, val shownLevel: String, /** Which pass over the whole setup this run is (1 when the setup is run once), and how many passes there are. */ val round: Int = 1, val rounds: Int = 1) {
+    fun label() = (if (needsModel) "$shownModel · ${levelLabel(shownModel, shownLevel)} › $suite" else "search only › $suite") + (if (rounds > 1) " · round $round of $rounds" else "")
 }
 
 /**
  * What is being run: the [suites] (a case alone, or one level of them), the [models] each is run with in turn (empty = the chat model), the reasoning chosen for them and whether the next
  * run [auto]matically starts when one is saved. [at] is the step under way or ready. A suite that only searches is run once, not once per model.
  */
-internal class RunPlan(val suites: List<String>, val caseIds: List<String>, val level: String?, val models: List<String>, /** The reasoning levels, each model is run at every one (null: as the Chat). */ val thinkings: List<String?>, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList(), /** Runs per case chosen for this plan (0 = as in Settings) and cases at once. */ val repeat: Int = 0, val parallel: Int = 1, /** Every run of a sequence is saved with this id ([EvalRun.sequence]), so Results shows them together; blank for a single run. */ val sequenceId: String = "", /** The sampling of every run of the plan ([com.arcana.brain.core.eval.EvalSampling]). */ val sampling: String = "chat")
+internal class RunPlan(val suites: List<String>, val caseIds: List<String>, val level: String?, val models: List<String>, /** The reasoning levels, each model is run at every one (null: as the Chat). */ val thinkings: List<String?>, val auto: Boolean, val at: Int = 0, val tallies: List<StepTally> = emptyList(), /** Runs per case chosen for this plan (0 = as in Settings) and cases at once. */ val repeat: Int = 0, val parallel: Int = 1, /** Every run of a sequence is saved with this id ([EvalRun.sequence]), so Results shows them together; blank for a single run. */ val sequenceId: String = "", /** The sampling of every run of the plan ([com.arcana.brain.core.eval.EvalSampling]). */ val sampling: String = "chat", /** Cases left out (`suite/id`): a run with any is shown, not saved as a run of the suite. */ val omit: Set<String> = emptySet(), /** How many times the whole setup is run (every run of it, again), each pass saved as it ends: 1, 2, 3, 5, 7, 10. */ val rounds: Int = 1)
 
 /** The run under way (and the plan it belongs to), kept by the app: leaving the Evals screen does not cancel it, and the tab bar shows it. */
 class EvalRunHolder {
@@ -329,7 +329,15 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
         out += blank()
     }
     // the hardest cases over all models
-    val hard = suites.flatMap { s -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, s).map { s to it } }.filter { it.second.perModel.isNotEmpty() }.sortedBy { it.second.mean }.take(5)
+    val allCases = suites.flatMap { s -> EvalStats.caseTable(runs.filter { it.model != EvalStats.SEARCH_ONLY }, s).map { s to it } }.filter { it.second.perModel.isNotEmpty() }
+    val suspect = allCases.filter { it.second.nobodyPasses }
+    if (suspect.isNotEmpty()) {
+        out += heading("Suspect cases: no model passes them (${suspect.size})")
+        out += note("  Probably the case is wrong, not every model: read its trace (Settings → Evals → the suite → Enter shows what it asks and checks).")
+        suspect.take(6).forEach { (s, c) -> out += listOf(run("  ‽ ", Palette.Orange), run("$s › ${c.id}", Palette.Text), run("  (${c.perModel.size} models)", Palette.Dim)) }
+        if (suspect.size > 6) out += note("    … and ${suspect.size - 6} more (the Cases page lists them all)")
+    }
+    val hard = allCases.filter { !it.second.nobodyPasses }.sortedBy { it.second.mean }.take(5)
     if (hard.isNotEmpty() && hard.first().second.mean < 1.0) {
         out += heading("Hardest cases for every model")
         hard.filter { it.second.mean < 1.0 }.forEach { (s, c) -> out += listOf(run("  ${pct(c.mean)}  ", passColor(c.mean)), run("$s › ${c.id}", Palette.Text), run("  (${c.perModel.size} model${if (c.perModel.size == 1) "" else "s"})", Palette.Dim)) }
@@ -550,7 +558,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val failed = run.results.filter { !it.passed && !it.skipped }
     out += heading(if (failed.isEmpty()) "Every case passed" else "Failed (${failed.size})")
     failed.forEach { c ->
-        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs (${pct(c.passes.toDouble() / c.runs).trim()})${if (c.passes > 0) " · flaky" else ""}" else ""} · ${clock(c.millis)}", Palette.Dim))
+        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) " · search only, no model" else ""}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs (${pct(c.passes.toDouble() / c.runs).trim()})${if (c.passes > 0) " · flaky" else ""}" else ""} · ${clock(c.millis)}", Palette.Dim))
         wrapText(c.detail, w, "    ").forEach { out += listOf(run("    $it", Palette.Muted)) }
         if (c.trace.isNotBlank()) out += listOf(run("    the whole conversation: ", Palette.Dim), run(c.trace, Palette.Accent))
     }
@@ -558,7 +566,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     if (passed.isNotEmpty()) {
         out += blank()
         out += heading("Passed (${passed.size})")
-        passed.forEach { c -> out += listOf(run("  ✓ ${c.id.padEnd(30)}", Palette.Green), run("${f2(c.score)}  ${if (c.runs > 1) "${c.passes}/${c.runs} runs" else "1 run"}  ${clock(c.millis)}", Palette.Dim)) }
+        passed.forEach { c -> out += listOf(run("  ✓ ${c.id.padEnd(30)}", Palette.Green), run("${f2(c.score)}  ${if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) "search only, no model" else if (c.runs > 1) "${c.passes}/${c.runs} runs" else "1 run"}  ${clock(c.millis)}", Palette.Dim)) }
     }
     val skipped = run.results.filter { it.skipped }
     if (skipped.isNotEmpty()) { out += blank(); out += heading("Skipped by you (${skipped.size})"); skipped.forEach { out += note("  ↷ ${it.id}") } }
@@ -576,14 +584,14 @@ internal fun casesLines(runs: List<EvalRun>, suite: String?, width: Int): List<L
     out += heading("Suite ${suite}: ${table.size} cases, ${models.size} model${if (models.size == 1) "" else "s"}   (s switches suite)")
     out += listOf(run("   ${"case".padEnd(idW)} " + models.joinToString("") { variantShort(it, colW - 2).padEnd(colW) } + " mean", Palette.Dim))
     table.forEach { c ->
-        out += listOf(run(" ${if (c.disagreement) "≠" else " "} ", Palette.Orange), run("${c.id.take(idW).padEnd(idW)} ", Palette.Text)) + models.map { m ->
+        out += listOf(run(" ${if (c.nobodyPasses) "‽" else if (c.disagreement) "≠" else if (c.everybodyPasses) "=" else if (c.flaky) "~" else " "} ", if (c.nobodyPasses) Palette.Red else Palette.Orange), run("${c.id.take(idW).padEnd(idW)} ", Palette.Text)) + models.map { m ->
             val r = c.perModel[m]
             if (r == null) run("·".padEnd(colW), Palette.Dim)
             else run("${if (r.skipped) "↷" else if (r.passed) "✓" else "✕"} ${if (r.runs > 1) "${r.passes}/${r.runs}" else if (r.passed) "ok" else "fail"}".padEnd(colW), if (r.skipped) Palette.Muted else passColor(r.score))
         } + listOf(run(" ${pct(c.mean)}", passColor(c.mean)))
     }
     out += blank()
-    out += note("  ≠ the models disagree on this case · ✓ passed ✕ failed ↷ skipped · n/m = attempts passed of attempts made · · = not run")
+    out += note("  ‽ no model passes it (suspect: probably the case is wrong) · = every model passes it (no signal) · ~ flaky · ≠ the models disagree on this case · ✓ passed ✕ failed ↷ skipped · n/m = attempts passed of attempts made · · = not run")
     return out
 }
 
@@ -690,6 +698,8 @@ fun EvalsScreen(app: AppContext) {
     var tick by remember { mutableIntStateOf(0) }
     // a model run at a chosen reasoning level is compared as its own entry (EvalStats.byVariant)
     val allRuns = remember(tick, vaultRoot) { EvalStats.byVariant(EvalCatalog.store(vaultRoot)?.all().orEmpty()) }
+    // said once: old runs of an earlier scoring were removed when the vault was first read (EvalCatalog.sweepOld)
+    val sweepNote = remember(vaultRoot) { EvalCatalog.takeSweepNote(vaultRoot) }
     // the models ticked on Compare (Space): when any are, every analysis page (Compare, Overview, Cases, Why it fails, History) shows only them; Esc shows all again.
     // Kept while the screen is open, not saved. Search-only runs stay: they are not a model.
     val ticked = remember { mutableStateListOf<String>() }
@@ -757,24 +767,29 @@ fun EvalsScreen(app: AppContext) {
         val needs = { n: String -> infos.firstOrNull { it.name == n }?.needsModel != false }
         return runSteps(p.suites, p.models, p.thinkings, needs, { m, level -> ModelDefaults.values[(m ?: app.config.model).substringBefore(" · ")]?.let { com.arcana.brain.core.ThinkLevels.accepts(level, it) } ?: true }) { m -> ModelDefaults.words[(m ?: app.config.model).substringBefore(" · ")].orEmpty() }.map {
             Step(it.suite, it.model, it.thinking, needs(it.suite), it.model ?: app.config.model, (it.thinking ?: app.config.thinking).ifBlank { "default" })
+        }.let { base ->
+            // the whole setup again, pass after pass (so a stopped sequence still has complete passes); a suite that only searches gives the same result every time, so it is in the first pass only
+            if (p.rounds <= 1) base else (1..p.rounds).flatMap { r -> base.filter { r == 1 || it.needsModel }.map { b -> Step(b.suite, b.model, b.thinking, b.needsModel, b.shownModel, b.shownLevel, r, p.rounds) } }
         }
     }
     /** Gets step [at] of a plan ready (not started). */
-    fun prepare(suites: List<String>, caseIds: List<String>, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "", sampling: String = "chat") {
-        val p0 = RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId, sampling)
-        val p = if (sequenceId.isEmpty() && stepsOf(p0).size > 1) RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, com.arcana.brain.core.eval.EvalStore.now(), sampling) else p0
+    fun prepare(suites: List<String>, caseIds: List<String>, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "", sampling: String = "chat", omit: Set<String> = emptySet(), rounds: Int = 1) {
+        val p0 = RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId, sampling, omit, rounds)
+        val p = if (sequenceId.isEmpty() && stepsOf(p0).size > 1) RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, com.arcana.brain.core.eval.EvalStore.now(), sampling, omit, rounds) else p0
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
+        // the cases of a step that will really be asked (the ones left out are not part of the progress)
+        fun sizeOf(st: Step) = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().count { "${st.suite}/${it.id}" !in omit }
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
-        val chosen = if (caseIds.isEmpty()) loaded else loaded.copy(cases = loaded.cases.filter { it.id in caseIds })
+        val chosen = loaded.copy(cases = loaded.cases.filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
         plan = p
         session = EvalSession(
-            app, chosen, level, vaultRoot, save = caseIds.isEmpty() && level == null, modelOverride = step.model, thinkingOverride = step.thinking, samplingOverride = sampling, upNext = steps.drop(at + 1).map { it.label() },
+            app, chosen, level, vaultRoot, save = caseIds.isEmpty() && level == null && omit.isEmpty(), modelOverride = step.model, thinkingOverride = step.thinking, samplingOverride = sampling, upNext = steps.drop(at + 1).map { it.label() },
             upNextRuns = steps.drop(at + 1).map { com.arcana.brain.app.NextRun(it.suite, it.model, it.thinking, it.needsModel) },
-            stepPlan = if (steps.size > 1) steps.map { st -> StepTally(st.label(), infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0) } else emptyList(), finished = tallies,
-            casesBefore = if (steps.size > 1) steps.take(at).sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
-            casesAll = if (steps.size > 1) steps.sumOf { st -> infos.firstOrNull { it.name == st.suite }?.cases?.size ?: 0 } else 0,
+            stepPlan = if (steps.size > 1) steps.map { st -> StepTally(st.label(), sizeOf(st)) } else emptyList(), finished = tallies,
+            casesBefore = if (steps.size > 1) steps.take(at).sumOf { st -> sizeOf(st) } else 0,
+            casesAll = if (steps.size > 1) steps.sumOf { st -> sizeOf(st) } else 0,
             sequence = if (steps.size > 1) "run ${at + 1} of ${steps.size} · ${step.label()}" else null, sequenceAuto = auto && steps.size > 1,
             repeatOverride = repeat.takeIf { it > 0 }, parallel = parallel, sequenceId = p.sequenceId,
         )
@@ -803,13 +818,15 @@ fun EvalsScreen(app: AppContext) {
     val phaseNow = session?.phase
     LaunchedEffect(session, phaseNow) {
         val s = session; val p = plan
+        // a finished run is saved at once, whatever comes next: hours of work must never wait for a key press (a run that stopped early, or cases left out, are the user's call)
+        if (s != null && phaseNow == EvalSession.Phase.Done && s.stoppedEarly == null && s.unsaved) { if (s.saveRun()) { tick++ } }
         if (s != null && p != null && p.auto && phaseNow == EvalSession.Phase.Done && s.stoppedEarly == null && p.at < stepsOf(p).size - 1) {
             delay(2000)
             if (session === s) {
                 val ok = s.saveRun(); tick++
                 val next = stepsOf(p)[p.at + 1]
                 navigator.showToast((if (ok) "Saved. " else "") + "Starting ${next.label()}.")
-                prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId, p.sampling)
+                prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId, p.sampling, p.omit, p.rounds)
                 session?.start()
             }
         }
@@ -821,23 +838,25 @@ fun EvalsScreen(app: AppContext) {
         if (usesModel && installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
         val choice = holder.lastChoice ?: RunChoice(listOf(app.config.model), listOf("default"), 0, 1, true)
         form = RunForm(suites, caseIds, level, what + (if (caseIds.isEmpty()) "" else if (caseIds.size <= 2) " › ${caseIds.joinToString(", ")}" else " › ${caseIds.size} cases") + (level?.let { " · $it cases" } ?: ""), installed.sorted(), usesModel,
-            if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto, choice.sampling) else choice, { m -> ModelDefaults.values[m] })
+            if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto, choice.sampling, choice.rounds) else choice, { m -> ModelDefaults.values[m] })
     }
     /** What the setup would run: the runs in order (as the sequence will name them), the case runs, the time the same runs took before, the judge and warnings. */
     fun formPlan(f: RunForm): FormPlan {
         val models = if (f.usesModel) f.chosenModels() else emptyList()
         val levels: List<String?> = if (f.usesModel) f.chosenLevels() else listOf(null)
         if (f.usesModel && (models.isEmpty() || levels.isEmpty())) return FormPlan(emptyList(), 0, 0, 0, null, emptyList())
-        val p = RunPlan(f.suites, f.caseIds, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel)
+        val p = RunPlan(f.suites, f.caseIds, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel, omit = f.omit.toSet(), rounds = f.rounds)
         val steps = stepsOf(p)
         val minRepeat = if (f.repeat > 0) f.repeat else app.config.evalRepeats
         val saved = EvalCatalog.store(vaultRoot)?.all().orEmpty()
         var known = 0L; var unknown = 0; var caseRuns = 0
+        // every case of the suites that will run, once, as the cases panel lists them
+        val listed = steps.map { it.suite }.distinct().flatMap { su -> infos.firstOrNull { it.name == su }?.cases.orEmpty().filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }.map { c -> PlanCase(su, c.id, c.level, if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1), c.tests) } }
         steps.forEach { st ->
-            val cases = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }
+            val cases = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
             caseRuns += cases.sumOf { c -> if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
             val model = if (st.needsModel) st.shownModel else EvalStats.SEARCH_ONLY
-            val ms = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null }?.millis ?: 0L
+            val ms = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null && f.omit.isEmpty() }?.millis ?: 0L
             if (ms > 0) known += ms else unknown++
         }
         val answers = steps.any { st -> st.needsModel && infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER } }
@@ -854,7 +873,7 @@ fun EvalsScreen(app: AppContext) {
             if (f.parallel > 1) add("Cases at once: times per case are not comparable with runs made one at a time.")
             if (steps.size > 20 && f.auto) add("${steps.size} runs one after another: start with a small model to see it work.")
         }
-        return FormPlan(steps.map { it.label() }, caseRuns, known, unknown, judge, warnings)
+        return FormPlan(steps.map { it.label() }, caseRuns, known, unknown, judge, warnings, listed)
     }
     /** Starts what the setup says: the first run at once, the rest after it as the setup chose. */
     fun startForm(f: RunForm) {
@@ -870,7 +889,7 @@ fun EvalsScreen(app: AppContext) {
         }
         holder.lastChoice = f.choice()
         val before = session
-        prepare(f.suites, f.caseIds, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel, sampling = f.sampling)
+        prepare(f.suites, f.caseIds, f.level, models, levels, f.auto, repeat = f.repeat, parallel = f.parallel, sampling = f.sampling, omit = f.omit.toSet(), rounds = f.rounds)
         if (session !== before) { form = null; session?.start() }
     }
 
@@ -952,7 +971,7 @@ fun EvalsScreen(app: AppContext) {
         else -> evalsScreenHelp()
     })
     when {
-        form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Enter  start", "Esc  back")
+        form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Tab  choose cases", "Enter  start", "Esc  back")
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
@@ -1121,7 +1140,8 @@ fun EvalsScreen(app: AppContext) {
     }
     val fm = form
     if (fm != null && ses == null) {
-        val plan = remember(fm.ticked.toList(), fm.levels.toList(), fm.repeat, tick) { formPlan(fm) }
+        val plan = remember(fm.ticked.toList(), fm.levels.toList(), fm.repeat, fm.rounds, fm.omit.toList(), tick) { formPlan(fm) }
+        fm.caseKeys = plan.cases.map { it.key }
         RunFormView(fm, plan, app.config.model, app.config.evalRepeats, LocalContentWidth.current) { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main) != null }
         return
     }
@@ -1136,6 +1156,7 @@ fun EvalsScreen(app: AppContext) {
     }
     Stack {
         ScreenHeader("Evals", "${allRuns.size} saved run${if (allRuns.size == 1) "" else "s"} · ${if (ticked.isEmpty()) "${models.size} model${if (models.size == 1) "" else "s"}" else "comparing ${ticked.size} of ${models.size} models (Esc shows all)"} · ${current.about}")
+        sweepNote?.let { Label(it, color = Palette.Orange, wrap = true) }
         VGap()
         TabBar(pages.map { it.title }, page)
         VGap()

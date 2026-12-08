@@ -269,12 +269,12 @@ object EvalRunner {
 
     /** How one run of a case ended; [judge] is set while its answer still waits to be graded; [messages] is the conversation, kept when the run failed. */
     private class Outcome(val passed: Boolean, val detail: String, val score: Double, val judge: Pending? = null, val messages: List<ChatMessage> = emptyList())
-    private class Pending(val rubric: List<String>, val answer: String, val sources: String, val checked: Pair<Boolean, String>, val self: String, val messages: List<ChatMessage>)
+    private class Pending(val rubric: List<String>, val rubricNot: List<String>, val answer: String, val sources: String, val checked: Pair<Boolean, String>, val self: String, val messages: List<ChatMessage>)
 
     /** The verdict of [judge] on a waiting answer, made into the outcome of that run. */
     private fun judged(p: Pending, judge: EvalModel, spent: Spend): Outcome {
         val started = System.currentTimeMillis()
-        val verdict = try { EvalJudge.score(p.rubric, p.answer, p.sources, judge) } finally { spent.judgeMillis.addAndGet(System.currentTimeMillis() - started) }
+        val verdict = try { EvalJudge.score(p.rubric, p.answer, p.sources, judge, p.rubricNot) } finally { spent.judgeMillis.addAndGet(System.currentTimeMillis() - started) }
         return Outcome(p.checked.first && verdict.score >= 1.0, listOfNotNull(p.checked.second.takeIf { !p.checked.first }, verdict.detail).joinToString("; ") + p.self, verdict.score, messages = p.messages)
     }
 
@@ -515,7 +515,7 @@ object EvalRunner {
             if (case.level != EvalLevel.ANSWER) return Outcome(checked.first, checked.second, if (checked.first) 1.0 else 0.0, messages = if (checked.first) emptyList() else messages.toList())
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here); now, or when every case is asked
             if (judge == null) return Outcome(false, "an answer case needs a judge model", 0.0)
-            val pending = Pending(case.expect.rubric, answer, sources.toString(), checked, if (judge === model) " (the judge is the model that answered)" else "", messages.toList())
+            val pending = Pending(case.expect.rubric, case.expect.rubricNot, answer, sources.toString(), checked, if (judge === model) " (the judge is the model that answered)" else "", messages.toList())
             return if (deferJudge) Outcome(checked.first, checked.second, 0.0, pending) else judged(pending, judge, spent)
         } finally { cleanup(backups) }
     }

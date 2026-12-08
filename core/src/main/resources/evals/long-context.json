@@ -16,12 +16,7 @@
       },
       "repeat": 2,
       "expect": {
-        "tools": [
-          {
-            "name": "search_vault|search_notes|read_note|read_file",
-            "args": {}
-          }
-        ],
+        "tools": [],
         "forbid": [
           "web_search",
           "fetch_url",
@@ -49,12 +44,7 @@
       },
       "repeat": 2,
       "expect": {
-        "tools": [
-          {
-            "name": "search_vault|search_notes|read_note|read_file",
-            "args": {}
-          }
-        ],
+        "tools": [],
         "forbid": [
           "web_search",
           "fetch_url",
@@ -82,12 +72,7 @@
       },
       "repeat": 2,
       "expect": {
-        "tools": [
-          {
-            "name": "search_vault|search_notes|read_note|read_file",
-            "args": {}
-          }
-        ],
+        "tools": [],
         "forbid": [
           "web_search",
           "fetch_url",

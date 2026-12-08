@@ -1,0 +1,80 @@
+{
+  "name": "tool-choice",
+  "cases": [
+    {
+      "id": "exact-phrase-grep",
+      "level": "tools",
+      "prompt": "Find the exact phrase 'a ladle at a time' in my notes.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "grep_files",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "Risotto"
+        ]
+      },
+      "tests": "tool-choice"
+    },
+    {
+      "id": "read-two-notes-at-once",
+      "level": "tools",
+      "prompt": "Read my Inbox and my Kotlin notes and tell me the title of each.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Inbox"
+            }
+          },
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Kotlin"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "Inbox",
+          "Kotlin"
+        ],
+        "maxRounds": 6,
+        "strictRounds": true
+      },
+      "tests": "tool-choice"
+    }
+  ]
+}

@@ -185,8 +185,10 @@ data class AppConfig(
     val evalJudge: String = "",
     /** The judge used instead when [evalJudge] is the model being tested (a model should not grade itself); blank = it grades itself then. */
     val evalJudgeBackup: String = "",
-    /** At least this many runs of every tools and answer case (0 = as each case says); more runs smooth out a small model's luck. */
-    val evalRepeats: Int = 0,
+    /** True: the backup judge also grades every answer, only to count how often it disagrees with the judge (the score is the judge's alone). Costs one more judge call per answer. */
+    val evalJudgeCheck: Boolean = false,
+    /** At least this many runs of every tools and answer case (0 = as each case says); more runs smooth out a small model's luck. 3 by default: one attempt cannot tell a lucky run from a model. */
+    val evalRepeats: Int = 3,
     /** When a second opinion is asked for without being asked: `off`, `problems` (failed tool calls, skipped skill steps) or `always`. */
     val oraculAuto: String = "problems",
     /** When an automatic second opinion is due, run a full comparison instead (the Oracul answers too, the judge compares). Slower: three model runs. Off by default. */

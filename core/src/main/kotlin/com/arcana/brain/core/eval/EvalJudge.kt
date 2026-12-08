@@ -20,7 +20,7 @@ object EvalJudge {
         "Reply with only a JSON array, one object per item: {\"item\": <number>, \"pass\": true or false, \"quote\": \"<a sentence copied exactly from the ANSWER that shows it>\"}. " +
         "The SOURCES are what the answer was built from: use them to check that the answer is true to them, but always quote the ANSWER. " +
         "When pass is true the quote is required and must be copied word for word; when the answer fails the item, pass is false and the quote is empty. " +
-        "An item about what the answer must NOT do (it starts with \"does not\" or \"never\") holds when nothing in the answer breaks it: then pass is true and the quote may be empty. Do not write anything else."
+        "An item tagged [LEFT OUT] is about something the answer must not contain: it holds, with pass true, when the answer really leaves it out, and then the quote may be empty; pass is false only when the answer does contain it. Do not write anything else."
 
     class Verdict(val score: Double, val detail: String)
 
@@ -30,11 +30,12 @@ object EvalJudge {
     /** The sources are cut here, so one huge tool result does not overflow the judge's context. */
     const val SOURCES_LIMIT = 40_000
 
-    /** Asks [judge] about [answer] (built from [sources]) and checks what it says; [rubric] items are numbered from 1. */
-    fun score(rubric: List<String>, answer: String, sources: String, judge: EvalModel): Verdict {
-        if (rubric.isEmpty()) return Verdict(1.0, "no rubric")
+    /** Asks [judge] about [answer] (built from [sources]) and checks what it says; [rubric] items then [rubricNot] items are numbered from 1. */
+    fun score(rubric: List<String>, answer: String, sources: String, judge: EvalModel, rubricNot: List<String> = emptyList()): Verdict {
+        val items0 = rubric + rubricNot
+        if (items0.isEmpty()) return Verdict(1.0, "no rubric")
         val prompt = buildString {
-            appendLine("RUBRIC:"); rubric.forEachIndexed { i, r -> appendLine("${i + 1}. $r") }
+            appendLine("RUBRIC:"); items0.forEachIndexed { i, r -> appendLine("${i + 1}. ${if (i >= rubric.size) "[LEFT OUT] " else ""}$r") }
             appendLine("\nANSWER:\n$answer"); appendLine("\nSOURCES:\n${sources.ifBlank { "(none)" }.let { if (it.length > SOURCES_LIMIT) it.take(SOURCES_LIMIT) + "\n… (cut)" else it }}")
         }
         // asked twice before giving up: a judge that stumbles once (a time-out, a reply that is not JSON) does not decide the case
@@ -51,23 +52,23 @@ object EvalJudge {
         val notes0 = normalize(sources)
         var accepted = 0
         val notes = ArrayList<String>()
-        rubric.forEachIndexed { i, text ->
+        items0.forEachIndexed { i, text ->
             val v = items[i + 1]
             when {
                 v == null -> notes += "item ${i + 1} not judged"
                 !v.first -> notes += "item ${i + 1} failed: $text"
-                // what the answer must not do cannot be shown by a quote (there is nothing to copy when it is not there): the judge's yes stands
-                negative(text) -> accepted++
+                // a [LEFT OUT] item cannot be shown by a quote (there is nothing to copy when it is not there): the judge's yes stands
+                i >= rubric.size -> accepted++
                 v.second.length < 8 -> notes += "item ${i + 1} claimed without a real quote"
                 normalize(v.second) !in haystack -> notes += if (normalize(v.second) in notes0) "item ${i + 1} quoted the notes, not the answer" else "item ${i + 1} claimed without a real quote"
                 else -> accepted++
             }
         }
-        return Verdict(accepted.toDouble() / rubric.size, if (notes.isEmpty()) "all ${rubric.size} rubric items hold, quoted" else "$accepted/${rubric.size}: " + notes.joinToString("; "))
+        return Verdict(accepted.toDouble() / items0.size, if (notes.isEmpty()) "all ${items0.size} rubric items hold, quoted" else "$accepted/${items0.size}: " + notes.joinToString("; "))
     }
 
-    /** An item about what the answer must not do (`does not invent a number`, `never …`). */
-    internal fun negative(item: String): Boolean = item.trim().lowercase().let { it.startsWith("does not") || it.startsWith("doesn't") || it.startsWith("never") || it.startsWith("do not") }
+    /** Whether a rubric line says what the answer must not do (`does not …`, `never …`, with or without `The answer`): such a line belongs in `rubricNot`, and a suite that puts it in `rubric` is refused when it is loaded. */
+    fun saysMustNot(item: String): Boolean = Regex("^(the answer )?(does not|doesn't|do not|never)\\b").containsMatchIn(item.trim().lowercase())
 
     /** The text without what formatting adds (Markdown marks, list bullets, curly quotes, long dashes), in one case and with single spaces, so a word-for-word quote matches however it was written. */
     internal fun normalize(text: String) = text

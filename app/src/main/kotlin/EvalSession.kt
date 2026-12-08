@@ -11,6 +11,7 @@ import com.arcana.brain.core.eval.CaseResult
 import com.arcana.brain.core.eval.EvalCancelled
 import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalTopUp
+import com.arcana.brain.core.eval.JudgeCheck
 import com.arcana.brain.core.eval.EvalStats
 import com.arcana.brain.core.eval.EvalPrepare
 import com.arcana.brain.core.eval.JournalHead
@@ -245,12 +246,17 @@ class EvalSession(
                     applied = listOfNotNull(profile?.shortDigest?.takeIf { it.isNotEmpty() }?.let { "weights $it" }, "sampling $sampling", "context $context").joinToString(" · ")
                     note("  conditions: $applied")
                 }
-                val judgeModel = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
+                val mainJudge = if (judgePick.self) chat else OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, judgePick.model) })
+                // the judge checked: the backup judge grades too, only to count the disagreements (never the score); it must be another model than the judge and the tested one
+                val checkName = app.config.evalJudgeBackup.trim().takeIf { app.config.evalJudgeCheck && it.isNotEmpty() && it != judgePick.model && it != model }
+                val judgeCheck = if (mainJudge != null && checkName != null) JudgeCheck(mainJudge, OllamaEvalModel(OllamaClient { EvalJudges.config(cfg, checkName) })) else null
+                if (app.config.evalJudgeCheck && judgeCheck == null) note("  judge check is on, but needs an Eval judge backup that is neither the judge nor the tested model: not checked")
+                val judgeModel = judgeCheck ?: mainJudge
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
                 val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, chat, judgeModel, cfg.systemPrompt, EvalWatch(listener, control)) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }

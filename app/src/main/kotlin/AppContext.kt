@@ -281,6 +281,9 @@ class AppContext(
     /** The pane shown in each dock slot that holds several (Ctrl+T switches; see screens/Docks.kt): kept while Arcana runs, not saved. */
     val paneTabs = androidx.compose.runtime.mutableStateMapOf<com.idea.ink.layout.Slot, String>()
 
+    /** The dock plan Chat drew last (its real height, not the full window's): Ctrl+T switches the tabs that are on screen. */
+    var shownPlan: com.idea.ink.layout.PanePlan? = null
+
     /** The pane used last (switched on, shown with Ctrl+T, moved): the one Ctrl+L moves. Kept while Arcana runs. */
     var focusPane: String? = null
 

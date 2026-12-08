@@ -159,7 +159,18 @@ object EvalStats {
     class CaseRow(val id: String, val level: String, val perModel: Map<String, CaseResult>) {
         val mean: Double get() = if (perModel.isEmpty()) 0.0 else perModel.values.sumOf { it.score } / perModel.size
         val disagreement: Boolean get() = perModel.values.map { it.passed }.distinct().size > 1
+        /** Models whose result counts (a skipped case or one that could not run says nothing). */
+        private val counted: List<CaseResult> get() = perModel.values.filter { !it.skipped && !it.error }
+        /** No model passes it (three or more tried): most likely the case is wrong, not every model; read a trace before trusting the failure. */
+        val nobodyPasses: Boolean get() = counted.size >= SUSPECT_MIN && counted.none { it.passed }
+        /** Every model passes it (three or more tried): it tells the models apart by nothing. */
+        val everybodyPasses: Boolean get() = counted.size >= SUSPECT_MIN && counted.all { it.passed }
+        /** Some model passes some attempts and fails others. */
+        val flaky: Boolean get() = counted.any { it.runs > 1 && it.passes in 1 until it.runs }
     }
+
+    /** How many models must have run a case before "nobody" or "everybody passes it" is said. */
+    const val SUSPECT_MIN = 3
 
     /** The cases of [suite] with each model's result, the hardest first; only models that have a run of the suite count. */
     fun caseTable(runs: List<EvalRun>, suite: String): List<CaseRow> {

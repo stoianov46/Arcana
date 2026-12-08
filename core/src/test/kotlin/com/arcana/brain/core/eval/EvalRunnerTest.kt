@@ -185,9 +185,23 @@ class EvalJudgeTest {
         assertEquals(0.0, refused.score); assertTrue("item 1 failed" in refused.detail && "item 2 not judged" in refused.detail)
     }
 
-    @Test fun aDoesNotItemHoldsWithoutAQuote() {
-        val v = EvalJudge.score(listOf("does not invent a number"), answer, "", judge("""[{"item":1,"pass":true,"quote":""}]"""))
+    @Test fun aLeftOutItemHoldsWithoutAQuote_whatEverItsWording() {
+        val v = EvalJudge.score(emptyList(), answer, "", judge("""[{"item":1,"pass":true,"quote":""}]"""), rubricNot = listOf("The answer does not invent a number"))
         assertEquals(1.0, v.score, v.detail)
+        // a left-out item the answer does break fails, and it is the judge's word, not a quote, that decides
+        val broken = EvalJudge.score(emptyList(), answer, "", judge("""[{"item":1,"pass":false,"quote":""}]"""), rubricNot = listOf("Mentions no number"))
+        assertEquals(0.0, broken.score, broken.detail)
+    }
+
+    @Test fun aMustNotLineInTheRubricIsRefusedWhenTheSuiteLoads_soItCannotBeGradedAsAQuoteItem() {
+        for (line in listOf("does not invent a number", "The answer does not invent a number", "Never claims success", "The answer doesn't add steps"))
+            assertFailsWith<IllegalArgumentException>(line) { EvalExpect(rubric = listOf(line)) }
+        EvalExpect(rubric = listOf("The answer says the notes do not give a number"), rubricNot = listOf("The answer does not invent a number"))
+    }
+
+    @Test fun noShippedSuiteHasAMustNotLineInItsRubric() {
+        val names = EvalCatalog.BUILT_IN
+        for (n in names) EvalCatalog.load(n, null).cases.forEach { c -> assertTrue(c.expect.rubric.none { EvalJudge.saysMustNot(it) }, "${n}/${c.id}") }
     }
 
     @Test fun aQuoteMustComeFromTheAnswer_andAJudgeThatFailsTwiceIsNotTheModelsFault() {
@@ -224,7 +238,7 @@ class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
         val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies"), EvalCatalog.BUILT_IN)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice"), EvalCatalog.BUILT_IN)
         for (name in EvalCatalog.BUILT_IN) {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
@@ -346,7 +360,7 @@ class EvalOverviewTest {
         val info = EvalCatalog.overview(vault).associateBy { it.name }
         assertEquals(EvalCatalog.BUILT_IN, EvalCatalog.overview(vault).map { it.name })
         val tools = info.getValue("tools-core")
-        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 34 && tools.levels == mapOf("tools" to 34) && tools.needsModel && !tools.needsInternet && tools.repeats >= 100, tools.levels.toString())
+        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 32 && tools.levels == mapOf("tools" to 30, "answer" to 2) && tools.needsModel && !tools.needsInternet && tools.repeats >= 90, "${tools.levels} repeats ${tools.repeats}")
         assertTrue(info.getValue("retrieval").needsEmbedding && !info.getValue("retrieval").needsModel)
         assertTrue(info.getValue("mcp-open").needsInternet)
         assertTrue(info.getValue("basic").levels.keys == setOf("retrieval", "tools"))

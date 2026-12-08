@@ -37,14 +37,17 @@ private val LEVEL_NOTES = mapOf(
 )
 
 /** What the user chose last time, so the next setup opens the same way. */
-internal class RunChoice(val models: List<String>, val levels: List<String>, val repeat: Int, val parallel: Int, val auto: Boolean, /** How the next token is chosen ([com.arcana.brain.core.eval.EvalSampling]). */ val sampling: String = com.arcana.brain.core.eval.EvalSampling.CHAT)
+internal class RunChoice(val models: List<String>, val levels: List<String>, val repeat: Int, val parallel: Int, val auto: Boolean, /** How the next token is chosen ([com.arcana.brain.core.eval.EvalSampling]). */ val sampling: String = com.arcana.brain.core.eval.EvalSampling.CHAT, /** How many times the whole setup is run (see [ROUND_CHOICES]). */ val rounds: Int = 1)
+
+/** How many times a setup can be run over: the whole of it, again and again, to see how much a model varies. */
+internal val ROUND_CHOICES = listOf(1, 2, 3, 5, 7, 10)
 
 /** One row of the setup: a model, a reasoning level or an option; the cursor goes over all of them in this order. */
 internal sealed interface FormRow {
     data class Model(val name: String) : FormRow
     /** The reasoning levels: one row of chips, `←→` move along it and `Space` ticks the one under the cursor. */
     data object Levels : FormRow
-    enum class Option : FormRow { Sampling, Repeat, Parallel, Auto }
+    enum class Option : FormRow { Sampling, Repeat, Rounds, Parallel, Auto }
 }
 
 /** The setup of one run (or sequence): [suites] (or one [caseIds], or one [level] of cases), [what] to call it, the installed [models]. */
@@ -61,6 +64,8 @@ internal class RunForm(
     val levels = mutableStateListOf<String>().apply { addAll(choice.levels.filter { it in com.arcana.brain.core.ThinkLevels.ORDER }.ifEmpty { listOf("default") }) }
     /** Attempts per case: 0 = as set in Settings → Evals, else at least that many. */
     var repeat by mutableIntStateOf(choice.repeat)
+    /** How many times the whole setup (every run in it) is run, pass after pass; each pass is saved the moment it ends. One of [ROUND_CHOICES]. */
+    var rounds by mutableIntStateOf(choice.rounds.takeIf { it in ROUND_CHOICES } ?: 1)
     /** Cases asked at the same time: 1 = one after another. */
     var parallel by mutableIntStateOf(choice.parallel)
     /** The next run of a sequence starts by itself once the one before is saved; false: it waits for Enter. */
@@ -68,6 +73,14 @@ internal class RunForm(
     /** How the model picks its words for these runs: the Chat's own sampling, the model's, a recommended set or greedy ([com.arcana.brain.core.eval.EvalSampling]). */
     var sampling by mutableStateOf(choice.sampling.takeIf { it in com.arcana.brain.core.eval.EvalSampling.CHOICES } ?: com.arcana.brain.core.eval.EvalSampling.CHAT)
     var focus by mutableIntStateOf(0)
+    /** The cases left out of this run, as `suite/id` (Space on a case in the cases panel): a run with cases left out is shown, not saved as a run of the suite. */
+    val omit = mutableStateListOf<String>()
+    /** True: the keys act on the list of cases (Tab goes there and back) instead of the models, levels and options. */
+    var inCases by mutableStateOf(false)
+    /** The case under the cursor in the list, an index into [caseKeys]. */
+    var caseAt by mutableIntStateOf(0)
+    /** The cases on the list now, as `suite/id`, in the order shown; set by the screen from the plan every time it draws. */
+    var caseKeys: List<String> = emptyList()
     /** The level under the cursor on the reasoning row. */
     var levelAt by mutableIntStateOf(0)
     /** The levels on offer: every level any ticked model lists (a model's own list, as Ollama gives it), not one fixed list for all. */
@@ -82,11 +95,29 @@ internal class RunForm(
     /** The chosen models and levels in the order shown (the order they run in). */
     fun chosenModels(): List<String> = models.filter { it in ticked }
     fun chosenLevels(): List<String> = chips.filter { it in levels }
-    fun choice() = RunChoice(chosenModels(), chosenLevels(), repeat, parallel, auto, sampling)
+    fun choice() = RunChoice(chosenModels(), chosenLevels(), repeat, parallel, auto, sampling, rounds)
 
     /** The keys of the setup; Enter and Esc are the screen's. */
     fun handle(key: Key): Boolean {
         val r = row
+        if (key == Key.Tab && caseKeys.isNotEmpty()) { inCases = !inCases; return true }
+        if (inCases) {
+            val last = (caseKeys.size - 1).coerceAtLeast(0)
+            fun at() = caseKeys.getOrNull(caseAt.coerceIn(0, last))
+            return when {
+                key == Key.Up -> { caseAt = (caseAt - 1).coerceAtLeast(0); true }
+                key == Key.Down -> { caseAt = (caseAt + 1).coerceAtMost(last); true }
+                key == Key.PageUp -> { caseAt = (caseAt - 10).coerceAtLeast(0); true }
+                key == Key.PageDown -> { caseAt = (caseAt + 10).coerceAtMost(last); true }
+                key == Key.Home -> { caseAt = 0; true }
+                key == Key.End -> { caseAt = last; true }
+                key.char == ' ' -> { at()?.let { k -> if (!omit.remove(k)) omit += k }; true }
+                key.char == 'a' -> { omit.clear(); true }
+                key.char == 'n' -> { omit.clear(); omit.addAll(caseKeys); true }
+                key == Key.Escape -> { inCases = false; true }
+                else -> false
+            }
+        }
         return when {
             key == Key.Up -> { focus = (focus - 1).coerceAtLeast(0); true }
             key == Key.Down -> { focus = (focus + 1).coerceAtMost(rows.size - 1); true }
@@ -105,6 +136,7 @@ internal class RunForm(
     private fun change(o: FormRow.Option, by: Int) = when (o) {
         FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.CHOICES.let { c -> sampling = c[(c.indexOf(sampling) + by).mod(c.size)] }
         FormRow.Option.Repeat -> repeat = (repeat + by).mod(11)
+        FormRow.Option.Rounds -> rounds = ROUND_CHOICES[(ROUND_CHOICES.indexOf(rounds) + by).mod(ROUND_CHOICES.size)]
         FormRow.Option.Parallel -> parallel = (parallel - 1 + by).mod(4) + 1
         FormRow.Option.Auto -> auto = !auto
     }
@@ -113,7 +145,12 @@ internal class RunForm(
 /** What the setup would run, worked out by the screen: the runs in order, how many case runs, the time known from earlier runs, and things to know. */
 internal class FormPlan(
     val runs: List<String>, val caseRuns: Int, val knownMillis: Long, val unknownRuns: Int, val judge: String?, val warnings: List<String>,
+    /** Every case of the suites that will run, in order, with how often each is asked. */
+    val cases: List<PlanCase> = emptyList(),
 )
+
+/** One case on the list of what will run: [attempts] is how many times it is asked, [tests] what it measures (`outcome`, `behaviour`, `tool-choice`). */
+internal class PlanCase(val suite: String, val id: String, val level: String, val attempts: Int, val tests: String) { val key: String get() = "$suite/$id" }
 
 @Composable
 /** [tooBig]: whether a model does not fit this machine's memory (it is marked in the list, and starting it asks twice). */
@@ -126,7 +163,7 @@ internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, confi
             Row(Modifier.fillMaxWidth()) {
                 Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (width * 55 / 100 - 1)) { FormColumn(form, chatModel, configRepeats, reserved = 20, tooBig) } }
                 HGap()
-                Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (width * 45 / 100 - 1)) { PlanColumn(form, plan) } }
+                Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (width * 45 / 100 - 1)) { PlanColumn(form, plan, tall = true) } }
             }
         } else {
             // a narrow window: what will run (in short) and the Enter button first, so they are never pushed off the bottom
@@ -186,10 +223,11 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
         fun value(o: FormRow.Option) = when (o) {
             FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.label(form.sampling)
             FormRow.Option.Repeat -> if (form.repeat == 0) "as in Settings (${configRepeats.coerceAtLeast(1)})" else "at least ${form.repeat}"
+            FormRow.Option.Rounds -> if (form.rounds == 1) "once" else "${form.rounds} times, each saved as it ends"
             FormRow.Option.Parallel -> if (form.parallel == 1) "one at a time" else "${form.parallel} at once"
             FormRow.Option.Auto -> if (form.auto) "start by themselves" else "wait for Enter"
         }
-        val names = mapOf(FormRow.Option.Sampling to "Sampling", FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
+        val names = mapOf(FormRow.Option.Sampling to "Sampling", FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Rounds to "Run it", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
         FormRow.Option.entries.forEach { o -> line(o, "", Palette.Dim, names.getValue(o).padEnd(18) + "‹ " + value(o) + " ›") }
     }
     // a line about the row under the cursor, instead of paragraphs about every row (left out when the window has no room for it)
@@ -200,6 +238,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
             is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
             FormRow.Levels -> form.chips[form.levelAt.coerceIn(0, form.chips.size - 1)].let { l -> "$l: ${LEVEL_NOTES[l] ?: "a level this model lists"}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
             FormRow.Option.Sampling -> "${com.arcana.brain.core.eval.EvalSampling.note(form.sampling)}. Sampling changes the score as much as reasoning does, so a run with chosen values is its own row on Compare (`· T1.0 P0.95 K20`), never mixed with another."
+            FormRow.Option.Rounds -> "How many times the whole setup is run: every model, level and suite, then all of it again (round 2 of 3…). Each round is a separate run, saved by itself the moment it ends, so a long series never loses what it has finished. Use it to see how much a model varies from run to run."
             FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."
             FormRow.Option.Parallel -> "Cases asked at the same time: faster only when Ollama allows it (OLLAMA_NUM_PARALLEL). The times per case are then not comparable, and a case cannot be skipped."
             FormRow.Option.Auto -> "When more than one run follows: each is saved and the next starts after 2 seconds, or each waits for you to press Enter. You see every run and can cancel the rest."
@@ -215,7 +254,7 @@ private fun defaultsNote(models: List<String>): String {
 }
 
 @Composable
-private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false) = Stack {
+private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false, tall: Boolean = false) = Stack {
     Panel("What will run") {
         val m = form.ticked.size; val l = form.levels.size
         if (form.usesModel) Label("$m model${if (m == 1) "" else "s"} × $l reasoning level${if (l == 1) "" else "s"} × ${form.suites.size} suite${if (form.suites.size == 1) "" else "s"}", color = Palette.Text)
@@ -231,12 +270,13 @@ private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false) 
         plan.judge?.let { Label("Judge of the answers: $it", color = Palette.Muted, wrap = true) }
         if (form.caseIds.isNotEmpty() || form.level != null) Label("A part of a suite: it is shown, not saved as a run.", color = Palette.Muted)
         if (!compact) Label(" ")
-        val shown = plan.runs.take(if (compact) 1 else 12)
+        val shown = plan.runs.take(if (compact) 1 else if (tall) 3 else 12)
         shown.forEachIndexed { i, r -> Label("${(i + 1).toString().padStart(3)}. $r", color = if (i == 0) Palette.Cta else Palette.Muted) }
         if (plan.runs.size > shown.size) Label("     … and ${plan.runs.size - shown.size} more" + if (compact) " (a wider window lists them)" else "", color = Palette.Dim)
         if (plan.runs.isEmpty()) Label(if (form.ticked.isEmpty()) "Tick at least one model." else "Tick at least one reasoning level.", color = Palette.Orange)
         if (!compact) plan.warnings.forEach { Label("⚠ $it", color = Palette.Orange, wrap = true) }
     }
+    if (tall && plan.cases.isNotEmpty()) CasesPanel(form, plan, summaryRows = 3 + (if (plan.judge != null) 1 else 0) + plan.runs.take(3).size + (if (plan.runs.size > 3) 1 else 0) + 2 + plan.warnings.sumOf { 1 + it.length / (LocalContentWidth.current - 6).coerceAtLeast(20) })
     Row {
         val ready = plan.runs.isNotEmpty()
         Label(" ⏎ Enter ", color = Palette.Ink, background = if (ready) Palette.Cta else Palette.SurfaceHigh, textStyle = TextStyle.Bold)
@@ -247,3 +287,40 @@ private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false) 
 }
 
 private fun formClock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+
+/**
+ * Every case that will be asked, in a panel that takes the rest of the column down to the Enter line: `Tab` moves the keys here, `Space` unticks a case (a run with cases
+ * left out is shown, not saved), `a` ticks all, `n` none. The window follows the cursor.
+ */
+@Composable
+private fun CasesPanel(form: RunForm, plan: FormPlan, summaryRows: Int) {
+    val left = plan.cases.count { it.key in form.omit }
+    val title = "Cases · ${plan.cases.size - left} of ${plan.cases.size} will run" + (if (form.inCases) " · ↑↓ Space unticks · a all · n none · Tab back" else " · Tab to choose")
+    Panel(title, accent = if (form.inCases) Palette.Accent else Palette.Muted) {
+        // header + the Enter line + the panel's own border rows are what the rest of the column takes
+        val room = (LocalContentHeight.current - 3 - summaryRows - 7).coerceAtLeast(4)
+        // rows: a suite heading, then its cases
+        val rows = ArrayList<Pair<PlanCase?, String>>()
+        plan.cases.groupBy { it.suite }.forEach { (suite, cs) -> rows += null to "$suite · ${cs.size} case${if (cs.size == 1) "" else "s"}"; cs.forEach { rows += it to it.id } }
+        val at = form.caseAt.coerceIn(0, (plan.cases.size - 1).coerceAtLeast(0))
+        val cursorRow = rows.indexOfFirst { it.first != null && it.first === plan.cases.getOrNull(at) }.coerceAtLeast(0)
+        val from = if (rows.size <= room) 0 else (cursorRow - room / 2).coerceIn(0, rows.size - room)
+        val shown = rows.drop(from).take(room)
+        shown.forEach { (c, text) ->
+            if (c == null) Label(text, color = Palette.Accent, textStyle = TextStyle.Bold)
+            else {
+                val on = c.key !in form.omit
+                val here = form.inCases && c === plan.cases.getOrNull(at)
+                Row {
+                    Label(if (here) "▌" else " ", color = Palette.Accent)
+                    Label(" ${if (on) "☑" else "☐"} ", color = if (on) Palette.Green else Palette.Dim)
+                    Label(c.id, color = if (here) Palette.Text else if (on) Palette.Muted else Palette.Dim, textStyle = if (here) TextStyle.Bold else TextStyle.Unspecified)
+                    Label("   ${c.level}${if (c.attempts > 1) " ×${c.attempts}" else ""}${if (c.tests != "outcome") " · ${c.tests}" else ""}", color = Palette.Dim)
+                }
+            }
+        }
+        if (rows.size > shown.size) Label("   ${from} above · ${(rows.size - from - shown.size).coerceAtLeast(0)} below", color = Palette.Dim)
+        // the panel takes the rest of the window, so nothing is left empty under it
+        repeat((room - shown.size - (if (rows.size > shown.size) 1 else 0)).coerceAtLeast(0)) { Label(" ", color = Palette.Dim) }
+    }
+}

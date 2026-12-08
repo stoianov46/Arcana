@@ -46,7 +46,13 @@ data class EvalExpect(
     val noEmpty: Boolean = false,
     /** The answer level's rubric: one line per thing the answer must do. */
     val rubric: List<String> = emptyList(),
-)
+    /** What the answer must NOT do, as full statements (`The answer does not invent a flight number`). The judge is told that nothing can be quoted for them; a statement here is true when the answer leaves the thing out. Never worded into [rubric]: the wording used to decide how an item was graded, and it was missed. */
+    val rubricNot: List<String> = emptyList(),
+) {
+    init {
+        rubric.firstOrNull { EvalJudge.saysMustNot(it) }?.let { throw IllegalArgumentException("the rubric item \"$it\" says what the answer must not do: put it in rubricNot, where no quote is asked for") }
+    }
+}
 
 /** One case: a [prompt] (or search query) asked in a vault made of [fixture] (path → text), and what is [expect]ed; model runs are repeated [repeat] times. */
 @Serializable
@@ -57,6 +63,8 @@ data class EvalCase(
     val fixture: Map<String, String> = emptyMap(),
     val expect: EvalExpect = EvalExpect(),
     val repeat: Int = 1,
+    /** What the case measures: `outcome` (the answer or the files are right, whichever tools got there), `behaviour` (a way of acting the user relies on: asking before a change, saying a change was declined) or `tool-choice` (which tool the model picks; kept in its own suite, so the outcome suites do not punish an equivalent tool). */
+    val tests: String = "outcome",
     /** Retrieval: `keywords` (the default), `meaning` or `both`; the last two need an embedding model (`--embed`). */
     val mode: String = "keywords",
     /** Retrieval: `vault` = search a copy of the user's own vault (the notes and the questions come from it) instead of [fixture]. */
@@ -70,7 +78,12 @@ data class EvalCase(
      * the question is then the model's answer (and the next message of [then], if any, is the user's reply).
      */
     val askReply: String = "",
-)
+) {
+    init {
+        require(tests in TESTS) { "case $id: tests is \"$tests\", it must be one of ${TESTS.joinToString()}" }
+    }
+    companion object { val TESTS = listOf("outcome", "behaviour", "tool-choice") }
+}
 
 @Serializable
 data class EvalSuite(val name: String, val cases: List<EvalCase>) {

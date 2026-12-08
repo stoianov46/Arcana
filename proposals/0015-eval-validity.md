@@ -1,6 +1,6 @@
 # 0015 · Evals: make the numbers mean something (valid cases first, fewer unlucky runs second)
 
-Status: **plan, nothing built** (2026-12-07)
+Status: **built 2026-12-07** (phases 1 to 7, plus rounds, automatic saving, untick of cases and the judge check; the scripted proof covers cases without files, approvals or several messages). Not yet measured on real runs: the vault was cleared and the first runs under scoring 2 are still to be made.
 
 ## Problem (measured on the 127 saved model + reasoning variants in the vault)
 
@@ -46,7 +46,7 @@ So about half of what the Evals screen calls a model failure is not one. Facts b
 3. **Prove every case** (the scripted ideal and wrong runs above) as a test over all shipped suites; the build fails when a new case cannot pass or cannot fail.
 4. **The screen flags suspect cases.** On Cases and Overview: *nobody passes it* (including the best model: the case is probably wrong, read its trace), *everybody passes it* (no signal), *flaky* (already). The hardest-cases list shows the first kind separately instead of as "hard".
 5. **Clean slate.** `scoring` required, unreadable or older runs deleted on load, traces and journals with them, a line in the Evals screen the first time ("12 old runs from before scoring 2 were removed"). The 278 files in the vault now go here (and with phase 1).
-6. **The New run screen uses the whole window.** Today the left panels and the right "What will run" panel are as tall as their content and end half-way down; the right panel lists the runs (`take(12)`), never the cases. Change: the right column is one panel that takes the full height and lists, per run, **its cases** (id, level, attempts) in a list that scrolls with `PgUp`/`PgDn` or the cursor; the Models panel shows every model (no `… more`) when the height allows; the totals and Enter stay pinned at the top and bottom of the column. Open question: also untick single cases here (the `caseIds` path exists: "a part of a suite is shown, not saved as a run")?
+6. **The New run screen uses the whole window.** Today the left panels and the right "What will run" panel are as tall as their content and end half-way down; the right panel lists the runs (`take(12)`), never the cases. Change: the right column is one panel that takes the full height and lists, per run, **its cases** (id, level, attempts) in a list that scrolls with `PgUp`/`PgDn` or the cursor; the Models panel shows every model (no `… more`) when the height allows; the totals and Enter stay pinned at the top and bottom of the column. Decided 2026-12-07: single cases can be unticked (Tab, Space); such a run is shown, not saved.
 7. **Defaults that cut noise.** Attempts per case default 3 for `tools` and `answers` cases (keeps the Settings setting), top-up stays; the comparison already says *(clear)* or *(could be chance)*, now also shows how many of the two models' failures are suspect cases.
 
 ## Open questions

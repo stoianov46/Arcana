@@ -36,3 +36,5 @@ On the Evals screen the pass rate comes with a **95% range** (every single run c
 - Each run records a fingerprint of its cases and of the chat's system prompt it started with; the screens warn when runs being compared differ.
 
 **More attempts.** `--repeat n` asks every tools and answer case at least n times. To add attempts afterwards: `+` / `-` on a running eval, or `arcana --eval-topup <suite> --repeat n` on the latest saved run of that suite by `--model` (only when model, reasoning, sampling, prompt and cases are unchanged). A case that passes some attempts but not all is marked *flaky* on the run's page.
+
+**Valid cases.** What the answer must not do goes in `rubricNot` (a rubric line that starts `does not` / `never` is refused); `tests` says what a case measures (`outcome`, `behaviour`, `tool-choice`); a case that checks the tool picked lives in the `tool-choice` suite. A test plays a perfect and a do-nothing model through every shipped case. Runs of an earlier scoring are deleted when the vault is first read.

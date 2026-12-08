@@ -224,8 +224,8 @@ class EvalRunFormTest {
 
     @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
         val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true))
-        // rows: a, b, the levels row, then the four options (sampling, attempts, cases at once, next run)
-        assertEquals(7, f.rows.size)
+        // rows: a, b, the levels row, then the five options (sampling, attempts, run it n times, cases at once, next run)
+        assertEquals(8, f.rows.size)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("a", "b"), f.chosenModels())
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right); f.handle(com.idea.ink.input.Key.Text(' '))
@@ -235,13 +235,16 @@ class EvalRunFormTest {
         assertEquals("model", f.sampling)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
         assertEquals(1, f.repeat)
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
+        assertEquals(2, f.rounds, "run the whole setup twice")
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Left)
         assertEquals(4, f.parallel, "Left from one at a time goes round to the most")
+        assertEquals(2, f.choice().rounds, "the number of rounds is kept for the next setup")
         // the choice is kept for the next setup
         assertEquals(listOf("a", "b"), f.choice().models)
         assertEquals("model", f.choice().sampling, "the sampling is kept for the next setup too")
         // a suite that only searches has no model or reasoning rows
-        assertEquals(4, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+        assertEquals(5, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
     }
 }
 

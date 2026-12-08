@@ -43,4 +43,37 @@ class EvalTopUpTest {
         assertFalse(EvalTopUp.sameConditions(run, "m", "reasoning high", "other"))
         assertFalse(EvalTopUp.sameConditions(run.copy(suiteHash = ""), "m", "reasoning high", ""))
     }
+
+    @Test fun runsOfAnOlderScoringAreRemovedForGood_andNothingIsKeptOrConverted() {
+        val vault = java.nio.file.Files.createTempDirectory("vault")
+        val evals = vault.resolve(".arcana/evals")
+        listOf("runs/old.json", "traces/t/case.md", "journal/j.jsonl").forEach { f -> evals.resolve(f).let { java.nio.file.Files.createDirectories(it.parent); java.nio.file.Files.writeString(it, "{}") } }
+        assertEquals(3, EvalCatalog.sweepOld(vault))
+        assertTrue(EvalCatalog.takeSweepNote(vault)!!.contains("3 old eval files"))
+        assertEquals(null, EvalCatalog.takeSweepNote(vault), "said once")
+        assertFalse(java.nio.file.Files.exists(evals.resolve("runs")) || java.nio.file.Files.exists(evals.resolve("traces")) || java.nio.file.Files.exists(evals.resolve("journal")))
+        // under the current scoring a saved run stays
+        EvalCatalog.store(vault)!!.save(EvalRun("s", "m", "2026-12-07T10-00-00", emptyList(), setup = "x", suiteHash = "h"))
+        assertEquals(1, EvalCatalog.store(vault)!!.all().size)
+    }
+
+    @Test fun aRunFileThatDoesNotReadIsDeleted_notSkipped() {
+        val dir = java.nio.file.Files.createTempDirectory("runs")
+        val bad = dir.resolve("2026-12-07T10-00-00-m-s.json"); java.nio.file.Files.writeString(bad, "{\"suite\":\"s\"}")
+        assertEquals(0, EvalStore(dir).all().size)
+        assertFalse(java.nio.file.Files.exists(bad))
+    }
+
+    @Test fun aSecondJudgeIsOnlyComparedNeverCounted() {
+        val first = EvalModel { _, _ -> EvalReply("""[{"item":1,"pass":true,"quote":"yes it is"},{"item":2,"pass":true,"quote":"also yes sure"}]""") }
+        val second = EvalModel { _, _ -> EvalReply("""[{"item":1,"pass":true,"quote":"x"},{"item":2,"pass":false,"quote":""}]""") }
+        val check = JudgeCheck(first, second)
+        val v = EvalJudge.score(listOf("a", "b"), "yes it is. also yes sure", "", check)
+        assertEquals(1.0, v.score, "the first judge's verdict is the score")
+        assertEquals(2, check.itemsCompared); assertEquals(1, check.itemsDiffering)
+        assertTrue(check.summary("m2").contains("disagreed on 1 of 2"), check.summary("m2"))
+        val broken = JudgeCheck(first, EvalModel { _, _ -> throw IllegalStateException("down") })
+        assertEquals(1.0, EvalJudge.score(listOf("a", "b"), "yes it is. also yes sure", "", broken).score)
+        assertEquals(0, broken.itemsCompared)
+    }
 }

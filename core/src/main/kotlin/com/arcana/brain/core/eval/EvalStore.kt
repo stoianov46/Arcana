@@ -65,6 +65,8 @@ class EvalStore(private val folder: Path) {
             val hit = CACHE[key]
             if (hit != null && hit.first == stamp) hit.second
             else runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(f)) }.getOrNull()?.also { CACHE[key] = stamp to it }
+                // a file that does not read is removed, not skipped for ever: it would only hide that a run is gone
+                ?: run { runCatching { Files.deleteIfExists(f) }; null }
         }.sortedBy { it.at }
     }
 

@@ -17,6 +17,8 @@ import com.arcana.brain.app.design.*
 import com.arcana.brain.core.UsageStats
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalStore
+import com.arcana.brain.core.eval.EvalSetup
+import com.jakewharton.mosaic.layout.width
 import com.arcana.brain.core.mcp.McpRegistry
 import com.arcana.brain.core.mcp.McpServerConfig
 import com.arcana.brain.core.mcp.McpSetup
@@ -64,6 +66,16 @@ private fun CaseLine(session: EvalSession, i: Int, indent: String) {
 }
 
 /** The totals of a sequence so far: passed, failed, pass rate over every run (the one under way counts live). */
+private const val RUN_USES_WIDTH = 28
+
+/** What the run under way was set up with, as label/value rows: the model, the reasoning effort and the sampling (the context only when it was set). */
+private fun runUses(session: EvalSession): List<Pair<String, String>> = buildList {
+    add("model" to session.model)
+    EvalSetup.reasoning(session.setup).ifEmpty { null }?.let { add("effort" to it) }
+    add("sampling" to (EvalSetup.samplingTag(session.setup) ?: "model's own"))
+    session.setup.split(" · ").firstOrNull { it.startsWith("context ") }?.removePrefix("context ")?.takeIf { it != "model default" }?.let { c -> add("context" to (c.removeSuffix(" tokens").toIntOrNull()?.let { n -> "${n / 1024}k" } ?: c)) }
+}
+
 @Composable
 private fun SequenceTotals(session: EvalSession) {
     val plan = session.stepPlan
@@ -376,12 +388,24 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     @Composable fun progressPart(h: Int? = null, askH: Int? = null) {
     Panel("Progress", if (h != null) Modifier.height(h) else Modifier) {
         session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
-        Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
-        if (session.casesAll > 0) {
-            val all = session.casesBefore + done
-            Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
+        // the settings that change a score (model, effort, sampling) sit in the empty right side of the bars; a narrow window gets them as one line instead
+        val uses = runUses(session)
+        val beside = LocalContentWidth.current >= 96
+        @Composable fun bars() {
+            Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
+            if (session.casesAll > 0) {
+                val all = session.casesBefore + done
+                Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
+            }
+            if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
         }
-        if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
+        if (beside) Row {
+            Column(Modifier.weight(1f)) { bars() }
+            Column(Modifier.width(RUN_USES_WIDTH)) { uses.forEachIndexed { i, (k, v) -> Row { Label((if (i == 0) "│ " else "│ ") + k.padEnd(9), color = Palette.Dim); Label(v, color = if (k == "effort") Palette.Accent else Palette.Text, textStyle = TextStyle.Bold) } } }
+        } else {
+            bars()
+            Label(uses.joinToString("  ·  ") { (k, v) -> if (k == "model") v else "$k $v" }, color = Palette.Muted)
+        }
         if (session.running) etaText(now.longValue)?.let { Label(it, color = Palette.Cta, wrap = true) }
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
     }
