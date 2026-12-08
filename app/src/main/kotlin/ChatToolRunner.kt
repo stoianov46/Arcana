@@ -493,17 +493,17 @@ internal suspend fun ChatSession.stepLimit(used: Int): Int {
     when (app.config.stepLimit) {
         "stop" -> return 0
         // more steps at once, a few times; each call inside them keeps its own approval (a change, a command and a web address ask as usual)
-        "auto" -> if (used < app.config.toolSteps * (1 + STEP_LIMIT_AUTO_ROUNDS)) {
-            return app.config.toolSteps
+        "auto" -> if (used < app.config.toolStepsEffective * (1 + STEP_LIMIT_AUTO_ROUNDS)) {
+            return app.config.toolStepsEffective
         }
     }
     val pending = Approval(
         "steps", "The model has used $used steps and wants to continue.",
-        listOf("Allow ${app.config.toolSteps} more steps, or stop here and let it answer with what it has.", "Change the default in Settings → Tools → Steps per question."),
-        heading = "Step limit reached", icon = "⏱", yes = "${app.config.toolSteps} more steps", always = false,
+        listOf("Allow ${app.config.toolStepsEffective} more steps, or stop here and let it answer with what it has.", "Change the default in Settings → Tools → Steps per question."),
+        heading = "Step limit reached", icon = "⏱", yes = "${app.config.toolStepsEffective} more steps", always = false,
     )
     val choice = awaitApproval(pending)
-    return if (choice == ApprovalChoice.Deny) 0 else app.config.toolSteps
+    return if (choice == ApprovalChoice.Deny) 0 else app.config.toolStepsEffective
 }
 
 /** What may be answered from [turnCalls]: tools that only look (and the web reads, which would ask the user again for the same address). */

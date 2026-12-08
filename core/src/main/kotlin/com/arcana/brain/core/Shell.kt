@@ -114,11 +114,20 @@ object ShellPolicy {
 }
 
 /**
- * Runs [command] with `/bin/sh -c` in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
+ * The shell commands run in: the user's login shell (`$SHELL -lc`, so tools put on the `PATH` by nvm, sdkman or pyenv are found), or `/bin/sh` when `SHELL` is not set to an executable file.
+ * `ARCANA_SHELL=/bin/sh` forces the plain shell (a heavy profile, a test).
+ */
+internal fun shellFor(): String {
+    val chosen = System.getenv("ARCANA_SHELL")?.takeIf { it.isNotBlank() } ?: System.getenv("SHELL")?.takeIf { it.isNotBlank() }
+    return chosen?.takeIf { java.nio.file.Files.isExecutable(java.nio.file.Path.of(it)) } ?: "/bin/sh"
+}
+
+/**
+ * Runs [command] with the login shell (see [shellFor]) in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
  * Returns the exit code and the output; a long output keeps its start and end. Interrupting the thread (a cancelled reply) stops the process.
  */
 internal fun runShell(command: String, cwd: Path, seconds: Int): String {
-    val process = ProcessBuilder("/bin/sh", "-c", command)
+    val process = ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command)
         .directory(cwd.toFile())
         .redirectErrorStream(true)
         .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))

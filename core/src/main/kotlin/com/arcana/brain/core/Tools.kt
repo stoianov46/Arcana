@@ -117,14 +117,13 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** How a search is done when the model does not say (the user's Search by setting). */ internal val searchMode: RetrievalMode = RetrievalMode.Both,
     /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null,
     /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList(),
-    /** The Code profile (proposal 0016): the tool set of a coding agent (no vault tools), an existing file must be read before it is edited, and the model gets the coding note and the project's commands. */ val codeProfile: Boolean = false,
     /** What the model last saw of each file (kept by the chat across messages: a toolbox is made for each message). */ internal val stamps: FileStamps = FileStamps(),
     /** The file changes the tools made in this chat, for `/undo` (kept by the chat across messages). */ val journal: ChangeJournal = ChangeJournal()) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
         settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
-        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, settings.code && settings.project != null, stamps, journal,
+        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal,
     )
 
     val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
@@ -133,11 +132,10 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     val skills: List<Skill> = if (vault != null && skillsFolder.isNotBlank()) Skills.discoverAll(vault, skillsFolder) else emptyList()
 
     val specs: List<ToolSpec> = buildList {
-        // the Code profile offers no vault tools: fewer tools, fewer wrong picks for a small model
-        if (vault != null && !codeProfile) addAll(vaultTools(vault))
-        if (vault != null && notesSearch && !codeProfile) add(searchVaultTool(vault))
-        if (vault != null && !codeProfile) add(semanticTool(semantic))
-        if (vault != null && !codeProfile) add(evalResultsTool(vault))
+        if (vault != null) addAll(vaultTools(vault))
+        if (vault != null && notesSearch) add(searchVaultTool(vault))
+        if (vault != null) add(semanticTool(semantic))
+        if (vault != null) add(evalResultsTool(vault))
         if (projectSearch != null) add(searchProjectTool(projectSearch))
         addAll(fileTools())
         add(askUserTool())
@@ -199,7 +197,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val shellNote = if (readOnly) "" else PromptCatalog.text(if (shell) "tools-shell-on" else "tools-shell-off")
         val webNote = if (readOnly) "" else PromptCatalog.text(if (web) "tools-web-on" else "tools-web-off")
         val skillNote = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to skillsFolder, "catalog" to Skills.catalog(skills))
-        val projectNote = if (project == null) "" else projectNote(project) + (if (codeProfile) codeNote(project) else "")
+        val projectNote = if (project == null) "" else projectNote(project) + codeNote(project)
         val modeNote = PromptCatalog.text("tools-mode")
         return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text("tools-folders"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"
     }

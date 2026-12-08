@@ -8,6 +8,10 @@ import kotlinx.serialization.json.Json
 /** With `stepLimit = "auto"`: how many times one question may be given more steps without asking. */
 const val STEP_LIMIT_AUTO_ROUNDS = 3
 
+/** Steps per question by default, and what it becomes while a Working folder is set and nobody changed it (a coding task takes dozens of rounds). */
+const val DEFAULT_TOOL_STEPS = 8
+const val CODING_TOOL_STEPS = 40
+
 @Serializable
 data class AppConfig(
     val ollamaUrl: String = "http://localhost:11434",
@@ -228,8 +232,8 @@ data class AppConfig(
     val soundWhere: String = "away",
     /** The project the user works on: a folder that is allowed like the vault, where relative paths and commands start, and whose own instructions (ARCANA.md, CLAUDE.md or AGENTS.md) go to the model. Empty = none. */
     val projectFolder: String = "",
-    /** The Code profile (proposal 0016): with a project set, the model gets the tool set and the working order of a coding agent and must read a file before it edits it. */
-    val codeMode: Boolean = false,
+    /** After the model changed files in the Working folder and finished without a passing check, it is sent back once to run the checks ([VerifyGate], proposal 0016). */
+    val verifyGate: Boolean = true,
     /** Commands that run without asking in the project (proposal 0016, phase 5): `./gradlew test`, `npm test*` (a trailing `*` is any ending). Only a single simple command can match; the commands Arcana never runs stay blocked. */
     val commandAllow: List<String> = emptyList(),
     /** The model may ask to read web pages (fetch_url; every address asks first). Off by default. */
@@ -256,7 +260,7 @@ data class AppConfig(
     /** What tools may do: "ask" (changes wait for approval), "auto" (changes run at once, backed up) or "plan" (read-only, the model writes a plan). */
     val toolMode: String = "ask",
     /** How many rounds of tool use one question may take before the model must answer (0 = unlimited). */
-    val toolSteps: Int = 8,
+    val toolSteps: Int = DEFAULT_TOOL_STEPS,
     /** The skill a research item runs with unless the item pins another: a skill name, `none` (a plain chat) or blank (automatic: the first skill that handles research). */
     val workSkillResearch: String = "",
     /** The same for questions (blank = a plain chat). */
@@ -328,7 +332,10 @@ data class AppConfig(
      * the same model must send it too, and another model must not be pinned by it). Another model also gets no custom sampling: the values are chosen for the chat model.
      */
     /** [toolSteps] as a limit: 0 means unlimited (the model is never stopped for using too many rounds; the loop guards still work). */
-    val toolStepLimit: Int get() = if (toolSteps <= 0) Int.MAX_VALUE else toolSteps
+    val toolStepLimit: Int get() = if (toolStepsEffective <= 0) Int.MAX_VALUE else toolStepsEffective
+
+    /** [toolSteps], but 40 while it still has its default (8) and a Working folder is set: a coding task takes dozens of rounds. A value you changed is always kept. */
+    val toolStepsEffective: Int get() = if (toolSteps == DEFAULT_TOOL_STEPS && projectFolder.isNotBlank()) CODING_TOOL_STEPS else toolSteps
 
     fun forModel(model: String): AppConfig =
         if (model == this.model) copy(model = model) else copy(model = model, keepAlive = "", samplingMode = Sampling.MODEL)
@@ -404,6 +411,7 @@ class ConfigStore(val path: Path = defaultPath()) {
     }
 
     companion object {
+
         fun defaultPath(): Path {
             System.getenv("ARCANA_CONFIG")?.takeIf { it.isNotBlank() }?.let { return Path.of(it) }
             return Path.of(System.getProperty("user.home"), ".config", "arcana", "config.json")

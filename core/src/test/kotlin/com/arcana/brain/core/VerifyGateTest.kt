@@ -42,4 +42,15 @@ class VerifyGateTest {
         assertNull(VerifyGate.reminder(listOf(ChatMessage.user("fix")) + edit + listOf(ChatMessage.assistant("done")) + listOf(ChatMessage.user("thanks, now explain")), emptyList()), "an earlier turn is not this one")
         assertEquals(null, VerifyGate.reminder(emptyList(), emptyList()))
     }
+
+    @Test
+    fun onlyChangesInsideTheWorkingFolderCount() {
+        val project = java.nio.file.Path.of("/work/proj")
+        val user = listOf(ChatMessage.user("do it"))
+        fun editOf(path: String) = turn(call("edit_file", "path" to path, "old" to "x", "new" to "y"), "Edited $path: 1 change")
+        assertNotNull(VerifyGate.reminder(user + editOf("src/a.kt"), emptyList(), project), "a relative path is inside the project")
+        assertNotNull(VerifyGate.reminder(user + editOf("/work/proj/src/a.kt"), emptyList(), project))
+        assertNull(VerifyGate.reminder(user + editOf("/work/other/notes.md"), emptyList(), project), "a file elsewhere needs no project check")
+        assertNull(VerifyGate.reminder(user + editOf("/work/proj/../other/a.md"), emptyList(), project))
+    }
 }

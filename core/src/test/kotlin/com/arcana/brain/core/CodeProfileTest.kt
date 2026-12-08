@@ -44,20 +44,26 @@ class CodeProfileTest {
     }
 
     @Test
-    fun theCodeProfileOffersNoVaultToolsAndTellsTheModelHowToWork() {
+    fun aWorkingFolderGetsTheCodingNoteAndTheCommands_andNoToolIsHidden() {
         val root = Files.createTempDirectory("arcana-code")
         val vault = Files.createDirectories(root.resolve("vault"))
         val project = Files.createDirectories(root.resolve("proj"))
         Files.writeString(project.resolve("package.json"), """{"scripts": {"test": "jest"}}""")
-        val plain = ToolBox(Vault(vault), emptyList(), root.resolve("b"), shell = true, project = project)
-        val code = ToolBox(Vault(vault), emptyList(), root.resolve("b"), shell = true, project = project, codeProfile = true)
-        assertTrue(plain.find("create_note") != null && plain.find("search_vault") != null)
-        assertTrue(code.find("create_note") == null && code.find("search_vault") == null)
-        assertTrue(code.find("edit_file") != null && code.find("run_command") != null && code.find("grep_files") != null)
-        assertTrue("CODING:" !in plain.describe())
+        val plain = ToolBox(Vault(vault), emptyList(), root.resolve("b"), shell = true)
+        val code = ToolBox(Vault(vault), emptyList(), root.resolve("b"), shell = true, project = project)
+        assertTrue(plain.find("create_note") != null && code.find("create_note") != null && code.find("search_vault") != null, "no tool is hidden")
+        assertTrue("CODING:" !in plain.describe(), "no Working folder: the prompt is as before")
         val note = code.describe()
         assertTrue("CODING:" in note && "Commands for this project: test: `npm test`" in note, note)
         PromptCatalog.overrides = mapOf("tools-code" to " CODE RULES.")
         try { assertTrue(" CODE RULES." in code.describe() && "CODING:" !in code.describe()) } finally { PromptCatalog.overrides = emptyMap() }
+    }
+
+    @Test
+    fun theStepLimitIs40ForAWorkingFolderUntilYouChangeIt() {
+        assertEquals(8, AppConfig().toolStepsEffective)
+        assertEquals(40, AppConfig(projectFolder = "/x").toolStepLimit)
+        assertEquals(15, AppConfig(projectFolder = "/x", toolSteps = 15).toolStepLimit)
+        assertEquals(Int.MAX_VALUE, AppConfig(projectFolder = "/x", toolSteps = 0).toolStepLimit)
     }
 }

@@ -851,11 +851,11 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             app.recordEvent(Events.TODO_NUDGE, open.size.toString())
             app.scope.launch { yield(); send(Oracul.todoNudge(open.map { it.text })) }
         }
-        // the Code profile: files were changed and no check passed since: back once, to run the checks or say why not (VerifyGate)
-        if (app.config.codeMode && app.config.todoGuard && toolbox?.codeProfile == true && verifyNudges < 1 && skillRun == null && open.isEmpty()) {
+        // files in the Working folder were changed and no check passed since: back once, to run the checks or say why not (VerifyGate)
+        if (app.config.verifyGate && verifyNudges < 1 && skillRun == null && open.isEmpty()) {
             val project = com.arcana.brain.core.ToolSettings.projectFolder(app.config)
             val commands = project?.let { com.arcana.brain.core.ProjectCommands.detect(it) }?.filterKeys { it in setOf("test", "build", "typecheck") }?.values.orEmpty()
-            com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands)?.let { text ->
+            if (project != null) com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands, project)?.let { text ->
                 verifyNudges++
                 app.recordEvent(Events.TODO_NUDGE, "verify")
                 app.scope.launch { yield(); send(text) }

@@ -44,7 +44,7 @@ import com.arcana.brain.core.ToolBox.Companion.int
 // run_command and the read-only git tools. Split out of Tools.kt (proposal 0007, phase 3): extension functions of ToolBox, which offers them in `specs`.
 
 internal fun ToolBox.shellTool() = ToolSpec(
-    "run_command", "Run a shell command on the user's computer (macOS/Linux, /bin/sh) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout.",
+    "run_command", "Run a shell command on the user's computer (macOS/Linux, the user's login shell) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout.",
     schema(
         "command" to ("string" to "The command line, for example: ./gradlew test, or: git log --oneline -5"),
         "cwd" to ("string" to "Folder to run in: absolute, ~/…, or relative to $relativeTo. Must be inside an allowed folder. Default: $relativeTo"),

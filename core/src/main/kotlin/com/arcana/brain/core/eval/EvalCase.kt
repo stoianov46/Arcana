@@ -83,7 +83,7 @@ data class EvalCase(
      * the question is then the model's answer (and the next message of [then], if any, is the user's reply).
      */
     val askReply: String = "",
-    /** Tools and answer levels: the Code profile (proposal 0016): the case's folder is the project, `run_command` is offered, the model is told the coding note and must read a file before it edits it. */
+    /** Tools and answer levels: a project chat (proposal 0016): the case's folder is the Working folder, `run_command` is offered, the model is told the coding note and the project's commands. */
     val code: Boolean = false,
     /** What a correct run writes (path → text): used only by the proof test, never shown to a model. */
     val solution: Map<String, String> = emptyMap(),

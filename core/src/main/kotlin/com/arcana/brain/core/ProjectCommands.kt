@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The commands that build, test and check a project, found from the files it already has (proposal 0016, phase 2): `package.json` scripts, `gradlew`, `pom.xml`, `Makefile`, `Cargo.toml`, `go.mod`,
- * `pyproject.toml` or `pytest.ini`. The model is told them in the Code profile (so it does not guess `npm test` in a Gradle project), and they are the commands a project allow rule would name.
+ * `pyproject.toml` or `pytest.ini`. The model is told them when a Working folder is set (so it does not guess `npm test` in a Gradle project), and they are the commands a project allow rule would name.
  */
 object ProjectCommands {
     /** The kinds, in the order they are told. */

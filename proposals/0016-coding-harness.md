@@ -7,15 +7,33 @@ Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stand
 | Phase | State | What is built (and where) |
 |---|---|---|
 | 0 eval | **built** | `coding` suite: 7 small Python projects, hidden `check` command, `code` profile per case, `solution` for the proof (`CodingCasesProofTest`). Not yet run against a real model: the baseline is the first thing to do |
-| 1 edits | **built** | `EditMatch` (exact, line ends, trailing spaces, indentation, nearest text on a miss, `replace_all`, `edits`, all or nothing), `FileStamps` (stale-file guard, read before edit in the Code profile), atomic writes. `apply_patch` not built (waits for the eval) |
+| 1 edits | **built** | `EditMatch` (exact, line ends, trailing spaces, indentation, nearest text on a miss, `replace_all`, `edits`, all or nothing), `FileStamps` (stale-file guard, read before edit everywhere), atomic writes. `apply_patch` to build (on by default, owner's decision) |
 | 2 running | **in part** | `OutputDigest` (error lines kept when cut, runner digests), `ProjectCommands`. **Not built:** streaming output, background jobs, login shell |
 | 3 verify | **in part** | `VerifyGate` (completion gate, once per question). **Not built:** the hook after edits (syntax check), the final-report format check, `flowCheckCommand` merged into project checks |
 | 4 seeing | **in part** | `.gitignore` in every walk, `grep_files` context, case, output modes, per-file cap. **Not built:** the repository map, `find_symbol`, `rg`, code-aware passages |
 | 5 undo, isolation | **in part** | `ChangeJournal` and `/undo`, command allow rules (`commandAllow`). **Not built:** git checkpoints, `git_commit`, branch or worktree per task, deny rules and secrets rules, "Always in this project" in the question |
-| 6 prompts | **in part** | the Code profile (`codeMode`): coding note, project commands, no vault tools. **Not built:** two prompt lengths by model size, tool descriptions with examples, status-word answers, a higher step budget, the untrusted-file-text rule |
+| 6 prompts | **in part** | no Code switch: a Working folder adds the coding note and project commands, 40 steps by default, login shell; read-before-edit everywhere; no tool hidden. **Not built:** two prompt lengths by model size, tool descriptions with examples, status-word answers, a higher step budget, the untrusted-file-text rule |
 | 7 context | **in part** | `ReadStubs` (off by default). **Not built:** the summary written for code, parallel reads, a `/context` row for the stubs |
 | 8 screens | **not built** | Changes pane (the Artifacts dialog and `/undo` cover part of it), live output, status slots, Settings → Code as its own page |
 | 9 optional | **not built** | language servers, explore sub-agent, OS sandbox, cascade |
+
+## Decisions (quiz with the owner, 2026-12-08)
+
+These replace the recommendations written below where they differ.
+
+| Question | Decision |
+|---|---|
+| Code mode switch | **None.** Coding is core behaviour: a Working folder adds the coding note and the project's commands; no `/code`, no Code profile setting |
+| Vault tools in a project chat | Never hidden |
+| Read before edit | Everywhere (`read_file`, `cat`, `read_note` count as a read) |
+| Completion gate | Changes inside the Working folder; own setting (*Check after changes*), on by default |
+| Step budget | 40 while a Working folder is set and the setting is still the default 8 |
+| Shell | The user's login shell (`$SHELL -lc`, `ARCANA_SHELL` overrides) |
+| Languages | Kotlin/Java, TypeScript/JavaScript, Python |
+| Git | `git_commit` tool that always asks; never amend, force, push or `--no-verify` |
+| To build | Live output + background processes; syntax check after each edit; `find_symbol`; `git_commit`, checkpoints, deny and secret rules; the compaction summary for code; the Changes pane and status-bar slots; tool descriptions with an example and status-word answers; "Always in this project" in the command question; `apply_patch` (on by default); the explore sub-agent |
+| Not built | Repository map, OS sandbox, language server |
+| Proof | The owner runs the `coding` eval and their own templates; no pty or review pass requested |
 
 ## Problem
 
@@ -74,7 +92,7 @@ Cautions that apply here: a slow local model makes every extra round expensive, 
 
 ## The concept
 
-One idea: **a Code profile** on the one tool loop. A profile is a named bundle the project (or `/code`) switches on:
+One idea (revised 2026-12-08: not a mode, the Working folder is the signal): **coding behaviour on the one tool loop**. The bundle:
 
 | Part of the bundle | Content |
 |---|---|
@@ -93,7 +111,7 @@ Everything is stored with the project (a small file in the project's `.arcana/`,
 | Option | Trade-off |
 |---|---|
 | **A. Prompt only**: a coding paragraph in the tools note | Cheap, and worth doing, but does nothing for edits that fail, runs that are never verified, or context that grows |
-| **B. A Code profile on the one loop** (this proposal) | Reuses approvals, trace, evals, fence, stubs, MCP, router; every part is built and measured on its own; the work is in many small pieces |
+| **B. Coding behaviour on the one loop, keyed to the Working folder** (this proposal) | Reuses approvals, trace, evals, fence, stubs, MCP, router; every part is built and measured on its own; the work is in many small pieces |
 | **C. Drive an outside coding agent** (Claude Code, Aider, OpenCode) from Arcana | Least work and the best result today, but it is no longer Arcana's loop: no local-model tuning, no traces, no evals, another approval system. Kept as a **complement**: MCP (0009) already connects such a tool, and Arcana can consult it |
 | **D. A separate coding engine** | A second loop, second approval policy, second trace: what 0007 removed. Rejected |
 
@@ -193,7 +211,7 @@ Test: prompt tests (the catalog entries exist, can be changed, fill their placeh
 Builds on 0014 (stubs, timing, fence).
 
 - **Old results become stubs in the request** (the saved chat keeps everything): a `read_file`, `grep_files`, `find_files`, `list_dir`, `git_diff` result older than a few rounds becomes `read src/a.kt lines 1-200 (8 KB); read it again if needed`; a read of a file **that was edited since** is replaced at once (the edit's answer already showed the change); the same range read twice and unchanged says `already in context above`. One mechanism with `WriteStubs`, one row in `/context` (`Earlier reads: 23 stubbed, ~70k tokens saved`), a setting that starts off and is turned on after the eval says it helps.
-- **A summary written for code.** A second compaction text (`PromptCatalog`) used in the Code profile: the goal, the files changed and why, the commands run and their result, the failing tests by name, the open to-do items, the decisions and what was ruled out, with `path:line` anchors. The trigger stays by percent; 0014's phase 4 (by time) is looked at again with the new numbers.
+- **A summary written for code.** A second compaction text (`PromptCatalog`) used when a Working folder is set: the goal, the files changed and why, the commands run and their result, the failing tests by name, the open to-do items, the decisions and what was ruled out, with `path:line` anchors. The trigger stays by percent; 0014's phase 4 (by time) is looked at again with the new numbers.
 - **The prefix stays still.** The map, the notes and the tool list are fixed for the session; what changes goes through tools. Checked with the cache numbers of 0014 phase 2.
 - **Parallel reads (option).** When a model asks for several read-only calls in one message, they run together (the order of the answers kept). Writes and commands stay in order.
 

@@ -410,7 +410,7 @@ object EvalRunner {
         val (dir, vault) = caseVault.take()
         val backups = EvalTemp.dir("backups-")
         try {
-            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside, codeProfile = true) else ToolBox(vault, emptyList(), backups, outside = outside)
+            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside) else ToolBox(vault, emptyList(), backups, outside = outside)
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
             val messages = mutableListOf(ChatMessage.system(prompt + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
             val calls = mutableListOf<RecordedCall>()

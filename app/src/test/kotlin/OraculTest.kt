@@ -891,7 +891,7 @@ class OraculTest {
     }
 
     @Test
-    fun theCodeProfileSendsAModelBackOnceThatChangedFilesAndRanNoCheck() {
+    fun aWorkingFolderSendsAModelBackOnceThatChangedFilesAndRanNoCheck() {
         val f = fake()
         f.script = { model, body ->
             if (model != "worker" || "\"tools\"" !in body) null
@@ -907,7 +907,7 @@ class OraculTest {
             val project = Files.createDirectories(root.resolve("p"))
             Files.writeString(project.resolve("a.txt"), "one\n")
             Files.writeString(project.resolve("package.json"), """{"scripts": {"test": "jest"}}""")
-            val a = app(f) { copy(toolsEnabled = true, toolMode = "auto", vaultPath = vault.toString(), projectFolder = project.toString(), codeMode = true) }
+            val a = app(f) { copy(toolsEnabled = true, toolMode = "auto", vaultPath = vault.toString(), projectFolder = project.toString()) }
             a.chat.send("Change one to two in a.txt")
             Thread.sleep(3500)
             assertEquals("two\n", Files.readString(project.resolve("a.txt")))
