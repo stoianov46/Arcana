@@ -135,6 +135,8 @@ internal object ModelDefaults {
     val words = androidx.compose.runtime.mutableStateMapOf<String, String>()
     /** The `think` values each model lists, from `/api/show`: what a reasoning level is checked against. */
     val values = androidx.compose.runtime.mutableStateMapOf<String, List<String>>()
+    /** The sampling each model carries in its Modelfile (`temperature` 1, `top_k` 20…), from `/api/show`: what "the model's own" really is, shown beside the label. */
+    val sampling = androidx.compose.runtime.mutableStateMapOf<String, Map<String, String>>()
     /** The word for a `/api/show` answer: `off` for a model that cannot think, its default level otherwise, empty when it does not say. */
     fun wordOf(show: com.arcana.brain.core.ModelShow): String =
         if (show.capabilities.isNotEmpty() && "thinking" !in show.capabilities) "off" else thinkDefaultWord(show.thinkingDefault)
@@ -144,7 +146,7 @@ internal object ModelDefaults {
     suspend fun learn(app: AppContext, models: Collection<String>) {
         if (app.connection !is com.arcana.brain.app.Connection.Online) return
         models.map { it.substringBefore(" · ") }.filter { it.isNotBlank() && it != EvalStats.SEARCH_ONLY && it !in values }.distinct().forEach { m ->
-            runCatching { app.client.show(m) }.getOrNull()?.takeIf { it.capabilities.isNotEmpty() || it.thinkingValues.isNotEmpty() }?.let { words[m] = wordOf(it); values[m] = it.thinkingValues }
+            runCatching { app.client.show(m) }.getOrNull()?.takeIf { it.capabilities.isNotEmpty() || it.thinkingValues.isNotEmpty() }?.let { words[m] = wordOf(it); values[m] = it.thinkingValues; sampling[m] = it.parameters }
         }
     }
 }

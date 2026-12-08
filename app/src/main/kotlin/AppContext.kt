@@ -76,6 +76,7 @@ class AppContext(
         all.values.forEach { p ->
             com.arcana.brain.app.screens.ModelDefaults.words[p.model] = com.arcana.brain.app.screens.ModelDefaults.wordOf(p)
             com.arcana.brain.app.screens.ModelDefaults.values[p.model] = p.thinkingValues
+            com.arcana.brain.app.screens.ModelDefaults.sampling[p.model] = p.parameters
         }
     }
 

@@ -72,7 +72,13 @@ private const val RUN_USES_WIDTH = 28
 private fun runUses(session: EvalSession): List<Pair<String, String>> = buildList {
     add("model" to session.model)
     EvalSetup.reasoning(session.setup).ifEmpty { null }?.let { add("effort" to it) }
-    add("sampling" to (EvalSetup.samplingTag(session.setup) ?: "model's own"))
+    // the real numbers, not only a label: chosen values as they were sent, or the model's own from its Modelfile (one short line each; a model that sets none runs on Ollama's general values)
+    val chosen = EvalSetup.samplingTag(session.setup)
+    val own = ModelDefaults.sampling[session.model.substringBefore(" · ")].orEmpty()
+    val numbers = chosen?.split(' ') ?: com.arcana.brain.core.Sampling.params.mapNotNull { p -> own[p.key]?.let { v -> p.short + v } }
+    add("sampling" to (if (chosen != null) "chosen" else if (own.isEmpty()) "model's own" else "model's own"))
+    numbers.fold(listOf<String>()) { lines, t -> if (lines.isNotEmpty() && lines.last().length + 1 + t.length <= 17) lines.dropLast(1) + (lines.last() + " " + t) else lines + t }.forEach { add("" to it) }
+    if (chosen == null && own.isEmpty()) add("" to "(none set: Ollama's own)")
     session.setup.split(" · ").firstOrNull { it.startsWith("context ") }?.removePrefix("context ")?.takeIf { it != "model default" }?.let { c -> add("context" to (c.removeSuffix(" tokens").toIntOrNull()?.let { n -> "${n / 1024}k" } ?: c)) }
 }
 
@@ -401,10 +407,10 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         }
         if (beside) Row {
             Column(Modifier.weight(1f)) { bars() }
-            Column(Modifier.width(RUN_USES_WIDTH)) { uses.forEachIndexed { i, (k, v) -> Row { Label((if (i == 0) "│ " else "│ ") + k.padEnd(9), color = Palette.Dim); Label(v, color = if (k == "effort") Palette.Accent else Palette.Text, textStyle = TextStyle.Bold) } } }
+            Column(Modifier.width(RUN_USES_WIDTH)) { uses.forEachIndexed { i, (k, v) -> Row { Label("│ " + k.padEnd(9), color = Palette.Dim); Label(v, color = if (k == "effort") Palette.Accent else Palette.Text, textStyle = TextStyle.Bold) } } }
         } else {
             bars()
-            Label(uses.joinToString("  ·  ") { (k, v) -> if (k == "model") v else "$k $v" }, color = Palette.Muted)
+            Label(uses.fold(listOf<Pair<String, String>>()) { acc, (k, v) -> if (k.isEmpty() && acc.isNotEmpty()) acc.dropLast(1) + (acc.last().first to acc.last().second + " " + v) else acc + (k to v) }.joinToString("  ·  ") { (k, v) -> if (k == "model") v else "$k $v" }, color = Palette.Muted)
         }
         if (session.running) etaText(now.longValue)?.let { Label(it, color = Palette.Cta, wrap = true) }
         if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
