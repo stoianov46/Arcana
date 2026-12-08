@@ -412,7 +412,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context, empty-replies) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context, empty-replies, coding) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),

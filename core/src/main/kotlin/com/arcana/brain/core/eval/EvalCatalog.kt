@@ -8,7 +8,7 @@ import java.nio.file.Path
  * app). Also the saved runs (`<vault>/.arcana/evals/runs`) and the one-line summary of a run that `/eval` shows.
  */
 object EvalCatalog {
-    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice")
+    val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "coding")
     /** The suite of cases that once failed ([keepFailures]), kept in the vault so a fixed problem is checked for ever. */
     const val REGRESSIONS = "regressions"
     private const val FOLDER = ".arcana/evals"

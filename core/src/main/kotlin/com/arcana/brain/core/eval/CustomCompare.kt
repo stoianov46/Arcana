@@ -42,6 +42,7 @@ object CustomCompare {
         "conversation" -> "conversation"
         "long-context" -> "long context"
         "empty-replies" -> "silent replies"
+        "coding" -> "coding (hidden tests)"
         "answers" -> "answers (judged)"
         "retrieval" -> "search quality"
         else -> suite

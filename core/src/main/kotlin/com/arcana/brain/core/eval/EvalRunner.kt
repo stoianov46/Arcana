@@ -410,7 +410,7 @@ object EvalRunner {
         val (dir, vault) = caseVault.take()
         val backups = EvalTemp.dir("backups-")
         try {
-            val box = ToolBox(vault, emptyList(), backups, outside = outside)
+            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside, codeProfile = true) else ToolBox(vault, emptyList(), backups, outside = outside)
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
             val messages = mutableListOf(ChatMessage.system(prompt + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
             val calls = mutableListOf<RecordedCall>()
@@ -566,6 +566,11 @@ object EvalRunner {
             else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
         }
         expect.answerContains.filter { !contains(answer, it) }.forEach { problems += "answer lacks \"$it\"" }
+        if (expect.check.isNotBlank()) {
+            val refused = com.arcana.brain.core.CheckCommand.refusal(expect.check)
+            if (refused != null) problems += "the check command is refused: $refused"
+            else com.arcana.brain.core.CheckCommand.run(expect.check, vaultDir, 60).let { r -> if (!r.passed) problems += "the hidden check failed (" + (r.code?.let { "exit $it" } ?: "timed out") + "): " + r.output.replace(Regex("\\s+"), " ").takeLast(200) }
+        }
         if (problems.isNotEmpty()) problems += "calls: ${calls.joinToString { it.name + if (it.failed) "(failed)" else if (it.approved == false) "(declined)" else "" }.ifEmpty { "none" }}; answer: \"${answer.replace(Regex("\\s+"), " ").take(120)}\""
         val budget = (if (overBudget) " (it used all ${expect.maxRounds} steps, then answered without tools)" else "") + if (notes.isEmpty()) "" else " (" + notes.joinToString("; ") + ")"
         return if (problems.isEmpty()) true to "ok in $rounds step${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}$budget" else false to problems.joinToString("; ") + budget
