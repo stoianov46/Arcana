@@ -107,7 +107,7 @@ Before a call runs, and before it can ask anything (cache, folder grant, switche
 | `git_status` | Read | `cwd?` | `git status --short --branch` (via `ToolBox.inRepo`, 30 s) |
 | `git_log` | Read | `cwd?`, `limit?` (≤50), `path?` | `git log -n N --pretty=format:'%h %ad %an  %s'`; one quoted path |
 | `git_diff` | Read | `cwd?`, `staged?`, `summary?` (`stat`/`names`/`status`), `path?` | runs `git --no-pager diff --no-color --no-ext-diff --no-textconv` (fixed flags and one single-quoted path, so it can only look) in a folder inside the allowed ones through `runShell` (30 s, output cut like `run_command`); needs no shell switch and no approval, and is allowed in plan mode |
-| `run_command` | Shell | `command`, `cwd?`, `timeout_seconds?` | off by default (`toolShell`); see "Shell" |
+| `run_command` | Shell | `command`, `cwd?`, `timeout_seconds?` | on by default (`toolShell`, every command still asks); see "Shell" |
 | `http_request` | Web | `url`, `method?` (GET default, POST, PUT, PATCH, DELETE, HEAD), `headers?` (`Name: value` lines), `body?` (≤200,000 characters) | the gated way to send anything but a plain page read; see "HTTP requests (`http_request`)"; same switch as `fetch_url` (`toolWeb`), always asks, never "always" |
 | `fetch_url` | Web | `url`, `offset?` | off by default (`toolWeb`); see "Web" |
 | `web_search` | Web | `query`, `limit?` | same switch as `fetch_url`; see "Web"; returns title, address and snippet per result (≤10) |
@@ -215,7 +215,7 @@ gets an error telling it to call again. Offered in plan mode and when tools are 
 
 `toolAutoShell` (`/autorun`, Settings → Tools → *Run commands without asking*) skips the approval of every command; blocked ones are refused before the approval step, so they still never run. The Chat status bar shows a red `▶ auto-run` pill while it is on (and not in Plan mode).
 
-`ToolRisk.Shell`, off by default (`toolShell`; while off the model asks with `turn_on_tools`, which shows "Turn on shell commands?"). `ShellPolicy` (core/Shell.kt):
+`ToolRisk.Shell`, on by default since proposal 0016 (`toolShell`; when switched off by the user while off the model asks with `turn_on_tools`, which shows "Turn on shell commands?"). `ShellPolicy` (core/Shell.kt):
 `blockedReason` refuses sudo, `rm -r` on `/ ~ * ..`, disk formatting, fork bombs and download-into-shell; `isSafe` lets only single simple
 commands (pwd, date, whoami, uname, hostname, which, git status/log/diff/show/branch/…) run without a prompt when *Read without asking* is
 on. Everything else shows "Run this command?" with the command, folder and timeout (never "always"). `runShell`: `/bin/sh -c`, stdin

@@ -249,8 +249,8 @@ data class AppConfig(
      * mode or after "always": a page can try to steer the model. On by default.
      */
     val askAfterWeb: Boolean = true,
-    /** The model may ask to run shell commands (every one needs approval). Off by default. */
-    val toolShell: Boolean = false,
+    /** The model may ask to run shell commands (every one needs approval unless a rule allows it). On by default: coding needs builds and tests (proposal 0016). */
+    val toolShell: Boolean = true,
     /** Shell commands run without asking (those [ShellPolicy] refuses never run). Off by default; the Chat status bar shows `▶ auto-run` while it is on. */
     val toolAutoShell: Boolean = false,
     /** In each request, the text of a file the model wrote earlier in the chat is replaced by a one-line stub ([WriteStubs]): far fewer tokens to read again; the saved chat keeps everything. */

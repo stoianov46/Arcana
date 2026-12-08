@@ -71,7 +71,7 @@ The config directory is derived from `ConfigStore.defaultPath().parent`; tests a
 | `mcpEnabled` | `true` | the master switch of MCP tools (Settings → Tools → *MCP tools*, `/mcp on` / `/mcp off`): off = no outside tool is offered and no server runs; the servers keep their own settings |
 | `mcpServers` | (in `mcp.json`) | not in `config.json` any more: the MCP servers live in `~/.config/arcana/mcp.json` (`{"mcpServers": {"name": {"command": …, "args": […], "env": {…}}}}`, or `"url"` and `"headers"`; Arcana's `enabled`, `allow`, `off`), written owner-only; an older settings file is migrated at the first start; see [tools-and-agent.md](tools-and-agent.md) |
 | `mcp-pins.json` | (file) | beside `mcp.json`: a fingerprint of each MCP server's tools from the first time it was seen (`McpPins`); a server whose list changed gets no allowed tool until the user accepts it (`T` on the MCP page). In `mcp.json` an entry may also say `"timeout": seconds` (one tool call's limit). |
-| `toolShell` / `toolWeb` | false / false | `run_command` / `fetch_url` and `web_search` may be used (each call still asks) |
+| `toolShell` / `toolWeb` | true / false | `run_command` / `fetch_url` and `web_search` may be used (each call still asks) |
 | `embedModel` | `""` | the Ollama embedding model of the semantic search (`semantic_search` tool, `/reindex`); blank = off. The index is the file `~/.config/arcana/embeddings/<hash of vault and model>/index.bin`; see [semantic-search.md](semantic-search.md) |
 | `searchBackend` | `duckduckgo` | `duckduckgo` / `ollama` / `searxng` / `brave`: where `web_search` looks |
 | `searchUrl` | `""` | address of the user's SearXNG server (used only by that backend) |
