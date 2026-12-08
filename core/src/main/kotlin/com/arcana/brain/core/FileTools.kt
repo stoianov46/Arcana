@@ -343,17 +343,20 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         val existed = Files.exists(file)
         if (a.bool("append")) {
             file.parent?.let { Files.createDirectories(it) }
+            val sizeBefore = if (existed) Files.size(file) else 0L
             Files.writeString(file, a.str("content"), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
             runCatching { stamps.saw(file, Files.readString(file)) }
+            runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Appended else ChangeJournal.Kind.Created, "write_file", sizeBefore = sizeBefore) }
             return@ToolSpec "Appended ${a.str("content").length} characters to ${a.str("path")} (now ${Files.size(file)} bytes)."
         }
         // a file the model saw and that changed since is not replaced from an old picture (a file it never read may be: write_file is also how a new file is made)
         if (existed && Files.isRegularFile(file) && Files.size(file) <= TextFiles.MAX_FILE_BYTES) runCatching { Files.readString(file) }.getOrNull()?.let { now ->
             stamps.refusal(file, now, a.str("path"), mustHaveRead = false)?.let { throw IllegalArgumentException(it) }
         }
-        if (existed) backup(file)
+        val saved = if (existed) backup(file) else null
         FileStamps.writeAtomic(file, a.str("content"))
         stamps.saw(file, a.str("content"))
+        runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Replaced else ChangeJournal.Kind.Created, "write_file", backup = saved) }
         (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + if (existed) ". The old version is backed up." else ""
     },
     ToolSpec(
@@ -379,9 +382,10 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         val text = Files.readString(file)
         stamps.refusal(file, text, a.str("path"), codeProfile)?.let { throw IllegalArgumentException(it) }
         val applied = EditMatch.apply(text, editsOf(a), a.bool("replace_all"))
-        backup(file)
+        val saved = backup(file)
         FileStamps.writeAtomic(file, applied.text)
         stamps.saw(file, applied.text)
+        runCatching { journal.record(file, ChangeJournal.Kind.Replaced, "edit_file", backup = saved) }
         val before = text.count { it == '\n' } + 1
         val after = applied.text.count { it == '\n' } + 1
         "Edited ${a.str("path")}: ${applied.changes} change${if (applied.changes == 1) "" else "s"}" + (if (applied.notes.isEmpty()) "" else " (" + applied.notes.joinToString("; ") + ")") +
@@ -412,6 +416,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         var n = 2
         while (Files.exists(dest)) dest = trash.resolve("$stamp-${target.fileName}.${n++}")
         moveTree(target, dest)
+        runCatching { journal.add(ChangeJournal.Change(target.toAbsolutePath().normalize(), ChangeJournal.Kind.Deleted, "delete_path", dest, 0, null)) }
         "Moved ${a.str("path")} to the trash: $dest (move it back to restore it)."
     },
     ToolSpec(
@@ -481,7 +486,7 @@ internal fun ToolBox.writable(raw: String): Path {
     return file
 }
 
-internal fun ToolBox.backup(file: Path) {
+internal fun ToolBox.backup(file: Path): Path {
     Files.createDirectories(backups)
     val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
     // two backups of one file within a second must not overwrite each other
@@ -489,6 +494,7 @@ internal fun ToolBox.backup(file: Path) {
     var n = 2
     while (Files.exists(target)) target = backups.resolve("$stamp-${file.fileName}.${n++}")
     Files.copy(file, target)
+    return target
 }
 
 internal fun ToolBox.cut(text: String) = if (text.length > READ_LIMIT) text.take(READ_LIMIT) + "\n… (cut after $READ_LIMIT characters: read the rest with read_file and start_line, or find a line with grep_files)" else text

@@ -129,7 +129,7 @@ fun ChatSession.startNew() {
     clearGoal()
     artifacts.clear()
     toolsDeclined = false
-    messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
+    fileStamps.clear(); changeJournal.clear(); messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
     queued.clear()
     input.clear()
     attachments.clear()
@@ -150,7 +150,7 @@ fun ChatSession.open(chat: StoredChat) {
     run = null
     skillRun = null // a run belongs to the conversation it started in (see docs/skills.md)
     skillTick++
-    messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
+    fileStamps.clear(); changeJournal.clear(); messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
     messages += chat.messages
     attachments.clear()
     id = chat.id

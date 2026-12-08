@@ -637,6 +637,14 @@ fun ChatScreen(app: AppContext) {
         }
     }
 
+    /** `/undo` takes back the last file change the model's tools made in this chat; `/undo 3` the last three, `/undo all` every one. A file that changed since is never overwritten. */
+    fun undoCommand(args: String) {
+        val a = args.trim().lowercase()
+        val count = when { a.isEmpty() -> 1; a == "all" -> Int.MAX_VALUE; else -> a.toIntOrNull()?.takeIf { it > 0 } ?: return toast("/undo takes a number or all: /undo 3 takes back the last three file changes.", error = true) }
+        val lines = chat.changeJournal.undo(count)
+        toast(lines.joinToString("  ·  ").take(300), error = lines.any { "not " in it })
+    }
+
     fun toggleAutoRun() {
         if (!app.config.toolShell) return toast("Shell commands are off. Turn them on in Settings → Tools first.", error = true)
         val on = !app.config.toolAutoShell
@@ -707,6 +715,7 @@ fun ChatScreen(app: AppContext) {
             "/mode" -> cycleMode()
             "/autorun" -> toggleAutoRun()
             "/fence" -> fenceCommand(args)
+            "/undo" -> undoCommand(args)
             "/effort", "/think" -> if (args.isBlank()) openThinkPicker() else setEffortFromText(args)
             "/sampling" -> openSampling(args)
             "/model" -> modelCommand(args)

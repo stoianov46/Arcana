@@ -505,6 +505,10 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         return path
     }
 
+    /** What the model last saw of each file and every file change its tools made in this chat: they outlive a message (a toolbox is made for each one). `/undo` reverts from the journal. */
+    val fileStamps = com.arcana.brain.core.FileStamps()
+    val changeJournal = com.arcana.brain.core.ChangeJournal()
+
     /** The tools for the current settings, or null when tools are off. [startMcp] false leaves the MCP servers alone (the start screen only counts what is there; a server starts when a message needs it). */
     fun toolboxFor(config: AppConfig, startMcp: Boolean = true): ToolBox? {
         if (!config.toolsEnabled) return null
@@ -519,6 +523,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             origin = run, provenance = vault?.let { provenanceFor(it) },
             // MCP tools cost context on every request: with the master switch off none is offered and every server is stopped
             outside = if (!startMcp || config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
+            stamps = fileStamps, journal = changeJournal,
         )
         if (fence.isNotBlank()) box.fence = java.nio.file.Path.of(fence)
         return box

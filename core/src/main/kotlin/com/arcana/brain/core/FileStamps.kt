@@ -17,6 +17,8 @@ class FileStamps {
 
     fun forget(file: Path) { seen.remove(file.toAbsolutePath().normalize()) }
 
+    fun clear() = seen.clear()
+
     /** Why [file] (now with [text]) may not be edited, or null: it changed since it was seen, or (with [mustHaveRead]) was never seen. */
     fun refusal(file: Path, text: String, shown: String, mustHaveRead: Boolean): String? {
         val before = seen[file.toAbsolutePath().normalize()]

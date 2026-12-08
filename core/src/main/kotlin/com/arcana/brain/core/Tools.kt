@@ -117,12 +117,14 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** How a search is done when the model does not say (the user's Search by setting). */ internal val searchMode: RetrievalMode = RetrievalMode.Both,
     /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null,
     /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList(),
-    /** The Code profile (proposal 0016): the tool set of a coding agent (no vault tools), an existing file must be read before it is edited, and the model gets the coding note and the project's commands. */ val codeProfile: Boolean = false) {
+    /** The Code profile (proposal 0016): the tool set of a coding agent (no vault tools), an existing file must be read before it is edited, and the model gets the coding note and the project's commands. */ val codeProfile: Boolean = false,
+    /** What the model last saw of each file (kept by the chat across messages: a toolbox is made for each message). */ internal val stamps: FileStamps = FileStamps(),
+    /** The file changes the tools made in this chat, for `/undo` (kept by the chat across messages). */ val journal: ChangeJournal = ChangeJournal()) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
-    constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList()) : this(
+    constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
         settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
-        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, settings.code && settings.project != null,
+        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, settings.code && settings.project != null, stamps, journal,
     )
 
     val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
@@ -290,9 +292,6 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         set(value) { field = value; access.fence = value }
 
     internal val base: Path? get() = fence ?: project ?: vault?.root
-
-    /** What the model last saw of each file it read, wrote or edited in this session (a hash of the text): an edit of a file that changed since is refused, see [FileStamps]. */
-    internal val stamps = FileStamps()
 
     /** Why [call] may not run inside the fence, or null (no fence, or the call stays inside). */
     internal fun fenceReason(call: ToolCall): String? {
