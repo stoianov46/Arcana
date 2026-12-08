@@ -1,6 +1,6 @@
 # 0016 · A coding harness: Arcana as a coding agent on local models
 
-Status: **phase 1 built; from phases 2, 5 and 6 built: the output cut and digest, project commands, allow rules, the Code profile with its coding note** (2026-12-08, branch `dev-coding`: tolerant, all-or-nothing, atomic `edit_file`, the stale-file guard; the rest is being built in the order below; the open questions use the recommended answers until the owner says otherwise)
+Status: **phase 1 built; parts of phases 2, 5 and 6 built: the output cut and digest, project commands, allow rules, the Code profile with its coding note** (2026-12-08, branch `dev-coding`: tolerant, all-or-nothing, atomic `edit_file`, the stale-file guard; the rest is being built in the order below; the open questions use the recommended answers until the owner says otherwise)
 
 ## Problem
 

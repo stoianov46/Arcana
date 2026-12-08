@@ -772,7 +772,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
                     val sent = Prompts.userContent(last, hits, noteTexts(vault, listOf(last)), box != null, changed)
                     messages[at] = last.copy(sent = sent)
                 }
-                val history = Compaction.forModel(messages.toList()).let { if (config.stubOldWrites) com.arcana.brain.core.WriteStubs.apply(it) else it }
+                val history = Compaction.forModel(messages.toList()).let { if (config.stubOldWrites) com.arcana.brain.core.WriteStubs.apply(it) else it }.let { if (config.stubOldReads) com.arcana.brain.core.ReadStubs.apply(it) else it }
                 return Prompts.chatMessages(config, history, null, noteTexts(vault, Prompts.window(config.chatHistory, history)), tools = box != null, system = system)
                     .also { request ->
                         promptEstimate = request.sumOf { Compaction.messageTokens(it) }

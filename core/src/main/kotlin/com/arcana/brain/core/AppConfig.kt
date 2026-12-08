@@ -251,6 +251,8 @@ data class AppConfig(
     val toolAutoShell: Boolean = false,
     /** In each request, the text of a file the model wrote earlier in the chat is replaced by a one-line stub ([WriteStubs]): far fewer tokens to read again; the saved chat keeps everything. */
     val stubOldWrites: Boolean = false,
+    /** In each request, a big result of a read tool that is stale (the file was edited later), repeated or old is replaced by a one-line stub ([ReadStubs]); the saved chat keeps everything. */
+    val stubOldReads: Boolean = false,
     /** What tools may do: "ask" (changes wait for approval), "auto" (changes run at once, backed up) or "plan" (read-only, the model writes a plan). */
     val toolMode: String = "ask",
     /** How many rounds of tool use one question may take before the model must answer (0 = unlimited). */
