@@ -63,6 +63,7 @@ internal fun ToolBox.findByName(start: Path, needle: String): List<String> {
  */
 internal fun ToolBox.scan(start: Path, visit: (Path, Boolean) -> Boolean) {
     val queue = ArrayDeque<Pair<Path, Int>>().apply { add(start to 0) }
+    val ignore = GitIgnore.forFolder(start)
     var visited = 0
     val deadline = System.nanoTime() + FIND_SECONDS * 1_000_000_000L
     while (queue.isNotEmpty() && visited < FIND_VISIT_LIMIT && System.nanoTime() < deadline) {
@@ -71,6 +72,7 @@ internal fun ToolBox.scan(start: Path, visit: (Path, Boolean) -> Boolean) {
         for (child in children.sortedBy { it.fileName.toString().lowercase() }) {
             visited++
             val isDir = Files.isDirectory(child, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            if (!ignore.isEmpty && ignore.ignores(child, isDir)) continue
             if (!visit(child, isDir)) return
             val name = child.fileName.toString()
             if (isDir && depth + 1 < FIND_DEPTH && name !in FIND_SKIP && name !in HIDDEN_SKIP) queue.add(child to depth + 1)
@@ -93,20 +95,45 @@ internal fun ToolBox.globMatcher(glob: String): (Path, Path) -> Boolean {
     return { root, file -> if (byName) matcher.matches(file.fileName) else matcher.matches(root.relativize(file)) }
 }
 
-internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int): List<String> {
+/** How `grep_files` reports: the matching lines (with [context] lines around each, grep style), only the files, or the number of matching lines per file. */
+internal enum class GrepOutput { Lines, Files, Count }
+
+/**
+ * The hits of [regex] below [start]. [limit] counts the matching lines (context lines come on top); [perFile] caps the matches shown per file so one big file does not use up the answer.
+ * Lines: `file:12: text` for a match and `file-11- text` for a context line, `--` between groups that do not touch. Files: one path each. Count: `file: 7`.
+ */
+internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int, context: Int = 0, perFile: Int = Int.MAX_VALUE, output: GrepOutput = GrepOutput.Lines): List<String> {
     val hits = ArrayList<String>()
     val accepts = if (glob.isBlank()) null else globMatcher(glob)
+    var matches = 0
     scan(start) { file, isDir ->
         if (!isDir && Files.isRegularFile(file) && (accepts == null || accepts(start, file)) && !TextFiles.isPdf(file)) {
             val size = runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE)
             if (size <= TextFiles.MAX_FILE_BYTES) {
                 val lines = runCatching { Files.readAllLines(file) }.getOrNull()
                 if (lines != null) {
-                    for ((i, line) in lines.withIndex()) {
-                        if (regex.containsMatchIn(line)) {
-                            hits += "$file:${i + 1}: ${line.trim().take(GREP_LINE)}"
-                            if (hits.size > limit) return@scan false
+                    val at = ArrayList<Int>()
+                    for ((i, line) in lines.withIndex()) if (regex.containsMatchIn(line)) at += i
+                    if (at.isNotEmpty()) {
+                        when (output) {
+                            GrepOutput.Files -> { hits += file.toString(); matches++ }
+                            GrepOutput.Count -> { hits += "$file: ${at.size}"; matches++ }
+                            GrepOutput.Lines -> {
+                                val shown = at.take(perFile)
+                                var next = -1 // the first line not shown yet
+                                for (i in shown) {
+                                    val from = maxOf(i - context, 0, next)
+                                    if (next >= 0 && from > next) hits += "--"
+                                    for (k in from..minOf(i + context, lines.size - 1)) {
+                                        hits += if (k in shown) "$file:${k + 1}: ${lines[k].trim().take(GREP_LINE)}" else "$file-${k + 1}- ${lines[k].trim().take(GREP_LINE)}"
+                                    }
+                                    next = minOf(i + context, lines.size - 1) + 1
+                                }
+                                if (at.size > shown.size) hits += "$file: … ${at.size - shown.size} more matches in this file"
+                                matches += shown.size
+                            }
                         }
+                        if (matches > limit) return@scan false
                     }
                 }
             }
@@ -246,24 +273,33 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         }
     },
     ToolSpec(
-        "grep_files", "Search INSIDE files for a regular expression, like grep: returns file:line: text for each match. Use it to find where a class, function, string or setting is used or defined.",
+        "grep_files", "Search INSIDE files for a regular expression, like grep: returns file:line: text for each match. Use it to find where a class, function, string or setting is used or defined. Files ignored by the project's .gitignore are not searched. " +
+            "context: N adds N lines around each match (read a hit without a second call); output: files lists only the files that match, count gives the number of matching lines per file.",
         schema(
-            "pattern" to ("string" to "Regular expression (a plain word works too), case-insensitive. Escape special characters like ( or . with a backslash"),
+            "pattern" to ("string" to "Regular expression (a plain word works too), case-insensitive unless case_sensitive is true. Escape special characters like ( or . with a backslash"),
             "path" to ("string" to "Directory to search in: absolute, ~/…, or relative to $relativeTo. Leave empty for every folder you may use"),
             "glob" to ("string" to "Only search files matching this glob, e.g. *.kt or src/**/*.java"),
+            "context" to ("integer" to "Lines to show before and after each match (0 to 5, default 0)"),
+            "case_sensitive" to ("boolean" to "true: match the case exactly (default false)"),
+            "output" to ("string" to "lines (default), files (only the names of the files) or count (matching lines per file)"),
+            "max_per_file" to ("integer" to "At most this many matches shown per file (default 20)"),
             required = listOf("pattern"),
         ),
         ToolRisk.Read, { a -> listOf(a.str("pattern"), a.str("glob"), a.str("path")).filter { it.isNotBlank() }.joinToString("  ") },
     ) { a ->
         require(a.str("pattern").isNotEmpty()) { "Give a pattern to search for." }
-        val regex = try { Regex(a.str("pattern"), RegexOption.IGNORE_CASE) } catch (e: Exception) { throw IllegalArgumentException("\"${a.str("pattern")}\" is not a valid regular expression (${e.message?.lineSequence()?.firstOrNull()}). Escape ( ) [ ] . * + ? with a backslash, or search for a simpler word.") }
+        val regex = try { if (a.bool("case_sensitive")) Regex(a.str("pattern")) else Regex(a.str("pattern"), RegexOption.IGNORE_CASE) } catch (e: Exception) { throw IllegalArgumentException("\"${a.str("pattern")}\" is not a valid regular expression (${e.message?.lineSequence()?.firstOrNull()}). Escape ( ) [ ] . * + ? with a backslash, or search for a simpler word.") }
         val raw = a.str("path")
         val dirs = searchRoots(raw)
         val hits = ArrayList<String>()
-        for (dir in dirs) if (hits.size <= GREP_LIMIT) hits += grep(dir, regex, a.str("glob"), GREP_LIMIT - hits.size)
+        val output = when (val o = a.str("output").trim().lowercase()) { "", "lines" -> GrepOutput.Lines; "files" -> GrepOutput.Files; "count" -> GrepOutput.Count; else -> throw IllegalArgumentException("output must be lines, files or count, not \"$o\".") }
+        val context = (a.int("context") ?: 0).coerceIn(0, 5)
+        val perFile = (a.int("max_per_file") ?: 20).coerceIn(1, 200)
+        val cap = GREP_LIMIT * (1 + 2 * context)
+        for (dir in dirs) if (hits.size <= cap) hits += grep(dir, regex, a.str("glob"), GREP_LIMIT, context, perFile, output)
         when {
             hits.isEmpty() -> "No line matches \"${a.str("pattern")}\" inside ${raw.ifBlank { dirs.joinToString(", ") }}${if (a.str("glob").isBlank()) "" else " (files matching ${a.str("glob")})"}. Binary files, PDFs, hidden tooling folders, Library and build folders are not searched."
-            hits.size > GREP_LIMIT -> hits.take(GREP_LIMIT).joinToString("\n") + "\n… more matches; narrow it with path or glob, or a more specific pattern"
+            hits.size > cap -> hits.take(cap).joinToString("\n") + "\n… more matches; narrow it with path or glob, or a more specific pattern"
             else -> hits.joinToString("\n")
         }
     },
