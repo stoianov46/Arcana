@@ -170,6 +170,7 @@ internal fun ToolBox.readFile(a: JsonObject): String {
     val file = access.resolve(a.str("path"), base)
     requireExists(a.str("path"), file)
     require(Files.isRegularFile(file)) { "${a.str("path")} is a folder, not a file. Use list_dir for folders." }
+    if (!TextFiles.isPdf(file) && runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE) <= TextFiles.MAX_FILE_BYTES) runCatching { stamps.saw(file, Files.readString(file)) }
     val from = a.int("start_line")
     val to = a.int("end_line")
     return if (TextFiles.isPdf(file)) {
@@ -307,28 +308,32 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         if (a.bool("append")) {
             file.parent?.let { Files.createDirectories(it) }
             Files.writeString(file, a.str("content"), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+            runCatching { stamps.saw(file, Files.readString(file)) }
             return@ToolSpec "Appended ${a.str("content").length} characters to ${a.str("path")} (now ${Files.size(file)} bytes)."
         }
+        // a file the model saw and that changed since is not replaced from an old picture (a file it never read may be: write_file is also how a new file is made)
+        if (existed && Files.isRegularFile(file) && Files.size(file) <= TextFiles.MAX_FILE_BYTES) runCatching { Files.readString(file) }.getOrNull()?.let { now ->
+            stamps.refusal(file, now, a.str("path"), mustHaveRead = false)?.let { throw IllegalArgumentException(it) }
+        }
         if (existed) backup(file)
-        file.parent?.let { Files.createDirectories(it) }
-        Files.writeString(file, a.str("content"))
+        FileStamps.writeAtomic(file, a.str("content"))
+        stamps.saw(file, a.str("content"))
         (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + if (existed) ". The old version is backed up." else ""
     },
     ToolSpec(
-        "edit_file", "Change a text file by replacing one exact piece of text with another. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. The old text must occur exactly once (add a line or two around it when it does not).",
-        schema(
-            "path" to ("string" to "File: absolute, ~/…, or relative to $relativeTo"),
-            "old" to ("string" to "The exact text to replace (must be unique in the file)"),
-            "new" to ("string" to "The text to put in its place"),
-            required = listOf("path", "old", "new"),
-        ),
+        "edit_file", "Change a text file by replacing exact pieces of text. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. " +
+            "old must occur exactly once (add a line or two around it when it does not), or set replace_all: true to change every occurrence. For several changes in one file give edits: a list of {old, new}, applied in order, all or nothing. " +
+            "Small differences in indentation, trailing spaces or line ends are forgiven and reported. The answer shows the changed lines; no need to read the file again.",
+        editSchema(),
         ToolRisk.Write, { it.str("path") },
         { a ->
             val text = currentText(a.str("path"))
-            val old = a.str("old")
-            // the diff of the whole file when the piece is found once (what the edit would really do); the bare pieces otherwise
-            val diff = if (text != null && old.isNotEmpty() && text.indexOf(old) >= 0 && text.indexOf(old) == text.lastIndexOf(old)) Diff.unified(text, text.replace(old, a.str("new"))) else null
-            if (diff == null) listOf("Edit ${a.str("path")}") + old.lines().take(PREVIEW_LINES).map { "- $it" } + a.str("new").lines().take(PREVIEW_LINES).map { "+ $it" }
+            val applied = if (text == null) null else runCatching { EditMatch.apply(text, editsOf(a), a.bool("replace_all")) }.getOrNull()
+            // the diff of the whole file when the edit would apply (what it would really do); the bare pieces otherwise
+            val diff = if (text != null && applied != null) Diff.unified(text, applied.text) else null
+            if (diff == null) listOf("Edit ${a.str("path")}") + (runCatching { editsOf(a) }.getOrDefault(emptyList())).flatMap { e ->
+                e.old.lines().take(PREVIEW_LINES).map { "- $it" } + e.new.lines().take(PREVIEW_LINES).map { "+ $it" }
+            }
             else listOf("Edit ${a.str("path")}") + diff.take(MAX_DIFF_LINES) + (if (diff.size > MAX_DIFF_LINES) listOf("… ${diff.size - MAX_DIFF_LINES} more lines of the diff") else emptyList())
         },
     ) { a ->
@@ -336,13 +341,15 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         requireExists(a.str("path"), file)
         require(Files.isRegularFile(file)) { "${a.str("path")} is a folder, not a file." }
         val text = Files.readString(file)
-        val old = a.str("old")
-        require(old.isNotEmpty()) { "The text to replace is empty." }
-        val count = text.windowed(old.length).count { it == old }
-        require(count == 1) { if (count == 0) "The text to replace was not found in ${a.str("path")}." else "The text to replace occurs $count times; give more context so it is unique." }
+        stamps.refusal(file, text, a.str("path"), requireReadBeforeEdit)?.let { throw IllegalArgumentException(it) }
+        val applied = EditMatch.apply(text, editsOf(a), a.bool("replace_all"))
         backup(file)
-        Files.writeString(file, text.replace(old, a.str("new")))
-        "Edited ${a.str("path")}. The old version is backed up."
+        FileStamps.writeAtomic(file, applied.text)
+        stamps.saw(file, applied.text)
+        val before = text.count { it == '\n' } + 1
+        val after = applied.text.count { it == '\n' } + 1
+        "Edited ${a.str("path")}: ${applied.changes} change${if (applied.changes == 1) "" else "s"}" + (if (applied.notes.isEmpty()) "" else " (" + applied.notes.joinToString("; ") + ")") +
+            ", $before → $after lines. The old version is backed up.\n" + applied.snippet
     },
     ToolSpec(
         "delete_path", "Delete a file or a whole folder. Nothing is erased for good: it is moved to a trash folder (in the vault's .trash for vault files) and the result says where, so it can be put back. The user must confirm every deletion.",
@@ -449,3 +456,41 @@ internal fun ToolBox.backup(file: Path) {
 }
 
 internal fun ToolBox.cut(text: String) = if (text.length > READ_LIMIT) text.take(READ_LIMIT) + "\n… (cut after $READ_LIMIT characters: read the rest with read_file and start_line, or find a line with grep_files)" else text
+
+/** The schema of `edit_file`: one edit (old, new) or a list (edits); old and new are checked by the tool, not by the schema, because either form is enough. */
+internal fun editSchema(): JsonObject {
+    val base = schema(
+        "path" to ("string" to "File: absolute, ~/…, or relative to the working folder"),
+        "old" to ("string" to "The exact text to replace (unique in the file, or set replace_all)"),
+        "new" to ("string" to "The text to put in its place (an empty text deletes old)"),
+        "replace_all" to ("boolean" to "true: replace every occurrence of old"),
+        required = listOf("path"),
+    )
+    val props = base["properties"] as JsonObject
+    val edits = buildJsonObject {
+        put("type", "array")
+        put("description", "Several changes to this file, applied in order, all or nothing: a list of {old, new}")
+        putJsonObject("items") {
+            put("type", "object")
+            putJsonObject("properties") {
+                putJsonObject("old") { put("type", "string") }
+                putJsonObject("new") { put("type", "string") }
+            }
+            putJsonArray("required") { add(JsonPrimitive("old")); add(JsonPrimitive("new")) }
+        }
+    }
+    return JsonObject(base + ("properties" to JsonObject(props + ("edits" to edits))))
+}
+
+/** The edits of an `edit_file` call: the list `edits`, or the single `old` and `new`. */
+internal fun editsOf(a: JsonObject): List<EditMatch.Edit> {
+    val list = a["edits"] as? JsonArray
+    if (list != null && list.isNotEmpty()) return list.mapIndexed { i, e ->
+        val o = e as? JsonObject ?: throw IllegalArgumentException("edits[${i + 1}] must be an object with old and new.")
+        require("old" in o && "new" in o) { "edits[${i + 1}] needs both old and new." }
+        EditMatch.Edit(o.str("old"), o.str("new"))
+    }
+    require("old" in a) { "Give old (the exact text to replace) and new (its replacement), or edits: a list of {old, new}." }
+    require("new" in a) { "Give new, the replacement for old (an empty text deletes it)." }
+    return listOf(EditMatch.Edit(a.str("old"), a.str("new")))
+}

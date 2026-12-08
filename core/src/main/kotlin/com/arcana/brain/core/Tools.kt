@@ -283,6 +283,12 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
 
     internal val base: Path? get() = fence ?: project ?: vault?.root
 
+    /** What the model last saw of each file it read, wrote or edited in this session (a hash of the text): an edit of a file that changed since is refused, see [FileStamps]. */
+    internal val stamps = FileStamps()
+
+    /** The Code profile (proposal 0016): an existing file must have been read in this session before it is edited. Off for plain chats. */
+    @Volatile var requireReadBeforeEdit: Boolean = false
+
     /** Why [call] may not run inside the fence, or null (no fence, or the call stays inside). */
     internal fun fenceReason(call: ToolCall): String? {
         val f = fence ?: return null

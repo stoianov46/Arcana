@@ -1,6 +1,6 @@
 # 0016 · A coding harness: Arcana as a coding agent on local models
 
-Status: **draft** (written 2026-12-08 on branch `dev-coding`; nothing decided, every "decision" is a recommendation to discuss)
+Status: **phase 1 built** (2026-12-08, branch `dev-coding`: tolerant, all-or-nothing, atomic `edit_file`, the stale-file guard; the rest is being built in the order below; the open questions use the recommended answers until the owner says otherwise)
 
 ## Problem
 
