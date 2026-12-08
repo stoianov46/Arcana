@@ -357,7 +357,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         FileStamps.writeAtomic(file, a.str("content"))
         stamps.saw(file, a.str("content"))
         runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Replaced else ChangeJournal.Kind.Created, "write_file", backup = saved) }
-        (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + if (existed) ". The old version is backed up." else ""
+        (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + (if (existed) ". The old version is backed up." else "") + syntaxNote(file)
     },
     ToolSpec(
         "edit_file", "Change a text file by replacing exact pieces of text. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. " +
@@ -389,7 +389,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         val before = text.count { it == '\n' } + 1
         val after = applied.text.count { it == '\n' } + 1
         "Edited ${a.str("path")}: ${applied.changes} change${if (applied.changes == 1) "" else "s"}" + (if (applied.notes.isEmpty()) "" else " (" + applied.notes.joinToString("; ") + ")") +
-            ", $before → $after lines. The old version is backed up.\n" + applied.snippet
+            ", $before → $after lines. The old version is backed up.\n" + applied.snippet + syntaxNote(file)
     },
     ToolSpec(
         "delete_path", "Delete a file or a whole folder. Nothing is erased for good: it is moved to a trash folder (in the vault's .trash for vault files) and the result says where, so it can be put back. The user must confirm every deletion.",
@@ -536,3 +536,6 @@ internal fun editsOf(a: JsonObject): List<EditMatch.Edit> {
     require("new" in a) { "Give new, the replacement for old (an empty text deletes it)." }
     return listOf(EditMatch.Edit(a.str("old"), a.str("new")))
 }
+
+/** A line for the answer of a write or edit when the file no longer parses (see [PostEditCheck]); empty when it is fine or has no quick check. */
+internal fun syntaxNote(file: Path): String = PostEditCheck.failure(file)?.let { "\nSyntax check failed after this change (the file is written; fix it now):\n$it" }.orEmpty()
