@@ -304,6 +304,7 @@ class EvalRetrievalModesTest {
         val copy = EvalGenerate.copyVault(root)
         assertTrue(Files.exists(copy.root.resolve("Espresso.md")) && !Files.exists(copy.root.resolve(".arcana")))
         val suite = EvalGenerate.suite(copy, "mine", limit = 100)
+        copy.root.toFile().deleteRecursively() // the test must not leave its copy in the temp folder
         assertTrue(suite.cases.map { it.id.substringBefore('-') }.toSet() == setOf("title", "heading", "sentence") || suite.cases.size >= 2, suite.cases.toString())
         assertTrue(suite.cases.all { it.source == "vault" && it.expect.notes == listOf("Espresso.md") })
         // run against a copy of the real vault; a case that names the vault but has none chosen says so

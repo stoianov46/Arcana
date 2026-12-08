@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Coding eval cases are fenced to their own folder (8 December 2026):** a `coding` case runs commands unattended, so the run is now fenced to its throw-away folder like a `/fence` chat (file tools and commands that point outside it are refused). The folder is removed when the case ends, as before; what a killed run leaves is swept after 24 hours or cleared in *Settings → Storage*.
 - **A run shows the real sampling numbers (8 December 2026):** the Progress panel of an eval run used to say only *sampling model's own*. It now lists the values too, one short line each (`T1 P0.95 K20 …`): the ones you chose, or the model's own from its Modelfile as Ollama reports them (a model that sets none says so).
 - **Shell commands are on by default (8 December 2026, proposal 0016):** coding needs builds and tests, so *Settings → Tools → Shell commands* starts on. Every command still waits for your y / n (or a rule in *Commands without asking*); *Run commands without asking* stays off. A setting you saved earlier is kept.
 - **"Always in this project" for commands (8 December 2026, proposal 0016):** when a Working folder is set, the command question has a third answer that saves a rule (for example `./gradlew test*`) into *Commands without asking*, so the same kind of command stops asking. Chains and risky commands are never offered.
