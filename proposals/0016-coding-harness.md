@@ -17,6 +17,17 @@ Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stand
 | 8 screens | **not built** | Changes pane (the Artifacts dialog and `/undo` cover part of it), live output, status slots, Settings → Code as its own page |
 | 9 optional | **not built** | language servers, explore sub-agent, OS sandbox, cascade |
 
+## Baseline (the `coding` suite, 7 cases x 3 runs, owner's run 2026-12-08, sampling = model's own, 131072 context)
+
+| Model | Reasoning default | Reasoning off |
+|---|---|---|
+| inkling-2-mini:26b | 7/7 | 7/7 |
+| qwen3.8:27b | 7/7 | 7/7 |
+| qwen4:35b-a3b-iq3_xxs | 7/7 | 7/7 |
+| qwen4:35b-a3b-iq2_xs | 7/7 | **5/7** |
+
+The two misses of the weakest model (2-bit, no reasoning): `add-slugify` (a vault tool, `append_to_note`, was tried after `read_file` failed twice at the start) and `rename-across-files` (it wrote a tool call as text, so nothing ran). Both are the model's, not the harness's, but the early `read_file` failures are worth a look in the trace. The suite does not separate the four stronger models (7/7 everywhere): the next step is harder cases (a bug found only by running, a change over 5+ files, a failing test that needs reading a stack trace), not more repeats. Not yet compared: `apply_patch` against `edit_file`.
+
 ## Decisions (quiz with the owner, 2026-12-08)
 
 These replace the recommendations written below where they differ.
