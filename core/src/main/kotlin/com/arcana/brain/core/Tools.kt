@@ -117,7 +117,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** How a search is done when the model does not say (the user's Search by setting). */ internal val searchMode: RetrievalMode = RetrievalMode.Both,
     /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null,
     /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList(),
-    /** The Code profile (proposal 0016): the tool set of a coding agent (no vault tools), an existing file must be read before it is edited, and the model gets the coding note and the project's commands. */ internal val codeProfile: Boolean = false) {
+    /** The Code profile (proposal 0016): the tool set of a coding agent (no vault tools), an existing file must be read before it is edited, and the model gets the coding note and the project's commands. */ val codeProfile: Boolean = false) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,

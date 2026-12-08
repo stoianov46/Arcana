@@ -81,6 +81,7 @@ import com.arcana.brain.core.TodoItem
 import com.arcana.brain.core.Todos
 import com.arcana.brain.core.Compaction
 import com.arcana.brain.core.Oracul
+import com.arcana.brain.core.VerifyGate
 import com.arcana.brain.core.Origin
 import com.arcana.brain.core.Provenance
 import com.arcana.brain.core.OllamaClient
@@ -275,7 +276,7 @@ internal suspend fun ChatSession.checkGoal() {
  */
 internal suspend fun ChatSession.route(history: List<ChatMessage>) {
     if (runWorker != null || !app.config.oraculEnabled) return
-    val last = history.lastOrNull { it.role == "user" && !Oracul.isOpinion(it) && !Compaction.isSummary(it) && !it.content.startsWith(Oracul.REDO_PROMPT) && !it.content.startsWith(Oracul.TODO_PROMPT) && !it.content.startsWith(Oracul.GOAL_PROMPT) && !it.content.startsWith(Oracul.REVISE_PROMPT) } ?: return
+    val last = history.lastOrNull { it.role == "user" && !Oracul.isOpinion(it) && !Compaction.isSummary(it) && !it.content.startsWith(Oracul.REDO_PROMPT) && !com.arcana.brain.core.VerifyGate.isNudge(it.content) && !it.content.startsWith(Oracul.TODO_PROMPT) && !it.content.startsWith(Oracul.GOAL_PROMPT) && !it.content.startsWith(Oracul.REVISE_PROMPT) } ?: return
     val kind = Router.kindOf(last.content, last.images.isNotEmpty()) ?: return
     val model = Router.modelFor(app.config, kind).ifEmpty { return }
     if (model == app.config.model) return

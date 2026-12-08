@@ -312,6 +312,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** How many times a verdict has sent the chat model to revise, and how many times it was sent back to its open todo steps, for the message being worked on (one each at most). */
     internal var autoRevises = 0
     internal var todoNudges = 0
+    internal var verifyNudges = 0
 
     /** The `/goal` of this chat: after every finished reply a checker compares the answer with it and, while it is not met, the work goes on by itself; null = no goal. */
     var goal by androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -723,10 +724,10 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             // a selected flow, or the role table for every message, runs for plain messages too (a short message is neither analysed nor planned)
             val flow = Flow.of(app.config)
             // the controller's redo is the worker's own turn: same models, no new analysis or plan
-            val redo = body.startsWith(Oracul.REDO_PROMPT) || body.startsWith(Oracul.TODO_PROMPT)
+            val redo = body.startsWith(Oracul.REDO_PROMPT) || body.startsWith(Oracul.TODO_PROMPT) || com.arcana.brain.core.VerifyGate.isNudge(body)
             if (!redo) flowRedos = 0
             // a message of yours (not one of Arcana's own prompts) starts the counts again
-            if (!redo && !body.startsWith(Oracul.REVISE_PROMPT) && !body.startsWith(Oracul.GOAL_PROMPT)) { autoRevises = 0; todoNudges = 0 }
+            if (!redo && !body.startsWith(Oracul.REVISE_PROMPT) && !body.startsWith(Oracul.GOAL_PROMPT)) { autoRevises = 0; todoNudges = 0; verifyNudges = 0 }
             if (!redo) consults = 0
             if (!redo && !body.startsWith(Oracul.GOAL_PROMPT)) goalTurns = 0
             val planned = !redo && (chipEntry != null || body.length >= PLAN_MIN_CHARS)
@@ -844,6 +845,16 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             todoNudges++
             app.recordEvent(Events.TODO_NUDGE, open.size.toString())
             app.scope.launch { yield(); send(Oracul.todoNudge(open.map { it.text })) }
+        }
+        // the Code profile: files were changed and no check passed since: back once, to run the checks or say why not (VerifyGate)
+        if (app.config.codeMode && app.config.todoGuard && toolbox?.codeProfile == true && verifyNudges < 1 && skillRun == null && open.isEmpty()) {
+            val project = com.arcana.brain.core.ToolSettings.projectFolder(app.config)
+            val commands = project?.let { com.arcana.brain.core.ProjectCommands.detect(it) }?.filterKeys { it in setOf("test", "build", "typecheck") }?.values.orEmpty()
+            com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands)?.let { text ->
+                verifyNudges++
+                app.recordEvent(Events.TODO_NUDGE, "verify")
+                app.scope.launch { yield(); send(text) }
+            }
         }
         // typed while this reply was written and no tool round took it: it is the next question, sent after this one is out of the way. All of it goes at once, as one message
         // (what a tool round does too): a later message is often a correction or an addition to an earlier one, and answering them one by one would answer the first without it

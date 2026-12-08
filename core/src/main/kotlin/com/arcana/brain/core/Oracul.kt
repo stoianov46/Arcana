@@ -439,7 +439,7 @@ object Oracul {
     fun isFailureText(text: String): Boolean = text.startsWith("Error:") || text.startsWith("Timed out") || text.startsWith("exit code ") && !text.startsWith("exit code 0")
 
     /** True for a message Arcana sends in the user's place to keep the work going (the controller's redo, a revise after a review, a goal not met yet, open todo steps): not a new question. */
-    fun isArcanaPrompt(text: String): Boolean = text.startsWith(REDO_PROMPT) || text.startsWith(TODO_PROMPT) || text.startsWith(REVISE_PROMPT) || text.startsWith(GOAL_PROMPT)
+    fun isArcanaPrompt(text: String): Boolean = VerifyGate.isNudge(text) || text.startsWith(REDO_PROMPT) || text.startsWith(TODO_PROMPT) || text.startsWith(REVISE_PROMPT) || text.startsWith(GOAL_PROMPT)
 
     fun isRealUser(message: ChatMessage) = message.role == "user" && !isOpinion(message) && !Compaction.isSummary(message)
 
@@ -530,7 +530,7 @@ object Oracul {
     fun lastExchange(messages: List<ChatMessage>): Pair<String, String>? {
         val answerAt = messages.indexOfLast { it.role == "assistant" && it.content.isNotBlank() && it.toolCalls.isEmpty() }
         if (answerAt < 0) return null
-        val question = messages.subList(0, answerAt).lastOrNull { it.role == "user" && !isOpinion(it) && !Compaction.isSummary(it) && !it.content.startsWith(REDO_PROMPT) && !it.content.startsWith(TODO_PROMPT) && !it.content.startsWith(GOAL_PROMPT) && !it.content.startsWith(REVISE_PROMPT) } ?: return null
+        val question = messages.subList(0, answerAt).lastOrNull { it.role == "user" && !isOpinion(it) && !Compaction.isSummary(it) && !it.content.startsWith(REDO_PROMPT) && !VerifyGate.isNudge(it.content) && !it.content.startsWith(TODO_PROMPT) && !it.content.startsWith(GOAL_PROMPT) && !it.content.startsWith(REVISE_PROMPT) } ?: return null
         return question.content to messages[answerAt].content
     }
 

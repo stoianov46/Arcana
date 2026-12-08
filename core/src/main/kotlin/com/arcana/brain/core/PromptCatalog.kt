@@ -27,7 +27,7 @@ object PromptCatalog {
     fun entry(id: String): Entry = byId[id] ?: error("Unknown prompt: $id")
 
     /** The ids of the messages Arcana puts into a conversation in the user's name (they show in the chat as system blocks). */
-    val NUDGES = listOf("empty-reply", "bad-call", "continue", "think-limit", "loop-text", "loop-calls", "loop-halt")
+    val NUDGES = listOf("empty-reply", "bad-call", "continue", "think-limit", "loop-text", "loop-calls", "loop-halt", "verify-reminder")
 
     /** Which nudge [content] is (it starts with the current text of one), or null. */
     fun nudgeOf(content: String): Entry? = NUDGES.firstOrNull { content.startsWith(text(it).take(60)) && text(it).isNotBlank() }?.let { entry(it) }
@@ -84,6 +84,7 @@ object PromptCatalog {
         Entry("loop-calls", "Agent loop", "Repeated calls: step back", "The same tool call came again with nothing changed (Loop guard, repeated calls).", LoopGuard.CALLS_NUDGE_DEFAULT),
         Entry("loop-halt", "Agent loop", "Repeated calls: tools off", "The model kept repeating calls: tools are taken away for the rest of the question.", LoopGuard.HALT_NUDGE_DEFAULT),
         Entry("todo-reminder", "Agent loop", "Open todo steps", "The model tried to finish with steps open on its todo list (the text is followed by the open steps).", Oracul.TODO_PROMPT_DEFAULT),
+        Entry("verify-reminder", "Agent loop", "Changed, not checked (Code profile)", "The model tried to finish a coding turn after changing files without a passing check since the last change (the changed files and the project's commands follow). Sent once per question.", VerifyGate.PROMPT_DEFAULT),
         Entry("tools-on", "Tools", "Tools are on", "Part of the system prompt when tools are on in this chat: what the tools are for and how to use them.", TOOLS_PROMPT_DEFAULT),
         Entry("tools-ask", "Tools", "Tools are off, may be requested", "Part of the system prompt when tools are off but the model may ask for them (request_access).", REQUEST_ACCESS_PROMPT_DEFAULT),
         Entry("tools-none", "Tools", "No tools", "Part of the system prompt when the chat has no tools at all.", NO_TOOLS_PROMPT_DEFAULT),

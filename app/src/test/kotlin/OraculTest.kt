@@ -6,6 +6,7 @@ import com.arcana.brain.core.ChatStore
 import com.arcana.brain.core.Events
 import com.arcana.brain.core.ConfigStore
 import com.arcana.brain.core.Oracul
+import com.arcana.brain.core.VerifyGate
 import com.arcana.brain.core.ToolUseStore
 import com.arcana.brain.core.UsageStore
 import com.sun.net.httpserver.HttpServer
@@ -886,6 +887,33 @@ class OraculTest {
             off.chat.send("Please do three things")
             Thread.sleep(2000)
             assertTrue(off.chat.messages.none { it.content.startsWith(Oracul.TODO_PROMPT) }, "switched off: it may stop with steps open")
+        } finally { f.server.stop(0) }
+    }
+
+    @Test
+    fun theCodeProfileSendsAModelBackOnceThatChangedFilesAndRanNoCheck() {
+        val f = fake()
+        f.script = { model, body ->
+            if (model != "worker" || "\"tools\"" !in body) null
+            else when (Regex("\"role\":\"tool\"").findAll(body).count()) {
+                0 -> call("read_file", """{"path":"a.txt"}""")
+                1 -> call("edit_file", """{"path":"a.txt","old":"one","new":"two"}""")
+                else -> null
+            }
+        }
+        try {
+            val root = Files.createTempDirectory("arcana-gate")
+            val vault = Files.createDirectories(root.resolve("v"))
+            val project = Files.createDirectories(root.resolve("p"))
+            Files.writeString(project.resolve("a.txt"), "one\n")
+            Files.writeString(project.resolve("package.json"), """{"scripts": {"test": "jest"}}""")
+            val a = app(f) { copy(toolsEnabled = true, toolMode = "auto", vaultPath = vault.toString(), projectFolder = project.toString(), codeMode = true) }
+            a.chat.send("Change one to two in a.txt")
+            Thread.sleep(3500)
+            assertEquals("two\n", Files.readString(project.resolve("a.txt")))
+            val nudges = a.chat.messages.filter { VerifyGate.isNudge(it.content) }
+            assertEquals(1, nudges.size, "sent back once")
+            assertTrue("a.txt" in nudges[0].content && "`npm test`" in nudges[0].content, nudges[0].content)
         } finally { f.server.stop(0) }
     }
 
