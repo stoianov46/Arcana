@@ -373,6 +373,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     class Approval(
         val tool: String, val title: String, val lines: List<String>,
         val heading: String = "Allow this change?", val icon: String = "⚙", val yes: String = "Allow", val always: Boolean = true,
+        /** For a command in a project: the text of the "Always" button (the rule it saves is named), instead of "Always this session". */
+        val alwaysLabel: String? = null,
     ) {
         val answer = CompletableDeferred<ApprovalChoice>()
     }

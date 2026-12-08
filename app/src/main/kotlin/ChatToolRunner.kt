@@ -281,14 +281,17 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             val shell = spec!!.risk == ToolRisk.Shell
             // why it asks although Auto mode or an earlier "always" would let it run
             val preview = spec.preview(call.arguments) + if (tainted) WebTaint.NOTES else emptyList()
-            val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = false)
+            val rule = if (shell && app.config.projectFolder.isNotBlank()) ShellPolicy.ruleFor(command) else null
+            val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = rule != null, alwaysLabel = rule?.let { "Always in this project: $it".take(60) })
             else if (spec.risk == ToolRisk.Web) Approval(call.name, call.name, preview, heading = ApprovalPolicy.heading(spec), icon = "↗", yes = if (call.name == "web_search") "Search" else if (call.name == "http_request") "Send" else "Fetch", always = false)
             else Approval(
                 call.name, "${com.arcana.brain.core.mcp.McpTools.display(call.name) ?: call.name}  ${spec.summary(call.arguments)}", preview,
                 heading = ApprovalPolicy.heading(spec), icon = if (spec.alwaysAsk || tainted) "!" else "⚙", always = ApprovalPolicy.offersAlways(spec, tainted),
             )
             val choice = awaitApproval(pending)
-            if (choice == ApprovalChoice.Always) alwaysAllowed += call.name
+            if (choice == ApprovalChoice.Always) {
+                if (shell) rule?.let { r -> if (r !in app.config.commandAllow) app.update(app.config.copy(commandAllow = app.config.commandAllow + r)) } else alwaysAllowed += call.name
+            }
             allowed = choice != ApprovalChoice.Deny
         }
         val startedAt = System.currentTimeMillis()

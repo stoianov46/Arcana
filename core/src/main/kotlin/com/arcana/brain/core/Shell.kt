@@ -109,6 +109,21 @@ object ShellPolicy {
         }
     }
 
+    private val BUILD_TOOLS = setOf("./gradlew", "gradle", "npm", "pnpm", "yarn", "cargo", "go", "mvn", "./mvnw", "pytest", "python3 -m pytest", "python -m pytest", "make", "tsc", "npx tsc", "eslint", "npx eslint", "ruff", "mypy")
+
+    /**
+     * The rule "Always in this project" saves for [command], or null when none is safe to save: not a single simple command, blocked, or one that always asks. A build or test tool (`./gradlew test --tests X`)
+     * becomes `./gradlew test*` (the tool and its first word), anything else is saved exactly as it is.
+     */
+    fun ruleFor(command: String): String? {
+        val text = command.trim().replace(Regex("\\s+"), " ")
+        if (text.isEmpty() || COMPLEX.containsMatchIn(text) || blockedReason(text) != null || needsAsk(text)) return null
+        val words = text.split(" ")
+        val tool = BUILD_TOOLS.firstOrNull { text == it || text.startsWith("$it ") } ?: return text
+        val rest = text.removePrefix(tool).trim().split(" ").firstOrNull().orEmpty()
+        return if (rest.isEmpty() || rest.startsWith("-") || words.size == 1) text else "$tool $rest*"
+    }
+
     /**
      * Commands that always ask, even in Auto-run mode and after a web page was never involved: they change history, publish, discard work or touch a remote. A rule the user wrote in *Commands without asking*
      * that names the command (`git push*`) is the user's own decision and wins.

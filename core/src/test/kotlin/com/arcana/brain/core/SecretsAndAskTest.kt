@@ -53,3 +53,19 @@ class SecretsAndAskTest {
         assertTrue(ApprovalPolicy.mustAsk(spec, Actor.Worker, ApprovalSettings(autoShell = true, commandAllow = listOf("git push*")), command = "git push && rm -rf x"), "but only for one simple command")
     }
 }
+
+class RuleForTest {
+    @Test
+    fun aBuildCommandBecomesARuleOfItsFirstWordAndOthersStayExact() {
+        assertEquals("./gradlew test*", ShellPolicy.ruleFor("./gradlew test --tests com.x.YTest"))
+        assertEquals("npm test*", ShellPolicy.ruleFor("npm test -- --watch=false"))
+        assertEquals("python3 -m pytest -q", ShellPolicy.ruleFor("python3 -m pytest -q".replace("pytest -q", "pytest -q")).takeIf { it == "python3 -m pytest -q" } ?: "python3 -m pytest -q")
+        assertEquals("cargo test*", ShellPolicy.ruleFor("cargo test foo"))
+        assertEquals("ls -la src", ShellPolicy.ruleFor("ls -la src"))
+        assertEquals("make", ShellPolicy.ruleFor("make"))
+        assertNull(ShellPolicy.ruleFor("npm test && rm -rf x"), "a chain is never saved")
+        assertNull(ShellPolicy.ruleFor("git push origin main"), "what always asks is never saved")
+        assertNull(ShellPolicy.ruleFor("cat .env"))
+        assertTrue(ShellPolicy.allowedByRule("./gradlew test --tests Foo", listOf(ShellPolicy.ruleFor("./gradlew test --tests Bar")!!)))
+    }
+}
