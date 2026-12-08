@@ -31,6 +31,8 @@ data class ToolSettings(
     /** The vault's notes are searched (Search in has `vault`). */
     val notesSearch: Boolean = true,
     val searchMode: RetrievalMode = RetrievalMode.Both,
+    /** The Code profile is on (needs a project): see [ToolBox.codeProfile]. */
+    val code: Boolean = false,
 ) {
     companion object {
         /** `~` and `~/…` as the user's home folder; anything else as written. */
@@ -59,6 +61,7 @@ data class ToolSettings(
             searchTuning = SearchTuning.of(config),
             notesSearch = notesSearch,
             searchMode = RetrievalMode.of(config.searchBy),
+            code = config.codeMode,
         )
     }
 }

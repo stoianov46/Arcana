@@ -53,6 +53,12 @@ object PromptCatalog {
     const val TOOLS_MODE_DEFAULT = " To change the tool mode (ask: every change asks; auto: changes run at once; plan: read-only) call request_mode with the mode and a reason; the user is asked first and may refuse. To tell how much this chat has used (tokens, cost, time, context), call chat_stats (chat_stats_json gives the same numbers as JSON, to calculate with or to write into a note)."
     const val TOOLS_FOLDERS_DEFAULT = "The user's home folder is {home}. A relative path means inside the vault; for anything else give an absolute path or one starting with ~/ (for example ~/Desktop or ~/Documents)."
     const val TOOLS_PROJECT_DEFAULT = " PROJECT: the user is working on the project in {dir}. A relative path means inside it, run_command and the git tools run there by default, and you may read and (with the user's approval) change its files. Its top level: {top}."
+    const val TOOLS_CODE_DEFAULT = " CODING: you are working on code, so work like an engineer. 1) Look first: list_dir, find_files, grep_files or search_files to find the right files, then read_file the part you need (start_line / end_line); do not guess a file's content. " +
+        "2) For a job of three steps or more keep a todo list. 3) Change files with edit_file (a small exact piece, or edits for several places); never write a whole file again to change a part; read a file before you edit it, and read it again if it may have changed. " +
+        "4) After a change run the project's checks (below) and read the result; when something fails, fix the cause, not the test, unless the user asked for the test to change. " +
+        "5) Make the smallest change that does the task; keep the project's style; no placeholders or TODO comments instead of code. " +
+        "6) Never say that something works without having run it. At the end say in a few lines: what you changed (files), which checks you ran and their result, and what is not done. If you are blocked, say what you need."
+    const val TOOLS_CODE_COMMANDS_DEFAULT = " Commands for this project: {commands}. Use these exact commands to build and test; a command that fails with the same error twice needs a different approach."
     const val TOOLS_PROJECT_NOTES_DEFAULT = " The project's own instructions ({file}), follow them:\n{notes}\n"
     const val EFFORT_NOTE_DEFAULT = "\n\nREASONING EFFORT: how much you think before answering is set by the user, not by you. {model} offers: {offered}{default}{levels}. They pick one for the next message with Ctrl+G (or /effort), or for every message in Settings → Thinking & effort. If they ask how to change it, or a task clearly needs more or less reasoning than they use (a hard multi-step problem, or a trivial question), say which of these fits and how to set it. You cannot change it yourself."
     const val DATE_LINE_DEFAULT = " Today is {date} (time zone {zone}). For the exact time use the current_time tool if you have it."
@@ -91,6 +97,8 @@ object PromptCatalog {
         Entry("tools-allowed", "Tools note", "Allowed folders", "Lists the folders you allowed ({folders}).", TOOLS_ALLOWED_DEFAULT),
         Entry("tools-project", "Tools note", "Project folder", "Where the project is and what is at its top level ({dir}, {top}).", TOOLS_PROJECT_DEFAULT),
         Entry("tools-project-notes", "Tools note", "Project instructions", "Added when the project has its own instructions file ({file}, {notes}).", TOOLS_PROJECT_NOTES_DEFAULT),
+        Entry("tools-code", "Tools note", "Coding (Code profile)", "Added when the Code profile is on and a project is set: the working order and the rules of a coding agent (look, plan, small edits, run the checks, report).", TOOLS_CODE_DEFAULT),
+        Entry("tools-code-commands", "Tools note", "Project commands (Code profile)", "Added after the coding note: the commands found in the project that build and test it ({commands}).", TOOLS_CODE_COMMANDS_DEFAULT),
         Entry("tools-plan", "Tools note", "Plan mode", "Added in plan mode: read-only, write a plan.", TOOLS_PLAN_DEFAULT),
         Entry("tools-shell-on", "Tools note", "Shell on", "Added when run_command is on.", TOOLS_SHELL_ON_DEFAULT),
         Entry("tools-shell-off", "Tools note", "Shell off", "Added when run_command is off.", TOOLS_SHELL_OFF_DEFAULT),

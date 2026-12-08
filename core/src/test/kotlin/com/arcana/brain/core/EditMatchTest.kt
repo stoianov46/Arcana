@@ -96,10 +96,10 @@ class EditMatchTest {
         val root = Files.createTempDirectory("arcana-edit2")
         val vault = Files.createDirectories(root.resolve("vault"))
         Files.writeString(vault.resolve("a.txt"), "one\n")
-        val box = ToolBox(Vault(vault), emptyList(), root.resolve("b"))
-        assertTrue(box.execute(call("edit_file", "path" to "a.txt", "old" to "one", "new" to "1")).startsWith("Edited"), "a plain chat is not held to it")
+        val plain = ToolBox(Vault(vault), emptyList(), root.resolve("b"))
+        assertTrue(plain.execute(call("edit_file", "path" to "a.txt", "old" to "one", "new" to "1")).startsWith("Edited"), "a plain chat is not held to it")
         Files.writeString(vault.resolve("b.txt"), "two\n")
-        box.requireReadBeforeEdit = true
+        val box = ToolBox(Vault(vault), emptyList(), root.resolve("b"), codeProfile = true)
         val refused = box.execute(call("edit_file", "path" to "b.txt", "old" to "two", "new" to "2"))
         assertTrue(refused.startsWith("Error:") && "was not read in this session" in refused, refused)
         box.execute(call("read_file", "path" to "b.txt"))

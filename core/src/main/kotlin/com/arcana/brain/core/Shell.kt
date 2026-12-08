@@ -91,6 +91,23 @@ object ShellPolicy {
         return null
     }
 
+    /**
+     * True when [command] is allowed by one of the user's [rules] (proposal 0016, phase 5): a single simple command (nothing that chains, redirects or substitutes, so `npm test && rm x` never matches `npm test*`),
+     * not one Arcana never runs, whose words are the rule's words; a rule that ends in `*` matches any ending (`git status*`, `./gradlew test*`). A rule that is only `*` matches nothing.
+     */
+    fun allowedByRule(command: String, rules: List<String>): Boolean {
+        val text = command.trim().replace(Regex("\\s+"), " ")
+        if (rules.isEmpty() || text.isEmpty() || COMPLEX.containsMatchIn(text) || blockedReason(text) != null) return false
+        return rules.any { raw ->
+            val rule = raw.trim().replace(Regex("\\s+"), " ")
+            when {
+                rule.isEmpty() || rule == "*" -> false
+                rule.endsWith("*") -> rule.dropLast(1).trimEnd().let { p -> text == p || text.startsWith("$p ") || (!rule.dropLast(1).endsWith(" ") && text.startsWith(p)) }
+                else -> text == rule
+            }
+        }
+    }
+
     const val DEFAULT_SECONDS = 60
     const val MAX_SECONDS = 600
     const val OUTPUT_LIMIT = 20_000
@@ -116,8 +133,11 @@ internal fun runShell(command: String, cwd: Path, seconds: Int): String {
     }
     if (!finished) killTree(process)
     reader.join(2_000)
-    val text = shorten(buffer.toString(Charsets.UTF_8))
-    return if (finished) "exit code ${process.exitValue()}" + (if (text.isBlank()) " (no output)" else "\n$text")
+    val full = buffer.toString(Charsets.UTF_8)
+    val text = shorten(full)
+    // a failed run of a known test runner or build tool gets a one-line digest on top (OutputDigest)
+    val digest = if (finished && process.exitValue() != 0) OutputDigest.digest(full) else null
+    return if (finished) "exit code ${process.exitValue()}" + (if (digest != null) "\n$digest" else "") + (if (text.isBlank()) " (no output)" else "\n$text")
     else "Timed out after ${seconds}s and was stopped." + (if (text.isBlank()) "" else "\nOutput so far:\n$text")
 }
 
@@ -126,12 +146,7 @@ private fun killTree(process: Process) {
     process.destroyForcibly()
 }
 
-private fun shorten(text: String): String {
-    val limit = ShellPolicy.OUTPUT_LIMIT
-    if (text.length <= limit) return text.trimEnd()
-    val half = limit / 2
-    return text.take(half) + "\n… ${text.length - limit} characters left out …\n" + text.takeLast(half).trimEnd()
-}
+private fun shorten(text: String): String = OutputDigest.cut(text, ShellPolicy.OUTPUT_LIMIT)
 
 /** What a check command (a flow's objective check, `flowCheckCommand`) did: its exit code (null = it timed out) and its output. */
 data class CheckRun(val code: Int?, val output: String) {

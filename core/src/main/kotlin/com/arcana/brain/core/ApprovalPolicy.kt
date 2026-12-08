@@ -4,14 +4,14 @@ package com.arcana.brain.core
 enum class Actor { Worker, Oracul }
 
 /** The settings that decide whether a call asks: the tool mode and the *without asking* switches of Settings → Tools. */
-data class ApprovalSettings(val mode: String = "ask", val autoRead: Boolean = true, val autoShell: Boolean = false, val autoSearch: Boolean = false, val outsideAllowed: Set<String> = emptySet()) {
+data class ApprovalSettings(val mode: String = "ask", val autoRead: Boolean = true, val autoShell: Boolean = false, val autoSearch: Boolean = false, val outsideAllowed: Set<String> = emptySet(), val commandAllow: List<String> = emptyList()) {
     companion object {
         /**
          * [outsideAllowed]: the outside tools (by the name the model sees) the user listed as running without asking, in each MCP server's allow list; a server whose tools changed since
          * they were first seen ([changed], see `McpPins`) has none until the user accepts them.
          */
         fun of(config: AppConfig, changed: Set<String> = com.arcana.brain.core.mcp.McpRegistry.shared.changedServers()) = ApprovalSettings(config.toolMode, config.toolAutoRead, config.toolAutoShell, config.toolAutoSearch,
-            config.mcpServers.filter { it.name !in changed }.flatMap { s -> s.allow.map { com.arcana.brain.core.mcp.McpTools.specName(s.name, it) } }.toSet())
+            config.mcpServers.filter { it.name !in changed }.flatMap { s -> s.allow.map { com.arcana.brain.core.mcp.McpTools.specName(s.name, it) } }.toSet(), config.commandAllow)
     }
 }
 
@@ -35,7 +35,7 @@ object ApprovalPolicy {
         return when (spec.risk) {
             ToolRisk.Write -> spec.alwaysAsk || settings.mode != "auto" // deleting and moving ask even in Auto mode
             ToolRisk.Read -> !settings.autoRead
-            ToolRisk.Shell -> !settings.autoShell && !(settings.autoRead && ShellPolicy.isSafe(command)) // each command is looked at, unless auto-run is on
+            ToolRisk.Shell -> !settings.autoShell && !(settings.autoRead && ShellPolicy.isSafe(command)) && !ShellPolicy.allowedByRule(command, settings.commandAllow) // each command is looked at, unless auto-run is on
             ToolRisk.Web -> !(spec.name in AUTO_WEB && settings.autoSearch)
             ToolRisk.Outside -> spec.name !in settings.outsideAllowed // an outside tool asks, unless the user put exactly this tool on its server's allow list
         }

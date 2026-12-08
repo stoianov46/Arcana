@@ -228,6 +228,10 @@ data class AppConfig(
     val soundWhere: String = "away",
     /** The project the user works on: a folder that is allowed like the vault, where relative paths and commands start, and whose own instructions (ARCANA.md, CLAUDE.md or AGENTS.md) go to the model. Empty = none. */
     val projectFolder: String = "",
+    /** The Code profile (proposal 0016): with a project set, the model gets the tool set and the working order of a coding agent and must read a file before it edits it. */
+    val codeMode: Boolean = false,
+    /** Commands that run without asking in the project (proposal 0016, phase 5): `./gradlew test`, `npm test*` (a trailing `*` is any ending). Only a single simple command can match; the commands Arcana never runs stay blocked. */
+    val commandAllow: List<String> = emptyList(),
     /** The model may ask to read web pages (fetch_url; every address asks first). Off by default. */
     val toolWeb: Boolean = false,
     /** The MCP servers whose tools join the chat's (proposal 0009); edited in config.json for now. Empty = none. */

@@ -341,7 +341,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         requireExists(a.str("path"), file)
         require(Files.isRegularFile(file)) { "${a.str("path")} is a folder, not a file." }
         val text = Files.readString(file)
-        stamps.refusal(file, text, a.str("path"), requireReadBeforeEdit)?.let { throw IllegalArgumentException(it) }
+        stamps.refusal(file, text, a.str("path"), codeProfile)?.let { throw IllegalArgumentException(it) }
         val applied = EditMatch.apply(text, editsOf(a), a.bool("replace_all"))
         backup(file)
         FileStamps.writeAtomic(file, applied.text)

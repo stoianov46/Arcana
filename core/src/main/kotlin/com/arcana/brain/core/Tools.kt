@@ -116,12 +116,13 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** The notes of the vault are searched (Settings → Search → Search in has `vault`): without it `search_vault` is not offered. */ internal val notesSearch: Boolean = true,
     /** How a search is done when the model does not say (the user's Search by setting). */ internal val searchMode: RetrievalMode = RetrievalMode.Both,
     /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null,
-    /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList()) {
+    /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList(),
+    /** The Code profile (proposal 0016): the tool set of a coding agent (no vault tools), an existing file must be read before it is edited, and the model gets the coding note and the project's commands. */ internal val codeProfile: Boolean = false) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
         settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
-        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside,
+        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, settings.code && settings.project != null,
     )
 
     val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
@@ -130,10 +131,11 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     val skills: List<Skill> = if (vault != null && skillsFolder.isNotBlank()) Skills.discoverAll(vault, skillsFolder) else emptyList()
 
     val specs: List<ToolSpec> = buildList {
-        if (vault != null) addAll(vaultTools(vault))
-        if (vault != null && notesSearch) add(searchVaultTool(vault))
-        if (vault != null) add(semanticTool(semantic))
-        if (vault != null) add(evalResultsTool(vault))
+        // the Code profile offers no vault tools: fewer tools, fewer wrong picks for a small model
+        if (vault != null && !codeProfile) addAll(vaultTools(vault))
+        if (vault != null && notesSearch && !codeProfile) add(searchVaultTool(vault))
+        if (vault != null && !codeProfile) add(semanticTool(semantic))
+        if (vault != null && !codeProfile) add(evalResultsTool(vault))
         if (projectSearch != null) add(searchProjectTool(projectSearch))
         addAll(fileTools())
         add(askUserTool())
@@ -195,7 +197,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val shellNote = if (readOnly) "" else PromptCatalog.text(if (shell) "tools-shell-on" else "tools-shell-off")
         val webNote = if (readOnly) "" else PromptCatalog.text(if (web) "tools-web-on" else "tools-web-off")
         val skillNote = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to skillsFolder, "catalog" to Skills.catalog(skills))
-        val projectNote = if (project == null) "" else projectNote(project)
+        val projectNote = if (project == null) "" else projectNote(project) + (if (codeProfile) codeNote(project) else "")
         val modeNote = PromptCatalog.text("tools-mode")
         return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text("tools-folders"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"
     }
@@ -213,6 +215,12 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         }
         return PromptCatalog.fill(PromptCatalog.text("tools-project"), "dir" to dir.toString(), "top" to top.joinToString(", ").ifEmpty { "(empty)" }) +
             (notes?.let { PromptCatalog.fill(PromptCatalog.text("tools-project-notes"), "file" to it.first, "notes" to it.second.trim()) } ?: " ")
+    }
+
+    /** The coding note and the commands that build and test this project (proposal 0016, phase 6): what the model is told in the Code profile. */
+    internal fun codeNote(dir: Path): String {
+        val commands = ProjectCommands.detect(dir)
+        return PromptCatalog.text("tools-code") + (if (commands.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-code-commands"), "commands" to ProjectCommands.describe(commands)))
     }
 
     /** One line per tool the model has, with its exact parameter names (optional ones end in ?), so it neither forgets nor invents tools. */
@@ -285,9 +293,6 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
 
     /** What the model last saw of each file it read, wrote or edited in this session (a hash of the text): an edit of a file that changed since is refused, see [FileStamps]. */
     internal val stamps = FileStamps()
-
-    /** The Code profile (proposal 0016): an existing file must have been read in this session before it is edited. Off for plain chats. */
-    @Volatile var requireReadBeforeEdit: Boolean = false
 
     /** Why [call] may not run inside the fence, or null (no fence, or the call stays inside). */
     internal fun fenceReason(call: ToolCall): String? {
