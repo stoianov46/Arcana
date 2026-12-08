@@ -7,7 +7,7 @@ Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stand
 | Phase | State | What is built (and where) |
 |---|---|---|
 | 0 eval | **built** | `coding` suite: 7 small Python projects, hidden `check` command, `code` profile per case, `solution` for the proof (`CodingCasesProofTest`). Not yet run against a real model: the baseline is the first thing to do |
-| 1 edits | **built** | `EditMatch` (exact, line ends, trailing spaces, indentation, nearest text on a miss, `replace_all`, `edits`, all or nothing), `FileStamps` (stale-file guard, read before edit everywhere), atomic writes. `apply_patch` to build (on by default, owner's decision) |
+| 1 edits | **built** | `EditMatch` (exact, line ends, trailing spaces, indentation, nearest text on a miss, `replace_all`, `edits`, all or nothing), `FileStamps` (stale-file guard, read before edit everywhere), atomic writes. `apply_patch` built (on by default, owner's decision; to be compared with `edit_file` in the eval) |
 | 2 running | **in part** | `OutputDigest` (error lines kept when cut, runner digests), `ProjectCommands`. **Not built:** streaming output, background jobs, login shell |
 | 3 verify | **in part** | `VerifyGate` (completion gate, once per question), `PostEditCheck` (syntax check after edits: Python, JSON, JavaScript). **Not built:** the final-report format check, `flowCheckCommand` merged into project checks |
 | 4 seeing | **in part** | `.gitignore` in every walk, `grep_files` context, case, output modes, per-file cap, `find_symbol`. Repository map: decided against. **Not built:** `rg`, code-aware passages |

@@ -139,6 +139,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         if (projectSearch != null) add(searchProjectTool(projectSearch))
         addAll(fileTools())
         add(findSymbolTool())
+        add(patchTool())
         add(askUserTool())
         add(timeTool())
         add(elapsedTool())
