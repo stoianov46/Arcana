@@ -1,6 +1,21 @@
 # 0016 · A coding harness: Arcana as a coding agent on local models
 
-Status: **phase 1 built; phase 0 (the `coding` suite with hidden checks) and parts of phases 2, 3, 4, 5, 6 and 7 built (undo journal and `/undo` included): the output cut and digest, project commands, allow rules, the Code profile with its coding note, the completion gate, `ReadStubs`** (2026-12-08, branch `dev-coding`: tolerant, all-or-nothing, atomic `edit_file`, the stale-file guard; the rest is being built in the order below; the open questions use the recommended answers until the owner says otherwise)
+Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stands" below. The open questions are answered with the recommended answers until the owner says otherwise.
+
+## Where it stands (2026-12-08, branch `dev-coding`)
+
+| Phase | State | What is built (and where) |
+|---|---|---|
+| 0 eval | **built** | `coding` suite: 7 small Python projects, hidden `check` command, `code` profile per case, `solution` for the proof (`CodingCasesProofTest`). Not yet run against a real model: the baseline is the first thing to do |
+| 1 edits | **built** | `EditMatch` (exact, line ends, trailing spaces, indentation, nearest text on a miss, `replace_all`, `edits`, all or nothing), `FileStamps` (stale-file guard, read before edit in the Code profile), atomic writes. `apply_patch` not built (waits for the eval) |
+| 2 running | **in part** | `OutputDigest` (error lines kept when cut, runner digests), `ProjectCommands`. **Not built:** streaming output, background jobs, login shell |
+| 3 verify | **in part** | `VerifyGate` (completion gate, once per question). **Not built:** the hook after edits (syntax check), the final-report format check, `flowCheckCommand` merged into project checks |
+| 4 seeing | **in part** | `.gitignore` in every walk, `grep_files` context, case, output modes, per-file cap. **Not built:** the repository map, `find_symbol`, `rg`, code-aware passages |
+| 5 undo, isolation | **in part** | `ChangeJournal` and `/undo`, command allow rules (`commandAllow`). **Not built:** git checkpoints, `git_commit`, branch or worktree per task, deny rules and secrets rules, "Always in this project" in the question |
+| 6 prompts | **in part** | the Code profile (`codeMode`): coding note, project commands, no vault tools. **Not built:** two prompt lengths by model size, tool descriptions with examples, status-word answers, a higher step budget, the untrusted-file-text rule |
+| 7 context | **in part** | `ReadStubs` (off by default). **Not built:** the summary written for code, parallel reads, a `/context` row for the stubs |
+| 8 screens | **not built** | Changes pane (the Artifacts dialog and `/undo` cover part of it), live output, status slots, Settings → Code as its own page |
+| 9 optional | **not built** | language servers, explore sub-agent, OS sandbox, cascade |
 
 ## Problem
 
