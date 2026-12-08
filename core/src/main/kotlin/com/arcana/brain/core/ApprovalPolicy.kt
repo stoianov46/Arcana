@@ -35,7 +35,7 @@ object ApprovalPolicy {
         return when (spec.risk) {
             ToolRisk.Write -> spec.alwaysAsk || settings.mode != "auto" // deleting and moving ask even in Auto mode
             ToolRisk.Read -> !settings.autoRead
-            ToolRisk.Shell -> !settings.autoShell && !(settings.autoRead && ShellPolicy.isSafe(command)) && !ShellPolicy.allowedByRule(command, settings.commandAllow) // each command is looked at, unless auto-run is on
+            ToolRisk.Shell -> (ShellPolicy.needsAsk(command) && !ShellPolicy.allowedByRule(command, settings.commandAllow)) || (!settings.autoShell && !(settings.autoRead && ShellPolicy.isSafe(command)) && !ShellPolicy.allowedByRule(command, settings.commandAllow)) // each command is looked at, unless auto-run is on
             ToolRisk.Web -> !(spec.name in AUTO_WEB && settings.autoSearch)
             ToolRisk.Outside -> spec.name !in settings.outsideAllowed // an outside tool asks, unless the user put exactly this tool on its server's allow list
         }

@@ -107,7 +107,7 @@ internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int, c
     val accepts = if (glob.isBlank()) null else globMatcher(glob)
     var matches = 0
     scan(start) { file, isDir ->
-        if (!isDir && Files.isRegularFile(file) && (accepts == null || accepts(start, file)) && !TextFiles.isPdf(file)) {
+        if (!isDir && Files.isRegularFile(file) && (accepts == null || accepts(start, file)) && !TextFiles.isPdf(file) && !SecretFiles.isSecret(file)) {
             val size = runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE)
             if (size <= TextFiles.MAX_FILE_BYTES) {
                 val lines = runCatching { Files.readAllLines(file) }.getOrNull()
@@ -197,6 +197,7 @@ internal fun ToolBox.readFile(a: JsonObject): String {
     val file = access.resolve(a.str("path"), base)
     requireExists(a.str("path"), file)
     require(Files.isRegularFile(file)) { "${a.str("path")} is a folder, not a file. Use list_dir for folders." }
+    require(!SecretFiles.isSecret(file)) { SecretFiles.refusal(a.str("path")) }
     if (!TextFiles.isPdf(file) && runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE) <= TextFiles.MAX_FILE_BYTES) runCatching { stamps.saw(file, Files.readString(file)) }
     val from = a.int("start_line")
     val to = a.int("end_line")
@@ -483,6 +484,7 @@ internal fun ToolBox.moveTree(from: Path, to: Path) {
 internal fun ToolBox.writable(raw: String): Path {
     val file = access.resolve(raw, base)
     require(file.none { it.toString() in PROTECTED }) { "$raw is in a protected folder (${PROTECTED.joinToString()})." }
+    require(!SecretFiles.isSecret(file)) { SecretFiles.refusal(raw) }
     return file
 }
 

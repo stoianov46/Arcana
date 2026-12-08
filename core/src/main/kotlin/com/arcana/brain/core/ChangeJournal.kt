@@ -10,10 +10,16 @@ import java.security.MessageDigest
  * one belongs to. Nothing the user did meanwhile is overwritten: a change is reverted only when the file still has exactly the text the tool left (a hash), otherwise it is skipped and said so.
  */
 class ChangeJournal {
-    enum class Kind { Created, Replaced, Appended, Deleted }
+    enum class Kind { Created, Replaced, Appended, Deleted, Command }
+
+    /** How a file changed by a command is put back: from the checkpoint commit, by deleting it (the command made it), or not at all (it was an untracked file before). */
+    enum class Restore { FromCommit, DeleteNew, None }
+
+    /** A file a command changed: its path relative to the repository, the hash it had when the command ended (null = gone), and how it is restored. */
+    class Touched(val rel: String, val hashAfter: String?, val how: Restore)
 
     /** One change: the [path] it was made to, what [kind] it was, the [backup] of the text before it (Replaced) or the trash path (Deleted), the size before an append, and the hash of the file after it. */
-    class Change(val path: Path, val kind: Kind, val tool: String, val backup: Path?, val sizeBefore: Long, val hashAfter: String?)
+    class Change(val path: Path, val kind: Kind, val tool: String, val backup: Path?, val sizeBefore: Long, val hashAfter: String?, val command: String = "", val commit: String? = null, val touched: List<Touched> = emptyList())
 
     private val items = ArrayList<Change>()
 
@@ -41,8 +47,10 @@ class ChangeJournal {
 
     private fun revert(c: Change): String {
         val shown = c.path.fileName.toString()
+        if (c.kind == Kind.Command) return revertCommand(c)
         return try {
             when (c.kind) {
+                Kind.Command -> ""
                 Kind.Deleted -> when {
                     Files.exists(c.path) -> "$shown: not restored, something is there now"
                     c.backup == null || !Files.exists(c.backup) -> "$shown: not restored, the trash copy is gone"
@@ -63,6 +71,25 @@ class ChangeJournal {
         } catch (e: Exception) {
             "$shown: not reverted (${e.message})"
         }
+    }
+
+    private fun revertCommand(c: Change): String {
+        val done = ArrayList<String>(); val skipped = ArrayList<String>()
+        for (t in c.touched) {
+            val file = c.path.resolve(t.rel)
+            val now = Git.hashOf(c.path, t.rel)
+            when {
+                now != t.hashAfter -> skipped += "${t.rel} (changed since)"
+                t.how == Restore.FromCommit -> {
+                    val bytes = c.commit?.let { Git.show(c.path, it, t.rel) }
+                    if (bytes == null) skipped += "${t.rel} (not in the checkpoint)" else { file.parent?.let { Files.createDirectories(it) }; Files.write(file, bytes); done += t.rel }
+                }
+                t.how == Restore.DeleteNew -> { runCatching { Files.deleteIfExists(file) }; done += t.rel }
+                else -> skipped += "${t.rel} (it was untracked before the command, so there is nothing to restore)"
+            }
+        }
+        val cmd = c.command.replace(Regex("\\s+"), " ").take(50)
+        return "`$cmd`: " + (if (done.isEmpty()) "nothing restored" else "restored ${done.take(5).joinToString(", ")}" + if (done.size > 5) " and ${done.size - 5} more" else "") + (if (skipped.isEmpty()) "" else "; left alone: ${skipped.take(3).joinToString(", ")}")
     }
 
     private fun hash(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)

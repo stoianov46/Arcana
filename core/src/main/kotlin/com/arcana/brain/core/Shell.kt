@@ -36,6 +36,7 @@ object ShellPolicy {
         Regex("""\bdd\b.*\bof=/dev/""") to "writing to a disk device",
         Regex(""">\s*/dev/(sd|disk|nvme|rdisk)""") to "writing to a disk device",
         Regex(""":\(\)\s*\{""") to "a fork bomb",
+        Regex("""(?i)\b(cat|less|more|head|tail|bat|nl|xxd|strings|base64|cp|scp|rsync|grep|rg|awk|sed|source|\.)\s+[^;&|\n]*?(\.env(\.(?!example|sample|template|dist)[\w.-]+)?|id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)\S*|\.pem|\.p12|\.pfx|\.jks|\.kdbx|\.aws/credentials|\.netrc|\.npmrc|\.pypirc|\.ssh/|\.gnupg/)(\s|$|["'])""") to "printing or copying a secret file (environment values, keys, credentials)",
         Regex("""\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python\d*)\b""") to "piping a download straight into a shell",
         Regex("""\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z]*\s+)*(/|~|[$]HOME|/\*|~/\*|\*|\.\.?)(\s|/?$)""") to "deleting a whole folder tree (rm -r on /, ~, * or ..)",
     )
@@ -107,6 +108,15 @@ object ShellPolicy {
             }
         }
     }
+
+    /**
+     * Commands that always ask, even in Auto-run mode and after a web page was never involved: they change history, publish, discard work or touch a remote. A rule the user wrote in *Commands without asking*
+     * that names the command (`git push*`) is the user's own decision and wins.
+     */
+    private val ALWAYS_ASK = Regex("""(?i)(^|[\s;&|(])(git\s+(push|pull|fetch|merge|rebase|reset|clean|checkout\s+--|restore|stash\s+(drop|clear)|branch\s+-[dD]|tag\s+-d|commit\s+.*--amend|filter-branch|gc|remote\s+(add|set-url|remove))|npm\s+(publish|unpublish|login|adduser)|yarn\s+publish|pnpm\s+publish|cargo\s+(publish|login)|twine\s+upload|docker\s+(push|login|system\s+prune|rm|rmi)|kubectl\s+(apply|delete|exec|rollout)|terraform\s+(apply|destroy)|brew\s+(install|uninstall|upgrade)|pip3?\s+install|npm\s+(install|i|ci|add|update)|yarn\s+(add|install)|pnpm\s+(add|install)|chmod\s+-R|chown|rm\s+-[a-zA-Z]*[rf]|rm\s+\S+)(\s|$)""")
+
+    /** True when [command] must ask whatever the Auto-run setting says (see [ALWAYS_ASK]). */
+    fun needsAsk(command: String): Boolean = ALWAYS_ASK.containsMatchIn(command)
 
     const val DEFAULT_SECONDS = 60
     const val MAX_SECONDS = 600

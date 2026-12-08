@@ -11,7 +11,7 @@ Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stand
 | 2 running | **in part** | `OutputDigest` (error lines kept when cut, runner digests), `ProjectCommands`. **Not built:** streaming output, background jobs, login shell |
 | 3 verify | **in part** | `VerifyGate` (completion gate, once per question), `PostEditCheck` (syntax check after edits: Python, JSON, JavaScript). **Not built:** the final-report format check, `flowCheckCommand` merged into project checks |
 | 4 seeing | **in part** | `.gitignore` in every walk, `grep_files` context, case, output modes, per-file cap, `find_symbol`. Repository map: decided against. **Not built:** `rg`, code-aware passages |
-| 5 undo, isolation | **in part** | `ChangeJournal` and `/undo`, command allow rules (`commandAllow`). **Not built:** git checkpoints, `git_commit`, branch or worktree per task, deny rules and secrets rules, "Always in this project" in the question |
+| 5 undo, isolation | **built, except isolation** | `ChangeJournal` and `/undo`, `GitCheckpoint` (commands undoable in a git repo), `git_commit` (always asks), secret files, always-ask commands, `commandAllow`. **Not built:** branch or worktree per task, OS sandbox |
 | 6 prompts | **in part** | no Code switch: a Working folder adds the coding note and project commands, 40 steps by default, login shell; read-before-edit everywhere; no tool hidden. **Not built:** two prompt lengths by model size, tool descriptions with examples, status-word answers, a higher step budget, the untrusted-file-text rule |
 | 7 context | **in part** | `ReadStubs` (off by default). **Not built:** the summary written for code, parallel reads, a `/context` row for the stubs |
 | 8 screens | **not built** | Changes pane (the Artifacts dialog and `/undo` cover part of it), live output, status slots, Settings → Code as its own page |
@@ -275,3 +275,4 @@ A useful first release: **0, 1, 6 and the allow rules of 5**. It makes the loop 
 8. **Step budget**: a high default with a question at the limit (proposed), or unlimited with only the guards?
 9. **Language servers**: try an MCP bridge first (proposed), or never in this proposal?
 10. **Fixture source for the eval**: tasks written by hand (proposed, small and proved), or a subset adapted from an open benchmark's style?
+
