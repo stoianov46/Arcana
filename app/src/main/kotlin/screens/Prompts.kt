@@ -6,6 +6,7 @@ import com.idea.ink.text.sanitizeForTerminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,8 @@ fun PromptsScreen(app: AppContext) {
     val attachPicker = remember { PickerState() }
     /** Where the attach picker returns: the list (it changes the note on disk) or the editor (it changes the text being edited, saved with Ctrl+S). */
     var attachFrom by remember { mutableStateOf(PromptMode.List) }
+    /** What was picked with `@` / Ctrl+O while the blanks of a run are filled in: attached to the new chat together with the template's own skill and notes. */
+    val fillExtra = remember { mutableStateListOf<AttachChoice>() }
     /** The skills of the vault, for `s` and for attaching when a template runs (none while skills are switched off). */
     val skills = remember(vault, app.config.skillsEnabled, app.config.skillsFolder, version) {
         val v = vault.getOrNull()
@@ -106,9 +109,9 @@ fun PromptsScreen(app: AppContext) {
     FocusMode(mode == PromptMode.Fill || mode == PromptMode.NewName || mode == PromptMode.Edit || ((mode == PromptMode.List && picker.filtering) || (mode == PromptMode.PickAttach && attachPicker.filtering)))
     when (mode) {
         PromptMode.List -> if (picker.filtering) Hints("↑↓  move", "Enter  run", "Esc  clear filter") else Hints("↑↓  move", "Enter  run in a new chat", "u  use in this chat", "s  skill / notes", "n  new", "e  edit", "d  trash", "[ ]  list width", "/  filter")
-        PromptMode.Fill -> Hints("Enter  next", "Esc  cancel")
-        PromptMode.NewName -> Hints("Enter  write the prompt", "Esc  cancel")
-        PromptMode.Edit -> Hints("Ctrl+S  save", "Ctrl+O  attach a skill or note", "Ctrl+G  insert model / effort", "Esc  leave")
+        PromptMode.Fill -> Hints("Enter  next", "@ / Ctrl+O  attach a skill or note", "Esc  cancel")
+        PromptMode.NewName -> Hints("Enter  write the prompt", "Ctrl+O or @  write it and attach", "Esc  cancel")
+        PromptMode.Edit -> Hints("Ctrl+S  save", "Ctrl+O or @  attach a skill or note", "Ctrl+G  insert model / effort", "Esc  leave")
         PromptMode.PickBlank -> Hints("↑↓  move", "Enter  insert", "Esc  cancel")
         PromptMode.ConfirmDiscard -> Hints("y  discard", "any other key  keep editing")
         PromptMode.Confirm -> Hints("↑↓  this chat or default", "Enter  run it", "Esc  cancel")
@@ -118,6 +121,9 @@ fun PromptsScreen(app: AppContext) {
 
     /** Puts the template's skill and notes on the chat as attachments (like `/name` and `@` in the Chat); one that is gone is said, and the prompt runs without it. */
     fun attachAll(skill: String, notes: List<String>) {
+        val extra = fillExtra.toList(); fillExtra.clear()
+        val skill = skill.ifBlank { extra.firstOrNull { it.kind == 's' }?.name.orEmpty() }
+        val notes = notes + extra.filter { it.kind == 'n' }.map { it.path }
         if (skill.isNotBlank()) {
             val found = Skills.find(skills, skill)
             if (found == null) navigator.showToast("Skill “$skill” is not in ${app.skillsFolder()}/ (or skills are off): the prompt runs without it.", true)
@@ -185,7 +191,7 @@ fun PromptsScreen(app: AppContext) {
     fun run(t: PromptTemplate) {
         if (t.body.isBlank()) return navigator.showToast("“${t.name}” is empty: press e to write it.", true)
         if (t.asked.isEmpty()) { pending = PendingRun(t, PromptTemplates.fillRun(t.body, emptyMap(), tempOf(t)), emptyMap(), "", "", PromptTemplates.fillRun(t.folder, emptyMap(), tempOf(t))); mode = PromptMode.Confirm; scopePicker.reset(); return }
-        filling = t; fillIndex = 0; fillValues.clear(); fillField.clear(); mode = PromptMode.Fill
+        filling = t; fillIndex = 0; fillValues.clear(); fillField.clear(); fillExtra.clear(); mode = PromptMode.Fill
         enterBlank()
     }
 
@@ -252,6 +258,11 @@ fun PromptsScreen(app: AppContext) {
     /** Applies a choice: to the note on disk (from the list) or to the text in the editor (not saved until Ctrl+S). */
     fun applyAttach(c: AttachChoice) {
         val v = vault.getOrNull()
+        if (attachFrom == PromptMode.Fill) {
+            if (c.kind == 'x') fillExtra.clear() else if (fillExtra.none { it.path == c.path }) fillExtra += c
+            navigator.showToast(if (c.kind == 'x') "Extra skill and notes removed." else "${if (c.kind == 's') "Skill" else "Note"} ${c.name} will be attached to the chat when the prompt runs.")
+            return
+        }
         if (attachFrom == PromptMode.Edit) {
             editField.set(when (c.kind) { 'x' -> PromptTemplates.withoutAttachments(editField.text); 's' -> PromptTemplates.withSkill(editField.text, c.name); else -> PromptTemplates.withNote(editField.text, c.path) })
             navigator.showToast(when (c.kind) { 'x' -> "Skill and notes removed from the text."; 's' -> "Skill ${c.name} added to the properties."; else -> "Note ${c.name} added to the properties." } + " Ctrl+S saves.")
@@ -314,6 +325,7 @@ fun PromptsScreen(app: AppContext) {
                 fillChoices.isNotEmpty() && key == Key.Escape && fillPicker.filtering -> { fillPicker.reset(); true }
                 key == Key.Escape -> { mode = PromptMode.List; filling = null; true }
                 fillChoices.isNotEmpty() && fillPicker.handle(key, fillChoices) { it.value } -> true
+                !PromptTemplates.isPicked(filling?.asked?.getOrNull(fillIndex).orEmpty()) && (key == Key.Browse || key.char == '@' && fillField.text.getOrNull(fillField.caretAt - 1).let { b -> b == null || !b.isLetterOrDigit() }) -> { if (vault.isSuccess) openAttach(PromptMode.Fill); true }
                 key == Key.Enter -> { answerBlank(); true }
                 filling?.asked?.getOrNull(fillIndex)?.let { PromptTemplates.isPicked(it) } == true -> true
                 else -> fillField.onKey(key)
@@ -321,11 +333,13 @@ fun PromptsScreen(app: AppContext) {
             PromptMode.NewName -> when {
                 key == Key.Escape -> { mode = PromptMode.List; true }
                 key == Key.Enter -> { startNew(); true }
+                key == Key.Browse || key.char == '@' -> { if (nameField.text.isBlank()) navigator.showToast("Type a name first: then Ctrl+O or @ opens the editor and the skill / note picker.", true) else { startNew(); if (mode == PromptMode.Edit && vault.isSuccess) openAttach(PromptMode.Edit) }; true }
                 else -> nameField.onKey(key)
             }
             PromptMode.Edit -> when {
                 key == Key.Save -> { save(); true }
                 key == Key.Browse -> { if (vault.isSuccess) openAttach(PromptMode.Edit); true }
+                key.char == '@' && editField.text.getOrNull(editField.caretAt - 1).let { b -> b == null || !b.isLetterOrDigit() } -> { if (vault.isSuccess) openAttach(PromptMode.Edit); true }
                 key == Key.Effort -> { blankPicker.reset(); mode = PromptMode.PickBlank; true }
                 key == Key.Escape -> { mode = if (editField.text == editOriginal) PromptMode.List else PromptMode.ConfirmDiscard; true }
                 key == Key.Enter -> editField.onKey(Key.PastedNewline)
@@ -383,7 +397,7 @@ fun PromptsScreen(app: AppContext) {
             *(if (wide) arrayOf(ActionItem("[ ]", "List width")) else emptyArray()),
             ActionItem("/", "Filter"),
         )
-        PromptMode.Fill -> listOf(ActionItem("Enter", "Next", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
+        PromptMode.Fill -> listOf(ActionItem("Enter", "Next", accent = Palette.Cta), ActionItem("@", "Attach skill or note"), ActionItem("Esc", "Cancel"))
         PromptMode.NewName -> listOf(ActionItem("Enter", "Write the prompt", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
         PromptMode.Edit -> listOf(ActionItem("Ctrl+S", "Save", accent = Palette.Cta), ActionItem("Ctrl+O", "Attach skill or note"), ActionItem("Ctrl+G", "Insert model / effort"), ActionItem("Esc", "Leave"))
         PromptMode.PickBlank -> listOf(ActionItem("Enter", "Insert", accent = Palette.Cta), ActionItem("Esc", "Cancel"))
