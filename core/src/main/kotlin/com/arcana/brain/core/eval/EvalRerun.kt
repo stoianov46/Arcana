@@ -38,6 +38,21 @@ object EvalRerun {
         runs.groupBy { identity(it) }.values.map { g -> g.maxBy { it.at } }.filter { hasFailures(it) }.sortedBy { it.at }
 
     /**
+     * A recheck of [run]: the cases in [ids] asked again under the harness of now, all the other results carried over as they were. This is what brings a run up to date after Arcana changed
+     * (see [EvalDrift]); unlike [plan] it does not refuse when the system prompt changed (that is the very reason to recheck), only when the cases changed.
+     */
+    fun recheck(run: EvalRun, ids: Set<String>, load: (String) -> EvalSuite?): RerunItem {
+        val asked = run.results.filter { it.id in ids }
+        fun refuse(why: String) = RerunItem(run, asked, emptyList(), why)
+        if (run.model == EvalStats.SEARCH_ONLY || run.model == "none") return refuse("it only searches, so it gives the same result every time")
+        if (ids.isEmpty()) return refuse("nothing to check again")
+        val suite = load(run.suite) ?: return refuse("the suite ${run.suite} cannot be read now")
+        if (run.suiteHash.isNotBlank() && run.suiteHash != EvalSuite.fingerprint(suite.cases)) return refuse("the cases of ${run.suite} changed since: run the suite again in full")
+        val known = suite.cases.map { it.id }.toSet()
+        return RerunItem(run, asked.filter { it.id in known }, run.results.filter { it.id !in ids && it.id in known }, null)
+    }
+
+    /**
      * The reruns for [runs], oldest first. [load] reads a suite by name (null when it is gone or unreadable), [systemPrompt] is the one the chat has now. A run that cannot be rerun is
      * still in the list, with its [RerunItem.problem], so the user sees why instead of a silent gap.
      */

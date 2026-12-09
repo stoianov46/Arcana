@@ -6,6 +6,7 @@ import com.arcana.brain.app.screens.emptyEvalsLines
 import com.arcana.brain.app.screens.failureLines
 import com.arcana.brain.app.screens.evalCasesHelp
 import com.arcana.brain.app.screens.evalDoneHelp
+import com.arcana.brain.app.screens.evalDriftHelp
 import com.arcana.brain.app.screens.evalListHelp
 import com.arcana.brain.app.screens.evalReadyHelp
 import com.arcana.brain.app.screens.evalRunningHelp
@@ -114,7 +115,7 @@ class EvalsScreenTest {
 
     @Test fun everyEvalAndMcpScreenHasACompleteKeyMap() {
         val maps = mapOf("evals" to evalsScreenHelp(), "list" to evalListHelp(), "cases" to evalCasesHelp(), "ready" to evalReadyHelp(), "running" to evalRunningHelp(false), "paused" to evalRunningHelp(true),
-            "done" to evalDoneHelp(true), "mcp" to mcpListHelp(), "tools" to mcpToolsHelp())
+            "done" to evalDoneHelp(true), "drift" to evalDriftHelp(), "mcp" to mcpListHelp(), "tools" to mcpToolsHelp())
         for ((name, sections) in maps) {
             assertTrue(sections.size >= 2 && sections.any { s -> s.rows.any { it.first.isNotEmpty() } }, "$name has keys")
             sections.forEach { s -> s.rows.forEach { (k, text) -> assertTrue(text.isNotBlank() && text.length <= 80, "$name: $k / $text") } }

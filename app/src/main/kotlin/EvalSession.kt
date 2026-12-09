@@ -182,6 +182,14 @@ class EvalSession(
     private val journal = EvalCatalog.journal(vaultRoot)
     /** Where the cases of this run are written as they finish (only for a run that is saved: a whole suite, and a vault); null otherwise. */
     var journalFile: java.nio.file.Path? = resumeFile; private set
+    /** What Arcana is now ([com.arcana.brain.core.eval.HarnessPrint]); a run keeps it, so a later comparison knows which runs were made under which harness. */
+    private val harnessNow: String by lazy { com.arcana.brain.core.eval.HarnessPrint.current().encode() }
+    /** The harness the run is saved under: now, unless it was continued after Arcana changed (then [com.arcana.brain.core.eval.HarnessPrint.MIXED]). A rerun asks only some cases again and says so with [rerunOf], so it is the harness of now. */
+    private fun harnessOfRun(): String {
+        if (resumeFile == null || rerunOf.isNotEmpty()) return harnessNow
+        val started = journal?.read(resumeFile)?.head?.harness.orEmpty()
+        return if (started == harnessNow) harnessNow else com.arcana.brain.core.eval.HarnessPrint.MIXED
+    }
     /** Where the conversations of this run's failed cases are kept ([com.arcana.brain.core.eval.EvalTrace]); null without a vault. */
     val traceDir: java.nio.file.Path? = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }
     private val resumedIds = resume.map { it.id }.toSet()
@@ -222,10 +230,10 @@ class EvalSession(
         startedAt = System.currentTimeMillis()
         val cfg = runConfig
         traceDir?.parent?.let { runCatching { com.arcana.brain.core.eval.EvalTrace.prune(it) } }
-        if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel)) }.getOrNull()
+        if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel, harnessOfRun())) }.getOrNull()
         // a rerun writes the cases it carries over into its own journal first, so a run that is killed can be continued with them
         if (rerunOf.isNotEmpty() && resumeFile == null) journalFile?.let { f -> resume.forEach { journal?.append(f, it) } }
-        if (rerunOf.isNotEmpty()) note("↻ rerun of the run from ${rerunOf.take(10)} ${rerunOf.drop(11).take(5).replace('-', ':')}: its ${resume.size} passed case${if (resume.size == 1) "" else "s"} are kept as they were, the others are asked again")
+        if (rerunOf.isNotEmpty()) note("↻ rerun of the run from ${rerunOf.take(10)} ${rerunOf.drop(11).take(5).replace('-', ':')}: ${resume.size} case${if (resume.size == 1) " is" else "s are"} kept as ${if (resume.size == 1) "it was" else "they were"}, the others are asked again with Arcana as it is now")
         else if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
         val thread = Thread({
             try {
@@ -261,7 +269,7 @@ class EvalSession(
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
                 val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, chat, judgeModel, cfg.systemPrompt, EvalWatch(listener, control)) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId, rerunOf = rerunOf)
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId, rerunOf = rerunOf, harness = harnessOfRun(), carried = if (rerunOf.isNotEmpty()) resume.map { it.id } else emptyList())
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }

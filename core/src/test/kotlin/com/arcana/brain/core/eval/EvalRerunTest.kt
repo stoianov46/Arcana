@@ -66,4 +66,16 @@ class EvalRerunTest {
         assertEquals(again, EvalSetup.describe(EvalSetup.restore(base, again)))
         assertEquals("abc", EvalSetup.promptOf("reasoning low · prompt abc"))
     }
+
+    @Test fun `a recheck asks the chosen cases, carries the rest over, and does not mind a changed system prompt`() {
+        val su = suite("a", "b", "c")
+        val r = run(su, listOf(res("a", true), res("b", true), res("c", false)))
+        val item = EvalRerun.recheck(r, setOf("a", "c"), { su })
+        assertNull(item.problem)
+        assertEquals(listOf("a", "c"), item.failed.map { it.id })
+        assertEquals(listOf("b"), item.kept.map { it.id })
+        assertEquals("nothing to check again", EvalRerun.recheck(r, emptySet(), { su }).problem)
+        assertEquals("the suite s cannot be read now", EvalRerun.recheck(r, setOf("a"), { null }).problem)
+        assertEquals("the cases of s changed since: run the suite again in full", EvalRerun.recheck(r.copy(suiteHash = "old"), setOf("a"), { su }).problem)
+    }
 }

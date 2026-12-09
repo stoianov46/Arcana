@@ -100,6 +100,7 @@ private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
     Results("Results", "Every saved run, newest first, a sequence as a tree of its runs: pick one for its setup, its cases and what failed."),
     Compare("Compare", "Models ranked: pick one to see how it did, suite by suite, case by case, in depth."),
+    Drift("Drift", "What changed in the results when Arcana changed: which saved results still hold, what each change did against the noise, and the cheapest reruns."),
     Custom("Custom", "Your own comparison: tick models and aspects, read a verdict in words, bars per aspect and the speed."),
     Overview("Overview", "Each model over the latest run of every suite, the suite by model matrix, speed and search quality."),
     Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
@@ -111,7 +112,7 @@ private enum class EvalsPage(val title: String, val about: String) {
 /** Green from 90 %, blue from 70 % (the accent cyan looked like the green), amber from 40 %, red below: four colours that stay apart in every theme. */
 internal fun passColor(rate: Double): Color = when { rate >= 0.9 -> Palette.Green; rate >= 0.7 -> Palette.Blue; rate >= 0.4 -> Palette.Orange; else -> Palette.Red }
 
-private fun run(text: String, color: Color = Palette.Text, background: Color = Color.Unspecified) = Run(text, color, background)
+internal fun run(text: String, color: Color = Palette.Text, background: Color = Color.Unspecified) = Run(text, color, background)
 
 /** A bar of [width] cells filled to [rate] (0..1) in the colour of how good it is. */
 internal fun rateBar(rate: Double, width: Int, color: Color = passColor(rate)): List<Run> {
@@ -192,9 +193,9 @@ internal fun variantShort(model: String, w: Int): String {
     return if (room < 3) full.take(w) else name.take(room) + "… · " + lv
 }
 
-private fun heading(text: String) = listOf(run(text, Palette.Accent))
-private fun blank() = emptyList<Run>()
-private fun note(text: String) = listOf(run(text, Palette.Dim))
+internal fun heading(text: String) = listOf(run(text, Palette.Accent))
+internal fun blank() = emptyList<Run>()
+internal fun note(text: String) = listOf(run(text, Palette.Dim))
 
 internal fun emptyEvalsLines(): List<List<Run>> = listOf(
     heading("No eval runs yet"), blank(),
@@ -487,18 +488,19 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
 internal fun runKey(r: EvalRun) = "${r.at} ${r.model} ${r.suite}"
 
 /** The right pane of Results while the reruns wait for Enter: each run with the cases that would be asked again, or why it cannot be, and the total. */
-internal fun rerunLines(items: List<RerunItem>, width: Int): List<List<Run>> {
+internal fun rerunLines(items: List<RerunItem>, width: Int, recheck: Boolean = false): List<List<Run>> {
     val w = (width - 10).coerceAtLeast(24)
     val out = ArrayList<List<Run>>()
     val ok = items.filter { it.ok }
     fun wrapped(text: String, indent: String, room: Int) = wrapText(text, room, indent).mapIndexed { n, l -> if (n == 0) indent + l else l }
-    out += heading("Ask the failed cases again")
-    wrapped("Each run is set up exactly as it was (model, reasoning, sampling, context). The cases it passed are kept as they were; only the others are asked again. Every rerun is saved as a new run: the old one stays.", "  ", width - 4).forEach { out += note(it) }
+    out += heading(if (recheck) "Check the results again under today's harness" else "Ask the failed cases again")
+    if (recheck) wrapped("Each run is set up exactly as it was (model, reasoning, sampling, context), and the cases listed are asked again with Arcana as it is now. The other cases are carried over as they were, and the new run says so: the Drift page counts them as not seen under today's harness. Every recheck is saved as a new run; the old one stays.", "  ", width - 4).forEach { out += note(it) }
+    else wrapped("Each run is set up exactly as it was (model, reasoning, sampling, context). The cases it passed are kept as they were; only the others are asked again. Every rerun is saved as a new run: the old one stays.", "  ", width - 4).forEach { out += note(it) }
     out += blank()
     items.forEach { i ->
         val head = "${i.model} · ${levelLabel(i.model, i.level)} › ${i.run.suite}"
         if (i.ok) {
-            out += listOf(run("  ✓ ", Palette.Green), run(head, Palette.Text), run("   ${i.failed.size} of ${i.run.results.size} cases · ${i.failedWords()}", Palette.Muted))
+            out += listOf(run("  ✓ ", Palette.Green), run(head, Palette.Text), run("   ${i.failed.size} of ${i.run.results.size} cases · ${if (recheck) "to check again" else i.failedWords()}", Palette.Muted))
             wrapped(i.failed.joinToString(", ") { it.id }, "      ", w).forEach { out += listOf(run(it, Palette.Dim)) }
         } else {
             out += listOf(run("  ✕ ", Palette.Orange), run(head, Palette.Text))
@@ -526,8 +528,8 @@ internal fun resultRows(groups: List<EvalStats.RunGroup>, open: Collection<Strin
     if (!g.sequence) listOf(ResultRow(g, g.runs.first())) else listOf(ResultRow(g, null)) + (if (g.id in open) g.runs.map { ResultRow(g, it) } else emptyList())
 }
 
-private fun shortTime(at: String) = at.substring(5, 10) + " " + at.substring(11, 16).replace('-', ':')
-private fun fullTime(at: String) = at.take(10) + " " + at.drop(11).take(5).replace('-', ':')
+internal fun shortTime(at: String) = at.substring(5, 10) + " " + at.substring(11, 16).replace('-', ':')
+internal fun fullTime(at: String) = at.take(10) + " " + at.drop(11).take(5).replace('-', ':')
 /** A run inside a sequence: its suite, with the model only when the sequence tried several. */
 private fun runInGroup(g: EvalStats.RunGroup, r: EvalRun) = if (g.runs.map { runVariant(it) }.distinct().size > 1 || r.model == EvalStats.SEARCH_ONLY) "${runVariant(r)} › ${r.suite}" else r.suite
 
@@ -709,6 +711,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     para("To compare models, run the same suite once per model (change the model in Settings → Ollama, or use arcana --eval <suite> --model <name>).", Palette.Muted)
     title("2. Compare")
     para("Results lists every saved run, newest first: the runs of a sequence sit inside it (Enter opens or closes one), in the order they ran; a sequence picked shows its totals, each model and every run with what failed, a run picked is shown in full (x deletes it). Space ticks a run that has failed cases, a ticks the newest such run of every model and suite, and f asks the failed cases of the ticked (or picked) runs again, F all of them: the plan is shown first and Enter starts it; each is saved as a new run, with the passed cases carried over. Compare lists the models best first; the one you pick (↑↓) is shown in depth on the right: its suites, how it stands against the others, what fails, the slowest cases. Space ticks a model: once any are ticked, Compare, Overview, Cases, Why it fails and History show only the ticked models (their ranks, matrix and head to head among them); Esc shows all again. Overview has the suite by model matrix, speed and search quality. Cases shows one suite case by case (≠ marks where models disagree). Why it fails counts the kinds of failure. History shows how a suite changed over time. s switches the suite on Cases.")
+    para("Drift answers a different question: did the results change because Arcana changed? Every run keeps the harness it was made under (the tools offered, the prompt texts, the limits, the build), so the same test can be put side by side across harnesses. It says which saved results are out of date, what each change of Arcana did to each case against the noise measured on repeated runs, and which cases to ask again (f) or verify (v), so that a run is needed rarely and only for the cases that matter.")
     title("3. Fix what fails")
     para("Settings → Evals → the suite → Enter shows each case's exact prompt and what it checks. Decide whether the case or the model is wrong: a case that no model passes is usually the case. K keeps the cases that failed as the regressions suite, so a fixed problem stays checked.")
     title("Reading the numbers")
@@ -784,6 +787,12 @@ fun EvalsScreen(app: AppContext) {
     val runTicks = remember { mutableStateListOf<String>() }
     /** The reruns waiting for Enter (the plan is shown in the right pane first), or null. */
     var rerunAsk by remember { mutableStateOf<List<RerunItem>?>(null) }
+    /** The plan shown is a recheck for the harness of now (Drift page) and not the failed cases of a run; and the page to go back to when it is left. */
+    var rerunRecheck by remember { mutableStateOf(false) }
+    var rerunBack by remember { mutableStateOf<Int?>(null) }
+    // what Arcana is now: read once (it builds the tools to hash them); the drift report is made again when the runs or the system prompt change
+    val harnessNow = remember { com.arcana.brain.core.eval.HarnessPrint.current() }
+    val driftReport = remember(allRuns, app.config.systemPrompt, harnessNow) { com.arcana.brain.core.eval.EvalDrift.analyse(allRuns, com.arcana.brain.core.eval.EvalDrift.nowParts(harnessNow, app.config.systemPrompt)) }
     /** The model (with its reasoning) on Compare whose saved runs are about to be deleted, waiting for y. */
     var deletingModel by remember { mutableStateOf<String?>(null) }
     val holder = app.evalRun
@@ -867,6 +876,26 @@ fun EvalsScreen(app: AppContext) {
             if (i.ok && installed.isNotEmpty() && i.model !in installed) RerunItem(i.run, i.failed, emptyList(), "${i.model} is not installed now") else i
         }
         runTicks.clear(); runTicks += items.filter { it.ok }.map { runKey(it.run) }
+        rerunRecheck = false; rerunBack = null
+        rerunAsk = items
+    }
+    /**
+     * The Drift page asks for a recheck: for every test whose newest results were not seen under the harness running now, the cases that failed or are flaky ([all] false), or every case
+     * not seen under it ([all] true). Shown as a plan on the Results page, like a rerun; Enter starts it, Esc comes back to Drift.
+     */
+    fun askRecheck(all: Boolean) {
+        if (session != null) { navigator.showToast("A run is under way: check the results again when it is saved or cancelled.", true); return }
+        val installed = when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; is com.arcana.brain.app.Connection.ModelMissing -> c.models; else -> emptyList() }
+        val items = driftReport.series.filter { it.status.state != com.arcana.brain.core.eval.EvalDrift.State.CURRENT }.mapNotNull { s ->
+            val ids = (if (all) s.stale else s.recheck).map { it.id }.toSet()
+            if (ids.isEmpty()) null else EvalRerun.recheck(s.latestRun, ids) { n -> runCatching { EvalCatalog.load(n, vaultRoot) }.getOrNull() }.let { i ->
+                if (i.ok && installed.isNotEmpty() && i.model !in installed) RerunItem(i.run, i.failed, emptyList(), "${i.model} is not installed now") else i
+            }
+        }
+        if (items.isEmpty()) { navigator.showToast(if (all) "Every case was last seen under today's harness: nothing to check." else "Nothing that is stale failed or is flaky. v verifies the cases that passed before.", false); return }
+        runTicks.clear(); runTicks += items.filter { it.ok }.map { runKey(it.run) }
+        rerunRecheck = true; rerunBack = page
+        page = EvalsPage.Results.ordinal
         rerunAsk = items
     }
     /** Starts the reruns that can be done: one run after another, each saved as a new run (the old ones stay as they were). */
@@ -1005,11 +1034,12 @@ fun EvalsScreen(app: AppContext) {
     }
     // a new choice shows its details from the top in the same frame (an effect would run after the frame, so the new text was first drawn at the old scroll position)
     remember(chosenModel, chosenRow?.key, page) { output.showTop(); true }
-    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable, rerunAsk) {
+    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable, rerunAsk, driftReport) {
         when (current) {
             EvalsPage.Run -> emptyList()
-            EvalsPage.Results -> if (rerunAsk != null) rerunLines(rerunAsk!!, detailWidth) else if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
+            EvalsPage.Results -> if (rerunAsk != null) rerunLines(rerunAsk!!, detailWidth, rerunRecheck) else if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
             EvalsPage.Compare -> if (chosenModel == null) compareLines(runs, sizes, width) else modelDetailLines(detailRuns, sizes, chosenModel, detailWidth)
+            EvalsPage.Drift -> driftLines(driftReport, width)
             EvalsPage.Custom -> customLines(customTable, detailWidth)
             EvalsPage.Overview -> compareLines(runs, sizes, width)
             EvalsPage.Cases -> casesLines(runs, suite, width)
@@ -1030,6 +1060,7 @@ fun EvalsScreen(app: AppContext) {
         }
         current == EvalsPage.Run -> evalRunPageHelp()
         current == EvalsPage.Compare && chosenModel != null -> evalCompareHelp()
+        current == EvalsPage.Drift -> evalDriftHelp()
         current == EvalsPage.Custom -> evalCustomHelp()
         current == EvalsPage.Results && chosenRow != null -> evalResultsHelp()
         else -> evalsScreenHelp()
@@ -1045,6 +1076,7 @@ fun EvalsScreen(app: AppContext) {
         }
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
         current == EvalsPage.Results && rerunAsk != null -> Hints("Enter  start", "Esc  back, nothing runs", "↑↓ PgUp PgDn  scroll")
+        current == EvalsPage.Drift -> Hints("↑↓ PgUp PgDn  scroll", "f  check failed and flaky cases again", "v  verify every case not seen under today's harness", "←→  page", "n  run a suite", "r  reload the runs")
         current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Space  tick its failed runs", "f  ask failed again", "F  all failed", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "Space  tick", "a  tick all failed", "f  ask failed again", "F  all failed", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
         readingNow -> Hints("↑↓  scroll", "PgUp PgDn  a page", "Home End  top / bottom", *(if (current == EvalsPage.Custom) arrayOf("d  discuss in the Chat", "y  copy it") else emptyArray()), "←→  page", "Enter / Esc  back to the lists")
         current == EvalsPage.Custom -> Hints("Enter  read the report full screen", "Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "d  discuss in the Chat", "y  copy", "←→  page")
@@ -1158,12 +1190,13 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Results && rerunAsk != null -> {
                 val items = rerunAsk!!
                 when {
-                    key == Key.Enter || key.char == 'y' -> { rerunAsk = null; startRerun(items) }
-                    key == Key.Escape || key.char == 'n' -> { rerunAsk = null; runTicks.clear() }
+                    key == Key.Enter || key.char == 'y' -> { rerunAsk = null; rerunBack = null; startRerun(items) }
+                    key == Key.Escape || key.char == 'n' -> { rerunAsk = null; runTicks.clear(); rerunBack?.let { page = it; rerunBack = null; output.showTop() } }
                     key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End || key == Key.Up || key == Key.Down -> output.handle(key, emptyList(), letters = false)
                 }
                 true
             }
+            current == EvalsPage.Drift && (key.char == 'f' || key.char == 'v') -> { askRecheck(key.char == 'v'); true }
             // Space ticks a run that has failed cases (a sequence ticks all its own), a ticks the newest such run of every model and suite, f asks the ticked ones again (or the one picked), F does a and f at once
             current == EvalsPage.Results && chosenRow != null && key.char == ' ' -> {
                 val have = (chosenRun?.let { listOf(it) } ?: chosenGroup?.runs.orEmpty()).filter { EvalRerun.hasFailures(it) }
@@ -1382,7 +1415,7 @@ fun EvalsScreen(app: AppContext) {
                 }
             }
             val runPanel: @Composable () -> Unit = {
-                Panel(if (rerunAsk != null) "Ask the failed cases again" else if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${runVariant(chosenRun)}", if (split) Modifier.height(fullH) else Modifier) {
+                Panel(if (rerunAsk != null) (if (rerunRecheck) "Check again under today's harness" else "Ask the failed cases again") else if (chosenRun == null) "Sequence · ${chosenGroup?.runs?.size} runs" else "Run · ${chosenRun.suite} · ${runVariant(chosenRun)}", if (split) Modifier.height(fullH) else Modifier) {
                     if (deleting != null) ConfirmDialog("Delete this saved run for good?", "Delete run", danger = true, message = "It disappears from every page. Any other key keeps it.", keepLabel = "Keep it")
                     else ScrollView(lines, rowsOf, output)
                 }

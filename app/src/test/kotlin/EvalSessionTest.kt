@@ -98,7 +98,7 @@ class EvalSessionTest {
         val kept = com.arcana.brain.core.eval.CaseResult("find", EvalLevel.RETRIEVAL, true, 1.0, "carried from the first run", millis = 777)
         val s = EvalSession(app(), two, null, vault, save = true, resume = listOf(kept), rerunOf = "2026-12-08T10-00-00")
         s.start(); waitFor(s, EvalSession.Phase.Done)
-        assertTrue(s.log.any { it.startsWith("↻ rerun of the run from 2026-12-08 10:00") && "1 passed case" in it }, s.log.toString())
+        assertTrue(s.log.any { it.startsWith("↻ rerun of the run from 2026-12-08 10:00") && "1 case is kept as it was" in it }, s.log.toString())
         assertTrue(s.saveRun())
         val saved = EvalCatalog.store(vault)!!.runs("s").single()
         assertEquals("2026-12-08T10-00-00", saved.rerunOf)

@@ -53,6 +53,6 @@ object EvalTopUp {
     private fun unparallel(setup: String) = setup.replace(Regex(" · parallel \\d+"), "")
 
     /** Whether a saved run may be topped up by a run made now: the same model, the same setup (reasoning, sampling, prompt) and the same cases. A blank setup or fingerprint (an old run) never matches; cases at once do not matter. */
-    fun sameConditions(run: EvalRun, model: String, setup: String, suiteHash: String): Boolean =
-        run.model == model && run.setup.isNotBlank() && unparallel(run.setup) == unparallel(setup) && run.suiteHash.isNotBlank() && run.suiteHash == suiteHash
+    fun sameConditions(run: EvalRun, model: String, setup: String, suiteHash: String, harness: String = ""): Boolean =
+        (run.harness.isBlank() || harness.isBlank() || run.harness == harness) && run.model == model && run.setup.isNotBlank() && unparallel(run.setup) == unparallel(setup) && run.suiteHash.isNotBlank() && run.suiteHash == suiteHash
 }

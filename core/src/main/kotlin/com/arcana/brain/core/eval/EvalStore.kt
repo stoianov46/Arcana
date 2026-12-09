@@ -17,6 +17,10 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     /** What was really sent to Ollama for the reasoning: `think=low`, `think=false`, `nothing (the model decides)`; blank on a run saved before Arcana noted it (its level was not checked then). */ val think: String = "",
     /** The conditions the model really ran under, beyond the reasoning: its weights (digest), the sampling that applied (the Modelfile's own values when none was sent), the context Ollama loaded. Blank on a run saved before this was noted. */ val applied: String = "",
     /** Set when this run is a rerun of the cases another run failed: the time of that run ([EvalRun.at]). The cases that passed there are carried over as they were; only the others were asked again. */ val rerunOf: String = "",
+    /** What Arcana put between the model and the task: [HarnessPrint.encode] (tools, prompts, limits, build). Blank on a run saved before it was kept; [HarnessPrint.MIXED] when a run was continued after Arcana changed, so its cases were asked under two harnesses. Not required: older files read without it. */
+    val harness: String = "",
+    /** The ids of the cases a rerun or a recheck carried over from [rerunOf] as they were, not asked again (so they were not seen under this run's harness); blank on a run saved before it was kept. */
+    val carried: List<String> = emptyList(),
     /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
 ) {
     val passed: Int get() = results.count { it.passed }
@@ -117,7 +121,7 @@ class EvalStore(private val folder: Path) {
 
 /** What a journal says about its run, on its first line. [thinking] is the reasoning chosen for the run (null = as in Chat). */
 @Serializable
-data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String, val judge: String)
+data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String, val judge: String, /** The harness the run started under ([EvalRun.harness]); blank in a journal written before it was kept. */ val harness: String = "")
 
 /**
  * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<vault>/.arcana/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was
@@ -158,5 +162,5 @@ class EvalJournal(private val folder: Path) {
     fun delete(file: Path) { runCatching { Files.deleteIfExists(file) } }
 
     /** The run as it stands, to be saved as it is (a part of the suite). */
-    fun asRun(entry: Entry): EvalRun = EvalRun(entry.head.suite, entry.head.model, entry.head.at, entry.results, setup = entry.head.setup, judge = if (entry.results.any { it.level == EvalLevel.ANSWER }) entry.head.judge else "", suiteHash = entry.head.suiteHash)
+    fun asRun(entry: Entry): EvalRun = EvalRun(entry.head.suite, entry.head.model, entry.head.at, entry.results, setup = entry.head.setup, judge = if (entry.results.any { it.level == EvalLevel.ANSWER }) entry.head.judge else "", suiteHash = entry.head.suiteHash, harness = entry.head.harness)
 }

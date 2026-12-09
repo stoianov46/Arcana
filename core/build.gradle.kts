@@ -1,3 +1,6 @@
+import java.io.File
+import java.security.MessageDigest
+
 plugins {
     // Apply the shared build logic from a convention plugin.
     // The shared code is located in `buildSrc/src/main/kotlin/kotlin-jvm.gradle.kts`.
@@ -23,3 +26,24 @@ tasks.withType<Test>().configureEach {
         doLast { println("Real Ollama check done: " + (System.getenv("ARCANA_CHECK_OUT") ?: "(ARCANA_CHECK_OUT not set)")) }
     }
 }
+
+// The code that ran, for the harness print of an eval run (HarnessPrint.build): the commit, and a short print of the changes when the tree is not clean. Written as a resource of the jar.
+abstract class BuildInfo : DefaultTask() {
+    @get:Input abstract val commit: Property<String>
+    @get:Input abstract val diff: Property<String>
+    @get:OutputDirectory abstract val dir: DirectoryProperty
+    @TaskAction fun write() {
+        val id = commit.get().trim().takeIf { it.length in 4..40 && !it.contains(' ') } ?: "dev"
+        val mark = if (diff.get().isEmpty()) "" else "+" + MessageDigest.getInstance("SHA-256").digest(diff.get().toByteArray()).take(3).joinToString("") { "%02x".format(it) }
+        val out = dir.get().asFile.also { it.mkdirs() }
+        val file = File(out, "arcana-build.properties")
+        val text = "build=$id$mark\n"
+        if (!file.exists() || file.readText() != text) file.writeText(text)
+    }
+}
+val buildInfo = tasks.register<BuildInfo>("buildInfo") {
+    commit.set(providers.exec { commandLine("git", "rev-parse", "--short", "HEAD"); isIgnoreExitValue = true }.standardOutput.asText.orElse("dev"))
+    diff.set(providers.exec { commandLine("git", "diff", "HEAD"); isIgnoreExitValue = true }.standardOutput.asText.orElse(""))
+    dir.set(layout.buildDirectory.dir("generated/buildinfo"))
+}
+sourceSets.main { resources.srcDir(buildInfo.map { it.dir }) }
