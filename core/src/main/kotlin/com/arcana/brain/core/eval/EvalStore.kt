@@ -16,7 +16,7 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     /** The sequence this run was a part of (several suites or models run one after another): the time it started ([EvalStore.now]); blank for a run on its own. */ val sequence: String = "",
     /** What was really sent to Ollama for the reasoning: `think=low`, `think=false`, `nothing (the model decides)`; blank on a run saved before Arcana noted it (its level was not checked then). */ val think: String = "",
     /** The conditions the model really ran under, beyond the reasoning: its weights (digest), the sampling that applied (the Modelfile's own values when none was sent), the context Ollama loaded. Blank on a run saved before this was noted. */ val applied: String = "",
-    /** Set when this run is a rerun of the cases another run failed: the time of that run ([EvalRun.at]). The cases that passed there are carried over as they were; only the others were asked again. */ @kotlinx.serialization.Required val rerunOf: String = "",
+    /** Set when this run is a rerun of the cases another run failed: the time of that run ([EvalRun.at]). The cases that passed there are carried over as they were; only the others were asked again. */ val rerunOf: String = "",
     /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
 ) {
     val passed: Int get() = results.count { it.passed }
@@ -66,9 +66,18 @@ class EvalStore(private val folder: Path) {
             val hit = CACHE[key]
             if (hit != null && hit.first == stamp) hit.second
             else runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(f)) }.getOrNull()?.also { CACHE[key] = stamp to it }
-                // a file that does not read is removed, not skipped for ever: it would only hide that a run is gone
-                ?: run { runCatching { Files.deleteIfExists(f) }; null }
+                // a file that does not read is the user's data: it is moved aside into `unreadable/` (never deleted), so a run saved by another version of Arcana can still be recovered
+                ?: run { quarantine(f); null }
         }.sortedBy { it.at }
+    }
+
+    /** Moves a file that cannot be read out of the way without losing it (`<runs>/unreadable/`); the screens then skip it instead of failing on it every time. */
+    private fun quarantine(f: Path) {
+        runCatching {
+            val aside = folder.resolve("unreadable")
+            Files.createDirectories(aside)
+            Files.move(f, aside.resolve(f.fileName.toString()), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     /** Every saved run of [suite] (and [model] when given), oldest first. */
