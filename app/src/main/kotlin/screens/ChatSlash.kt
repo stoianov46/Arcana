@@ -126,6 +126,7 @@ internal val SlashCommands = listOf(
     SlashItem("/compare", "The Oracul answers too and a judge compares the answers", false, usage = "e.g. /compare qwen3:30b   (answer with that model instead)"),
     SlashItem("/compact", "Summarize the older part of this chat to free the context window", false),
     SlashItem("/mode", "Cycle the tools mode: ask (each change asks), auto (runs at once), plan (read-only)", false),
+    SlashItem("/undo", "Take back the last file change the model made (a file you changed since is never overwritten)", true, usage = "/undo   (/undo 3 takes back the last three, /undo all every file change of this chat)"),
     SlashItem("/fence", "Fence this chat to one folder: files and shell stay inside it", false, usage = "/fence ArcanaRuns/run1   (/fence off removes it, /fence shows it)"),
     SlashItem("/autorun", "On/off: run shell commands without asking (needs Settings → Tools → Shell commands)", false),
     SlashItem("/model", "Switch the chat model: pick from the installed ones, or name one; the chat stays", false, usage = "/model qwen3:30b   or /model qwen3:30b --retry  (and run your last message again)   or just /model to pick"),
@@ -141,6 +142,7 @@ internal val SlashCommands = listOf(
     SlashItem("/flow", "Flow: every message goes analyst, planner, worker, reviewer, controller (toggle)", false, usage = "e.g. /flow careful   or   /flow off   (without a name it switches)"),
     SlashItem("/goal", "Set a goal: Arcana keeps working until a checker says it is met", false, usage = "e.g. /goal all notes in Inbox are tagged   (/goal alone shows it, /goal clear removes it)"),
     SlashItem("/artifacts", "List the files and notes the model wrote or changed in this chat (also f in browse mode)", false),
+    SlashItem("/changes", "A pane with the files the model changed (what /undo takes back) and its background commands", false),
     SlashItem("/context", "What the model was sent with the last request, part by part; /context pane keeps it in a pane", false, usage = "/context   or   /context pane (a pane that follows every request)"),
     SlashItem("/thinking", "On/off: pane with the model's live thoughts (the effort is /effort)", false),
     SlashItem("/status", "On/off: pane with the model, sampling and context window ({ } resize its side)", false),
@@ -174,6 +176,7 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/thinking" -> if (config.thinkingPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/changes" -> if (config.changesPane) "PANE" to Palette.Green else null
     "/context" -> if (config.contextPane) "PANE" to Palette.Green else null
     "/mcp" -> if (config.mcpServers.isEmpty()) null else if (!config.mcpEnabled) "OFF" to Palette.Dim else "${config.mcpServers.count { it.enabled }} ON" to Palette.Green
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
@@ -238,6 +241,7 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/mode" to "cycle the tools mode: ask, auto, plan (read-only)",
         "/tools" to "tools on or off (search, read and change notes and files; changes ask first)",
         "/fence" to "fence this chat to one folder (/fence off removes it)",
+        "/undo" to "take back the last file change the model made (/undo 3, /undo all); a file you changed since is not overwritten",
         "/autorun" to "shell commands without asking (needs Settings → Tools → Shell commands)",
         "/vault" to "answer from your vault notes: each question searches them and cites them",
         "/compact" to "summarize the older messages to free the context window",

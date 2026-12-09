@@ -605,7 +605,8 @@ class DesignTest {
         assertEquals("ON", state("/vault", on)); assertEquals("OFF", state("/vault", off))
         assertEquals("ON", state("/tools", on)); assertEquals("OFF", state("/tools", off)); assertEquals("NO SUPPORT", state("/tools", on, supported = false))
         assertEquals("AUTO", state("/mode", on)); assertEquals("TOOLS OFF", state("/mode", off))
-        assertEquals("SHELL OFF", state("/autorun", on))
+        assertEquals("SHELL OFF", state("/autorun", on.copy(toolShell = false)))
+        assertEquals("OFF", state("/autorun", on), "shell is on by default (coding needs it); every command still asks")
         assertEquals("ON", state("/autorun", on.copy(toolShell = true, toolAutoShell = true))); assertEquals("OFF", state("/autorun", on.copy(toolShell = true)))
         assertEquals("ON", state("/memory", on)); assertEquals("OFF", state("/memory", off))
         assertEquals(null, state("/new", on)); assertEquals(null, state("/history", off))
@@ -661,7 +662,7 @@ class DesignTest {
         assertEquals("usage: /some_new_tool <path> <content>", toolUsage("some_new_tool", listOf("path", "content")), "a tool without a curated example shows its required arguments")
         assertEquals("needs no text: just /another", toolUsage("another", emptyList()))
         val withText = SlashCommands.filter { it.usage.isNotEmpty() }.map { it.name }
-        assertEquals(listOf("/oracul", "/revise", "/compare", "/fence", "/model", "/effort", "/sampling", "/memory", "/skills", "/mcp", "/eval", "/flow", "/goal", "/context", "/pane"), withText, "exactly the commands that accept text carry an example")
+        assertEquals(listOf("/oracul", "/revise", "/compare", "/undo", "/fence", "/model", "/effort", "/sampling", "/memory", "/skills", "/mcp", "/eval", "/flow", "/goal", "/context", "/pane"), withText, "exactly the commands that accept text carry an example")
         assertTrue(SlashCommands.filter { it.usage.isEmpty() }.none { it.name in setOf("/oracul", "/revise", "/compare", "/flow", "/goal", "/memory") })
     }
 

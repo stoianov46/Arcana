@@ -361,7 +361,7 @@ fun ChatScreen(app: AppContext) {
     fun runPane(args: String) {
         val words = args.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return toast("Panes: " + PaneId.entries.joinToString(" · ") { "${it.id} ${if (Docks.enabled(app.config, it)) Docks.placement(app.config, it).title.lowercase() else "off"}" } + ". /pane <thinking|status|trace|context> [slot]; slots: " + com.idea.ink.layout.Slot.entries.joinToString(", ") { it.id } + ". Ctrl+L moves the last used pane to its next slot.")
-        val pane = PaneId.of(words[0]) ?: return toast("No pane called “${words[0]}”: thinking, status, trace or context.", error = true)
+        val pane = PaneId.of(words[0]) ?: return toast("No pane called “${words[0]}”: thinking, status, trace, context or changes.", error = true)
         val slot = words.drop(1).joinToString("-").takeIf { it.isNotEmpty() }?.let { w -> com.idea.ink.layout.Slot.entries.firstOrNull { it.id == w } ?: com.idea.ink.layout.Slot.of(w, com.idea.ink.layout.Slot.Top).takeIf { w in listOf("left-top", "right-top", "bottom-left", "top-left", "top") } ?: return toast("No slot called “$w”: " + com.idea.ink.layout.Slot.entries.joinToString(", ") { it.id } + ".", error = true) }
         movePane(pane, slot)
     }
@@ -385,6 +385,13 @@ fun ChatScreen(app: AppContext) {
         if (on) showPane(PaneId.Trace)
         app.update(app.config.copy(tracePane = on))
         toast(if (on) "Trace pane on (${Docks.placement(app.config, PaneId.Trace).title.lowercase()}): the turn under way as a tree of rounds, tool calls and waits, with times and tokens. /traces opens every turn of this chat; panes in one slot are tabs (Ctrl+T)." else "Trace pane off.")
+    }
+
+    fun toggleChangesPane() {
+        val on = !app.config.changesPane
+        if (on) showPane(PaneId.Changes)
+        app.update(app.config.copy(changesPane = on))
+        toast(if (on) "Changes pane on (${Docks.placement(app.config, PaneId.Changes).title.lowercase()}): the files the model changed, newest first (/undo takes the last back), and its background commands. Panes in one slot are tabs (Ctrl+T)." else "Changes pane off.")
     }
 
     fun toggleContextPane() {
@@ -637,6 +644,14 @@ fun ChatScreen(app: AppContext) {
         }
     }
 
+    /** `/undo` takes back the last file change the model's tools made in this chat; `/undo 3` the last three, `/undo all` every one. A file that changed since is never overwritten. */
+    fun undoCommand(args: String) {
+        val a = args.trim().lowercase()
+        val count = when { a.isEmpty() -> 1; a == "all" -> Int.MAX_VALUE; else -> a.toIntOrNull()?.takeIf { it > 0 } ?: return toast("/undo takes a number or all: /undo 3 takes back the last three file changes.", error = true) }
+        val lines = chat.changeJournal.undo(count)
+        toast(lines.joinToString("  ·  ").take(300), error = lines.any { "not " in it })
+    }
+
     fun toggleAutoRun() {
         if (!app.config.toolShell) return toast("Shell commands are off. Turn them on in Settings → Tools first.", error = true)
         val on = !app.config.toolAutoShell
@@ -699,6 +714,7 @@ fun ChatScreen(app: AppContext) {
                 "pane" -> toggleContextPane()
                 else -> toast("/context alone opens the inspector; /context pane keeps it in a pane that follows every request.", error = true)
             }
+            "/changes" -> toggleChangesPane()
             "/trace" -> toggleTracePane()
             "/pane" -> runPane(args)
             "/traces" -> { tracesView.open(); mode = ChatMode.Traces }
@@ -707,6 +723,7 @@ fun ChatScreen(app: AppContext) {
             "/mode" -> cycleMode()
             "/autorun" -> toggleAutoRun()
             "/fence" -> fenceCommand(args)
+            "/undo" -> undoCommand(args)
             "/effort", "/think" -> if (args.isBlank()) openThinkPicker() else setEffortFromText(args)
             "/sampling" -> openSampling(args)
             "/model" -> modelCommand(args)
@@ -1280,6 +1297,7 @@ fun ChatScreen(app: AppContext) {
                             PaneId.Status -> StatusPane(app, chat, paneEditor, mode == ChatMode.Status, h)
                             PaneId.Trace -> TracePane(app, chat, h)
                             PaneId.Context -> ContextPane(app, chat, h)
+                            PaneId.Changes -> ChangesPane(app, chat, h)
                             null -> {}
                         }
                     },

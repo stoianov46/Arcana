@@ -229,6 +229,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** The chat model to go back to when this chat ends (a template chose a model "for this chat only"): `startNew` and `open` restore it. Blank = nothing to restore. */
     var restoreModel: String = ""
+    /** The settings from before a template set its sampling "for this chat only": the sampling fields go back when the chat ends. */
+    var restoreSampling: AppConfig? = null
 
     /** The level the message being answered was sent with (every round of its tool use too); blank = the Settings value. */
     fun thinkNow(): String = messages.lastOrNull { Oracul.isRealUser(it) }?.think.orEmpty()
@@ -312,6 +314,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** How many times a verdict has sent the chat model to revise, and how many times it was sent back to its open todo steps, for the message being worked on (one each at most). */
     internal var autoRevises = 0
     internal var todoNudges = 0
+    internal var verifyNudges = 0
 
     /** The `/goal` of this chat: after every finished reply a checker compares the answer with it and, while it is not met, the work goes on by itself; null = no goal. */
     var goal by androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -372,6 +375,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     class Approval(
         val tool: String, val title: String, val lines: List<String>,
         val heading: String = "Allow this change?", val icon: String = "⚙", val yes: String = "Allow", val always: Boolean = true,
+        /** For a command in a project: the text of the "Always" button (the rule it saves is named), instead of "Always this session". */
+        val alwaysLabel: String? = null,
     ) {
         val answer = CompletableDeferred<ApprovalChoice>()
     }
@@ -504,8 +509,18 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         return path
     }
 
+    /** What the model last saw of each file and every file change its tools made in this chat: they outlive a message (a toolbox is made for each one). `/undo` reverts from the journal. */
+    val fileStamps = com.arcana.brain.core.FileStamps()
+    val changeJournal = com.arcana.brain.core.ChangeJournal()
+    /** The background commands of this chat (`run_command` with `background: true`); stopped when the chat is cleared or Arcana ends. */
+    val jobs = com.arcana.brain.core.Jobs()
+    /** Bumped whenever the journal or the jobs change, so the status bar and the Changes pane redraw (their sources are not Compose state). */
+    var changesTick by mutableStateOf(0)
+        private set
+    init { val bump = { changesTick++ ; Unit }; changeJournal.onChange = bump; jobs.onChange = bump }
+
     /** The tools for the current settings, or null when tools are off. [startMcp] false leaves the MCP servers alone (the start screen only counts what is there; a server starts when a message needs it). */
-    fun toolboxFor(config: AppConfig, startMcp: Boolean = true): ToolBox? {
+    fun toolboxFor(config: AppConfig, startMcp: Boolean = true, own: Boolean = false): ToolBox? {
         if (!config.toolsEnabled) return null
         val vault = app.openVault().getOrNull()
         val settings = com.arcana.brain.core.ToolSettings.of(config, ConfigStore.defaultPath().resolveSibling("backups"), app.skillsFolder(config), semantic.notesSearched(config))
@@ -518,6 +533,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             origin = run, provenance = vault?.let { provenanceFor(it) },
             // MCP tools cost context on every request: with the master switch off none is offered and every server is stopped
             outside = if (!startMcp || config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
+            // [own]: a toolbox for a helper (the explorer) that must not mark files as read by the model, nor note changes or start jobs in this chat
+            stamps = if (own) com.arcana.brain.core.FileStamps() else fileStamps, journal = if (own) com.arcana.brain.core.ChangeJournal() else changeJournal, jobs = if (own) com.arcana.brain.core.Jobs() else jobs,
         )
         if (fence.isNotBlank()) box.fence = java.nio.file.Path.of(fence)
         return box
@@ -540,6 +557,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         REQUEST_ACCESS to { call, _ -> requestAccess(call) },
         REQUEST_MODE to { call, _ -> requestMode(call) },
         CONSULT to { call, _ -> consult(call) },
+        com.arcana.brain.core.EXPLORE to { call, _ -> exploreCall(call) },
         TODO to { call, _ -> Todos.describe(Todos.parse((call.arguments["items"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty())) },
         CHAT_STATS to { _, _ -> ChatStats.describe(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
         CHAT_STATS_JSON to { _, _ -> ChatStats.describeJson(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
@@ -723,10 +741,10 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             // a selected flow, or the role table for every message, runs for plain messages too (a short message is neither analysed nor planned)
             val flow = Flow.of(app.config)
             // the controller's redo is the worker's own turn: same models, no new analysis or plan
-            val redo = body.startsWith(Oracul.REDO_PROMPT) || body.startsWith(Oracul.TODO_PROMPT)
+            val redo = body.startsWith(Oracul.REDO_PROMPT) || body.startsWith(Oracul.TODO_PROMPT) || com.arcana.brain.core.VerifyGate.isNudge(body)
             if (!redo) flowRedos = 0
             // a message of yours (not one of Arcana's own prompts) starts the counts again
-            if (!redo && !body.startsWith(Oracul.REVISE_PROMPT) && !body.startsWith(Oracul.GOAL_PROMPT)) { autoRevises = 0; todoNudges = 0 }
+            if (!redo && !body.startsWith(Oracul.REVISE_PROMPT) && !body.startsWith(Oracul.GOAL_PROMPT)) { autoRevises = 0; todoNudges = 0; verifyNudges = 0 }
             if (!redo) consults = 0
             if (!redo && !body.startsWith(Oracul.GOAL_PROMPT)) goalTurns = 0
             val planned = !redo && (chipEntry != null || body.length >= PLAN_MIN_CHARS)
@@ -772,7 +790,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
                     val sent = Prompts.userContent(last, hits, noteTexts(vault, listOf(last)), box != null, changed)
                     messages[at] = last.copy(sent = sent)
                 }
-                val history = Compaction.forModel(messages.toList()).let { if (config.stubOldWrites) com.arcana.brain.core.WriteStubs.apply(it) else it }
+                val history = Compaction.forModel(messages.toList()).let { if (config.stubOldWrites) com.arcana.brain.core.WriteStubs.apply(it) else it }.let { if (config.stubOldReads) com.arcana.brain.core.ReadStubs.apply(it) else it }
                 return Prompts.chatMessages(config, history, null, noteTexts(vault, Prompts.window(config.chatHistory, history)), tools = box != null, system = system)
                     .also { request ->
                         promptEstimate = request.sumOf { Compaction.messageTokens(it) }
@@ -844,6 +862,16 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             todoNudges++
             app.recordEvent(Events.TODO_NUDGE, open.size.toString())
             app.scope.launch { yield(); send(Oracul.todoNudge(open.map { it.text })) }
+        }
+        // files in the Working folder were changed and no check passed since: back once, to run the checks or say why not (VerifyGate)
+        if (app.config.verifyGate && verifyNudges < 1 && skillRun == null && open.isEmpty()) {
+            val project = com.arcana.brain.core.ToolSettings.projectFolder(app.config)
+            val commands = project?.let { com.arcana.brain.core.ProjectCommands.detect(it) }?.filterKeys { it in setOf("test", "build", "typecheck") }?.values.orEmpty()
+            if (project != null) com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands, project)?.let { text ->
+                verifyNudges++
+                app.recordEvent(Events.TODO_NUDGE, "verify")
+                app.scope.launch { yield(); send(text) }
+            }
         }
         // typed while this reply was written and no tool round took it: it is the next question, sent after this one is out of the way. All of it goes at once, as one message
         // (what a tool round does too): a later message is often a correction or an addition to an earlier one, and answering them one by one would answer the first without it

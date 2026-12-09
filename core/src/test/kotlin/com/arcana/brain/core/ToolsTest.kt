@@ -348,7 +348,7 @@ class ToolsTest {
         val box = ToolBox(Vault(Files.createDirectories(root.resolve("v"))), emptyList(), root.resolve("b"))
         val sheet = box.cheatSheet()
         for (spec in box.specs) assertTrue("- ${spec.name}(" in sheet, spec.name)
-        assertTrue("- edit_file(path, old, new)" in sheet && "- read_file(path, start_line?, end_line?)" in sheet && "- request_access(reason)" in sheet, sheet)
+        assertTrue("- edit_file(path, old?, new?, replace_all?, edits?)" in sheet && "- read_file(path, start_line?, end_line?)" in sheet && "- request_access(reason)" in sheet, sheet)
         assertTrue("remember(text)" in sheet && "ask_user(question, options?, multiple?)" in sheet)
         assertTrue(box.find("remember")!!.alwaysAsk)
         assertTrue("exactly these names" !in box.describe() && "- edit_file(" !in box.describe(), "the tools are not listed a second time in the system prompt")

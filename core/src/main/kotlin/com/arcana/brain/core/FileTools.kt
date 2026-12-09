@@ -63,6 +63,7 @@ internal fun ToolBox.findByName(start: Path, needle: String): List<String> {
  */
 internal fun ToolBox.scan(start: Path, visit: (Path, Boolean) -> Boolean) {
     val queue = ArrayDeque<Pair<Path, Int>>().apply { add(start to 0) }
+    val ignore = GitIgnore.forFolder(start)
     var visited = 0
     val deadline = System.nanoTime() + FIND_SECONDS * 1_000_000_000L
     while (queue.isNotEmpty() && visited < FIND_VISIT_LIMIT && System.nanoTime() < deadline) {
@@ -71,6 +72,7 @@ internal fun ToolBox.scan(start: Path, visit: (Path, Boolean) -> Boolean) {
         for (child in children.sortedBy { it.fileName.toString().lowercase() }) {
             visited++
             val isDir = Files.isDirectory(child, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            if (!ignore.isEmpty && ignore.ignores(child, isDir)) continue
             if (!visit(child, isDir)) return
             val name = child.fileName.toString()
             if (isDir && depth + 1 < FIND_DEPTH && name !in FIND_SKIP && name !in HIDDEN_SKIP) queue.add(child to depth + 1)
@@ -93,20 +95,45 @@ internal fun ToolBox.globMatcher(glob: String): (Path, Path) -> Boolean {
     return { root, file -> if (byName) matcher.matches(file.fileName) else matcher.matches(root.relativize(file)) }
 }
 
-internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int): List<String> {
+/** How `grep_files` reports: the matching lines (with [context] lines around each, grep style), only the files, or the number of matching lines per file. */
+internal enum class GrepOutput { Lines, Files, Count }
+
+/**
+ * The hits of [regex] below [start]. [limit] counts the matching lines (context lines come on top); [perFile] caps the matches shown per file so one big file does not use up the answer.
+ * Lines: `file:12: text` for a match and `file-11- text` for a context line, `--` between groups that do not touch. Files: one path each. Count: `file: 7`.
+ */
+internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int, context: Int = 0, perFile: Int = Int.MAX_VALUE, output: GrepOutput = GrepOutput.Lines): List<String> {
     val hits = ArrayList<String>()
     val accepts = if (glob.isBlank()) null else globMatcher(glob)
+    var matches = 0
     scan(start) { file, isDir ->
-        if (!isDir && Files.isRegularFile(file) && (accepts == null || accepts(start, file)) && !TextFiles.isPdf(file)) {
+        if (!isDir && Files.isRegularFile(file) && (accepts == null || accepts(start, file)) && !TextFiles.isPdf(file) && !SecretFiles.isSecret(file)) {
             val size = runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE)
             if (size <= TextFiles.MAX_FILE_BYTES) {
                 val lines = runCatching { Files.readAllLines(file) }.getOrNull()
                 if (lines != null) {
-                    for ((i, line) in lines.withIndex()) {
-                        if (regex.containsMatchIn(line)) {
-                            hits += "$file:${i + 1}: ${line.trim().take(GREP_LINE)}"
-                            if (hits.size > limit) return@scan false
+                    val at = ArrayList<Int>()
+                    for ((i, line) in lines.withIndex()) if (regex.containsMatchIn(line)) at += i
+                    if (at.isNotEmpty()) {
+                        when (output) {
+                            GrepOutput.Files -> { hits += file.toString(); matches++ }
+                            GrepOutput.Count -> { hits += "$file: ${at.size}"; matches++ }
+                            GrepOutput.Lines -> {
+                                val shown = at.take(perFile)
+                                var next = -1 // the first line not shown yet
+                                for (i in shown) {
+                                    val from = maxOf(i - context, 0, next)
+                                    if (next >= 0 && from > next) hits += "--"
+                                    for (k in from..minOf(i + context, lines.size - 1)) {
+                                        hits += if (k in shown) "$file:${k + 1}: ${lines[k].trim().take(GREP_LINE)}" else "$file-${k + 1}- ${lines[k].trim().take(GREP_LINE)}"
+                                    }
+                                    next = minOf(i + context, lines.size - 1) + 1
+                                }
+                                if (at.size > shown.size) hits += "$file: … ${at.size - shown.size} more matches in this file"
+                                matches += shown.size
+                            }
                         }
+                        if (matches > limit) return@scan false
                     }
                 }
             }
@@ -170,6 +197,8 @@ internal fun ToolBox.readFile(a: JsonObject): String {
     val file = access.resolve(a.str("path"), base)
     requireExists(a.str("path"), file)
     require(Files.isRegularFile(file)) { "${a.str("path")} is a folder, not a file. Use list_dir for folders." }
+    require(!SecretFiles.isSecret(file)) { SecretFiles.refusal(a.str("path")) }
+    if (!TextFiles.isPdf(file) && runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE) <= TextFiles.MAX_FILE_BYTES) runCatching { stamps.saw(file, Files.readString(file)) }
     val from = a.int("start_line")
     val to = a.int("end_line")
     return if (TextFiles.isPdf(file)) {
@@ -245,29 +274,38 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         }
     },
     ToolSpec(
-        "grep_files", "Search INSIDE files for a regular expression, like grep: returns file:line: text for each match. Use it to find where a class, function, string or setting is used or defined.",
+        "grep_files", "Search INSIDE files for a regular expression, like grep: returns file:line: text for each match. Use it to find where a class, function, string or setting is used or defined. Files ignored by the project's .gitignore are not searched. Example: grep_files(pattern: \"def total\\(\", path: \"src\"). " +
+            "context: N adds N lines around each match (read a hit without a second call); output: files lists only the files that match, count gives the number of matching lines per file.",
         schema(
-            "pattern" to ("string" to "Regular expression (a plain word works too), case-insensitive. Escape special characters like ( or . with a backslash"),
+            "pattern" to ("string" to "Regular expression (a plain word works too), case-insensitive unless case_sensitive is true. Escape special characters like ( or . with a backslash"),
             "path" to ("string" to "Directory to search in: absolute, ~/…, or relative to $relativeTo. Leave empty for every folder you may use"),
             "glob" to ("string" to "Only search files matching this glob, e.g. *.kt or src/**/*.java"),
+            "context" to ("integer" to "Lines to show before and after each match (0 to 5, default 0)"),
+            "case_sensitive" to ("boolean" to "true: match the case exactly (default false)"),
+            "output" to ("string" to "lines (default), files (only the names of the files) or count (matching lines per file)"),
+            "max_per_file" to ("integer" to "At most this many matches shown per file (default 20)"),
             required = listOf("pattern"),
         ),
         ToolRisk.Read, { a -> listOf(a.str("pattern"), a.str("glob"), a.str("path")).filter { it.isNotBlank() }.joinToString("  ") },
     ) { a ->
         require(a.str("pattern").isNotEmpty()) { "Give a pattern to search for." }
-        val regex = try { Regex(a.str("pattern"), RegexOption.IGNORE_CASE) } catch (e: Exception) { throw IllegalArgumentException("\"${a.str("pattern")}\" is not a valid regular expression (${e.message?.lineSequence()?.firstOrNull()}). Escape ( ) [ ] . * + ? with a backslash, or search for a simpler word.") }
+        val regex = try { if (a.bool("case_sensitive")) Regex(a.str("pattern")) else Regex(a.str("pattern"), RegexOption.IGNORE_CASE) } catch (e: Exception) { throw IllegalArgumentException("\"${a.str("pattern")}\" is not a valid regular expression (${e.message?.lineSequence()?.firstOrNull()}). Escape ( ) [ ] . * + ? with a backslash, or search for a simpler word.") }
         val raw = a.str("path")
         val dirs = searchRoots(raw)
         val hits = ArrayList<String>()
-        for (dir in dirs) if (hits.size <= GREP_LIMIT) hits += grep(dir, regex, a.str("glob"), GREP_LIMIT - hits.size)
+        val output = when (val o = a.str("output").trim().lowercase()) { "", "lines" -> GrepOutput.Lines; "files" -> GrepOutput.Files; "count" -> GrepOutput.Count; else -> throw IllegalArgumentException("output must be lines, files or count, not \"$o\".") }
+        val context = (a.int("context") ?: 0).coerceIn(0, 5)
+        val perFile = (a.int("max_per_file") ?: 20).coerceIn(1, 200)
+        val cap = GREP_LIMIT * (1 + 2 * context)
+        for (dir in dirs) if (hits.size <= cap) hits += grep(dir, regex, a.str("glob"), GREP_LIMIT, context, perFile, output)
         when {
             hits.isEmpty() -> "No line matches \"${a.str("pattern")}\" inside ${raw.ifBlank { dirs.joinToString(", ") }}${if (a.str("glob").isBlank()) "" else " (files matching ${a.str("glob")})"}. Binary files, PDFs, hidden tooling folders, Library and build folders are not searched."
-            hits.size > GREP_LIMIT -> hits.take(GREP_LIMIT).joinToString("\n") + "\n… more matches; narrow it with path or glob, or a more specific pattern"
+            hits.size > cap -> hits.take(cap).joinToString("\n") + "\n… more matches; narrow it with path or glob, or a more specific pattern"
             else -> hits.joinToString("\n")
         }
     },
     ToolSpec(
-        "read_file", "Read a file as text: plain text, JSON, CSV, code, logs, Markdown, or the text layer of a PDF. For a long file read it in parts with start_line and end_line; the lines then come numbered.",
+        "read_file", "Read a file as text: plain text, JSON, CSV, code, logs, Markdown, or the text layer of a PDF. For a long file read it in parts with start_line and end_line; the lines then come numbered. Read a file before you change it. Example: read_file(path: \"src/app.py\", start_line: 1, end_line: 80).",
         schema(
             "path" to ("string" to "File: absolute, ~/…, or relative to $relativeTo"),
             "start_line" to ("integer" to "First line to read, counting from 1"),
@@ -306,29 +344,37 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         val existed = Files.exists(file)
         if (a.bool("append")) {
             file.parent?.let { Files.createDirectories(it) }
+            val sizeBefore = if (existed) Files.size(file) else 0L
             Files.writeString(file, a.str("content"), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+            runCatching { stamps.saw(file, Files.readString(file)) }
+            runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Appended else ChangeJournal.Kind.Created, "write_file", sizeBefore = sizeBefore) }
             return@ToolSpec "Appended ${a.str("content").length} characters to ${a.str("path")} (now ${Files.size(file)} bytes)."
         }
-        if (existed) backup(file)
-        file.parent?.let { Files.createDirectories(it) }
-        Files.writeString(file, a.str("content"))
-        (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + if (existed) ". The old version is backed up." else ""
+        // a file the model saw and that changed since is not replaced from an old picture (a file it never read may be: write_file is also how a new file is made)
+        if (existed && Files.isRegularFile(file) && Files.size(file) <= TextFiles.MAX_FILE_BYTES) runCatching { Files.readString(file) }.getOrNull()?.let { now ->
+            stamps.refusal(file, now, a.str("path"), mustHaveRead = false)?.let { throw IllegalArgumentException(it) }
+        }
+        val saved = if (existed) backup(file) else null
+        FileStamps.writeAtomic(file, a.str("content"))
+        stamps.saw(file, a.str("content"))
+        runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Replaced else ChangeJournal.Kind.Created, "write_file", backup = saved) }
+        (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + (if (existed) ". The old version is backed up." else "") + syntaxNote(file)
     },
     ToolSpec(
-        "edit_file", "Change a text file by replacing one exact piece of text with another. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. The old text must occur exactly once (add a line or two around it when it does not).",
-        schema(
-            "path" to ("string" to "File: absolute, ~/…, or relative to $relativeTo"),
-            "old" to ("string" to "The exact text to replace (must be unique in the file)"),
-            "new" to ("string" to "The text to put in its place"),
-            required = listOf("path", "old", "new"),
-        ),
+        "edit_file", "Change a text file by replacing exact pieces of text. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. " +
+            "old must occur exactly once (add a line or two around it when it does not), or set replace_all: true to change every occurrence. For several changes in one file give edits: a list of {old, new}, applied in order, all or nothing. " +
+            "Small differences in indentation, trailing spaces or line ends are forgiven and reported. The answer shows the changed lines; no need to read the file again. It starts with Edited when it worked and Error: when nothing changed. " +
+            "Example: edit_file(path: \"src/app.py\", old: \"return a - b\", new: \"return a + b\").",
+        editSchema(),
         ToolRisk.Write, { it.str("path") },
         { a ->
             val text = currentText(a.str("path"))
-            val old = a.str("old")
-            // the diff of the whole file when the piece is found once (what the edit would really do); the bare pieces otherwise
-            val diff = if (text != null && old.isNotEmpty() && text.indexOf(old) >= 0 && text.indexOf(old) == text.lastIndexOf(old)) Diff.unified(text, text.replace(old, a.str("new"))) else null
-            if (diff == null) listOf("Edit ${a.str("path")}") + old.lines().take(PREVIEW_LINES).map { "- $it" } + a.str("new").lines().take(PREVIEW_LINES).map { "+ $it" }
+            val applied = if (text == null) null else runCatching { EditMatch.apply(text, editsOf(a), a.bool("replace_all")) }.getOrNull()
+            // the diff of the whole file when the edit would apply (what it would really do); the bare pieces otherwise
+            val diff = if (text != null && applied != null) Diff.unified(text, applied.text) else null
+            if (diff == null) listOf("Edit ${a.str("path")}") + (runCatching { editsOf(a) }.getOrDefault(emptyList())).flatMap { e ->
+                e.old.lines().take(PREVIEW_LINES).map { "- $it" } + e.new.lines().take(PREVIEW_LINES).map { "+ $it" }
+            }
             else listOf("Edit ${a.str("path")}") + diff.take(MAX_DIFF_LINES) + (if (diff.size > MAX_DIFF_LINES) listOf("… ${diff.size - MAX_DIFF_LINES} more lines of the diff") else emptyList())
         },
     ) { a ->
@@ -336,13 +382,16 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         requireExists(a.str("path"), file)
         require(Files.isRegularFile(file)) { "${a.str("path")} is a folder, not a file." }
         val text = Files.readString(file)
-        val old = a.str("old")
-        require(old.isNotEmpty()) { "The text to replace is empty." }
-        val count = text.windowed(old.length).count { it == old }
-        require(count == 1) { if (count == 0) "The text to replace was not found in ${a.str("path")}." else "The text to replace occurs $count times; give more context so it is unique." }
-        backup(file)
-        Files.writeString(file, text.replace(old, a.str("new")))
-        "Edited ${a.str("path")}. The old version is backed up."
+        stamps.refusal(file, text, a.str("path"), mustHaveRead = true)?.let { throw IllegalArgumentException(it) }
+        val applied = EditMatch.apply(text, editsOf(a), a.bool("replace_all"))
+        val saved = backup(file)
+        FileStamps.writeAtomic(file, applied.text)
+        stamps.saw(file, applied.text)
+        runCatching { journal.record(file, ChangeJournal.Kind.Replaced, "edit_file", backup = saved) }
+        val before = text.count { it == '\n' } + 1
+        val after = applied.text.count { it == '\n' } + 1
+        "Edited ${a.str("path")}: ${applied.changes} change${if (applied.changes == 1) "" else "s"}" + (if (applied.notes.isEmpty()) "" else " (" + applied.notes.joinToString("; ") + ")") +
+            ", $before → $after lines. The old version is backed up.\n" + applied.snippet + syntaxNote(file)
     },
     ToolSpec(
         "delete_path", "Delete a file or a whole folder. Nothing is erased for good: it is moved to a trash folder (in the vault's .trash for vault files) and the result says where, so it can be put back. The user must confirm every deletion.",
@@ -369,6 +418,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         var n = 2
         while (Files.exists(dest)) dest = trash.resolve("$stamp-${target.fileName}.${n++}")
         moveTree(target, dest)
+        runCatching { journal.add(ChangeJournal.Change(target.toAbsolutePath().normalize(), ChangeJournal.Kind.Deleted, "delete_path", dest, 0, null)) }
         "Moved ${a.str("path")} to the trash: $dest (move it back to restore it)."
     },
     ToolSpec(
@@ -435,10 +485,11 @@ internal fun ToolBox.moveTree(from: Path, to: Path) {
 internal fun ToolBox.writable(raw: String): Path {
     val file = access.resolve(raw, base)
     require(file.none { it.toString() in PROTECTED }) { "$raw is in a protected folder (${PROTECTED.joinToString()})." }
+    require(!SecretFiles.isSecret(file)) { SecretFiles.refusal(raw) }
     return file
 }
 
-internal fun ToolBox.backup(file: Path) {
+internal fun ToolBox.backup(file: Path): Path {
     Files.createDirectories(backups)
     val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
     // two backups of one file within a second must not overwrite each other
@@ -446,6 +497,48 @@ internal fun ToolBox.backup(file: Path) {
     var n = 2
     while (Files.exists(target)) target = backups.resolve("$stamp-${file.fileName}.${n++}")
     Files.copy(file, target)
+    return target
 }
 
 internal fun ToolBox.cut(text: String) = if (text.length > READ_LIMIT) text.take(READ_LIMIT) + "\n… (cut after $READ_LIMIT characters: read the rest with read_file and start_line, or find a line with grep_files)" else text
+
+/** The schema of `edit_file`: one edit (old, new) or a list (edits); old and new are checked by the tool, not by the schema, because either form is enough. */
+internal fun editSchema(): JsonObject {
+    val base = schema(
+        "path" to ("string" to "File: absolute, ~/…, or relative to the working folder"),
+        "old" to ("string" to "The exact text to replace (unique in the file, or set replace_all)"),
+        "new" to ("string" to "The text to put in its place (an empty text deletes old)"),
+        "replace_all" to ("boolean" to "true: replace every occurrence of old"),
+        required = listOf("path"),
+    )
+    val props = base["properties"] as JsonObject
+    val edits = buildJsonObject {
+        put("type", "array")
+        put("description", "Several changes to this file, applied in order, all or nothing: a list of {old, new}")
+        putJsonObject("items") {
+            put("type", "object")
+            putJsonObject("properties") {
+                putJsonObject("old") { put("type", "string") }
+                putJsonObject("new") { put("type", "string") }
+            }
+            putJsonArray("required") { add(JsonPrimitive("old")); add(JsonPrimitive("new")) }
+        }
+    }
+    return JsonObject(base + ("properties" to JsonObject(props + ("edits" to edits))))
+}
+
+/** The edits of an `edit_file` call: the list `edits`, or the single `old` and `new`. */
+internal fun editsOf(a: JsonObject): List<EditMatch.Edit> {
+    val list = a["edits"] as? JsonArray
+    if (list != null && list.isNotEmpty()) return list.mapIndexed { i, e ->
+        val o = e as? JsonObject ?: throw IllegalArgumentException("edits[${i + 1}] must be an object with old and new.")
+        require("old" in o && "new" in o) { "edits[${i + 1}] needs both old and new." }
+        EditMatch.Edit(o.str("old"), o.str("new"))
+    }
+    require("old" in a) { "Give old (the exact text to replace) and new (its replacement), or edits: a list of {old, new}." }
+    require("new" in a) { "Give new, the replacement for old (an empty text deletes it)." }
+    return listOf(EditMatch.Edit(a.str("old"), a.str("new")))
+}
+
+/** A line for the answer of a write or edit when the file no longer parses (see [PostEditCheck]); empty when it is fine or has no quick check. */
+internal fun syntaxNote(file: Path): String = PostEditCheck.failure(file)?.let { "\nSyntax check failed after this change (the file is written; fix it now):\n$it" }.orEmpty()

@@ -29,6 +29,9 @@ object Sampling {
         Param("repeat_penalty", "Repeat penalty", "rep", 0.5, 2.0, 0.05, false, 1.1, "Pushes against repeating the same words (1 = no push, 1.1 is mild). Too high gives odd wording; a loop retry raises it by itself."),
     )
 
+    /** What Ollama itself uses for an option a model's Modelfile does not set (Ollama's `DefaultOptions`): the real numbers behind "the model sets none". */
+    val OLLAMA_DEFAULTS: Map<String, String> = linkedMapOf("temperature" to "0.8", "top_p" to "0.9", "top_k" to "40", "min_p" to "0", "presence_penalty" to "0", "repeat_penalty" to "1.1")
+
     fun param(key: String): Param = params.first { it.key == key }
 
     /** The value set for [key] in the configuration (null = blank: the model's own). The temperature is never blank. */
@@ -77,6 +80,20 @@ object Sampling {
         val rounded = Math.round((now + dir * p.step) * 1000) / 1000.0
         return if (p.key != "temperature" && rounded < p.min - 1e-9) set(c, p.key, null) else set(c, p.key, rounded)
     }
+
+    /**
+     * [c] as a template's sampling [values] want it for one chat: custom mode with exactly these options (every other option blank = the model's own, the temperature the model's own when the template
+     * names none), so a template that sets only `top_p` never changes how the model answers in any other way.
+     */
+    fun forTemplate(c: AppConfig, own: Map<String, String>, values: Map<String, Double>): AppConfig {
+        if (values.isEmpty()) return c
+        var out = toCustom(toModel(c), own)
+        for ((k, v) in values) out = set(out, k, v)
+        return out
+    }
+
+    /** The temperature as a name part: `T0.7`, `T1`. */
+    fun temperatureTag(t: Double): String = "T" + param("temperature").format(t)
 
     /** Custom mode, starting from the model's own temperature (when it lists one) instead of an old stored value, so switching on never silently changes how the model answers. */
     fun toCustom(c: AppConfig, own: Map<String, String>): AppConfig =

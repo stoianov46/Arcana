@@ -1,0 +1,56 @@
+package com.arcana.brain.core
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class VerifyGateTest {
+    private fun call(name: String, vararg a: Pair<String, String>) = ToolCall(ToolFunction(name, JsonObject(a.associate { (k, v) -> k to JsonPrimitive(v) })))
+    private fun turn(c: ToolCall, result: String) = listOf(ChatMessage.assistantCalls("", listOf(c), null), ChatMessage("tool", result, toolName = c.name))
+    private val edit = turn(call("edit_file", "path" to "src/a.kt", "old" to "x", "new" to "y"), "Edited src/a.kt: 1 change")
+
+    @Test
+    fun aTurnThatChangedFilesAndRanNoCheckGetsOneReminder() {
+        val m = listOf(ChatMessage.user("fix the bug")) + edit
+        val r = VerifyGate.reminder(m, listOf("./gradlew test"))
+        assertNotNull(r)
+        assertTrue(r.startsWith(VerifyGate.PROMPT) && "src/a.kt" in r && "`./gradlew test`" in r, r)
+        assertTrue(VerifyGate.isNudge(r) && Oracul.isArcanaPrompt(r))
+    }
+
+    @Test
+    fun aPassingCheckAfterTheLastChangeSilencesIt_aFailingOrEarlierOneDoesNot() {
+        val ok = turn(call("run_command", "command" to "./gradlew test"), "exit code 0\nBUILD SUCCESSFUL")
+        val bad = turn(call("run_command", "command" to "./gradlew test"), "exit code 1\nFAILED")
+        val user = listOf(ChatMessage.user("fix the bug"))
+        assertNull(VerifyGate.reminder(user + edit + ok, listOf("./gradlew test")))
+        assertNotNull(VerifyGate.reminder(user + edit + bad, listOf("./gradlew test")))
+        assertNotNull(VerifyGate.reminder(user + ok + edit, listOf("./gradlew test")), "a check before the last change does not count")
+        assertNull(VerifyGate.reminder(user + edit + turn(call("run_command", "command" to "pytest -q"), "exit code 0\n3 passed"), emptyList()), "a command that looks like a check counts without a known project command")
+        assertNotNull(VerifyGate.reminder(user + edit + turn(call("run_command", "command" to "ls"), "exit code 0\na"), emptyList()))
+    }
+
+    @Test
+    fun nothingChangedOrAFailedEditNeedsNoCheck_andOnlyTheLastTurnCounts() {
+        val user = ChatMessage.user("explain it")
+        assertNull(VerifyGate.reminder(listOf(user) + turn(call("read_file", "path" to "a"), "text"), emptyList()))
+        assertNull(VerifyGate.reminder(listOf(user) + turn(call("edit_file", "path" to "a", "old" to "x", "new" to "y"), "Error: not found"), emptyList()))
+        assertNull(VerifyGate.reminder(listOf(ChatMessage.user("fix")) + edit + listOf(ChatMessage.assistant("done")) + listOf(ChatMessage.user("thanks, now explain")), emptyList()), "an earlier turn is not this one")
+        assertEquals(null, VerifyGate.reminder(emptyList(), emptyList()))
+    }
+
+    @Test
+    fun onlyChangesInsideTheWorkingFolderCount() {
+        val project = java.nio.file.Path.of("/work/proj")
+        val user = listOf(ChatMessage.user("do it"))
+        fun editOf(path: String) = turn(call("edit_file", "path" to path, "old" to "x", "new" to "y"), "Edited $path: 1 change")
+        assertNotNull(VerifyGate.reminder(user + editOf("src/a.kt"), emptyList(), project), "a relative path is inside the project")
+        assertNotNull(VerifyGate.reminder(user + editOf("/work/proj/src/a.kt"), emptyList(), project))
+        assertNull(VerifyGate.reminder(user + editOf("/work/other/notes.md"), emptyList(), project), "a file elsewhere needs no project check")
+        assertNull(VerifyGate.reminder(user + editOf("/work/proj/../other/a.md"), emptyList(), project))
+    }
+}

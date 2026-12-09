@@ -36,6 +36,7 @@ object ShellPolicy {
         Regex("""\bdd\b.*\bof=/dev/""") to "writing to a disk device",
         Regex(""">\s*/dev/(sd|disk|nvme|rdisk)""") to "writing to a disk device",
         Regex(""":\(\)\s*\{""") to "a fork bomb",
+        Regex("""(?i)\b(cat|less|more|head|tail|bat|nl|xxd|strings|base64|cp|scp|rsync|grep|rg|awk|sed|source|\.)\s+[^;&|\n]*?(\.env(\.(?!example|sample|template|dist)[\w.-]+)?|id_(rsa|dsa|ecdsa|ed25519)(?!\.pub)\S*|\.pem|\.p12|\.pfx|\.jks|\.kdbx|\.aws/credentials|\.netrc|\.npmrc|\.pypirc|\.ssh/|\.gnupg/)(\s|$|["'])""") to "printing or copying a secret file (environment values, keys, credentials)",
         Regex("""\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(sh|bash|zsh|python\d*)\b""") to "piping a download straight into a shell",
         Regex("""\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z]*\s+)*(/|~|[$]HOME|/\*|~/\*|\*|\.\.?)(\s|/?$)""") to "deleting a whole folder tree (rm -r on /, ~, * or ..)",
     )
@@ -91,23 +92,78 @@ object ShellPolicy {
         return null
     }
 
+    /**
+     * True when [command] is allowed by one of the user's [rules] (proposal 0016, phase 5): a single simple command (nothing that chains, redirects or substitutes, so `npm test && rm x` never matches `npm test*`),
+     * not one Arcana never runs, whose words are the rule's words; a rule that ends in `*` matches any ending (`git status*`, `./gradlew test*`). A rule that is only `*` matches nothing.
+     */
+    fun allowedByRule(command: String, rules: List<String>): Boolean {
+        val text = command.trim().replace(Regex("\\s+"), " ")
+        if (rules.isEmpty() || text.isEmpty() || COMPLEX.containsMatchIn(text) || blockedReason(text) != null) return false
+        return rules.any { raw ->
+            val rule = raw.trim().replace(Regex("\\s+"), " ")
+            when {
+                rule.isEmpty() || rule == "*" -> false
+                rule.endsWith("*") -> rule.dropLast(1).trimEnd().let { p -> text == p || text.startsWith("$p ") || (!rule.dropLast(1).endsWith(" ") && text.startsWith(p)) }
+                else -> text == rule
+            }
+        }
+    }
+
+    private val BUILD_TOOLS = setOf("./gradlew", "gradle", "npm", "pnpm", "yarn", "cargo", "go", "mvn", "./mvnw", "pytest", "python3 -m pytest", "python -m pytest", "make", "tsc", "npx tsc", "eslint", "npx eslint", "ruff", "mypy")
+
+    /**
+     * The rule "Always in this project" saves for [command], or null when none is safe to save: not a single simple command, blocked, or one that always asks. A build or test tool (`./gradlew test --tests X`)
+     * becomes `./gradlew test*` (the tool and its first word), anything else is saved exactly as it is.
+     */
+    fun ruleFor(command: String): String? {
+        val text = command.trim().replace(Regex("\\s+"), " ")
+        if (text.isEmpty() || COMPLEX.containsMatchIn(text) || blockedReason(text) != null || needsAsk(text)) return null
+        val words = text.split(" ")
+        val tool = BUILD_TOOLS.firstOrNull { text == it || text.startsWith("$it ") } ?: return text
+        val rest = text.removePrefix(tool).trim().split(" ").firstOrNull().orEmpty()
+        return if (rest.isEmpty() || rest.startsWith("-") || words.size == 1) text else "$tool $rest*"
+    }
+
+    /**
+     * Commands that always ask, even in Auto-run mode and after a web page was never involved: they change history, publish, discard work or touch a remote. A rule the user wrote in *Commands without asking*
+     * that names the command (`git push*`) is the user's own decision and wins.
+     */
+    private val ALWAYS_ASK = Regex("""(?i)(^|[\s;&|(])(git\s+(push|pull|fetch|merge|rebase|reset|clean|checkout\s+--|restore|stash\s+(drop|clear)|branch\s+-[dD]|tag\s+-d|commit\s+.*--amend|filter-branch|gc|remote\s+(add|set-url|remove))|npm\s+(publish|unpublish|login|adduser)|yarn\s+publish|pnpm\s+publish|cargo\s+(publish|login)|twine\s+upload|docker\s+(push|login|system\s+prune|rm|rmi)|kubectl\s+(apply|delete|exec|rollout)|terraform\s+(apply|destroy)|brew\s+(install|uninstall|upgrade)|pip3?\s+install|npm\s+(install|i|ci|add|update)|yarn\s+(add|install)|pnpm\s+(add|install)|chmod\s+-R|chown|rm\s+-[a-zA-Z]*[rf]|rm\s+\S+)(\s|$)""")
+
+    /** True when [command] must ask whatever the Auto-run setting says (see [ALWAYS_ASK]). */
+    fun needsAsk(command: String): Boolean = ALWAYS_ASK.containsMatchIn(command)
+
     const val DEFAULT_SECONDS = 60
     const val MAX_SECONDS = 600
     const val OUTPUT_LIMIT = 20_000
 }
 
 /**
- * Runs [command] with `/bin/sh -c` in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
+ * The shell commands run in: the user's login shell (`$SHELL -lc`, so tools put on the `PATH` by nvm, sdkman or pyenv are found), or `/bin/sh` when `SHELL` is not set to an executable file.
+ * `ARCANA_SHELL=/bin/sh` forces the plain shell (a heavy profile, a test).
+ */
+internal fun shellFor(): String {
+    val chosen = System.getenv("ARCANA_SHELL")?.takeIf { it.isNotBlank() } ?: System.getenv("SHELL")?.takeIf { it.isNotBlank() }
+    return chosen?.takeIf { java.nio.file.Files.isExecutable(java.nio.file.Path.of(it)) } ?: "/bin/sh"
+}
+
+/**
+ * Runs [command] with the login shell (see [shellFor]) in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
  * Returns the exit code and the output; a long output keeps its start and end. Interrupting the thread (a cancelled reply) stops the process.
  */
-internal fun runShell(command: String, cwd: Path, seconds: Int): String {
-    val process = ProcessBuilder("/bin/sh", "-c", command)
+internal fun runShell(command: String, cwd: Path, seconds: Int, live: ((String) -> Unit)? = null): String {
+    val process = ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command)
         .directory(cwd.toFile())
         .redirectErrorStream(true)
         .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
         .start()
     val buffer = java.io.ByteArrayOutputStream()
-    val reader = Thread { runCatching { process.inputStream.copyTo(buffer) } }.apply { isDaemon = true; start() }
+    val reader = Thread {
+        runCatching {
+            if (live == null) process.inputStream.copyTo(buffer)
+            else process.inputStream.bufferedReader().forEachLine { line -> buffer.write((line + "\n").toByteArray()); live(line.trim().take(160)) }
+        }
+    }.apply { isDaemon = true; start() }
     val finished = try {
         process.waitFor(seconds.toLong(), TimeUnit.SECONDS)
     } catch (e: InterruptedException) {
@@ -116,8 +172,11 @@ internal fun runShell(command: String, cwd: Path, seconds: Int): String {
     }
     if (!finished) killTree(process)
     reader.join(2_000)
-    val text = shorten(buffer.toString(Charsets.UTF_8))
-    return if (finished) "exit code ${process.exitValue()}" + (if (text.isBlank()) " (no output)" else "\n$text")
+    val full = buffer.toString(Charsets.UTF_8)
+    val text = shorten(full)
+    // a failed run of a known test runner or build tool gets a one-line digest on top (OutputDigest)
+    val digest = if (finished && process.exitValue() != 0) OutputDigest.digest(full) else null
+    return if (finished) "exit code ${process.exitValue()}" + (if (digest != null) "\n$digest" else "") + (if (text.isBlank()) " (no output)" else "\n$text")
     else "Timed out after ${seconds}s and was stopped." + (if (text.isBlank()) "" else "\nOutput so far:\n$text")
 }
 
@@ -126,12 +185,7 @@ private fun killTree(process: Process) {
     process.destroyForcibly()
 }
 
-private fun shorten(text: String): String {
-    val limit = ShellPolicy.OUTPUT_LIMIT
-    if (text.length <= limit) return text.trimEnd()
-    val half = limit / 2
-    return text.take(half) + "\n… ${text.length - limit} characters left out …\n" + text.takeLast(half).trimEnd()
-}
+private fun shorten(text: String): String = OutputDigest.cut(text, ShellPolicy.OUTPUT_LIMIT)
 
 /** What a check command (a flow's objective check, `flowCheckCommand`) did: its exit code (null = it timed out) and its output. */
 data class CheckRun(val code: Int?, val output: String) {

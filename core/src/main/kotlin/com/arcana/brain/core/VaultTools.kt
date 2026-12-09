@@ -84,6 +84,7 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         val file = vault.root.resolve(path).normalize()
         require(file.startsWith(vault.root) && Files.isRegularFile(file)) { "$path does not exist in the vault, ${vault.root}." + didYouMean(path).ifEmpty { " Find the exact path with find_files or search_notes." } }
         val asked = a.str("path").trim().trim('/').let { if (it.endsWith(".md")) it else "$it.md" }
+        runCatching { stamps.saw(file, Files.readString(file)) }
         (if (asked != path) "(found at $path)\n" else "") + cut(vault.read(path))
     },
     ToolSpec(

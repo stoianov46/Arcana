@@ -56,15 +56,17 @@ class EvalSession(
     /** Cases asked at the same time (1 = one after another). */ val parallel: Int = 1,
     /** The sequence this run belongs to, saved with it ([EvalRun.sequence]); blank for a run on its own. */ private val sequenceId: String = "",
     /** Continuing an unfinished run: the cases it already finished (they are not asked again) and its journal, which goes on being written. */ val resume: List<CaseResult> = emptyList(), private val resumeFile: java.nio.file.Path? = null,
+    /** A rerun of the cases a saved run did not pass: the setup text of that run (the model, reasoning, sampling and context are set exactly as it had them) and its time. [resume] then holds the cases it passed. */
+    val setupFrom: String? = null, val rerunOf: String = "",
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
 
     val cases: List<EvalCase> = suite.cases.filter { level == null || it.level == level }
     /** The settings of this run: the chat's, with the model and reasoning of the run when they were chosen. */
-    private val runConfig = com.arcana.brain.core.eval.EvalSampling.apply(app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking), samplingOverride ?: com.arcana.brain.core.eval.EvalSampling.CHAT)
+    private val runConfig = app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking).let { base -> if (setupFrom != null) com.arcana.brain.core.eval.EvalSetup.restore(base, setupFrom) else com.arcana.brain.core.eval.EvalSampling.apply(base, samplingOverride ?: com.arcana.brain.core.eval.EvalSampling.CHAT) }
     val model: String = runConfig.model
     val setup: String = EvalSetup.describe(runConfig) + (if (parallel > 1) " · parallel $parallel" else "")
-    val setupChosen: Boolean = modelOverride != null || thinkingOverride != null || (samplingOverride != null && samplingOverride != com.arcana.brain.core.eval.EvalSampling.CHAT)
+    val setupChosen: Boolean = setupFrom != null || modelOverride != null || thinkingOverride != null || (samplingOverride != null && samplingOverride != com.arcana.brain.core.eval.EvalSampling.CHAT)
     val modelChosen: Boolean = modelOverride != null
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
     val judge: String = judgePick.model
@@ -221,7 +223,10 @@ class EvalSession(
         val cfg = runConfig
         traceDir?.parent?.let { runCatching { com.arcana.brain.core.eval.EvalTrace.prune(it) } }
         if (journalFile == null && save && journal != null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel)) }.getOrNull()
-        if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
+        // a rerun writes the cases it carries over into its own journal first, so a run that is killed can be continued with them
+        if (rerunOf.isNotEmpty() && resumeFile == null) journalFile?.let { f -> resume.forEach { journal?.append(f, it) } }
+        if (rerunOf.isNotEmpty()) note("↻ rerun of the run from ${rerunOf.take(10)} ${rerunOf.drop(11).take(5).replace('-', ':')}: its ${resume.size} passed case${if (resume.size == 1) "" else "s"} are kept as they were, the others are asked again")
+        else if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
         val thread = Thread({
             try {
                 val client = OllamaClient { cfg }
@@ -256,7 +261,7 @@ class EvalSession(
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
                 val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, chat, judgeModel, cfg.systemPrompt, EvalWatch(listener, control)) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
-                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId)
+                runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId, rerunOf = rerunOf)
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }

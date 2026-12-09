@@ -8,6 +8,10 @@ import kotlinx.serialization.json.Json
 /** With `stepLimit = "auto"`: how many times one question may be given more steps without asking. */
 const val STEP_LIMIT_AUTO_ROUNDS = 3
 
+/** Steps per question by default, and what it becomes while a Working folder is set and nobody changed it (a coding task takes dozens of rounds). */
+const val DEFAULT_TOOL_STEPS = 8
+const val CODING_TOOL_STEPS = 40
+
 @Serializable
 data class AppConfig(
     val ollamaUrl: String = "http://localhost:11434",
@@ -228,6 +232,10 @@ data class AppConfig(
     val soundWhere: String = "away",
     /** The project the user works on: a folder that is allowed like the vault, where relative paths and commands start, and whose own instructions (ARCANA.md, CLAUDE.md or AGENTS.md) go to the model. Empty = none. */
     val projectFolder: String = "",
+    /** After the model changed files in the Working folder and finished without a passing check, it is sent back once to run the checks ([VerifyGate], proposal 0016). */
+    val verifyGate: Boolean = true,
+    /** Commands that run without asking in the project (proposal 0016, phase 5): `./gradlew test`, `npm test*` (a trailing `*` is any ending). Only a single simple command can match; the commands Arcana never runs stay blocked. */
+    val commandAllow: List<String> = emptyList(),
     /** The model may ask to read web pages (fetch_url; every address asks first). Off by default. */
     val toolWeb: Boolean = false,
     /** The MCP servers whose tools join the chat's (proposal 0009); edited in config.json for now. Empty = none. */
@@ -241,16 +249,18 @@ data class AppConfig(
      * mode or after "always": a page can try to steer the model. On by default.
      */
     val askAfterWeb: Boolean = true,
-    /** The model may ask to run shell commands (every one needs approval). Off by default. */
-    val toolShell: Boolean = false,
+    /** The model may ask to run shell commands (every one needs approval unless a rule allows it). On by default: coding needs builds and tests (proposal 0016). */
+    val toolShell: Boolean = true,
     /** Shell commands run without asking (those [ShellPolicy] refuses never run). Off by default; the Chat status bar shows `▶ auto-run` while it is on. */
     val toolAutoShell: Boolean = false,
     /** In each request, the text of a file the model wrote earlier in the chat is replaced by a one-line stub ([WriteStubs]): far fewer tokens to read again; the saved chat keeps everything. */
     val stubOldWrites: Boolean = false,
+    /** In each request, a big result of a read tool that is stale (the file was edited later), repeated or old is replaced by a one-line stub ([ReadStubs]); the saved chat keeps everything. */
+    val stubOldReads: Boolean = false,
     /** What tools may do: "ask" (changes wait for approval), "auto" (changes run at once, backed up) or "plan" (read-only, the model writes a plan). */
     val toolMode: String = "ask",
     /** How many rounds of tool use one question may take before the model must answer (0 = unlimited). */
-    val toolSteps: Int = 8,
+    val toolSteps: Int = DEFAULT_TOOL_STEPS,
     /** The skill a research item runs with unless the item pins another: a skill name, `none` (a plain chat) or blank (automatic: the first skill that handles research). */
     val workSkillResearch: String = "",
     /** The same for questions (blank = a plain chat). */
@@ -274,6 +284,9 @@ data class AppConfig(
     val tracePanePlacement: String = "right-bottom",
     /** A pane that shows what the chat model was sent with its latest request, part by part (the `/context` inspector, kept up to date with every round); `/context pane` toggles it. Off by default. */
     val contextPane: Boolean = false,
+    /** The Changes pane: the files the model changed in this chat (what `/undo` would take back) and its background jobs. Off by default. */
+    val changesPane: Boolean = false,
+    val changesPanePlacement: String = "right-bottom",
     /** The slot the context pane docks in (see [thinkingPanePlacement]); with the trace pane by default, as its tab. */
     val contextPanePlacement: String = "right-bottom",
     /**
@@ -322,7 +335,10 @@ data class AppConfig(
      * the same model must send it too, and another model must not be pinned by it). Another model also gets no custom sampling: the values are chosen for the chat model.
      */
     /** [toolSteps] as a limit: 0 means unlimited (the model is never stopped for using too many rounds; the loop guards still work). */
-    val toolStepLimit: Int get() = if (toolSteps <= 0) Int.MAX_VALUE else toolSteps
+    val toolStepLimit: Int get() = if (toolStepsEffective <= 0) Int.MAX_VALUE else toolStepsEffective
+
+    /** [toolSteps], but 40 while it still has its default (8) and a Working folder is set: a coding task takes dozens of rounds. A value you changed is always kept. */
+    val toolStepsEffective: Int get() = if (toolSteps == DEFAULT_TOOL_STEPS && projectFolder.isNotBlank()) CODING_TOOL_STEPS else toolSteps
 
     fun forModel(model: String): AppConfig =
         if (model == this.model) copy(model = model) else copy(model = model, keepAlive = "", samplingMode = Sampling.MODEL)
@@ -398,6 +414,7 @@ class ConfigStore(val path: Path = defaultPath()) {
     }
 
     companion object {
+
         fun defaultPath(): Path {
             System.getenv("ARCANA_CONFIG")?.takeIf { it.isNotBlank() }?.let { return Path.of(it) }
             return Path.of(System.getProperty("user.home"), ".config", "arcana", "config.json")

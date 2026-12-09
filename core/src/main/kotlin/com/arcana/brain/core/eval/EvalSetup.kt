@@ -23,6 +23,31 @@ object EvalSetup {
         return tags.joinToString(" ").ifEmpty { null }
     }
 
+    /** The pieces of a setup text: `reasoning high · sampling temperature 1.0 top_k 20 · context 8192 tokens · prompt 1a2b3c` as name to value. */
+    fun parts(setup: String): Map<String, String> = setup.split(" · ").mapNotNull { p -> p.trim().takeIf { it.isNotEmpty() }?.let { it.substringBefore(' ') to it.substringAfter(' ', "") } }.toMap()
+
+    /** The fingerprint of the system prompt a run used, or blank when the setup does not say. */
+    fun promptOf(setup: String): String = parts(setup)["prompt"].orEmpty().trim()
+
+    /**
+     * [cfg] set up the way a saved run was ([setup], as [describe] wrote it): its reasoning, its sampling (the model's own, or exactly the values it sent) and its context. Anything the
+     * setup does not say is left as [cfg] has it. This is what makes a rerun the same test again, not a test under today's Chat settings.
+     */
+    fun restore(cfg: AppConfig, setup: String): AppConfig {
+        val p = parts(setup)
+        var c = cfg
+        p["reasoning"]?.trim()?.takeIf { it.isNotEmpty() }?.let { c = c.copy(thinking = it) }
+        p["sampling"]?.trim()?.let { text ->
+            if (text == "model defaults" || text.isEmpty()) c = c.copy(samplingMode = Sampling.MODEL)
+            else {
+                c = c.copy(samplingMode = Sampling.CUSTOM, topP = null, topK = null, minP = null, presencePenalty = null, repeatPenalty = null)
+                text.split(' ').filter { it.isNotEmpty() }.chunked(2).filter { it.size == 2 }.forEach { (k, v) -> v.toDoubleOrNull()?.let { x -> if (Sampling.params.any { it.key == k }) c = Sampling.set(c, k, x) } }
+            }
+        }
+        p["context"]?.trim()?.let { text -> c = c.copy(contextTokens = text.removeSuffix(" tokens").trim().toIntOrNull() ?: 0) }
+        return c
+    }
+
     /** What a run sent for the reasoning, short: the long notes of a run restored or relabelled later are folded into one word. */
     fun thinkShown(think: String): String = when {
         "Relabelled on" in think -> "nothing (the model decides), relabelled: it was named `${think.substringAfter("labelled `").substringBefore("`")}`, which the model does not take"

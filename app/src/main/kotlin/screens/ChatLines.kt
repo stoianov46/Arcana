@@ -316,7 +316,7 @@ internal fun approvalMax(reserve: Int = 0): Int = (LocalContentHeight.current / 
 internal fun approvalActions(a: ChatSession.Approval) = listOfNotNull(
     ActionItem("y", a.yes, accent = Palette.Cta),
     ActionItem("n", if (a.tool == "access" || a.tool == "steps" || a.tool == "memory" || a.tool == "mode" || a.tool == "pull") "Not now" else "Deny"),
-    if (a.always) ActionItem("a", "Always this session") else null,
+    if (a.always) ActionItem("a", a.alwaysLabel ?: "Always this session") else null,
 )
 
 /** The whole conversation as Markdown: a heading per speaker. */

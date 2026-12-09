@@ -281,14 +281,17 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             val shell = spec!!.risk == ToolRisk.Shell
             // why it asks although Auto mode or an earlier "always" would let it run
             val preview = spec.preview(call.arguments) + if (tainted) WebTaint.NOTES else emptyList()
-            val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = false)
+            val rule = if (shell && app.config.projectFolder.isNotBlank()) ShellPolicy.ruleFor(command) else null
+            val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = rule != null, alwaysLabel = rule?.let { "Always in this project: $it".take(60) })
             else if (spec.risk == ToolRisk.Web) Approval(call.name, call.name, preview, heading = ApprovalPolicy.heading(spec), icon = "↗", yes = if (call.name == "web_search") "Search" else if (call.name == "http_request") "Send" else "Fetch", always = false)
             else Approval(
                 call.name, "${com.arcana.brain.core.mcp.McpTools.display(call.name) ?: call.name}  ${spec.summary(call.arguments)}", preview,
                 heading = ApprovalPolicy.heading(spec), icon = if (spec.alwaysAsk || tainted) "!" else "⚙", always = ApprovalPolicy.offersAlways(spec, tainted),
             )
             val choice = awaitApproval(pending)
-            if (choice == ApprovalChoice.Always) alwaysAllowed += call.name
+            if (choice == ApprovalChoice.Always) {
+                if (shell) rule?.let { r -> if (r !in app.config.commandAllow) app.update(app.config.copy(commandAllow = app.config.commandAllow + r)) } else alwaysAllowed += call.name
+            }
             allowed = choice != ApprovalChoice.Deny
         }
         val startedAt = System.currentTimeMillis()
@@ -432,7 +435,7 @@ internal suspend fun ChatSession.turnOnTools(call: ToolCall): String {
 
 /** What the model is offered when it has a toolbox: the tools, a way to ask for another mode, and (in plan mode) a way to ask to leave it. */
 internal fun ChatSession.definitionsFor(box: ToolBox): JsonArray =
-    JsonArray(box.definitions() + com.arcana.brain.core.ChatTools.definitions(com.arcana.brain.core.OfferState(box.switchedOff, app.config.toolMode == "plan", app.config.flowTools && app.config.oraculEnabled)))
+    JsonArray(box.definitions() + com.arcana.brain.core.ChatTools.definitions(com.arcana.brain.core.OfferState(box.switchedOff, app.config.toolMode == "plan", app.config.flowTools && app.config.oraculEnabled, explore = app.config.projectFolder.isNotBlank() && app.config.toolAutoRead)))
 
 /** The model asks to switch the tool mode: the user always decides; when they agree the mode, the toolbox and the model's tools change at once. */
 internal suspend fun ChatSession.requestMode(call: ToolCall): String {
@@ -493,17 +496,17 @@ internal suspend fun ChatSession.stepLimit(used: Int): Int {
     when (app.config.stepLimit) {
         "stop" -> return 0
         // more steps at once, a few times; each call inside them keeps its own approval (a change, a command and a web address ask as usual)
-        "auto" -> if (used < app.config.toolSteps * (1 + STEP_LIMIT_AUTO_ROUNDS)) {
-            return app.config.toolSteps
+        "auto" -> if (used < app.config.toolStepsEffective * (1 + STEP_LIMIT_AUTO_ROUNDS)) {
+            return app.config.toolStepsEffective
         }
     }
     val pending = Approval(
         "steps", "The model has used $used steps and wants to continue.",
-        listOf("Allow ${app.config.toolSteps} more steps, or stop here and let it answer with what it has.", "Change the default in Settings → Tools → Steps per question."),
-        heading = "Step limit reached", icon = "⏱", yes = "${app.config.toolSteps} more steps", always = false,
+        listOf("Allow ${app.config.toolStepsEffective} more steps, or stop here and let it answer with what it has.", "Change the default in Settings → Tools → Steps per question."),
+        heading = "Step limit reached", icon = "⏱", yes = "${app.config.toolStepsEffective} more steps", always = false,
     )
     val choice = awaitApproval(pending)
-    return if (choice == ApprovalChoice.Deny) 0 else app.config.toolSteps
+    return if (choice == ApprovalChoice.Deny) 0 else app.config.toolStepsEffective
 }
 
 /** What may be answered from [turnCalls]: tools that only look (and the web reads, which would ask the user again for the same address). */

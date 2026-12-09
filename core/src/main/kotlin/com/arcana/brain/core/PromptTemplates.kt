@@ -6,7 +6,9 @@ package com.arcana.brain.core
  * chat the template runs in (blank = none). A `{{name}}` in the text is a blank to fill when it runs.
  */
 data class PromptTemplate(val path: String, val name: String, val description: String, val body: String, val skill: String = "", val notes: List<String> = emptyList(),
-    /** The run folder (`folder` property, may hold `{{blanks}}`): the chat the template starts is fenced to it ([RunFence]); blank = no fence. */ val folder: String = "") {
+    /** The run folder (`folder` property, may hold `{{blanks}}`): the chat the template starts is fenced to it ([RunFence]); blank = no fence. */ val folder: String = "",
+    /** The sampling the template asks for (properties `temperature`, `top_p`, `top_k`, `min_p`, `presence_penalty`, `repeat_penalty`; each optional): used for the chat it starts, nothing else changes. */ val sampling: Map<String, Double> = emptyMap(),
+    /** What was wrong in the sampling properties (a value that is not a number or out of range is left out and said here). */ val samplingProblems: List<String> = emptyList()) {
     /** The blanks to fill, in the order they first appear, each once. */
     val placeholders: List<String> get() = PromptTemplates.placeholders(body)
 
@@ -20,18 +22,18 @@ object PromptTemplates {
     const val FOLDER = "Prompts"
 
     /** Blanks with a meaning of their own: `model` and `effort` are picked from lists (the installed models, the levels that model offers) and set the chat's model and reasoning;
-     *  `run` is not asked: it is `model_effort` made safe for a folder name (`inkling-2-mini_26b_off`). */
+     *  `run` is not asked: it is `model_effort` (and `_T0.7` when a temperature is set) made safe for a folder name (`inkling-2-mini_26b_off`, `qwen4_xhigh_T0.7`). */
     const val MODEL = "model"
     const val EFFORT = "effort"
     const val RUN = "run"
 
     /** The folder-name form of a model and an effort: `inkling-2-mini:26b` + `off` = `inkling-2-mini_26b_off` (anything but letters, digits, `.` and `-` becomes `_`). */
-    fun runName(model: String, effort: String): String =
-        listOf(model, effort).filter { it.isNotBlank() }.joinToString("_") { it.trim().replace(Regex("[^A-Za-z0-9.\\-]+"), "_").trim('_') }
+    fun runName(model: String, effort: String, temperature: Double? = null): String =
+        (listOf(model, effort) + listOfNotNull(temperature?.let { Sampling.temperatureTag(it) })).filter { it.isNotBlank() }.joinToString("_") { it.trim().replace(Regex("[^A-Za-z0-9.\\-]+"), "_").trim('_') }
 
     /** [fill] with the values, and `{{run}}` worked out from `model` and `effort` when those are there. */
-    fun fillRun(body: String, values: Map<String, String>): String =
-        fill(body, if (RUN in values || MODEL !in values) values else values + (RUN to runName(values.getValue(MODEL), values[EFFORT].orEmpty())))
+    fun fillRun(body: String, values: Map<String, String>, temperature: Double? = null): String =
+        fill(body, if (RUN in values || MODEL !in values) values else values + (RUN to runName(values.getValue(MODEL), values[EFFORT].orEmpty(), temperature)))
 
     /** The name of a blank as it is shown: `{{level: easy | hard}}` is `level`. */
     fun label(blank: String): String = blank.substringBefore(':').trim()
@@ -56,7 +58,19 @@ object PromptTemplates {
         val body = Vault.splitFrontmatter(text).second.trim()
         val description = Skills.frontmatter(text)["description"].orEmpty().ifBlank { body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
         val skill = Skills.frontmatter(text)["skill"].orEmpty().trim().removePrefix("/")
-        return PromptTemplate(path, name, description.replace(Regex("\\s+"), " ").trim().take(120), body, skill, parseNotes(Skills.frontmatter(text)["notes"].orEmpty()), Skills.frontmatter(text)["folder"].orEmpty().trim())
+        val (sampling, problems) = parseSampling(Skills.frontmatter(text))
+        return PromptTemplate(path, name, description.replace(Regex("\\s+"), " ").trim().take(120), body, skill, parseNotes(Skills.frontmatter(text)["notes"].orEmpty()), Skills.frontmatter(text)["folder"].orEmpty().trim(), sampling, problems)
+    }
+
+    /** The sampling options of a template's properties (`temperature: 0.7`, `top_p: 0.9`…) and what was wrong with the ones left out. An absent property is simply not set: the model's own value stays. */
+    fun parseSampling(properties: Map<String, String>): Pair<Map<String, Double>, List<String>> {
+        val values = LinkedHashMap<String, Double>(); val problems = ArrayList<String>()
+        for (p in Sampling.params) {
+            val raw = properties[p.key]?.trim().orEmpty()
+            if (raw.isEmpty()) continue
+            try { Sampling.parse(raw, p)?.let { values[p.key] = it } } catch (e: IllegalArgumentException) { problems += "${p.key}: ${e.message}" }
+        }
+        return values to problems
     }
 
     /** Every template in [FOLDER] (and its sub-folders), by name; an unreadable note is left out. */

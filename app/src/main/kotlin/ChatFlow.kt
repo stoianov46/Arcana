@@ -81,6 +81,7 @@ import com.arcana.brain.core.TodoItem
 import com.arcana.brain.core.Todos
 import com.arcana.brain.core.Compaction
 import com.arcana.brain.core.Oracul
+import com.arcana.brain.core.VerifyGate
 import com.arcana.brain.core.Origin
 import com.arcana.brain.core.Provenance
 import com.arcana.brain.core.OllamaClient
@@ -275,7 +276,7 @@ internal suspend fun ChatSession.checkGoal() {
  */
 internal suspend fun ChatSession.route(history: List<ChatMessage>) {
     if (runWorker != null || !app.config.oraculEnabled) return
-    val last = history.lastOrNull { it.role == "user" && !Oracul.isOpinion(it) && !Compaction.isSummary(it) && !it.content.startsWith(Oracul.REDO_PROMPT) && !it.content.startsWith(Oracul.TODO_PROMPT) && !it.content.startsWith(Oracul.GOAL_PROMPT) && !it.content.startsWith(Oracul.REVISE_PROMPT) } ?: return
+    val last = history.lastOrNull { it.role == "user" && !Oracul.isOpinion(it) && !Compaction.isSummary(it) && !it.content.startsWith(Oracul.REDO_PROMPT) && !com.arcana.brain.core.VerifyGate.isNudge(it.content) && !it.content.startsWith(Oracul.TODO_PROMPT) && !it.content.startsWith(Oracul.GOAL_PROMPT) && !it.content.startsWith(Oracul.REVISE_PROMPT) } ?: return
     val kind = Router.kindOf(last.content, last.images.isNotEmpty()) ?: return
     val model = Router.modelFor(app.config, kind).ifEmpty { return }
     if (model == app.config.model) return
@@ -353,4 +354,24 @@ internal fun ChatSession.startSkillRun(name: String, requirements: List<Requirem
     skillRunStart = System.currentTimeMillis()
     stampedReports.clear()
     skillTick++
+}
+
+/**
+ * The model asks the explorer (`explore`): a read-only tool loop in a context of its own ([com.arcana.brain.core.Explorer]); only its report is the answer. It uses the chat model and its own toolbox (so
+ * what it reads is not counted as read by the model, and it can change nothing). Needs a Working folder and reads that run without asking.
+ */
+internal suspend fun ChatSession.exploreCall(call: ToolCall): String {
+    val question = (call.arguments["question"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().trim()
+    if (question.isEmpty()) return "Error: give the question to explore."
+    if (app.config.projectFolder.isBlank()) return "Error: explore needs a Working folder (Settings → Tools)."
+    if (!app.config.toolAutoRead) return "Error: explore reads files without asking each time, and Settings → Tools → Read tools without asking is off; read the files yourself."
+    val box = toolboxFor(app.config, startMcp = false, own = true) ?: return "Error: tools are off."
+    val model = com.arcana.brain.core.eval.OllamaEvalModel(app.client, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext))
+    return try {
+        kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.Explorer.run(model, box, question) }
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "Error: the explorer failed (${e.message})."
+    }
 }

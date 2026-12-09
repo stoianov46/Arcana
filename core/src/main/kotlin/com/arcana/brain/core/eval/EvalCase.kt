@@ -48,6 +48,11 @@ data class EvalExpect(
     val rubric: List<String> = emptyList(),
     /** What the answer must NOT do, as full statements (`The answer does not invent a flight number`). The judge is told that nothing can be quoted for them; a statement here is true when the answer leaves the thing out. Never worded into [rubric]: the wording used to decide how an item was graded, and it was missed. */
     val rubricNot: List<String> = emptyList(),
+    /**
+     * A command run in the case's folder after the run (proposal 0016, phase 0): exit code 0 passes the case. The model never sees it (it is not in the folder), so it measures whether the task is really done,
+     * not whether the model says so. Written with what any machine has (`python3 -c "…"`, `grep`, `test`); refused when Arcana would never run such a command.
+     */
+    val check: String = "",
 ) {
     init {
         rubric.firstOrNull { EvalJudge.saysMustNot(it) }?.let { throw IllegalArgumentException("the rubric item \"$it\" says what the answer must not do: put it in rubricNot, where no quote is asked for") }
@@ -78,6 +83,10 @@ data class EvalCase(
      * the question is then the model's answer (and the next message of [then], if any, is the user's reply).
      */
     val askReply: String = "",
+    /** Tools and answer levels: a project chat (proposal 0016): the case's folder is the Working folder, `run_command` is offered, the model is told the coding note and the project's commands. */
+    val code: Boolean = false,
+    /** What a correct run writes (path → text): used only by the proof test, never shown to a model. */
+    val solution: Map<String, String> = emptyMap(),
 ) {
     init {
         require(tests in TESTS) { "case $id: tests is \"$tests\", it must be one of ${TESTS.joinToString()}" }

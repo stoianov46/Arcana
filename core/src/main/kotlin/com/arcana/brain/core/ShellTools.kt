@@ -44,11 +44,12 @@ import com.arcana.brain.core.ToolBox.Companion.int
 // run_command and the read-only git tools. Split out of Tools.kt (proposal 0007, phase 3): extension functions of ToolBox, which offers them in `specs`.
 
 internal fun ToolBox.shellTool() = ToolSpec(
-    "run_command", "Run a shell command on the user's computer (macOS/Linux, /bin/sh) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout.",
+    "run_command", "Run a shell command on the user's computer (macOS/Linux, the user's login shell) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout. The answer starts with exit code N (0 = success); after a failed test run a digest: line names what failed. Example: run_command(command: \"./gradlew test\").",
     schema(
         "command" to ("string" to "The command line, for example: ./gradlew test, or: git log --oneline -5"),
         "cwd" to ("string" to "Folder to run in: absolute, ~/…, or relative to $relativeTo. Must be inside an allowed folder. Default: $relativeTo"),
         "timeout_seconds" to ("integer" to "Stop after this many seconds (default ${ShellPolicy.DEFAULT_SECONDS}, at most ${ShellPolicy.MAX_SECONDS})"),
+        "background" to ("boolean" to "true: start it and return at once with a job id, for a server or a watcher that keeps running; read it with job_output, end it with job_stop"),
         required = listOf("command"),
     ),
     ToolRisk.Shell, { it.str("command") },
@@ -65,11 +66,20 @@ internal fun ToolBox.shellTool() = ToolSpec(
     val dir = access.resolve(raw, base)
     requireExists(raw, dir)
     require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
-    runShell(command, dir, (a.int("timeout_seconds") ?: ShellPolicy.DEFAULT_SECONDS).coerceIn(1, ShellPolicy.MAX_SECONDS))
+    // in a git repository the command's own changes are noted, so /undo can take them back (GitCheckpoint)
+    if (a.bool("background")) {
+        val job = jobs.start(command, dir)
+        return@ToolSpec "Started job ${job.id}: $command\nIt keeps running. Read its output with job_output(id: ${job.id}) (wait_seconds: 5 waits for a first line), stop it with job_stop(id: ${job.id})."
+    }
+    val checkpoint = runCatching { GitCheckpoint.take(dir) }.getOrNull()
+    val out = runShell(command, dir, (a.int("timeout_seconds") ?: ShellPolicy.DEFAULT_SECONDS).coerceIn(1, ShellPolicy.MAX_SECONDS), live = { line -> jobs.live(command, line) })
+    jobs.live("", "")
+    val changed = checkpoint?.let { runCatching { it.record(command, journal) }.getOrNull() }.orEmpty()
+    if (changed.isEmpty()) out else out + "\n(this command changed ${changed.size} file${if (changed.size == 1) "" else "s"}: ${changed.take(5).joinToString(", ")}${if (changed.size > 5) ", …" else ""}; /undo can take that back)"
 }
 
 /** The read-only git tools: they run fixed git commands, so they can only look (changes go through run_command, which asks). */
-internal fun ToolBox.gitTools(): List<ToolSpec> = listOf(gitDiffTool(), gitStatusTool(), gitLogTool())
+internal fun ToolBox.gitTools(): List<ToolSpec> = listOf(gitDiffTool(), gitStatusTool(), gitLogTool(), gitCommitTool())
 
 internal fun ToolBox.inRepo(a: JsonObject, command: String): String {
     val raw = a.str("cwd").ifBlank { "." }
@@ -128,4 +138,77 @@ internal fun ToolBox.gitDiffCommand(a: JsonObject): String = buildString {
         require('\'' !in path && '\n' !in path) { "That path cannot be used." }
         append(" -- '").append(path).append("'")
     }
+}
+
+/**
+ * `git_commit` (proposal 0016, phase 5): stage the given files (or all changes) and commit them. Always asks, in every mode. Git runs with an argument list, so the message and paths are never interpreted by a
+ * shell. It never amends, never pushes, never skips hooks, and refuses secret files.
+ */
+internal fun ToolBox.gitCommitTool() = ToolSpec(
+    "git_commit", "Commit changes in a Git repository: stages the listed files (or every changed file when none are listed) and commits them with your message. The user is asked every time. " +
+        "Run git_diff first and check the tests pass. Write a short message in the imperative (\"Fix average of an empty list\"). It never amends, pushes or skips hooks. Example: git_commit(message: \"Add slugify\", files: [\"slug.py\", \"test_slug.py\"]).",
+    commitSchema(relativeTo),
+    ToolRisk.Write, { it.str("message").lineSequence().firstOrNull().orEmpty().take(80) },
+    preview = { a ->
+        val dir = runCatching { access.resolve(a.str("cwd").ifBlank { "." }, base) }.getOrNull()
+        val files = filesOf(a)
+        val status = dir?.let { Git.run(it, listOf("status", "--short") + if (files.isEmpty()) emptyList() else listOf("--") + files, 10)?.second }.orEmpty().lines().filter { it.isNotBlank() }
+        listOf("Commit: ${a.str("message").lineSequence().firstOrNull().orEmpty()}", if (files.isEmpty()) "All changed files:" else "Files: ${files.joinToString(", ")}") + status.take(15)
+    },
+    alwaysAsk = true, confirmHeading = "Commit this?",
+) { a ->
+    val raw = a.str("cwd").ifBlank { "." }
+    val dir = access.resolve(raw, base)
+    requireExists(raw, dir)
+    require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
+    val message = a.str("message").trim()
+    require(message.isNotEmpty()) { "Give a commit message." }
+    val repo = Git.top(dir) ?: throw IllegalArgumentException("$raw is not inside a Git repository.")
+    val files = filesOf(a)
+    files.forEach { f -> require(!f.startsWith("-")) { "A file name cannot start with -: $f" }; require(!SecretFiles.isSecret(java.nio.file.Path.of(f))) { SecretFiles.refusal(f) } }
+    val changed = Git.changedPaths(repo).orEmpty()
+    val secret = changed.filter { SecretFiles.isSecret(java.nio.file.Path.of(it)) }
+    val add = if (files.isEmpty()) Git.run(repo, listOf("add", "-A", "--") + listOf(".") + secret.map { ":(exclude)$it" }) else Git.run(repo, listOf("add", "--") + files)
+    require(add != null && add.first == 0) { "git add failed: ${add?.second?.trim()?.take(300)}" }
+    val commit = Git.run(repo, listOf("commit", "-m", message), 60) ?: throw IllegalArgumentException("git commit did not finish.")
+    if (commit.first != 0) return@ToolSpec "git commit failed (exit code ${commit.first}):\n" + OutputDigest.cut(commit.second.trim(), 1500) + (if ("nothing to commit" in commit.second) "" else "\nNothing was pushed. Fix the cause and commit again.")
+    val head = Git.run(repo, listOf("log", "-1", "--pretty=format:%h %s"), 5)?.second?.trim().orEmpty()
+    "Committed $head" + (if (secret.isNotEmpty()) "\n(left out, secret files: ${secret.joinToString(", ")})" else "") + "\nNot pushed."
+}
+
+private fun filesOf(a: JsonObject): List<String> =
+    (a["files"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }.orEmpty()
+
+private fun commitSchema(relativeTo: String): JsonObject {
+    val base = schema(
+        "message" to ("string" to "The commit message (first line up to about 70 characters)"),
+        "cwd" to ("string" to "The repository folder: absolute, ~/…, or relative to $relativeTo. Default: $relativeTo"),
+        required = listOf("message"),
+    )
+    val files = buildJsonObject {
+        put("type", "array")
+        put("description", "Paths to commit, relative to the repository. Leave empty to commit every changed file")
+        putJsonObject("items") { put("type", "string") }
+    }
+    return JsonObject(base + ("properties" to JsonObject((base["properties"] as JsonObject) + ("files" to files))))
+}
+
+internal fun ToolBox.jobOutputTool() = ToolSpec(
+    "job_output", "Read what a background job (started with run_command background: true) printed since you last read it, and whether it still runs or how it ended. Example: job_output(id: 1, wait_seconds: 5).",
+    schema(
+        "id" to ("integer" to "The job id from run_command"),
+        "wait_seconds" to ("integer" to "If there is no new output, wait up to this many seconds for some (0 to 30, default 0)"),
+        "all" to ("boolean" to "true: everything that is still kept, not only what is new"),
+        required = listOf("id"),
+    ),
+    ToolRisk.Read, { "job ${it.int("id") ?: "?"}" },
+) { a -> jobs.output(a.int("id") ?: throw IllegalArgumentException("Give the job id."), a.int("wait_seconds") ?: 0, a.bool("all")) }
+
+internal fun ToolBox.jobStopTool() = ToolSpec(
+    "job_stop", "Stop a background job and everything it started. Example: job_stop(id: 1).",
+    schema("id" to ("integer" to "The job id from run_command"), required = listOf("id")),
+    ToolRisk.Read, { "job ${it.int("id") ?: "?"}" },
+) { a ->
+    val id = a.int("id") ?: throw IllegalArgumentException("Give the job id.")
+    if (jobs.stop(id)) "Stopped job $id.\n" + jobs.output(id) else "Error: there is no job $id."
 }

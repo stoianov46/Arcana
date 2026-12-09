@@ -131,12 +131,23 @@ object Compaction {
     }
 
     /** The request that summarizes one of the [pieces]: with the summary of the pieces before it ([earlier]), so the result covers everything up to the end of this piece. */
-    fun pieceRequest(piece: String, earlier: String): List<ChatMessage> = listOf(
-        ChatMessage.system(INSTRUCTIONS),
+    fun pieceRequest(piece: String, earlier: String, coding: Boolean = false): List<ChatMessage> = listOf(
+        ChatMessage.system(if (coding) INSTRUCTIONS + "\n\n" + CODE_INSTRUCTIONS else INSTRUCTIONS),
         ChatMessage.user(if (earlier.isBlank()) piece else "EARLIER SUMMARY (of the conversation before this part; keep what still matters from it):\n$earlier\n\nTHE CONVERSATION GOES ON:\n\n$piece"),
     )
 
     private const val CALL_ARGS_CHARS = 200
+
+    /** What a summary of a coding session must keep (proposal 0016), added to [INSTRUCTIONS] while a Working folder is set: the next round needs paths, results and open failures, not the story. */
+    val CODE_INSTRUCTIONS: String get() = PromptCatalog.text("compaction-code", CODE_INSTRUCTIONS_DEFAULT)
+    const val CODE_INSTRUCTIONS_DEFAULT = "This conversation is a coding session in a project, so the summary is a handover to an engineer who must go on without seeing it. Use these headings, leave a heading out when it is empty: " +
+        "GOAL (what the user asked for, with their constraints, word for word where short); " +
+        "FILES CHANGED (every path, and in one line what was changed in it; copy names of functions and classes exactly); " +
+        "FILES READ THAT MATTER (path, and the fact learned from it that the work depends on); " +
+        "COMMANDS AND RESULTS (the build, test and lint commands that were run, the last result of each: passed, or the failing test names and the first error line); " +
+        "OPEN FAILURES (what still fails and what is known about the cause); " +
+        "DECISIONS (what was chosen and why, what was tried and did not work, so it is not tried again); " +
+        "NEXT STEPS (what remains, in order). Do not copy code or long output; keep paths, names, numbers and error messages exact."
 
     val INSTRUCTIONS: String get() = PromptCatalog.text("compaction", INSTRUCTIONS_DEFAULT)
     const val INSTRUCTIONS_DEFAULT = "You compress a conversation between a user and an assistant so the work can go on from a short text. " +
