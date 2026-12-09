@@ -1,6 +1,6 @@
 # 0016 · A coding harness: Arcana as a coding agent on local models
 
-Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stands" below. The open questions are answered with the recommended answers until the owner says otherwise.
+Status: **in progress, merged into `develop` (squashed from `dev-coding`, 2026-12-09)** (2026-12-08): see "Where it stands" below. The open questions are answered with the recommended answers until the owner says otherwise.
 
 ## Where it stands (2026-12-08, branch `dev-coding`)
 

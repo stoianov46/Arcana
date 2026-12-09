@@ -1,6 +1,6 @@
 # 0018 · Drift: what changed in the eval results when Arcana changed
 
-Status: **built on branch `dev-drift`** (2026-12-09), phases 1 to 4; phase 5 is open.
+Status: **built and merged into `develop`** (2026-12-09, squashed from `dev-drift`), phases 1 to 4; phase 5 is open. The facts are in `docs/testing.md` (Drift), `docs/core-module.md`, `docs/data-and-config.md`, `docs/functionality.md`.
 
 ## Problem
 
