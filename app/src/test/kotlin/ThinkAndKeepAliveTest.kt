@@ -206,6 +206,7 @@ class ThinkAndKeepAliveTest {
         assertTrue(colour("low", qwen, "") != colour("medium", qwen, "") && colour("medium", qwen, "") != colour("xhigh", qwen, ""), "three levels, three colours")
         assertEquals(colour("medium", qwen, ""), colour("default", qwen, "medium"), "auto has the colour of what the model does by default")
         assertTrue(colour("default", qwen, "") != colour("low", qwen, ""), "an unknown default is quiet")
+        assertTrue(colour("xhigh", qwen, "") != com.idea.ink.ui.Palette.Red && colour("high", gptOss, "") != com.idea.ink.ui.Palette.Red, "the top level is never red")
         assertTrue(colour("off", qwen, "") != colour("low", qwen, "") && colour("on", listOf("default", "off", "on"), "") != colour("off", listOf("default", "off", "on"), ""))
     }
 }

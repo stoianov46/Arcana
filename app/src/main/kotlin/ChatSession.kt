@@ -558,7 +558,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         REQUEST_MODE to { call, _ -> requestMode(call) },
         CONSULT to { call, _ -> consult(call) },
         com.arcana.brain.core.EXPLORE to { call, _ -> exploreCall(call) },
-        TODO to { call, _ -> Todos.describe(Todos.parse((call.arguments["items"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty())) },
+        TODO to { call, _ -> Todos.describe(Todos.parse(Todos.text(call.arguments["items"]))) },
         CHAT_STATS to { _, _ -> ChatStats.describe(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
         CHAT_STATS_JSON to { _, _ -> ChatStats.describeJson(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
     )

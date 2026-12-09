@@ -113,8 +113,8 @@ internal fun thinkEffect(value: String, options: List<String>, defaultWord: Stri
 
 /**
  * The colour of a reasoning choice, from calm to hot, so the level can be read at a glance (static: no animation): off is blue (no reasoning, fast), the model's lowest level green, its
- * middle levels orange, its highest red; `on` (a model with only on/off) is orange; `auto` takes the colour of what the model does by default, muted when that is not known.
- * Where a level stands is judged in the model's OWN list, so `low · medium · xhigh` and `low · medium · high` both run green, orange, red.
+ * middle levels orange, its highest purple (not red: the top level is a normal choice, and red reads as an alarm); `on` (a model with only on/off) is orange; `auto` takes the colour of what the model does by default, muted when that is not known.
+ * Where a level stands is judged in the model's OWN list, so `low · medium · xhigh` and `low · medium · high` both run green, orange, purple.
  */
 internal fun thinkColor(value: String, options: List<String>, defaultWord: String): com.jakewharton.mosaic.ui.Color {
     val levels = options.filter { it != "default" && it != "off" && it != "on" }
@@ -122,15 +122,15 @@ internal fun thinkColor(value: String, options: List<String>, defaultWord: Strin
     val shaded = Palette.thinkShade(0.5) != null
     return when (value) {
         "off" -> Palette.Blue
-        "on" -> if (shaded) Palette.thinkShade(0.5)!! else if (ThinkLevels.onLevel.isNotEmpty()) Palette.Red else Palette.Orange
+        "on" -> if (shaded) Palette.thinkShade(0.5)!! else if (ThinkLevels.onLevel.isNotEmpty()) Palette.Purple else Palette.Orange
         "default" -> if (defaultWord.isEmpty() || defaultWord == "default") Palette.Muted else thinkColor(defaultWord, options, "")
         else -> {
             val at = levels.indexOf(value)
-            if (value.isNotEmpty() && value == ThinkLevels.onLevel) Palette.thinkShade(1.0) ?: Palette.Red
+            if (value.isNotEmpty() && value == ThinkLevels.onLevel) Palette.thinkShade(1.0) ?: Palette.Purple
             else if (at < 0) Palette.Muted
             else {
                 val t = if (levels.size <= 1) 0.5 else at.toDouble() / (levels.size - 1)
-                if (shaded) Palette.thinkShade(t)!! else if (t < 0.34) Palette.Green else if (t < 0.8) Palette.Orange else Palette.Red
+                if (shaded) Palette.thinkShade(t)!! else if (t < 0.34) Palette.Green else if (t < 0.8) Palette.Orange else Palette.Purple
             }
         }
     }
@@ -151,7 +151,7 @@ internal class EffortView(val text: String, val color: com.jakewharton.mosaic.ui
 
 /**
  * The reasoning-effort control at the right end of the message field's first row: `Ctrl+G ✦ think xhigh`. Its colour says the level at a glance, calm to hot ([thinkColor]: off blue,
- * lowest level green, middle orange, highest red), and it does not move. A level picked for the next message says so. Null for a model that cannot think, or when the field is too
+ * lowest level green, middle orange, highest purple), and it does not move. A level picked for the next message says so. Null for a model that cannot think, or when the field is too
  * narrow to share its row.
  */
 internal fun effortView(app: AppContext, thinkingNow: Boolean, fieldWidth: Int): EffortView? {

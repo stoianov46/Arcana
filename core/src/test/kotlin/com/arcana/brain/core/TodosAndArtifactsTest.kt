@@ -64,4 +64,22 @@ class TodosAndArtifactsTest {
         assertEquals("✦ 2 changed", Artifacts.pill(listOf(Artifact("a", "created", "t", 1), Artifact("a", "edited", "t", 2), Artifact("b", "created", "t", 3)), false), "one path counts once")
         assertEquals(null, Artifacts.pill(emptyList(), false))
     }
+
+    @Test fun aListSentAsAJsonArrayOrWithTheScreensSymbolsIsStillAList() {
+        fun items(arg: kotlinx.serialization.json.JsonElement) = Todos.parse(Todos.text(arg)).map { it.state to it.text }
+        val str = { t: String -> kotlinx.serialization.json.JsonPrimitive(t) }
+        // what qwen4 sent: the whole list as one string holding a JSON array, with the symbols the chat draws
+        assertEquals(listOf('~' to "scope: ask which runs", ' ' to "scan with harness.py"), items(str("[\"▸ scope: ask which runs\", \"□ scan with harness.py\"]")))
+        // a real array, and an array of objects with a status
+        assertEquals(listOf(' ' to "a", 'x' to "b"), items(kotlinx.serialization.json.JsonArray(listOf(str("[ ] a"), str("[x] b")))))
+        assertEquals(listOf('x' to "a", '~' to "b", ' ' to "c"), items(kotlinx.serialization.json.JsonArray(listOf(
+            kotlinx.serialization.json.buildJsonObject { put("text", kotlinx.serialization.json.JsonPrimitive("a")); put("status", kotlinx.serialization.json.JsonPrimitive("done")) },
+            kotlinx.serialization.json.buildJsonObject { put("task", kotlinx.serialization.json.JsonPrimitive("b")); put("status", kotlinx.serialization.json.JsonPrimitive("in_progress")) },
+            kotlinx.serialization.json.buildJsonObject { put("title", kotlinx.serialization.json.JsonPrimitive("c")) },
+        ))))
+        // the asked-for shape is untouched, and `[ ] task` (a one-item list) is not mistaken for an array
+        assertEquals(listOf(' ' to "one", '~' to "two"), items(str("[ ] one\n[~] two")))
+        assertEquals(listOf(' ' to "only"), items(str("[ ] only")))
+        assertEquals(listOf('x' to "done", ' ' to "open"), items(str("☑ done\n☐ open")))
+    }
 }

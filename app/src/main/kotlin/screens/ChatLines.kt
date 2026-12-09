@@ -264,7 +264,7 @@ internal fun callSummary(call: ToolCall, config: AppConfig? = null): String {
         return if (model.isEmpty()) "$stage → no model set" else "$stage → $model (${com.arcana.brain.core.Flow.consultSource(config, kind)})"
     }
     if (call.name == com.arcana.brain.core.TODO) {
-        val list = com.arcana.brain.core.Todos.parse((args["items"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+        val list = com.arcana.brain.core.Todos.parse(com.arcana.brain.core.Todos.text(args["items"]))
         return if (list.isEmpty()) "clear the list" else "${list.size} items, ${com.arcana.brain.core.Todos.doneCount(list)} done"
     }
     val key = listOf("command", "url", "question", "from", "path", "query", "pattern", "name", "glob", "title", "folder", "reason", "seconds").filter { args[it] != null }
