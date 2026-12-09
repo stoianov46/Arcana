@@ -229,6 +229,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** The chat model to go back to when this chat ends (a template chose a model "for this chat only"): `startNew` and `open` restore it. Blank = nothing to restore. */
     var restoreModel: String = ""
+    /** The settings from before a template set its sampling "for this chat only": the sampling fields go back when the chat ends. */
+    var restoreSampling: AppConfig? = null
 
     /** The level the message being answered was sent with (every round of its tool use too); blank = the Settings value. */
     fun thinkNow(): String = messages.lastOrNull { Oracul.isRealUser(it) }?.think.orEmpty()
@@ -510,9 +512,15 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** What the model last saw of each file and every file change its tools made in this chat: they outlive a message (a toolbox is made for each one). `/undo` reverts from the journal. */
     val fileStamps = com.arcana.brain.core.FileStamps()
     val changeJournal = com.arcana.brain.core.ChangeJournal()
+    /** The background commands of this chat (`run_command` with `background: true`); stopped when the chat is cleared or Arcana ends. */
+    val jobs = com.arcana.brain.core.Jobs()
+    /** Bumped whenever the journal or the jobs change, so the status bar and the Changes pane redraw (their sources are not Compose state). */
+    var changesTick by mutableStateOf(0)
+        private set
+    init { val bump = { changesTick++ ; Unit }; changeJournal.onChange = bump; jobs.onChange = bump }
 
     /** The tools for the current settings, or null when tools are off. [startMcp] false leaves the MCP servers alone (the start screen only counts what is there; a server starts when a message needs it). */
-    fun toolboxFor(config: AppConfig, startMcp: Boolean = true): ToolBox? {
+    fun toolboxFor(config: AppConfig, startMcp: Boolean = true, own: Boolean = false): ToolBox? {
         if (!config.toolsEnabled) return null
         val vault = app.openVault().getOrNull()
         val settings = com.arcana.brain.core.ToolSettings.of(config, ConfigStore.defaultPath().resolveSibling("backups"), app.skillsFolder(config), semantic.notesSearched(config))
@@ -525,7 +533,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             origin = run, provenance = vault?.let { provenanceFor(it) },
             // MCP tools cost context on every request: with the master switch off none is offered and every server is stopped
             outside = if (!startMcp || config.mcpServers.isEmpty()) emptyList() else com.arcana.brain.core.mcp.McpRegistry.shared.tools(if (config.mcpEnabled) config.mcpServers else emptyList(), web = config.toolWeb),
-            stamps = fileStamps, journal = changeJournal,
+            // [own]: a toolbox for a helper (the explorer) that must not mark files as read by the model, nor note changes or start jobs in this chat
+            stamps = if (own) com.arcana.brain.core.FileStamps() else fileStamps, journal = if (own) com.arcana.brain.core.ChangeJournal() else changeJournal, jobs = if (own) com.arcana.brain.core.Jobs() else jobs,
         )
         if (fence.isNotBlank()) box.fence = java.nio.file.Path.of(fence)
         return box
@@ -548,6 +557,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         REQUEST_ACCESS to { call, _ -> requestAccess(call) },
         REQUEST_MODE to { call, _ -> requestMode(call) },
         CONSULT to { call, _ -> consult(call) },
+        com.arcana.brain.core.EXPLORE to { call, _ -> exploreCall(call) },
         TODO to { call, _ -> Todos.describe(Todos.parse((call.arguments["items"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty())) },
         CHAT_STATS to { _, _ -> ChatStats.describe(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
         CHAT_STATS_JSON to { _, _ -> ChatStats.describeJson(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },

@@ -87,4 +87,24 @@ class EvalSessionTest {
             assertFalse(s.saveRun()); assertNotNull(s.log.lastOrNull { it.contains("cancelling") })
         } finally { server.stop(0) }
     }
+
+    @Test fun aRerunKeepsThePassedCasesAsTheyWereAsksTheRestAndSaysWhatItIsARerunOf() {
+        val vault = Files.createTempDirectory("vault")
+        val two = EvalSuite("s", listOf(
+            EvalCase("find", EvalLevel.RETRIEVAL, "gradlew wrapper", fixture, EvalExpect(notes = listOf("G.md"))),
+            EvalCase("again", EvalLevel.RETRIEVAL, "gradlew wrapper", fixture, EvalExpect(notes = listOf("G.md"))),
+        ))
+        // the first run passed "find" (carried as it was, with its own detail) and failed "again"
+        val kept = com.arcana.brain.core.eval.CaseResult("find", EvalLevel.RETRIEVAL, true, 1.0, "carried from the first run", millis = 777)
+        val s = EvalSession(app(), two, null, vault, save = true, resume = listOf(kept), rerunOf = "2026-12-08T10-00-00")
+        s.start(); waitFor(s, EvalSession.Phase.Done)
+        assertTrue(s.log.any { it.startsWith("↻ rerun of the run from 2026-12-08 10:00") && "1 passed case" in it }, s.log.toString())
+        assertTrue(s.saveRun())
+        val saved = EvalCatalog.store(vault)!!.runs("s").single()
+        assertEquals("2026-12-08T10-00-00", saved.rerunOf)
+        assertEquals(listOf("find", "again"), saved.results.map { it.id })
+        assertEquals("carried from the first run", saved.results.first { it.id == "find" }.detail, "the passed case is not asked again")
+        assertEquals(777L, saved.results.first { it.id == "find" }.millis)
+        assertTrue(saved.results.first { it.id == "again" }.passed, "the other one was asked now")
+    }
 }

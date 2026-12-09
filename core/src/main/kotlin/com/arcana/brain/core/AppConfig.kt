@@ -284,6 +284,9 @@ data class AppConfig(
     val tracePanePlacement: String = "right-bottom",
     /** A pane that shows what the chat model was sent with its latest request, part by part (the `/context` inspector, kept up to date with every round); `/context pane` toggles it. Off by default. */
     val contextPane: Boolean = false,
+    /** The Changes pane: the files the model changed in this chat (what `/undo` would take back) and its background jobs. Off by default. */
+    val changesPane: Boolean = false,
+    val changesPanePlacement: String = "right-bottom",
     /** The slot the context pane docks in (see [thinkingPanePlacement]); with the trace pane by default, as its tab. */
     val contextPanePlacement: String = "right-bottom",
     /**

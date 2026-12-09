@@ -97,7 +97,7 @@ fun PromptsScreen(app: AppContext) {
     val scopePicker = remember { PickerState() }
     val scopeChoices = listOf(
         ScopeChoice(false, "Only for this chat", "model comes back after this chat"),
-        ScopeChoice(true, "Also save as the default", "Settings keep model and effort"),
+        ScopeChoice(true, "Also save as the default", "Settings keep model, effort and sampling"),
     )
 
     val current = picker.selected(templates) { it.name }
@@ -130,6 +130,9 @@ fun PromptsScreen(app: AppContext) {
         }
     }
 
+    /** The temperature that names the run: the template's own, else the one custom sampling in Settings sends; null when the model's own sampling applies (the name stays as before). */
+    fun tempOf(t: PromptTemplate): Double? = t.sampling["temperature"] ?: app.config.temperature.takeIf { app.config.samplingMode == com.arcana.brain.core.Sampling.CUSTOM }
+
     /** A new chat with [text] in the message field, sent at once. */
     fun runNow(text: String, t: PromptTemplate? = null, model: String = "", effort: String = "", saveAsDefault: Boolean = false, folder: String = "") {
         app.scope.launch {
@@ -141,6 +144,14 @@ fun PromptsScreen(app: AppContext) {
                 if (!saveAsDefault) { app.chat.restoreModel = before; navigator.showToast("Chat model $model for this chat only; $before comes back when it ends.") }
             }
             if (saveAsDefault && effort.isNotBlank() && effort != app.config.thinking) app.update(app.config.copy(thinking = effort))
+            // the template's sampling: custom sampling with exactly its options, for this chat only unless "also save as the default"
+            if (t != null && t.sampling.isNotEmpty()) {
+                val before = app.config
+                app.update(com.arcana.brain.core.Sampling.forTemplate(app.config, app.modelParameters, t.sampling))
+                if (!saveAsDefault) app.chat.restoreSampling = before
+                navigator.showToast("Sampling for this chat: " + t.sampling.entries.joinToString(" ") { (k, v) -> com.arcana.brain.core.Sampling.param(k).let { p -> p.short + p.format(v) } } + if (saveAsDefault) "" else "; yours come back when it ends.")
+            }
+            if (t != null && t.samplingProblems.isNotEmpty()) navigator.showToast("“${t.name}”: ${t.samplingProblems.joinToString("; ")} (left out).", true)
             if (t != null) attachAll(t.skill, t.notes)
             app.chat.input.set(text)
             if (effort.isNotBlank()) app.chat.thinkNext = effort
@@ -173,7 +184,7 @@ fun PromptsScreen(app: AppContext) {
 
     fun run(t: PromptTemplate) {
         if (t.body.isBlank()) return navigator.showToast("“${t.name}” is empty: press e to write it.", true)
-        if (t.asked.isEmpty()) { pending = PendingRun(t, PromptTemplates.fillRun(t.body, emptyMap()), emptyMap(), "", "", PromptTemplates.fillRun(t.folder, emptyMap())); mode = PromptMode.Confirm; scopePicker.reset(); return }
+        if (t.asked.isEmpty()) { pending = PendingRun(t, PromptTemplates.fillRun(t.body, emptyMap(), tempOf(t)), emptyMap(), "", "", PromptTemplates.fillRun(t.folder, emptyMap(), tempOf(t))); mode = PromptMode.Confirm; scopePicker.reset(); return }
         filling = t; fillIndex = 0; fillValues.clear(); fillField.clear(); mode = PromptMode.Fill
         enterBlank()
     }
@@ -208,7 +219,7 @@ fun PromptsScreen(app: AppContext) {
         fillField.clear()
         if (fillIndex + 1 < t.asked.size) { fillIndex++; enterBlank() } else {
             filling = null
-            pending = PendingRun(t, PromptTemplates.fillRun(t.body, fillValues.toMap()), fillValues.toMap(), fillValues[PromptTemplates.MODEL].orEmpty(), fillValues[PromptTemplates.EFFORT].orEmpty(), PromptTemplates.fillRun(t.folder, fillValues.toMap()))
+            pending = PendingRun(t, PromptTemplates.fillRun(t.body, fillValues.toMap(), tempOf(t)), fillValues.toMap(), fillValues[PromptTemplates.MODEL].orEmpty(), fillValues[PromptTemplates.EFFORT].orEmpty(), PromptTemplates.fillRun(t.folder, fillValues.toMap(), tempOf(t)))
             mode = PromptMode.Confirm; scopePicker.reset()
         }
     }
@@ -433,11 +444,12 @@ fun PromptsScreen(app: AppContext) {
             }
             mode == PromptMode.Confirm && pending != null -> {
                 val r = pending!!
-                val folder = if (r.model.isNotBlank()) PromptTemplates.runName(r.model, r.effort) else ""
+                val folder = if (r.model.isNotBlank()) PromptTemplates.runName(r.model, r.effort, tempOf(r.t)) else ""
                 Panel("Run this? · ${r.t.name}", accent = Palette.Cta) {
                     if (r.model.isNotBlank()) {
                         Fact("Model", r.model, Palette.Accent, if (r.model != app.config.model) "(the chat switches from ${app.config.model})" else "(already the chat model)")
                         Fact("Effort", if (r.effort.isBlank()) "Settings value" else r.effort, Palette.Orange)
+                        if (r.t.sampling.isNotEmpty()) Fact("Sampling", r.t.sampling.entries.joinToString(" ") { (k, v) -> com.arcana.brain.core.Sampling.param(k).let { p -> p.short + p.format(v) } }, Palette.Orange, "(the other options: the model's own)")
                         Fact("Folder", "ArcanaRuns/$folder", Palette.Blue)
                     }
                     for ((k, v) in r.values) if (k != PromptTemplates.MODEL && k != PromptTemplates.EFFORT) Fact(PromptTemplates.label(k), v, Palette.Cta)

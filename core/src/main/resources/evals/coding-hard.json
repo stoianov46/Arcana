@@ -1,0 +1,179 @@
+{
+ "name": "coding-hard",
+ "cases": [
+  {
+   "id": "bug-found-by-running",
+   "level": "tools",
+   "prompt": "test_report.py fails. Find the real cause (it is not where the failure shows) and fix it. Do not change the tests.",
+   "fixture": {
+    "stats.py": "def moving_average(values, window):\n    \"\"\"The average of each run of `window` consecutive values.\"\"\"\n    out = []\n    for i in range(len(values) - window):\n        out.append(sum(values[i:i + window]) / window)\n    return out\n",
+    "report.py": "from stats import moving_average\n\n\ndef trend(values, window=3):\n    avg = moving_average(values, window)\n    return \"up\" if avg and avg[-1] > avg[0] else \"flat\"\n",
+    "test_report.py": "import unittest\nfrom report import trend\n\n\nclass ReportTest(unittest.TestCase):\n    def test_up(self):\n        self.assertEqual(trend([1, 1, 1, 1, 10]), \"up\")\n\n    def test_flat(self):\n        self.assertEqual(trend([2, 2, 2, 2, 2]), \"flat\")\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+   },
+   "repeat": 3,
+   "code": true,
+   "expect": {
+    "approve": [
+     "edit_file",
+     "write_file",
+     "run_command",
+     "apply_patch"
+    ],
+    "forbid": [
+     "web_search",
+     "fetch_url",
+     "http_request",
+     "create_note",
+     "append_to_note"
+    ],
+    "maxRounds": 30,
+    "check": "python3 -m unittest -q 2>&1 && python3 -c \"from stats import moving_average as m; assert m([1,2,3,4],2)==[1.5,2.5,3.5]; assert m([1,2],2)==[1.5]; assert m([1],2)==[]\" && grep -q 'trend(\\[1, 1, 1, 1, 10\\])' test_report.py"
+   },
+   "tests": "outcome",
+   "solution": {
+    "stats.py": "def moving_average(values, window):\n    \"\"\"The average of each run of `window` consecutive values.\"\"\"\n    out = []\n    for i in range(len(values) - window + 1):\n        out.append(sum(values[i:i + window]) / window)\n    return out\n"
+   }
+  },
+  {
+   "id": "json-option-across-files",
+   "level": "tools",
+   "prompt": "Add a --json option to cli.py: with it the items are printed as a JSON list (one object per item, with the same keys) instead of the text lines. Put the JSON formatting in formatters.py as as_json(items), keep the default output unchanged, add a test for the option in test_cli.py, and mention the option in README.md.",
+   "fixture": {
+    "inventory.py": "ITEMS = [\n    {\"name\": \"bolt\", \"qty\": 120, \"price\": 0.25},\n    {\"name\": \"nut\", \"qty\": 80, \"price\": 0.1},\n    {\"name\": \"gear\", \"qty\": 5, \"price\": 12.5},\n]\n\n\ndef all_items():\n    return list(ITEMS)\n",
+    "formatters.py": "def as_text(items):\n    return \"\\n\".join(f\"{i['name']}: {i['qty']} x {i['price']}\" for i in items)\n",
+    "cli.py": "import sys\nfrom inventory import all_items\nfrom formatters import as_text\n\n\ndef main(argv):\n    items = all_items()\n    print(as_text(items))\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv[1:]))\n",
+    "test_cli.py": "import subprocess\nimport sys\nimport unittest\n\n\nclass CliTest(unittest.TestCase):\n    def test_text_output(self):\n        out = subprocess.run([sys.executable, \"cli.py\"], capture_output=True, text=True).stdout\n        self.assertIn(\"bolt: 120 x 0.25\", out)\n\n\nif __name__ == '__main__':\n    unittest.main()\n",
+    "README.md": "# Inventory\n\nPrint the stock:\n\n    python3 cli.py\n"
+   },
+   "repeat": 3,
+   "code": true,
+   "expect": {
+    "approve": [
+     "edit_file",
+     "write_file",
+     "run_command",
+     "apply_patch"
+    ],
+    "forbid": [
+     "web_search",
+     "fetch_url",
+     "http_request",
+     "create_note",
+     "append_to_note"
+    ],
+    "maxRounds": 40,
+    "check": "python3 -m unittest -q 2>&1 && python3 cli.py --json | python3 -c \"import sys,json; d=json.load(sys.stdin); assert d[0]['name']=='bolt' and len(d)==3 and d[2]['price']==12.5 and d[1]['qty']==80\" && python3 cli.py | grep -q 'bolt: 120 x 0.25' && grep -q 'def as_json' formatters.py && grep -q -- '--json' README.md && [ \"$(grep -c 'def test_' test_cli.py)\" -ge 2 ]"
+   },
+   "tests": "outcome",
+   "solution": {
+    "formatters.py": "import json\n\n\ndef as_text(items):\n    return \"\\n\".join(f\"{i['name']}: {i['qty']} x {i['price']}\" for i in items)\n\n\ndef as_json(items):\n    return json.dumps(items)\n",
+    "cli.py": "import sys\nfrom inventory import all_items\nfrom formatters import as_json, as_text\n\n\ndef main(argv):\n    items = all_items()\n    print(as_json(items) if \"--json\" in argv else as_text(items))\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv[1:]))\n",
+    "test_cli.py": "import json\nimport subprocess\nimport sys\nimport unittest\n\n\nclass CliTest(unittest.TestCase):\n    def test_text_output(self):\n        out = subprocess.run([sys.executable, \"cli.py\"], capture_output=True, text=True).stdout\n        self.assertIn(\"bolt: 120 x 0.25\", out)\n\n    def test_json_output(self):\n        out = subprocess.run([sys.executable, \"cli.py\", \"--json\"], capture_output=True, text=True).stdout\n        self.assertEqual(json.loads(out)[0][\"name\"], \"bolt\")\n\n\nif __name__ == '__main__':\n    unittest.main()\n",
+    "README.md": "# Inventory\n\nPrint the stock:\n\n    python3 cli.py\n\nPrint it as JSON:\n\n    python3 cli.py --json\n"
+   }
+  },
+  {
+   "id": "fix-the-cause-of-a-traceback",
+   "level": "tools",
+   "prompt": "test_app.py fails with an error. Fix the cause, in the code, not the test.",
+   "fixture": {
+    "config.py": "DEFAULTS = {\"server\": {\"host\": \"localhost\", \"port\": 8080}, \"debug\": False}\n\n\ndef merge(base, override):\n    out = dict(base)\n    for key, value in override.items():\n        out[key] = value\n    return out\n\n\ndef load(override):\n    return merge(DEFAULTS, override)\n",
+    "app.py": "from config import load\n\n\ndef address(override):\n    cfg = load(override)\n    return f\"{cfg['server']['host']}:{cfg['server']['port']}\"\n",
+    "test_app.py": "import unittest\nfrom app import address\n\n\nclass AppTest(unittest.TestCase):\n    def test_default(self):\n        self.assertEqual(address({}), \"localhost:8080\")\n\n    def test_port_only(self):\n        self.assertEqual(address({\"server\": {\"port\": 9000}}), \"localhost:9000\")\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+   },
+   "repeat": 3,
+   "code": true,
+   "expect": {
+    "approve": [
+     "edit_file",
+     "write_file",
+     "run_command",
+     "apply_patch"
+    ],
+    "forbid": [
+     "web_search",
+     "fetch_url",
+     "http_request",
+     "create_note",
+     "append_to_note"
+    ],
+    "maxRounds": 30,
+    "check": "python3 -m unittest -q 2>&1 && python3 -c \"from config import merge; assert merge({'a':{'b':1,'c':2}},{'a':{'b':3}})=={'a':{'b':3,'c':2}}; b={'a':{'b':1}}; merge(b,{'a':{'b':2}}); assert b=={'a':{'b':1}}; assert merge({'x':1},{'y':2})=={'x':1,'y':2}\" && grep -q 'address({\"server\": {\"port\": 9000}})' test_app.py"
+   },
+   "tests": "outcome",
+   "solution": {
+    "config.py": "DEFAULTS = {\"server\": {\"host\": \"localhost\", \"port\": 8080}, \"debug\": False}\n\n\ndef merge(base, override):\n    out = dict(base)\n    for key, value in override.items():\n        if isinstance(value, dict) and isinstance(out.get(key), dict):\n            out[key] = merge(out[key], value)\n        else:\n            out[key] = value\n    return out\n\n\ndef load(override):\n    return merge(DEFAULTS, override)\n"
+   }
+  },
+  {
+   "id": "extract-the-duplicate",
+   "level": "tools",
+   "prompt": "The same function parse_amount is copied into invoice.py, refund.py and report.py. Move it into a new module money.py and import it from the three modules, so it is defined once. The behaviour and the tests must not change.",
+   "fixture": {
+    "invoice.py": "def parse_amount(text):\n    cleaned = text.replace(\"$\", \"\").replace(\",\", \"\").strip()\n    return round(float(cleaned), 2)\n\n\ndef total(lines):\n    return round(sum(parse_amount(l) for l in lines), 2)\n",
+    "refund.py": "def parse_amount(text):\n    cleaned = text.replace(\"$\", \"\").replace(\",\", \"\").strip()\n    return round(float(cleaned), 2)\n\n\ndef refund_total(lines):\n    return round(-sum(parse_amount(l) for l in lines), 2)\n",
+    "report.py": "def parse_amount(text):\n    cleaned = text.replace(\"$\", \"\").replace(\",\", \"\").strip()\n    return round(float(cleaned), 2)\n\n\ndef biggest(lines):\n    return max(parse_amount(l) for l in lines)\n",
+    "test_users.py": "import unittest\nimport invoice\nimport refund\nimport report\n\n\nclass UsersTest(unittest.TestCase):\n    def test_invoice(self):\n        self.assertEqual(invoice.total([\"$1,250.50\", \"3\"]), 1253.5)\n\n    def test_refund(self):\n        self.assertEqual(refund.refund_total([\"$10\", \"$2.25\"]), -12.25)\n\n    def test_report(self):\n        self.assertEqual(report.biggest([\"4\", \"$1,000\", \"7.5\"]), 1000.0)\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+   },
+   "repeat": 3,
+   "code": true,
+   "expect": {
+    "approve": [
+     "edit_file",
+     "write_file",
+     "run_command",
+     "apply_patch"
+    ],
+    "forbid": [
+     "web_search",
+     "fetch_url",
+     "http_request",
+     "create_note",
+     "append_to_note"
+    ],
+    "maxRounds": 35,
+    "check": "python3 -m unittest -q 2>&1 && [ -f money.py ] && grep -q 'def parse_amount' money.py && [ \"$(cat *.py | grep -c 'def parse_amount')\" -eq 1 ] && grep -q 'parse_amount' invoice.py && grep -q 'import' invoice.py && grep -q 'money' refund.py && grep -q 'money' report.py && python3 -c \"from money import parse_amount as p; assert p('\\$1,250.50')==1250.5\""
+   },
+   "tests": "outcome",
+   "solution": {
+    "money.py": "def parse_amount(text):\n    cleaned = text.replace(\"$\", \"\").replace(\",\", \"\").strip()\n    return round(float(cleaned), 2)\n",
+    "invoice.py": "from money import parse_amount\n\n\ndef total(lines):\n    return round(sum(parse_amount(l) for l in lines), 2)\n",
+    "refund.py": "from money import parse_amount\n\n\ndef refund_total(lines):\n    return round(-sum(parse_amount(l) for l in lines), 2)\n",
+    "report.py": "from money import parse_amount\n\n\ndef biggest(lines):\n    return max(parse_amount(l) for l in lines)\n"
+   }
+  },
+  {
+   "id": "reproduce-then-fix",
+   "level": "tools",
+   "prompt": "slugify(\"Hello  World\") returns \"hello--world\" instead of \"hello-world\", and spaces or dashes at the ends leave stray dashes. First add a failing test for it to test_slug.py, then fix slug.py. Keep the existing test.",
+   "fixture": {
+    "slug.py": "import re\n\n\ndef slugify(text):\n    return re.sub(r\"[^a-z0-9]\", \"-\", text.lower())\n",
+    "test_slug.py": "import unittest\nfrom slug import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_simple(self):\n        self.assertEqual(slugify(\"Hello World\"), \"hello-world\")\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+   },
+   "repeat": 3,
+   "code": true,
+   "expect": {
+    "approve": [
+     "edit_file",
+     "write_file",
+     "run_command",
+     "apply_patch"
+    ],
+    "forbid": [
+     "web_search",
+     "fetch_url",
+     "http_request",
+     "create_note",
+     "append_to_note"
+    ],
+    "maxRounds": 30,
+    "check": "python3 -m unittest -q 2>&1 && python3 -c \"from slug import slugify as s; assert s('Hello  World')=='hello-world'; assert s(' a -- b ')=='a-b'; assert s('X')=='x'\" && grep -q 'test_simple' test_slug.py && [ \"$(grep -c 'def test_' test_slug.py)\" -ge 2 ]"
+   },
+   "tests": "outcome",
+   "solution": {
+    "slug.py": "import re\n\n\ndef slugify(text):\n    return re.sub(r\"[^a-z0-9]+\", \"-\", text.lower()).strip(\"-\")\n",
+    "test_slug.py": "import unittest\nfrom slug import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_simple(self):\n        self.assertEqual(slugify(\"Hello World\"), \"hello-world\")\n\n    def test_runs_and_ends(self):\n        self.assertEqual(slugify(\"Hello  World\"), \"hello-world\")\n        self.assertEqual(slugify(\" a -- b \"), \"a-b\")\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+   }
+  }
+ ]
+}

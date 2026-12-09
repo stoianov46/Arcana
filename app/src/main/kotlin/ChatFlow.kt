@@ -355,3 +355,23 @@ internal fun ChatSession.startSkillRun(name: String, requirements: List<Requirem
     stampedReports.clear()
     skillTick++
 }
+
+/**
+ * The model asks the explorer (`explore`): a read-only tool loop in a context of its own ([com.arcana.brain.core.Explorer]); only its report is the answer. It uses the chat model and its own toolbox (so
+ * what it reads is not counted as read by the model, and it can change nothing). Needs a Working folder and reads that run without asking.
+ */
+internal suspend fun ChatSession.exploreCall(call: ToolCall): String {
+    val question = (call.arguments["question"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().trim()
+    if (question.isEmpty()) return "Error: give the question to explore."
+    if (app.config.projectFolder.isBlank()) return "Error: explore needs a Working folder (Settings → Tools)."
+    if (!app.config.toolAutoRead) return "Error: explore reads files without asking each time, and Settings → Tools → Read tools without asking is off; read the files yourself."
+    val box = toolboxFor(app.config, startMcp = false, own = true) ?: return "Error: tools are off."
+    val model = com.arcana.brain.core.eval.OllamaEvalModel(app.client, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext))
+    return try {
+        kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.Explorer.run(model, box, question) }
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "Error: the explorer failed (${e.message})."
+    }
+}

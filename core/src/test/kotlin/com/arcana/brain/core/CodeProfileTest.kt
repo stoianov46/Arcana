@@ -67,3 +67,14 @@ class CodeProfileTest {
         assertEquals(Int.MAX_VALUE, AppConfig(projectFolder = "/x", toolSteps = 0).toolStepLimit)
     }
 }
+
+class CodeCompactionTest {
+    @kotlin.test.Test
+    fun aCodingSessionIsSummarisedForAHandover() {
+        val plain = Compaction.pieceRequest("PART", "").first().content
+        val code = Compaction.pieceRequest("PART", "", coding = true).first().content
+        kotlin.test.assertTrue(code.startsWith(plain) && "FILES CHANGED" in code && "COMMANDS AND RESULTS" in code && "OPEN FAILURES" in code)
+        kotlin.test.assertTrue("FILES CHANGED" !in plain)
+        kotlin.test.assertEquals("compaction-code", PromptCatalog.entry("compaction-code").id)
+    }
+}

@@ -74,11 +74,14 @@ private fun runUses(session: EvalSession): List<Pair<String, String>> = buildLis
     EvalSetup.reasoning(session.setup).ifEmpty { null }?.let { add("effort" to it) }
     // the real numbers, not only a label: chosen values as they were sent, or the model's own from its Modelfile (one short line each; a model that sets none runs on Ollama's general values)
     val chosen = EvalSetup.samplingTag(session.setup)
-    val own = ModelDefaults.sampling[session.model.substringBefore(" · ")].orEmpty()
-    val numbers = chosen?.split(' ') ?: com.arcana.brain.core.Sampling.params.mapNotNull { p -> own[p.key]?.let { v -> p.short + v } }
-    add("sampling" to (if (chosen != null) "chosen" else if (own.isEmpty()) "model's own" else "model's own"))
+    val known = ModelDefaults.sampling[session.model.substringBefore(" · ")]   // null = the model's profile was not read yet
+    val own = known.orEmpty()
+    // a model that sets none runs on Ollama's own defaults: those are the real numbers then
+    val shownOwn = if (known != null && own.isEmpty()) com.arcana.brain.core.Sampling.OLLAMA_DEFAULTS else own
+    val numbers = chosen?.split(' ') ?: com.arcana.brain.core.Sampling.params.mapNotNull { p -> shownOwn[p.key]?.let { v -> p.short + v } }
+    add("sampling" to (if (chosen != null) "chosen" else if (known != null && own.isEmpty()) "Ollama's default" else "model's own"))
     numbers.fold(listOf<String>()) { lines, t -> if (lines.isNotEmpty() && lines.last().length + 1 + t.length <= 17) lines.dropLast(1) + (lines.last() + " " + t) else lines + t }.forEach { add("" to it) }
-    if (chosen == null && own.isEmpty()) add("" to "(none set: Ollama's own)")
+    if (chosen == null && known == null) add("" to "(not read yet)")
     session.setup.split(" · ").firstOrNull { it.startsWith("context ") }?.removePrefix("context ")?.takeIf { it != "model default" }?.let { c -> add("context" to (c.removeSuffix(" tokens").toIntOrNull()?.let { n -> "${n / 1024}k" } ?: c)) }
 }
 
@@ -276,14 +279,20 @@ internal fun EvalCaseDetails(case: com.arcana.brain.core.eval.EvalCase?, last: c
 
 /** One suite in full: its cases by level, what it needs, how it went last time, what failed and what changed since the run before. */
 @Composable
-internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = false, modifier: Modifier = Modifier) {
+internal fun EvalDetails(info: EvalCatalog.SuiteInfo?, onRunPage: Boolean = false, modifier: Modifier = Modifier, rows: Int? = null) {
     Panel(if (info == null) "Details" else "Details · ${info.name}", modifier) {
         if (info == null) { Label("Pick a suite.", color = Palette.Muted); return@Panel }
         if (info.error != null) { Label("⚠ ${info.error}", color = Palette.Orange, wrap = true); return@Panel }
         Fact("Cases", "${info.cases.size} (" + info.levels.entries.joinToString(", ") { "${it.value} ${it.key}" } + ") · ${info.repeats} runs with repeats")
         Fact("Needs", suiteNeeds(info))
-        info.cases.take(3).forEach { c -> Label("  • ${com.arcana.brain.core.eval.EvalExplain.title(c, LocalContentWidth.current - 10 - c.id.length)}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
-        if (info.cases.size > 3) Label(if (onRunPage) "  … → opens the suite: every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
+        // [rows] = the room inside the panel when it has a height of its own: every case is listed when they fit, else as many as fit (at least 3) and the "…" line
+        val lastRun = info.last
+        val failedNow = lastRun?.results?.filter { !it.passed }.orEmpty()
+        val below = (if (lastRun == null) 1 else 2) + (if (info.before != null) 1 else 0) + (if (failedNow.isNotEmpty()) 2 + minOf(failedNow.size, 5) + (if (failedNow.size > 5) 1 else 0) else 1)
+        val room = rows?.let { it - 2 - below }
+        val shown = if (room == null) 3 else if (room >= info.cases.size) info.cases.size else (room - 1).coerceAtLeast(3)
+        info.cases.take(shown).forEach { c -> Label("  • ${com.arcana.brain.core.eval.EvalExplain.title(c, LocalContentWidth.current - 10 - c.id.length)}".take(LocalContentWidth.current - 6), color = Palette.Muted) }
+        if (info.cases.size > shown) Label(if (onRunPage) "  … → opens the suite: every case with its exact prompt and what it checks" else "  … Enter shows every case with its exact prompt and what it checks", color = Palette.Dim)
         val last = info.last
         if (last == null) { Fact("Last run", if (onRunPage) "never: Enter gets a run ready on the chat model (it starts only when you press Enter again)" else "never: r sets up a run on the Evals screen (the models and reasoning; it starts only when you press Enter)", Palette.Dim); return@Panel }
         Fact("Last run", "${last.tally()} of ${last.results.size}${if (last.results.size < info.cases.size) " (${last.results.size} of ${info.cases.size} cases: one level was run)" else ""} · mean ${"%.2f".format(java.util.Locale.ROOT, last.score)} · ${runVariant(last)} · ${last.at.replace('T', ' ')} · ${last.millis / 1000}s", suiteColor(info))

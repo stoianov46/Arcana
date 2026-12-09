@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
  * Where the chat stands when it offers its tools: what is switched off and could be asked for, plan mode, whether the flow's `consult` is on, and whether the toolbox
  * exists at all (tools on) or only asking for tools is possible.
  */
-data class OfferState(val switchedOff: List<String> = emptyList(), val planMode: Boolean = false, val consult: Boolean = false)
+data class OfferState(val switchedOff: List<String> = emptyList(), val planMode: Boolean = false, val consult: Boolean = false, val explore: Boolean = false)
 
 /** A tool the chat answers itself instead of the [ToolBox]: its [name] and the definition it is offered with, or null when [offered] says it is not offered now. */
 class ChatTool(val name: String, val offered: (OfferState) -> JsonObject?)
@@ -26,6 +26,7 @@ object ChatTools {
         ChatTool(CHAT_STATS_JSON) { CHAT_STATS_JSON_DEFINITION },
         ChatTool(TODO) { TODO_DEFINITION },
         ChatTool(CONSULT) { s -> if (s.consult) CONSULT_DEFINITION else null },
+        ChatTool(EXPLORE) { s -> if (s.explore) EXPLORE_DEFINITION else null },
         ChatTool(REQUEST_ACCESS) { s -> if (s.planMode) REQUEST_ACCESS_DEFINITION else null },
     )
 
@@ -37,7 +38,7 @@ object ChatTools {
 
     /** The JSON schema of chat tool [name]'s arguments (as offered in any state), or null for a name that is not a chat tool: what [ToolArgs] checks a call against. */
     fun parameters(name: String): JsonObject? {
-        val every = definitions(OfferState(listOf("shell", "web"), planMode = true, consult = true)) + ASK_USER_DEFINITION
+        val every = definitions(OfferState(listOf("shell", "web"), planMode = true, consult = true, explore = true)) + ASK_USER_DEFINITION
         return every.firstNotNullOfOrNull { d ->
             val f = d["function"] as? JsonObject
             if ((f?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content == name) f["parameters"] as? JsonObject else null

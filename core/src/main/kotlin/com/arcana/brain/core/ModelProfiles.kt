@@ -36,7 +36,7 @@ data class ModelProfile(
     fun samplingText(): String {
         val keys = listOf("temperature", "top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty", "repeat_penalty", "seed")
         val own = keys.filter { it in parameters }.joinToString(" · ") { "$it ${parameters.getValue(it)}" }
-        return if (own.isEmpty()) "Ollama's general values (the model sets none)" else "the model's own: $own"
+        return if (own.isEmpty()) "Ollama's defaults (the model sets none): " + Sampling.OLLAMA_DEFAULTS.entries.joinToString(" · ") { "${it.key} ${it.value}" } else "the model's own: $own"
     }
 }
 

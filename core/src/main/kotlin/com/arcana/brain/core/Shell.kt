@@ -151,14 +151,19 @@ internal fun shellFor(): String {
  * Runs [command] with the login shell (see [shellFor]) in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
  * Returns the exit code and the output; a long output keeps its start and end. Interrupting the thread (a cancelled reply) stops the process.
  */
-internal fun runShell(command: String, cwd: Path, seconds: Int): String {
+internal fun runShell(command: String, cwd: Path, seconds: Int, live: ((String) -> Unit)? = null): String {
     val process = ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command)
         .directory(cwd.toFile())
         .redirectErrorStream(true)
         .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
         .start()
     val buffer = java.io.ByteArrayOutputStream()
-    val reader = Thread { runCatching { process.inputStream.copyTo(buffer) } }.apply { isDaemon = true; start() }
+    val reader = Thread {
+        runCatching {
+            if (live == null) process.inputStream.copyTo(buffer)
+            else process.inputStream.bufferedReader().forEachLine { line -> buffer.write((line + "\n").toByteArray()); live(line.trim().take(160)) }
+        }
+    }.apply { isDaemon = true; start() }
     val finished = try {
         process.waitFor(seconds.toLong(), TimeUnit.SECONDS)
     } catch (e: InterruptedException) {

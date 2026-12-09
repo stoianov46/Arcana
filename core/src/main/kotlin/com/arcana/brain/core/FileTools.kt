@@ -274,7 +274,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         }
     },
     ToolSpec(
-        "grep_files", "Search INSIDE files for a regular expression, like grep: returns file:line: text for each match. Use it to find where a class, function, string or setting is used or defined. Files ignored by the project's .gitignore are not searched. " +
+        "grep_files", "Search INSIDE files for a regular expression, like grep: returns file:line: text for each match. Use it to find where a class, function, string or setting is used or defined. Files ignored by the project's .gitignore are not searched. Example: grep_files(pattern: \"def total\\(\", path: \"src\"). " +
             "context: N adds N lines around each match (read a hit without a second call); output: files lists only the files that match, count gives the number of matching lines per file.",
         schema(
             "pattern" to ("string" to "Regular expression (a plain word works too), case-insensitive unless case_sensitive is true. Escape special characters like ( or . with a backslash"),
@@ -305,7 +305,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         }
     },
     ToolSpec(
-        "read_file", "Read a file as text: plain text, JSON, CSV, code, logs, Markdown, or the text layer of a PDF. For a long file read it in parts with start_line and end_line; the lines then come numbered.",
+        "read_file", "Read a file as text: plain text, JSON, CSV, code, logs, Markdown, or the text layer of a PDF. For a long file read it in parts with start_line and end_line; the lines then come numbered. Read a file before you change it. Example: read_file(path: \"src/app.py\", start_line: 1, end_line: 80).",
         schema(
             "path" to ("string" to "File: absolute, ~/…, or relative to $relativeTo"),
             "start_line" to ("integer" to "First line to read, counting from 1"),
@@ -363,7 +363,8 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
     ToolSpec(
         "edit_file", "Change a text file by replacing exact pieces of text. Prefer this to write_file for every change to a file that exists: only the changed piece is sent. " +
             "old must occur exactly once (add a line or two around it when it does not), or set replace_all: true to change every occurrence. For several changes in one file give edits: a list of {old, new}, applied in order, all or nothing. " +
-            "Small differences in indentation, trailing spaces or line ends are forgiven and reported. The answer shows the changed lines; no need to read the file again.",
+            "Small differences in indentation, trailing spaces or line ends are forgiven and reported. The answer shows the changed lines; no need to read the file again. It starts with Edited when it worked and Error: when nothing changed. " +
+            "Example: edit_file(path: \"src/app.py\", old: \"return a - b\", new: \"return a + b\").",
         editSchema(),
         ToolRisk.Write, { it.str("path") },
         { a ->

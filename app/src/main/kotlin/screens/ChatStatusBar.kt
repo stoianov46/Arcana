@@ -276,6 +276,11 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
             else add(statusSegment("", "⚙ ${config.toolMode}", when (config.toolMode) { "auto" -> Palette.Orange; "plan" -> Palette.Blue; else -> Palette.Green }, 8, bold = true, second = true))
             // the project the model works in: its folder name, so it is clear where relative paths and commands start
             if (config.projectFolder.isNotBlank()) add(statusSegment("", (if (plain) "project " else "▣ ") + java.nio.file.Path.of(config.projectFolder.trimEnd('/')).fileName, Palette.Cta, 5, second = true))
+            // what the model did to files in this chat (what /undo takes back), the background commands running, and the last line of the command under way
+            @Suppress("UNUSED_VARIABLE") val tick = chat.changesTick
+            chat.changeJournal.size.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "changes " else "✎ ") + n, Palette.Cta, 6, second = true)) }
+            chat.jobs.runningCount.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "jobs " else "⚙ ") + n + (if (n == 1) " job" else " jobs"), Palette.Purple, 6, second = true)) }
+            chat.jobs.liveLine.takeIf { it.isNotBlank() }?.let { line -> add(statusSegment("", "▶ " + line.take(40), Palette.Muted, 4, second = true)) }
             // commands run without asking: said in the colour of risk, but as bold text, not a filled block that shouts over the bar
             if (config.toolWeb && config.toolAutoSearch && config.toolMode != "plan") add(statusSegment("", if (plain) "auto-search" else "↗ auto-search", Palette.Orange, 8, bold = true, second = true))
             if (config.toolShell && config.toolAutoShell && config.toolMode != "plan") add(statusSegment("", if (plain) "! auto-run" else "▶ auto-run", Palette.Red, 9, bold = true, second = true))

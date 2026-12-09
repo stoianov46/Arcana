@@ -106,3 +106,42 @@ class PromptTemplatesTest {
         assertEquals("", PromptTemplates.parse("Prompts/Q.md", "Body").folder)
     }
 }
+
+class TemplateSamplingTest {
+    private fun note(props: String) = "---\ntype: prompt\n$props\n---\nWrite {{topic}}.\n"
+
+    @kotlin.test.Test
+    fun aTemplateDeclaresItsSamplingAndOnlyWhatItNames() {
+        val t = PromptTemplates.parse("Prompts/Bench.md", note("temperature: 0.7\ntop_k: 20\nmin_p: 0.05"))
+        kotlin.test.assertEquals(mapOf("temperature" to 0.7, "top_k" to 20.0, "min_p" to 0.05), t.sampling)
+        kotlin.test.assertTrue(t.samplingProblems.isEmpty())
+        kotlin.test.assertTrue(PromptTemplates.parse("Prompts/Plain.md", note("description: x")).sampling.isEmpty())
+    }
+
+    @kotlin.test.Test
+    fun aBadValueIsLeftOutAndSaid() {
+        val t = PromptTemplates.parse("Prompts/Bad.md", note("temperature: hot\ntop_p: 3\ntop_k: 20.5\nrepeat_penalty: 1.1"))
+        kotlin.test.assertEquals(mapOf("repeat_penalty" to 1.1), t.sampling)
+        kotlin.test.assertEquals(3, t.samplingProblems.size, t.samplingProblems.toString())
+    }
+
+    @kotlin.test.Test
+    fun theChatGetsExactlyTheTemplatesOptionsAndTheModelsOwnTemperatureOtherwise() {
+        val base = AppConfig(temperature = 0.2, topP = 0.5, repeatPenalty = 1.3)
+        val own = mapOf("temperature" to "1", "top_k" to "20")
+        val c = Sampling.forTemplate(base, own, mapOf("top_p" to 0.9))
+        kotlin.test.assertEquals(Sampling.CUSTOM, c.samplingMode)
+        kotlin.test.assertEquals(1.0, c.temperature, "the model's own temperature, not the stored 0.2")
+        kotlin.test.assertEquals(0.9, c.topP); kotlin.test.assertNull(c.repeatPenalty, "an option the template does not name is the model's own again")
+        kotlin.test.assertEquals(base, Sampling.forTemplate(base, own, emptyMap()), "no sampling in the template, nothing changes")
+        kotlin.test.assertEquals(0.7, Sampling.forTemplate(base, own, mapOf("temperature" to 0.7)).temperature)
+    }
+
+    @kotlin.test.Test
+    fun theRunNameCarriesTheTemperatureAfterTheEffort() {
+        kotlin.test.assertEquals("qwen4_xhigh_T0.7", PromptTemplates.runName("qwen4", "xhigh", 0.7))
+        kotlin.test.assertEquals("inkling-2-mini_26b_off_T1", PromptTemplates.runName("inkling-2-mini:26b", "off", 1.0))
+        kotlin.test.assertEquals("inkling-2-mini_26b_off", PromptTemplates.runName("inkling-2-mini:26b", "off"), "no temperature set, the name is as before")
+        kotlin.test.assertEquals("Run qwen4_xhigh_T0.7", PromptTemplates.fillRun("Run {{run}}", mapOf("model" to "qwen4", "effort" to "xhigh"), temperature = 0.7))
+    }
+}

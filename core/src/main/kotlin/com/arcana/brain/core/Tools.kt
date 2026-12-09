@@ -81,9 +81,20 @@ class FileAccess(roots: List<Path>) {
         }
         val real = realOf(path)
         if (realRoots.none { real.startsWith(it) }) {
-            throw OutsideFoldersException(real, "$text is outside the folders Arcana may use (${roots.joinToString(", ")}). The user can allow a specific folder in Settings → Tools → Allowed folders (a whole home folder or hidden folder is never offered on the spot): tell them which folder you need, or try a likely one such as ~/Documents, ~/Desktop or ~/Developer.")
+            throw OutsideFoldersException(real, "$text is outside the folders Arcana may use (${roots.joinToString(", ")}). The user can allow a specific folder in Settings → Tools → Allowed folders (a whole home folder or hidden folder is never offered on the spot): tell them which folder you need, or try a likely one such as ~/Documents, ~/Desktop or ~/Developer." + lookalike(expanded, start))
         }
         return path
+    }
+
+    /** For an absolute path outside the folders: the longest tail of it that exists under [start] (a model invents `/Users/x/Projects/app/src/a.py` for `src/a.py`), as a hint; empty when none does. */
+    private fun lookalike(path: Path, start: Path): String {
+        if (!path.isAbsolute) return ""
+        val names = path.normalize().map { it.toString() }
+        for (from in 0 until names.size) {
+            val tail = names.subList(from, names.size).joinToString("/")
+            if (tail.isNotEmpty() && Files.exists(start.resolve(tail).normalize())) return " But ${start.fileName ?: start} has `$tail`: use the relative path $tail (a relative path starts in $start)."
+        }
+        return ""
     }
 
     companion object {
@@ -118,12 +129,13 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** The run these tools work for, and where its notes are recorded (see [Provenance]); null = nobody records where notes came from. */ internal val origin: Origin? = null, internal val provenance: Provenance? = null,
     /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList(),
     /** What the model last saw of each file (kept by the chat across messages: a toolbox is made for each message). */ internal val stamps: FileStamps = FileStamps(),
-    /** The file changes the tools made in this chat, for `/undo` (kept by the chat across messages). */ val journal: ChangeJournal = ChangeJournal()) {
+    /** The file changes the tools made in this chat, for `/undo` (kept by the chat across messages). */ val journal: ChangeJournal = ChangeJournal(),
+    /** The background commands of this chat (kept by the chat across messages). */ val jobs: Jobs = Jobs()) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
-    constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal()) : this(
+    constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal(), jobs: Jobs = Jobs()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
         settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
-        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal,
+        projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal, jobs,
     )
 
     val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
@@ -147,7 +159,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         if (skills.isNotEmpty()) add(useSkillTool())
         addAll(gitTools())
         // a switched-off shell or web is not offered (fewer tools, fewer wrong picks for a small model): turn_on_tools asks the user for it instead
-        if (shell) add(shellTool())
+        if (shell) { add(shellTool()); add(jobOutputTool()); add(jobStopTool()) }
         if (web) {
             add(webTool())
             add(httpTool())

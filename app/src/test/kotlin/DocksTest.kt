@@ -130,3 +130,27 @@ class DocksTest {
         assertTrue(!Docks.anyStrip(Docks.withHidden(c, Dock.Bottom, true)))
     }
 }
+
+class ChangesPaneTest {
+    @kotlin.test.Test
+    fun theChangesPaneIsOffByDefaultAndMovesLikeTheOthers() {
+        val c = com.arcana.brain.core.AppConfig()
+        kotlin.test.assertEquals(false, Docks.enabled(c, PaneId.Changes))
+        val moved = Docks.withPlacement(Docks.withEnabled(c, PaneId.Changes, true), PaneId.Changes, com.idea.ink.layout.Slot.Bottom)
+        kotlin.test.assertTrue(Docks.enabled(moved, PaneId.Changes))
+        kotlin.test.assertEquals(com.idea.ink.layout.Slot.Bottom, Docks.placement(moved, PaneId.Changes))
+    }
+
+    @kotlin.test.Test
+    fun aChangeAndAJobAreOneShortRowEach() {
+        val project = "/work/proj"
+        val file = com.arcana.brain.core.ChangeJournal.Change(java.nio.file.Path.of("/work/proj/src/a.py"), com.arcana.brain.core.ChangeJournal.Kind.Replaced, "edit_file", null, 0, null)
+        kotlin.test.assertEquals("~ src/a.py  · edit_file", com.arcana.brain.app.screens.changeLine(file, project))
+        val cmd = com.arcana.brain.core.ChangeJournal.Change(java.nio.file.Path.of("/work/proj"), com.arcana.brain.core.ChangeJournal.Kind.Command, "run_command", null, 0, null, command = "black   .",
+            touched = listOf(com.arcana.brain.core.ChangeJournal.Touched("a.py", null, com.arcana.brain.core.ChangeJournal.Restore.FromCommit)))
+        kotlin.test.assertEquals("$ black .  (1 file)  · run_command", com.arcana.brain.app.screens.changeLine(cmd, project))
+        val journal = com.arcana.brain.core.ChangeJournal(); var seen = 0; journal.onChange = { seen++ }
+        journal.add(file); journal.clear()
+        kotlin.test.assertEquals(2, seen, "the bar and the pane are told about every change")
+    }
+}

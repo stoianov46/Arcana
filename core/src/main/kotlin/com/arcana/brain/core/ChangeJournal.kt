@@ -23,8 +23,11 @@ class ChangeJournal {
 
     private val items = ArrayList<Change>()
 
-    @Synchronized fun add(change: Change) { items += change }
-    @Synchronized fun clear() = items.clear()
+    /** Called after a change is noted or undone: the chat redraws its bar and pane. */
+    @Volatile var onChange: (() -> Unit)? = null
+
+    fun add(change: Change) { synchronized(this) { items += change }; onChange?.invoke() }
+    fun clear() { synchronized(this) { items.clear() }; onChange?.invoke() }
     @Synchronized fun changes(): List<Change> = items.toList()
     val size: Int @Synchronized get() = items.size
 
@@ -42,6 +45,7 @@ class ChangeJournal {
             out += revert(c)
         }
         if (out.isEmpty()) out += "Nothing to undo: the tools have not changed a file in this chat."
+        onChange?.invoke()
         return out
     }
 

@@ -15,7 +15,8 @@ import kotlinx.serialization.json.put
 class CodingCasesProofTest {
     private fun call(name: String, vararg args: Pair<String, String>) = ToolCall(ToolFunction(name, buildJsonObject { args.forEach { (k, v) -> put(k, v) } }))
     private val python = runCatching { ProcessBuilder("python3", "--version").redirectErrorStream(true).start().waitFor() == 0 }.getOrDefault(false)
-    private val cases get() = EvalCatalog.load("coding", null).cases
+    private val suites = listOf("coding", "coding-hard")
+    private val cases get() = suites.flatMap { EvalCatalog.load(it, null).cases }
 
     private fun solver(c: EvalCase) = EvalModel { messages, _ ->
         if (messages.none { it.role == "tool" }) EvalReply("", c.solution.keys.filter { it in c.fixture }.map { call("read_file", "path" to it) } + c.solution.map { (p, t) -> call("write_file", "path" to p, "content" to t) })
@@ -24,7 +25,7 @@ class CodingCasesProofTest {
 
     @Test
     fun theSuiteHasCasesThatAllUseTheCodeProfileAndAHiddenCheck() {
-        assertTrue(cases.size >= 6)
+        assertTrue(cases.size >= 12)
         cases.forEach { c -> assertTrue(c.code && c.expect.check.isNotBlank() && c.solution.isNotEmpty() && "run_command" in c.expect.approve, c.id) }
         assertEquals(cases.size, cases.map { it.id }.toSet().size)
     }

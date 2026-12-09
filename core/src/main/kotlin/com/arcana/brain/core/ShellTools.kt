@@ -44,11 +44,12 @@ import com.arcana.brain.core.ToolBox.Companion.int
 // run_command and the read-only git tools. Split out of Tools.kt (proposal 0007, phase 3): extension functions of ToolBox, which offers them in `specs`.
 
 internal fun ToolBox.shellTool() = ToolSpec(
-    "run_command", "Run a shell command on the user's computer (macOS/Linux, the user's login shell) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout.",
+    "run_command", "Run a shell command on the user's computer (macOS/Linux, the user's login shell) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout. The answer starts with exit code N (0 = success); after a failed test run a digest: line names what failed. Example: run_command(command: \"./gradlew test\").",
     schema(
         "command" to ("string" to "The command line, for example: ./gradlew test, or: git log --oneline -5"),
         "cwd" to ("string" to "Folder to run in: absolute, ~/…, or relative to $relativeTo. Must be inside an allowed folder. Default: $relativeTo"),
         "timeout_seconds" to ("integer" to "Stop after this many seconds (default ${ShellPolicy.DEFAULT_SECONDS}, at most ${ShellPolicy.MAX_SECONDS})"),
+        "background" to ("boolean" to "true: start it and return at once with a job id, for a server or a watcher that keeps running; read it with job_output, end it with job_stop"),
         required = listOf("command"),
     ),
     ToolRisk.Shell, { it.str("command") },
@@ -66,8 +67,13 @@ internal fun ToolBox.shellTool() = ToolSpec(
     requireExists(raw, dir)
     require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
     // in a git repository the command's own changes are noted, so /undo can take them back (GitCheckpoint)
+    if (a.bool("background")) {
+        val job = jobs.start(command, dir)
+        return@ToolSpec "Started job ${job.id}: $command\nIt keeps running. Read its output with job_output(id: ${job.id}) (wait_seconds: 5 waits for a first line), stop it with job_stop(id: ${job.id})."
+    }
     val checkpoint = runCatching { GitCheckpoint.take(dir) }.getOrNull()
-    val out = runShell(command, dir, (a.int("timeout_seconds") ?: ShellPolicy.DEFAULT_SECONDS).coerceIn(1, ShellPolicy.MAX_SECONDS))
+    val out = runShell(command, dir, (a.int("timeout_seconds") ?: ShellPolicy.DEFAULT_SECONDS).coerceIn(1, ShellPolicy.MAX_SECONDS), live = { line -> jobs.live(command, line) })
+    jobs.live("", "")
     val changed = checkpoint?.let { runCatching { it.record(command, journal) }.getOrNull() }.orEmpty()
     if (changed.isEmpty()) out else out + "\n(this command changed ${changed.size} file${if (changed.size == 1) "" else "s"}: ${changed.take(5).joinToString(", ")}${if (changed.size > 5) ", …" else ""}; /undo can take that back)"
 }
@@ -185,4 +191,24 @@ private fun commitSchema(relativeTo: String): JsonObject {
         putJsonObject("items") { put("type", "string") }
     }
     return JsonObject(base + ("properties" to JsonObject((base["properties"] as JsonObject) + ("files" to files))))
+}
+
+internal fun ToolBox.jobOutputTool() = ToolSpec(
+    "job_output", "Read what a background job (started with run_command background: true) printed since you last read it, and whether it still runs or how it ended. Example: job_output(id: 1, wait_seconds: 5).",
+    schema(
+        "id" to ("integer" to "The job id from run_command"),
+        "wait_seconds" to ("integer" to "If there is no new output, wait up to this many seconds for some (0 to 30, default 0)"),
+        "all" to ("boolean" to "true: everything that is still kept, not only what is new"),
+        required = listOf("id"),
+    ),
+    ToolRisk.Read, { "job ${it.int("id") ?: "?"}" },
+) { a -> jobs.output(a.int("id") ?: throw IllegalArgumentException("Give the job id."), a.int("wait_seconds") ?: 0, a.bool("all")) }
+
+internal fun ToolBox.jobStopTool() = ToolSpec(
+    "job_stop", "Stop a background job and everything it started. Example: job_stop(id: 1).",
+    schema("id" to ("integer" to "The job id from run_command"), required = listOf("id")),
+    ToolRisk.Read, { "job ${it.int("id") ?: "?"}" },
+) { a ->
+    val id = a.int("id") ?: throw IllegalArgumentException("Give the job id.")
+    if (jobs.stop(id)) "Stopped job $id.\n" + jobs.output(id) else "Error: there is no job $id."
 }

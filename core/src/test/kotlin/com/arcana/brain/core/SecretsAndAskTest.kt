@@ -69,3 +69,16 @@ class RuleForTest {
         assertTrue(ShellPolicy.allowedByRule("./gradlew test --tests Foo", listOf(ShellPolicy.ruleFor("./gradlew test --tests Bar")!!)))
     }
 }
+
+class LookalikePathTest {
+    @Test
+    fun anInventedAbsolutePathIsAnsweredWithTheRelativeOneThatExists() {
+        val root = Files.createTempDirectory("arcana-look")
+        Files.createDirectories(root.resolve("src")); Files.writeString(root.resolve("src/app.py"), "x = 1\n")
+        val access = FileAccess(listOf(root))
+        val e = kotlin.test.assertFailsWith<OutsideFoldersException> { access.resolve("/Users/someone/Projects/demo-app/src/app.py", root) }
+        assertTrue("use the relative path src/app.py" in e.message!!, e.message)
+        val none = kotlin.test.assertFailsWith<OutsideFoldersException> { access.resolve("/Users/someone/other.txt", root) }
+        assertTrue("use the relative path" !in none.message!!, none.message)
+    }
+}

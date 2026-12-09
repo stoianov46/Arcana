@@ -133,7 +133,7 @@ suspend fun ChatSession.compact(auto: Boolean = false): String {
         for ((i, piece) in pieces.withIndex()) {
             compactingPart = if (pieces.size > 1) "${i + 1} of ${pieces.size}" else ""
             val text = StringBuilder()
-            app.client.chat(Compaction.pieceRequest(piece, summary), think = "off").collect { chunk ->
+            app.client.chat(Compaction.pieceRequest(piece, summary, coding = app.config.projectFolder.isNotBlank()), think = "off").collect { chunk ->
                 text.append(chunk.content)
                 if (chunk.done && (chunk.promptTokens > 0 || chunk.completionTokens > 0)) app.recordUsage("Compact", chunk)
             }

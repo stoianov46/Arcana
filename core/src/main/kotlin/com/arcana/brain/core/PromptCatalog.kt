@@ -117,6 +117,8 @@ object PromptCatalog {
         Entry("note-connect", "Note actions", "Connect a note", "The instruction to suggest tags and links ({input}).", NOTE_CONNECT_DEFAULT),
         Entry("note-custom", "Note actions", "Custom note action", "The instruction around your own request for a note ({input}).", NOTE_CUSTOM_DEFAULT),
         Entry("compaction", "Memory of the chat", "Compaction", "The instructions to the model that summarises the older part of a chat when the window fills up.", Compaction.INSTRUCTIONS_DEFAULT),
+        Entry("explore-system", "Tools", "Explorer: instructions", "System prompt of the read-only explorer that the model calls with explore (a question about the project, answered in a context of its own).", Explorer.PROMPT_DEFAULT),
+        Entry("compaction-code", "Memory of the chat", "Compaction: coding sessions", "Added to the compaction instructions while a Working folder is set: what the summary of a coding session must keep (files changed, commands and results, open failures).", Compaction.CODE_INSTRUCTIONS_DEFAULT),
         Entry("analysis", "Helper models", "Analyst: instructions", "System prompt of the helper that reads a request before the work (Oracul · analysis).", Oracul.ANALYSIS_INSTRUCTIONS_DEFAULT),
         Entry("analysis-intro", "Helper models", "Analyst: how the worker is told", "Put before the analysis when it is given to the working model.", Oracul.ANALYSIS_INTRO_DEFAULT),
         Entry("plan", "Helper models", "Planner: instructions", "System prompt of the helper that writes a plan for a task or skill.", Oracul.PLAN_INSTRUCTIONS_DEFAULT),

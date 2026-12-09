@@ -8,14 +8,15 @@ Status: **in progress on branch `dev-coding`** (2026-12-08): see "Where it stand
 |---|---|---|
 | 0 eval | **built** | `coding` suite: 7 small Python projects, hidden `check` command, `code` profile per case, `solution` for the proof (`CodingCasesProofTest`). Not yet run against a real model: the baseline is the first thing to do |
 | 1 edits | **built** | `EditMatch` (exact, line ends, trailing spaces, indentation, nearest text on a miss, `replace_all`, `edits`, all or nothing), `FileStamps` (stale-file guard, read before edit everywhere), atomic writes. `apply_patch` built (on by default, owner's decision; to be compared with `edit_file` in the eval) |
-| 2 running | **in part** | `OutputDigest` (error lines kept when cut, runner digests), `ProjectCommands`. **Not built:** streaming output, background jobs, login shell |
+| 2 running | **built** | `Jobs` (background commands, `job_output`, `job_stop`, live line in the status bar), `OutputDigest` (error lines kept when cut, runner digests), `ProjectCommands`, login shell |
 | 3 verify | **in part** | `VerifyGate` (completion gate, once per question), `PostEditCheck` (syntax check after edits: Python, JSON, JavaScript). **Not built:** the final-report format check, `flowCheckCommand` merged into project checks |
 | 4 seeing | **in part** | `.gitignore` in every walk, `grep_files` context, case, output modes, per-file cap, `find_symbol`. Repository map: decided against. **Not built:** `rg`, code-aware passages |
 | 5 undo, isolation | **built, except isolation** | `ChangeJournal` and `/undo`, `GitCheckpoint` (commands undoable in a git repo), `git_commit` (always asks), secret files, always-ask commands, `commandAllow`. **Not built:** branch or worktree per task, OS sandbox |
-| 6 prompts | **in part** | no Code switch: a Working folder adds the coding note and project commands, 40 steps by default, login shell; read-before-edit everywhere; no tool hidden. **Not built:** two prompt lengths by model size, tool descriptions with examples, status-word answers, a higher step budget, the untrusted-file-text rule |
-| 7 context | **in part** | `ReadStubs` (off by default). **Not built:** the summary written for code, parallel reads, a `/context` row for the stubs |
-| 8 screens | **not built** | Changes pane (the Artifacts dialog and `/undo` cover part of it), live output, status slots, Settings → Code as its own page |
-| 9 optional | **not built** | language servers, explore sub-agent, OS sandbox, cascade |
+| 8 screens | **built** | Changes pane (`/changes`), status-bar slots for changes (✎), jobs (⚙) and the live line |
+| 9 sub-agents | **built** | `Explorer` and the `explore` tool (read-only, own context, own stamps) |
+| 6 prompts | **in part** | no Code switch: a Working folder adds the coding note and project commands, 40 steps by default, login shell; read-before-edit everywhere; no tool hidden. Tool descriptions with an example and status words for the main tools. **Not built:** two prompt lengths by model size, the untrusted-file-text rule |
+| 7 context | **built** | `ReadStubs` (off by default), the summary written for code (`compaction-code`). **Not built:** parallel reads, a `/context` row for the stubs |
+| 9 optional | **in part** | explore sub-agent built. **Not built (decided):** language servers, OS sandbox, cascade |
 
 ## Baseline (the `coding` suite, 7 cases x 3 runs, owner's run 2026-12-08, sampling = model's own, 131072 context)
 
@@ -260,9 +261,9 @@ Test: pty + pyte snapshots of each screen, `DesignTest` entries for each new com
 | 4 seeing | none | fewer rounds to find the right place |
 | 5 undo, isolation | 2 (rules) | trust: any run can be undone, the main checkout is not at risk |
 | 6 prompts | none (start early) | a coding order and a tool set a small model follows |
-| 7 context | 0014 | a long run that does not re-read its own reading |
+| 7 context | **built** | `ReadStubs` (off by default), the summary written for code (`compaction-code`). **Not built:** parallel reads, a `/context` row for the stubs |
 | 8 screens | 1 to 5 | the user sees and controls it |
-| 9 optional | eval evidence | only what the evidence calls for |
+| 9 optional | **in part** | explore sub-agent built. **Not built (decided):** language servers, OS sandbox, cascade |
 
 A useful first release: **0, 1, 6 and the allow rules of 5**. It makes the loop that exists today much more reliable without new machinery; the rest follows by what the eval shows.
 

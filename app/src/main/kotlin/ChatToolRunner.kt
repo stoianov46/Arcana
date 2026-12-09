@@ -435,7 +435,7 @@ internal suspend fun ChatSession.turnOnTools(call: ToolCall): String {
 
 /** What the model is offered when it has a toolbox: the tools, a way to ask for another mode, and (in plan mode) a way to ask to leave it. */
 internal fun ChatSession.definitionsFor(box: ToolBox): JsonArray =
-    JsonArray(box.definitions() + com.arcana.brain.core.ChatTools.definitions(com.arcana.brain.core.OfferState(box.switchedOff, app.config.toolMode == "plan", app.config.flowTools && app.config.oraculEnabled)))
+    JsonArray(box.definitions() + com.arcana.brain.core.ChatTools.definitions(com.arcana.brain.core.OfferState(box.switchedOff, app.config.toolMode == "plan", app.config.flowTools && app.config.oraculEnabled, explore = app.config.projectFolder.isNotBlank() && app.config.toolAutoRead)))
 
 /** The model asks to switch the tool mode: the user always decides; when they agree the mode, the toolbox and the model's tools change at once. */
 internal suspend fun ChatSession.requestMode(call: ToolCall): String {
