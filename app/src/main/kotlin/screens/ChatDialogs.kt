@@ -55,6 +55,7 @@ import com.arcana.brain.core.Flow
 import com.arcana.brain.core.MemoryAudit
 import com.arcana.brain.core.Oracul
 import com.jakewharton.mosaic.ui.Color
+import com.idea.ink.chart.Chart
 import com.jakewharton.mosaic.ui.TextStyle
 import com.arcana.brain.core.ImageFiles
 import com.arcana.brain.core.TextFiles
@@ -255,7 +256,7 @@ internal fun HistoryDialog(past: List<StoredChat>, picker: PickerState, currentI
  * could take from its cache (the start of the request that is the same as last time). Enter opens a part exactly as it was sent. Debugging a confused or slow answer starts here.
  */
 @Composable
-internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, selected: Int, plain: Boolean) {
+internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, selected: Int, plain: Boolean, autoCompactPercent: Int = 0) {
     ScreenHeader("Context", if (snap == null) "Nothing sent yet" else "What ${snap.model} was sent with the last request · ${relativeTime(snap.at)}")
     VGap()
     if (snap == null) { Hint("Send a message first."); return }
@@ -267,7 +268,7 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
     val parts = snap.parts
     // the usage diagram as in Claude Code: the window as 10 x 10 cells, one colour per top-level part, free space faint; beside it the model, the size and the tokens by category
     val cols = 10
-    val cells = com.arcana.brain.core.ContextInspector.grid(snap, cols * 10)
+    val cells = com.arcana.brain.core.ContextInspector.grid(snap, cols * 10, autoCompactPercent)
     val tops = parts.indices.filter { parts[it].depth == 0 && parts[it].tokens > 0 }
     val swatch = listOf(Palette.Blue, Palette.Green, Palette.Orange, Palette.Purple, Palette.Red, Palette.Muted)
     val colorOf = { part: Int -> swatch[tops.indexOf(part).coerceAtLeast(0) % swatch.size] }
@@ -275,6 +276,10 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
     fun pct(t: Int) = if (whole > 0) (t * 100.0 / whole).let { if (it in 0.01..0.95) "%.1f".format(it) else "%.0f".format(it) } + "%" else ""
     val on = if (plain) "#" else "⛁"
     val off = if (plain) "." else "⛶"
+    val zone = if (plain) "x" else "⛝"
+    val line = if (snap.window > 0 && autoCompactPercent > 0) snap.window.toLong() * autoCompactPercent / 100 else 0L
+    val buffer = if (line > 0) (snap.window - line).toInt() else 0
+    val view = compactionView(snap.total.toLong(), true, snap.window, autoCompactPercent)
     // (swatch colour or null, text, text colour) per line beside the grid
     val side = buildList<Triple<Color?, String, Color>> {
         add(Triple(null, snap.model, Palette.Green))
@@ -282,12 +287,32 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
         add(Triple(null, "", Palette.Text))
         add(Triple(null, "Estimated tokens by category", Palette.Muted))
         tops.forEach { add(Triple(colorOf(it), "${parts[it].title}: ${compact(parts[it].tokens.toLong())} (${pct(parts[it].tokens)})", Palette.Text)) }
-        if (snap.window > snap.total) add(Triple(Palette.Dim, "Free space: ${compact((snap.window - snap.total).toLong())} (${pct(snap.window - snap.total)})", Palette.Text))
+        val free = if (line > 0) (line - snap.total).coerceAtLeast(0).toInt() else (snap.window - snap.total).coerceAtLeast(0)
+        if (snap.window > 0) add(Triple(Palette.Dim, "Free space: ${compact(free.toLong())} (${pct(free)})", Palette.Text))
+        if (buffer > 0) add(Triple(Palette.Blue, "Auto-compact zone: ${compact(buffer.toLong())} (${pct(buffer)})", Palette.Muted))
+        add(Triple(null, "", Palette.Text))
+        add(Triple(null, "Auto-compact: " + (if (autoCompactPercent <= 0) "off (/compact does it by hand)" else if (line > 0) "at $autoCompactPercent% (${compact(line)} tokens)" else "at $autoCompactPercent%"), Palette.Text))
+        if (autoCompactPercent > 0 && view.roomText.isNotEmpty()) add(Triple(null, view.roomText.removeSuffix(" left before it") + if (view.warn) "" else " left before it", if (view.warn) Palette.Orange else Palette.Muted))
+    }
+    // the progress bar of the window, the same as the status pane's: filled (green, orange, red by how full), the room up to the auto-compact line (blue), the rest quiet
+    if (snap.window > 0) {
+        val share = snap.share
+        val c = contextCells(share, autoCompactPercent, 40)
+        val tone = contextColor(share)
+        val ink = if (plain) "#" else Chart.BarStyle.Slim.on.toString()
+        val hollow = if (plain) "-" else Chart.BarStyle.Slim.off.toString()
+        Row {
+            Label(ink.repeat(c.used), color = tone)
+            Label(hollow.repeat(c.room), color = Palette.Blue)
+            Label(hollow.repeat(c.free), color = Palette.Dim)
+            Label("  ${"%.0f".format(share * 100)}% of the window", color = tone, textStyle = TextStyle.Bold)
+        }
+        VGap()
     }
     val grid = cells.chunked(cols)
     for (r in 0 until maxOf(grid.size, side.size)) Row {
         val line = grid.getOrNull(r)
-        if (line != null) line.forEach { c -> Label((if (c < 0) off else on) + " ", color = if (c < 0) Palette.Dim else colorOf(c)) } else Label(" ".repeat(cols * 2))
+        if (line != null) line.forEach { c -> Label((when { c == -2 -> zone; c < 0 -> off; else -> on }) + " ", color = if (c == -2) Palette.Blue else if (c < 0) Palette.Dim else colorOf(c)) } else Label(" ".repeat(cols * 2))
         Label("   ")
         side.getOrNull(r)?.let { (sw, text, tc) -> if (sw != null) Label((if (plain) "# " else "⛁ "), color = sw); Label(text, color = tc) }
     }

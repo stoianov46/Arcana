@@ -1184,7 +1184,7 @@ fun ChatScreen(app: AppContext) {
             ChatMode.Leave -> LeaveDialog(chat.title, chat.messages.size - chat.savedMessages)
             ChatMode.ConfirmClear -> ConfirmClearDialog(chat.title, chat.messages.size)
             ChatMode.Traces -> TracesView(chat, tracesView, app.config.plainGlyphs)
-            ChatMode.Context -> if (inspector.reading) ContextPartView(inspector.part(chat.lastContext), inspector.output) else ContextInspectorView(chat.lastContext, inspector.index, app.config.plainGlyphs)
+            ChatMode.Context -> if (inspector.reading) ContextPartView(inspector.part(chat.lastContext), inspector.output) else ContextInspectorView(chat.lastContext, inspector.index, app.config.plainGlyphs, app.config.autoCompactPercent)
             ChatMode.Artifacts -> ArtifactsDialog(chat.artifacts.toList(), app.openVault().getOrNull()?.root, artifactsDialog.index, app.config.plainGlyphs)
             ChatMode.Skills -> SkillsDialog(skillsFound, app.skillsFolder(), skillsDialog.index, app.config.skillsEnabled, app.config.toolsEnabled)
             ChatMode.ConfirmMemory -> ConfirmMemoryDialog(memoryAudit)

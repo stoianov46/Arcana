@@ -100,5 +100,10 @@ class ContextInspectorTest {
         assertEquals(1, grid.count { it == 3 })
         assertEquals(0, grid.count { it == 1 })
         assertEquals(69, grid.count { it == -1 })
+        // auto-compact at 80 %: the last 20 cells are its zone, free space is what is left before it
+        val zoned = ContextInspector.grid(snap, 100, 80)
+        assertEquals(20, zoned.count { it == -2 })
+        assertEquals(49, zoned.count { it == -1 })
+        assertEquals(List(20) { -2 }, zoned.takeLast(20))
     }
 }

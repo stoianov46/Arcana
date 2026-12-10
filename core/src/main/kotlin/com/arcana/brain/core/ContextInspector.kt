@@ -154,10 +154,10 @@ object ContextInspector {
 
     /**
      * The usage diagram of `/context`: the context window as [cells] equal cells, each holding the index (in [ContextSnapshot.parts]) of the top-level part that fills it, or -1
-     * for free space. A part takes its share of the window (of the request when the window is not known), at least one cell for anything above zero; the cells run in the order
+     * for free space, -2 for the auto-compact zone ([autoCompactPercent], 0 = off: no zone). A part takes its share of the window (of the request when the window is not known), at least one cell for anything above zero; the cells run in the order
      * of the request, then the free space. Sub-parts are inside their part and get no cells.
      */
-    fun grid(snap: ContextSnapshot, cells: Int): List<Int> {
+    fun grid(snap: ContextSnapshot, cells: Int, autoCompactPercent: Int = 0): List<Int> {
         if (cells <= 0) return emptyList()
         val whole = (if (snap.window > 0) maxOf(snap.window, snap.total) else snap.total).coerceAtLeast(1)
         val out = ArrayList<Int>(cells)
@@ -166,7 +166,10 @@ object ContextInspector {
             val n = Math.round(p.tokens.toDouble() / whole * cells).toInt().coerceAtLeast(1)
             repeat(n) { if (out.size < cells) out += i }
         }
-        while (out.size < cells) out += -1
+        // the auto-compact zone: the last cells of the window, from the line at which Arcana summarizes the chat (-2); the used cells win where they overlap it
+        val zone = if (snap.window > 0 && autoCompactPercent in 1..99) Math.round((100 - autoCompactPercent) / 100.0 * cells).toInt().coerceIn(0, (cells - out.size).coerceAtLeast(0)) else 0
+        while (out.size < cells - zone) out += -1
+        while (out.size < cells) out += -2
         return out
     }
 
