@@ -152,6 +152,24 @@ object ContextInspector {
         "── $who · ~${Compaction.messageTokens(m)} tokens\n${m.content}$calls"
     }
 
+    /**
+     * The usage diagram of `/context`: the context window as [cells] equal cells, each holding the index (in [ContextSnapshot.parts]) of the top-level part that fills it, or -1
+     * for free space. A part takes its share of the window (of the request when the window is not known), at least one cell for anything above zero; the cells run in the order
+     * of the request, then the free space. Sub-parts are inside their part and get no cells.
+     */
+    fun grid(snap: ContextSnapshot, cells: Int): List<Int> {
+        if (cells <= 0) return emptyList()
+        val whole = (if (snap.window > 0) maxOf(snap.window, snap.total) else snap.total).coerceAtLeast(1)
+        val out = ArrayList<Int>(cells)
+        snap.parts.forEachIndexed { i, p ->
+            if (p.depth > 0 || p.tokens <= 0) return@forEachIndexed
+            val n = Math.round(p.tokens.toDouble() / whole * cells).toInt().coerceAtLeast(1)
+            repeat(n) { if (out.size < cells) out += i }
+        }
+        while (out.size < cells) out += -1
+        return out
+    }
+
     /** `▰▰▰▱▱▱▱▱`: [tokens] as a share of [of], in [cells] cells (at least one filled cell for anything above zero). */
     fun bar(tokens: Int, of: Int, cells: Int, plain: Boolean = false): String {
         if (of <= 0 || cells <= 0) return ""

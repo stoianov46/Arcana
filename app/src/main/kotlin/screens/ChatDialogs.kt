@@ -265,11 +265,38 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
     Label("~${compact(snap.total.toLong())} tokens$window$cache", color = Palette.Muted)
     VGap()
     val parts = snap.parts
+    // the usage diagram as in Claude Code: the window as 10 x 10 cells, one colour per top-level part, free space faint; beside it the model, the size and the tokens by category
+    val cols = 10
+    val cells = com.arcana.brain.core.ContextInspector.grid(snap, cols * 10)
+    val tops = parts.indices.filter { parts[it].depth == 0 && parts[it].tokens > 0 }
+    val swatch = listOf(Palette.Blue, Palette.Green, Palette.Orange, Palette.Purple, Palette.Red, Palette.Muted)
+    val colorOf = { part: Int -> swatch[tops.indexOf(part).coerceAtLeast(0) % swatch.size] }
+    val whole = if (snap.window > 0) maxOf(snap.window, snap.total) else snap.total
+    fun pct(t: Int) = if (whole > 0) (t * 100.0 / whole).let { if (it in 0.01..0.95) "%.1f".format(it) else "%.0f".format(it) } + "%" else ""
+    val on = if (plain) "#" else "⛁"
+    val off = if (plain) "." else "⛶"
+    // (swatch colour or null, text, text colour) per line beside the grid
+    val side = buildList<Triple<Color?, String, Color>> {
+        add(Triple(null, snap.model, Palette.Green))
+        add(Triple(null, "${compact(snap.total.toLong())}${if (snap.window > 0) "/${UsageStats.contextSize(snap.window.toLong())}" else ""} tokens${if (snap.window > 0) " (${"%.0f".format(snap.share * 100)}%)" else ""}", Palette.Text))
+        add(Triple(null, "", Palette.Text))
+        add(Triple(null, "Estimated tokens by category", Palette.Muted))
+        tops.forEach { add(Triple(colorOf(it), "${parts[it].title}: ${compact(parts[it].tokens.toLong())} (${pct(parts[it].tokens)})", Palette.Text)) }
+        if (snap.window > snap.total) add(Triple(Palette.Dim, "Free space: ${compact((snap.window - snap.total).toLong())} (${pct(snap.window - snap.total)})", Palette.Text))
+    }
+    val grid = cells.chunked(cols)
+    for (r in 0 until maxOf(grid.size, side.size)) Row {
+        val line = grid.getOrNull(r)
+        if (line != null) line.forEach { c -> Label((if (c < 0) off else on) + " ", color = if (c < 0) Palette.Dim else colorOf(c)) } else Label(" ".repeat(cols * 2))
+        Label("   ")
+        side.getOrNull(r)?.let { (sw, text, tc) -> if (sw != null) Label((if (plain) "# " else "⛁ "), color = sw); Label(text, color = tc) }
+    }
+    VGap()
     val sel = selected.coerceIn(0, (parts.size - 1).coerceAtLeast(0))
     val rows = 14
     val first = (sel - rows + 1).coerceAtLeast(0)
     val width = LocalContentWidth.current
-    val titleWidth = (width - 34).coerceIn(16, 40)
+    val titleWidth = (width - 36).coerceIn(16, 40)
     Panel("${parts.size} parts · bars: share of this request · estimates (Ollama's own count is under each reply)", accent = Palette.Blue) {
         if (first > 0) Hint("… $first above")
         parts.drop(first).take(rows).forEachIndexed { j, p ->
@@ -281,6 +308,7 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
             val mark = if (p.reused) (if (plain) " cached" else " ✓ cached") else ""
             val color = if (i == sel) Palette.Cta else if (p.depth > 0) Palette.Muted else Palette.Text
             Row {
+                Label(if (i in tops) (if (plain) "# " else "■ ") else "  ", color = if (i in tops) colorOf(i) else Palette.Dim)
                 Label("${if (i == sel) "›" else " "} $title $tokens ", color = color, textStyle = if (i == sel) TextStyle.Bold else TextStyle.Unspecified)
                 // the part's share of the request: filled cells in colour, the rest faint
                 Label(filled, color = if (p.depth > 0) Palette.Muted else Palette.Blue)

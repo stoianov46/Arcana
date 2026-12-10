@@ -88,4 +88,17 @@ class ContextInspectorTest {
         assertEquals(1.0, ContextSnapshot.ratio(200, 1500))  // only the uncached part counted: not a size
         assertEquals(1.0, ContextSnapshot.ratio(0, 1500))
     }
+
+    @Test
+    fun theUsageGridGivesEachTopLevelPartItsShareOfTheWindowAndLeavesTheRestFree() {
+        val parts = listOf(ContextPart("System prompt", 200, ""), ContextPart("Memory", 50, "", depth = 1), ContextPart("Tool definitions", 100, ""), ContextPart("Tiny", 1, ""))
+        val snap = ContextSnapshot("m", 0, parts, 301, 1000, 0, 0)
+        val grid = ContextInspector.grid(snap, 100)
+        assertEquals(100, grid.size)
+        assertEquals(20, grid.count { it == 0 })
+        assertEquals(10, grid.count { it == 2 })
+        assertEquals(1, grid.count { it == 3 })
+        assertEquals(0, grid.count { it == 1 })
+        assertEquals(69, grid.count { it == -1 })
+    }
 }
