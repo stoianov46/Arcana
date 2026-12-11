@@ -7,6 +7,7 @@
 | Settings | `~/.config/arcana/config.json` (or `$ARCANA_CONFIG`) | JSON (`AppConfig`) | `ConfigStore` |
 | Chats | `~/.config/arcana/chats/<id>.json` | `StoredChat` JSON (images not stored) | `ChatStore` |
 | Turn traces | `~/.config/arcana/chats/traces/<chat id>.jsonl` | one `TurnTrace` per line (a turn's tree of rounds, tool calls, waits, helpers, guards), at most 100 per chat; deleted with the chat; only while *Keep chats* is on | `TraceStore` |
+| Last context | `~/.config/arcana/chats/context/<chat id>.json` | the latest `ContextSnapshot` of the chat (what the model was sent, part by part, with the text of each part), written when a turn ends, read when the chat is opened so `/context` and the Context pane work after a restart (cache marks cleared: nothing is cached after a restart); deleted with the chat; only while *Keep chats* is on | `ContextStore` |
 | Exported traces | `~/.config/arcana/exports/trace-<chat id>-turn<N>.md` | Markdown (`/traces` or Usage → Traces → `e`) | `exportTrace` |
 | Token usage | `~/.config/arcana/usage.jsonl` | one `UsageRecord` per line | `UsageStore` |
 | Tool backups | `~/.config/arcana/backups/` | copies of replaced/edited files | `ToolBox` |
@@ -38,6 +39,7 @@ The config directory is derived from `ConfigStore.defaultPath().parent`; tests a
 | `navPosition` | `left` | `left` / `right` / `top` |
 | `sidebarCollapsed` | false | icon rail |
 | `tabOrder` | `[]` | screen names in the user's order (first = start screen) |
+| `evalUnsandboxed` | false | eval cases that run commands may run without the operating system's sandbox (a fake home and a clean environment only); the setting is shown only on a machine that has no sandbox; the run records `isolation: env-only` (`ProcessJail`, `EvalIsolation`, proposal 0019) |
 | `animateLogo` | true | colour sweep while a model works: a reply, a helper model, or a running (not paused) eval |
 | `showSplash` | true | the start screen: on start, one line each for the model, vault, memory file, skills, tools and semantic search; closes by itself or on any key (Settings → Appearance → *Start screen*) |
 | `thinking` | default | `default`, `off`, `on`, or any level the model lists (`low`, `medium`, `high`, `xhigh`…): sent as Ollama's `think` when the model lists that value (`/api/show` → `thinking.values`); the Settings row offers only what the current model lists |
@@ -151,5 +153,7 @@ Adding a field: give it a default (old config files must still load), add a Sett
 - `StoredChat { id, title, updated, model, messages: [ChatMessage] }`; `ChatMessage` fields as in
   [core-module.md](core-module.md) (images omitted on disk; `files`, `toolCalls`, `toolName` kept; a reply keeps `model`, the model that wrote it).
 - `UsageRecord { time, feature, model, promptTokens, completionTokens, millis }`; `feature` ∈ `Chat`, `Generate` (AI notes), `Session`
+
+**Isolation of a run:** `EvalRun.isolation` (`os-sandbox`, `env-only`, `none` when no case ran commands; blank on a run saved before it existed; the field has a default and is not `@Required`, so older runs stay readable). Commands of an eval case run with `HOME`/`TMPDIR` in a throw-away folder under `<tmp>/arcana-evals`, deleted after each case; nothing of a run is written outside `<tmp>/arcana-evals` and the vault's `.arcana/evals`.
 
 **Evals in the vault:** `<vault>/.arcana/evals/` holds your own suites (`<name>.json`, and `regressions.json`), `runs/` (one JSON file per saved run, written atomically; a file that cannot be read is moved to `runs/unreadable/`, never deleted: setup, judge, cases fingerprint, CPU share, the sequence it was a part of (`sequence`, blank for a run on its own), the harness it was made under (`harness`: `tools · prompts · limits · build` prints, blank on a run saved before they were kept, `mixed` when it was continued after Arcana changed), the cases a rerun carried over (`carried`), every case with tokens, judge time and trace path), `journal/` (one `.jsonl` per run not saved yet: a head line, then a line per finished case) and `traces/` (one folder per run, a Markdown file per failed case; the newest 20 runs are kept). A run's temporary files (each case's temporary vault and backups, a copy of the vault, a meaning index) go in `<system temp>/arcana-evals` (`EvalTemp`): removed when the run ends, leftovers of a killed run swept at the next run after 24 hours. Settings → Storage lists the four (runs, unsaved runs, traces, temporary files) and clears each.

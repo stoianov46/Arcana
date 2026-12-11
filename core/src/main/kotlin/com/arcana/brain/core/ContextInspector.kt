@@ -1,5 +1,7 @@
 package com.arcana.brain.core
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -10,12 +12,14 @@ import kotlinx.serialization.json.jsonPrimitive
  * [detail] (what it is made of), and [depth] 1 for a piece of the part above it (the memory file inside the system prompt). [reused] is true when the same text was sent at
  * the same place in the request before, so Ollama can take it from its cache instead of reading it again.
  */
+@Serializable
 data class ContextPart(val title: String, val tokens: Int, val text: String, val detail: String = "", val depth: Int = 0, val reused: Boolean = false)
 
 /**
  * What the model was sent with the latest request of a chat, part by part ([parts]), with the sum ([total]), the context [window] (0 = unknown), and [cachedTokens]:
  * the start of the request that matches the request before it word for word, which Ollama can reuse (it re-reads from the first difference on).
  */
+@Serializable
 data class ContextSnapshot(val model: String, val at: Long, val parts: List<ContextPart>, val total: Int, val window: Int, val cachedTokens: Int, val toolCount: Int) {
     /** The share of the window this request fills, 0 when the window is not known. */
     val share: Double get() = if (window > 0) (total.toDouble() / window).coerceIn(0.0, 1.0) else 0.0
@@ -32,6 +36,32 @@ data class ContextSnapshot(val model: String, val at: Long, val parts: List<Cont
         /** Ollama's prompt count over the estimate of the same request, or 1.0 when it cannot be told (no count, or a count of only the part its cache did not have: far below the estimate). */
         fun ratio(counted: Int, estimated: Int): Double = if (counted <= 0 || estimated <= 0) 1.0 else (counted.toDouble() / estimated).takeIf { it in 0.9..4.0 } ?: 1.0
     }
+}
+
+/**
+ * The last [ContextSnapshot] of each chat, one JSON file `chats/context/<chat id>.json` next to the chat and its traces (deleted with the chat, [ChatStore.delete]), so `/context` still shows
+ * what the model was sent after the app was closed and the chat opened again. What Ollama had cached is not kept: after a restart nothing is loaded, so a loaded snapshot says everything is read anew.
+ */
+class ContextStore(val dir: java.nio.file.Path) {
+    private val json = Json { ignoreUnknownKeys = true }
+    fun file(chat: String): java.nio.file.Path = dir.resolve("$chat.json")
+
+    fun save(chat: String, snap: ContextSnapshot) {
+        java.nio.file.Files.createDirectories(dir)
+        val tmp = dir.resolve("$chat.json.tmp")
+        java.nio.file.Files.writeString(tmp, json.encodeToString(ContextSnapshot.serializer(), snap))
+        java.nio.file.Files.move(tmp, file(chat), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    /** The snapshot of [chat] with the cache marks cleared, or null when there is none or it cannot be read. */
+    fun load(chat: String): ContextSnapshot? {
+        val f = file(chat)
+        if (!java.nio.file.Files.isRegularFile(f)) return null
+        return runCatching { json.decodeFromString(ContextSnapshot.serializer(), java.nio.file.Files.readString(f)) }.getOrNull()
+            ?.let { it.copy(parts = it.parts.map { p -> p.copy(reused = false) }, cachedTokens = 0) }
+    }
+
+    companion object { const val FOLDER = "context" }
 }
 
 /**

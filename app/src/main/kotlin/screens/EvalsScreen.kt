@@ -585,6 +585,11 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     else if (trials == ran.size && ran.isNotEmpty()) out += note("  one attempt per case: a lucky or unlucky run cannot be told from the model. Attempts per case (Settings → Evals) show it.")
     if (run.setup.isNotBlank()) out += listOf(run("  reasoning  ", Palette.Dim), run(levelLabel(run.model, EvalSetup.reasoning(run.setup)), Palette.Accent))
     if (run.judge.isNotBlank()) out += listOf(run("  judge      ", Palette.Dim), run(run.judge, Palette.Muted))
+    // how the commands of the run were kept apart from the machine (proposal 0019); nothing is said when no case ran commands
+    when (run.isolation) {
+        "os-sandbox" -> out += listOf(run("  isolation  ", Palette.Dim), run("commands ran in the operating system's sandbox: no reading or writing outside the case folder, no network", Palette.Green))
+        "env-only" -> out += listOf(run("  ⚠ isolation: commands ran WITHOUT a sandbox (a fake home and a clean environment only): a model's command could have reached your files.", Palette.Orange))
+    }
     if (run.cpuPercent > 0) out += listOf(run("  ⚠ ${run.cpuPercent}% of the model ran on the CPU (it did not fit in the graphics memory): its times are slower than they could be.", Palette.Orange))
     out += listOf(run("  cases      ", Palette.Dim), run("fingerprint ${run.suiteHash}", Palette.Dim))
     out += note(if (run.setup.isNotBlank()) "  setup: ${run.setup}" else "  setup: search only, no model")

@@ -106,4 +106,21 @@ class ContextInspectorTest {
         assertEquals(49, zoned.count { it == -1 })
         assertEquals(List(20) { -2 }, zoned.takeLast(20))
     }
+
+    @Test
+    fun theLastContextOfAChatIsKeptAndComesBackWithoutTheCacheMarks() {
+        val dir = java.nio.file.Files.createTempDirectory("ctx")
+        val store = ContextStore(dir)
+        assertEquals(null, store.load("c1"))
+        val snap = ContextSnapshot("m", 5, listOf(ContextPart("System prompt", 20, "text", "d", reused = true)), 20, 1000, 20, 0)
+        store.save("c1", snap)
+        val back = store.load("c1")!!
+        assertEquals("text", back.parts[0].text)
+        assertEquals(20, back.total)
+        assertEquals(false, back.parts[0].reused)
+        assertEquals(0, back.cachedTokens)
+        // an unreadable file is no snapshot, not a crash
+        java.nio.file.Files.writeString(store.file("c2"), "{not json")
+        assertEquals(null, store.load("c2"))
+    }
 }

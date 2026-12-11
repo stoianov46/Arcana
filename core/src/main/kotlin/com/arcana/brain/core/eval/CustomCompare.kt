@@ -44,6 +44,8 @@ object CustomCompare {
         "empty-replies" -> "silent replies"
         "coding" -> "coding (hidden tests)"
         "coding-hard" -> "coding-hard (hidden tests)"
+        "skills" -> "skills (required steps)"
+        "skills-hard" -> "skills-hard (judgment, no script)"
         "answers" -> "answers (judged)"
         "retrieval" -> "search quality"
         else -> suite

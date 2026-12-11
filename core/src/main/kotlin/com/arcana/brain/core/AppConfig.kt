@@ -191,6 +191,8 @@ data class AppConfig(
     val evalJudgeBackup: String = "",
     /** True: the backup judge also grades every answer, only to count how often it disagrees with the judge (the score is the judge's alone). Costs one more judge call per answer. */
     val evalJudgeCheck: Boolean = false,
+    /** True: eval cases that run commands may run without the operating system's sandbox (only the fake home and the clean environment hold them); off by default, and only offered on a machine that has no sandbox. */
+    val evalUnsandboxed: Boolean = false,
     /** At least this many runs of every tools and answer case (0 = as each case says); more runs smooth out a small model's luck. 3 by default: one attempt cannot tell a lucky run from a model. */
     val evalRepeats: Int = 3,
     /** When a second opinion is asked for without being asked: `off`, `problems` (failed tool calls, skipped skill steps) or `always`. */

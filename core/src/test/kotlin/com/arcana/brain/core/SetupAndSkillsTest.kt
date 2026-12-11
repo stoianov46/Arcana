@@ -316,4 +316,13 @@ class SetupAndSkillsTest {
         val plan = Oracul.planMessage("big", " 1. read\n2. write ")
         assertTrue(Oracul.isPlan(plan) && Oracul.isOpinion(plan) && !Oracul.isReview(plan) && Oracul.body(plan) == "1. read\n2. write")
     }
+
+    @Test
+    fun aStepIsDoneEvenWhenTheCommandQuotesThePathOfTheScript() {
+        val run = SkillRun("q", listOf(Requirement("run_command", "csv_progress.py analyze", "ANALYSIS_OK=yes", 1, "step 1")))
+        // the arguments as Arcana passes them (JSON text): the model wrote the script path in quotes
+        run.observe("run_command", """{"command":"python3 \"/a b/scripts/csv_progress.py\" analyze \"/x.csv\""}""", "exit code 0\nANALYSIS_OK=yes")
+        assertEquals(1, run.done)
+        assertEquals(null, run.nudge())
+    }
 }

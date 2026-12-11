@@ -253,4 +253,17 @@ class OraculCoreTest {
         assertEquals("o", off.oraculModel, "the models stay set")
         assertTrue(AppConfig().oraculEnabled && AppConfig().skillRolesEnabled)
     }
+
+    @Test
+    fun aStepShowsWhatTheResultSaysNotTheFrontMatterAndAHelperCostCloses() {
+        val note = "---\ntype: report\n---\n\n# Strata Local LLM Inference\nmore"
+        assertEquals("# Strata Local LLM Inference", OraculSteps.firstLine(note))
+        assertEquals("Matches for x", OraculSteps.firstLine("\n\nMatches for x\nmore"))
+        assertEquals("text", OraculSteps.firstLine("---\n---\ntext"))
+        val step = OraculSteps.parse(OraculSteps.start("qwen3.5:9b", "answers the same question, with the tools (/compare)"))!!
+        assertEquals(OraculSteps.START, step.status)
+        assertEquals("Ψ qwen3.5:9b answers the same question, with the tools (/compare)", OraculSteps.text(step))
+        assertEquals("\n\n_qwen3.5:9b · 48 s · ↑28k ↓1.2k tokens_", OraculSteps.costLine("qwen3.5:9b", 48_000, 28_000, 1_200))
+        assertEquals("", OraculSteps.costLine("m", 0, 0, 0))
+    }
 }

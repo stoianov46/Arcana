@@ -151,8 +151,8 @@ internal fun shellFor(): String {
  * Runs [command] with the login shell (see [shellFor]) in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
  * Returns the exit code and the output; a long output keeps its start and end. Interrupting the thread (a cancelled reply) stops the process.
  */
-internal fun runShell(command: String, cwd: Path, seconds: Int, live: ((String) -> Unit)? = null): String {
-    val process = ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command)
+internal fun runShell(command: String, cwd: Path, seconds: Int, live: ((String) -> Unit)? = null, jail: ProcessJail? = null): String {
+    val process = (if (jail != null) jail.prepare(ProcessBuilder(jail.shell(command))) else ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command))
         .directory(cwd.toFile())
         .redirectErrorStream(true)
         .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
@@ -197,8 +197,8 @@ object CheckCommand {
     fun refusal(command: String): String? = ShellPolicy.blockedReason(command)?.let { "Arcana never runs this kind of command: $it." }
 
     /** Runs [command] in [cwd] for at most [seconds]; the output keeps its start and end when it is long. */
-    fun run(command: String, cwd: Path, seconds: Int = 120): CheckRun {
-        val text = runShell(command, cwd, seconds.coerceIn(1, ShellPolicy.MAX_SECONDS))
+    fun run(command: String, cwd: Path, seconds: Int = 120, jail: ProcessJail? = null): CheckRun {
+        val text = runShell(command, cwd, seconds.coerceIn(1, ShellPolicy.MAX_SECONDS), jail = jail)
         val code = Regex("^exit code (-?\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull()
         return CheckRun(code, text.substringAfter('\n', "").trim())
     }

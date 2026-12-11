@@ -1,6 +1,6 @@
 # 0020 · A compact eval set that still tells you something
 
-Status: **draft** (2026-12-11), for the owner to verify. Nothing is built. Phase 6 of [0019](0019-eval-isolation-and-skill-cases.md) (the balance audit) turned into this proposal after a deeper look at the saved runs and at published practice.
+Status: **draft** (2026-12-11), for the owner to verify. Built so far (uncommitted code, 2026-12-11): phase 2b (the `skills-hard` suite, five cases, proof tests, not calibrated on a real model) and the part of phase 1 that keeps the first passing attempt of a skill or coding case as a trace and shows `calls N (the case needs M)`. Everything else is not built. Phase 6 of [0019](0019-eval-isolation-and-skill-cases.md) (the balance audit) turned into this proposal after a deeper look at the saved runs and at published practice.
 
 ## Problem
 

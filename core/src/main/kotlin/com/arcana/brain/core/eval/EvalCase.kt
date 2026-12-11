@@ -2,6 +2,8 @@ package com.arcana.brain.core.eval
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 
 /** The three levels of an eval (proposal 0010): [RETRIEVAL] needs no model, [TOOLS] runs a model with the real tools, [ANSWER] runs the model like [TOOLS] and has a judge model score the answer against a rubric. */
 object EvalLevel {
@@ -85,6 +87,14 @@ data class EvalCase(
     val askReply: String = "",
     /** Tools and answer levels: a project chat (proposal 0016): the case's folder is the Working folder, `run_command` is offered, the model is told the coding note and the project's commands. */
     val code: Boolean = false,
+    /** Skills (proposal 0019): the name of a synthetic skill in [fixture] (`.arcana/skills/<name>/<name>.skill.md`, with its scripts). The case's tools offer `use_skill`, the prompt starts it, the completion gate is applied as in the chat. */
+    val skill: String = "",
+    /** With [skill]: true = the skill is attached to the message (a chip, already loaded); false = it is only in the catalog, and the model must pick it and call `use_skill` (the gate starts when it does). */
+    val attach: Boolean = true,
+    /** The fewest tool calls a correct run needs (0 = not known): the detail of a pass says `calls 10, the case needs 8`, so waste shows even when every attempt passes. */
+    val minCalls: Int = 0,
+    /** The case's commands may use the network (default: no; the sandbox refuses it). */
+    val network: Boolean = false,
     /** What a correct run writes (path → text): used only by the proof test, never shown to a model. */
     val solution: Map<String, String> = emptyMap(),
 ) {
@@ -104,7 +114,10 @@ data class EvalSuite(val name: String, val cases: List<EvalCase>) {
 
         /** A short fingerprint of [cases] (what is asked and expected): two runs with different ones did not answer the same questions, so the screens warn before comparing them. */
         fun fingerprint(cases: List<EvalCase>): String {
-            val text = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), cases.sortedBy { it.id })
+            // fields added later are left out while they have their default, so a suite written before them keeps its fingerprint (and the runs made of it stay comparable)
+            val text = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), cases.sortedBy { it.id }).let { el ->
+                kotlinx.serialization.json.JsonArray(el.jsonArray.map { c -> kotlinx.serialization.json.JsonObject(c.jsonObject.filterNot { (k, v) -> (k == "skill" && v == kotlinx.serialization.json.JsonPrimitive("")) || (k == "network" && v == kotlinx.serialization.json.JsonPrimitive(false)) || (k == "attach" && v == kotlinx.serialization.json.JsonPrimitive(true)) || (k == "minCalls" && v == kotlinx.serialization.json.JsonPrimitive(0)) }) })
+            }.let { json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), it) }
             return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
         }
     }

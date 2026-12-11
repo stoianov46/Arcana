@@ -575,9 +575,34 @@ object OraculSteps {
     /** The step for a call of [tool] ([summary]: what it was about) that ended as [status] with [result] (the text the tool returned, or the reason it was not run). */
     fun message(model: String, tool: String, summary: String, status: String, result: String): ChatMessage {
         val flat = { text: String -> text.replace(Regex("\\s+"), " ").trim() }
-        val first = flat(result.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).take(160)
+        val first = flat(firstLine(result)).take(160)
         return ChatMessage(ROLE, listOf(flat(model), flat(summary).take(120), status, first, result.length.toString()).joinToString("\n"), toolName = tool)
     }
+
+    /** A step that only says what a helper model is about to do ("answers the same question with the tools"): the heading of the steps that follow. */
+    const val START = "start"
+
+    fun start(model: String, purpose: String): ChatMessage =
+        ChatMessage(ROLE, listOf(model.replace(Regex("\\s+"), " ").trim(), purpose.replace(Regex("\\s+"), " ").trim().take(120), START, "", "0").joinToString("\n"), toolName = "")
+
+    /**
+     * What a result says first: the first line that tells something. A note's front matter (`---` … `---`) and blank lines are skipped, so reading a note shows its title or first
+     * sentence, not `---`.
+     */
+    fun firstLine(result: String): String {
+        val lines = result.lines()
+        var i = 0
+        if (lines.firstOrNull()?.trim() == "---") {
+            val end = lines.drop(1).indexOfFirst { it.trim() == "---" }
+            if (end >= 0) i = end + 2
+        }
+        return lines.drop(i).firstOrNull { it.isNotBlank() && !it.trim().matches(Regex("-{3,}")) }.orEmpty()
+    }
+
+    /** `qwen3.5:9b · 48 s · ↑28k ↓1.2k tokens`: what a helper model's answer cost, as the closing line of its block. */
+    fun costLine(model: String, millis: Long, promptTokens: Int, completionTokens: Int): String =
+        if (promptTokens <= 0 && completionTokens <= 0 && millis <= 0) ""
+        else "\n\n_$model · ${if (millis >= 120_000) "%.1f min".format(millis / 60000.0) else "${(millis / 1000).coerceAtLeast(1)} s"} · ↑${UsageStats.compact(promptTokens.toLong())} ↓${UsageStats.compact(completionTokens.toLong())} tokens_"
 
     /** The step in [message], or null when it is not one. */
     fun parse(message: ChatMessage): Step? {
@@ -588,5 +613,5 @@ object OraculSteps {
     }
 
     /** The plain text of a step, for copying and for the Markdown export. */
-    fun text(step: Step): String = "${Oracul.GLYPH} ${step.model} used ${step.tool}${if (step.summary.isEmpty()) "" else " " + step.summary}: ${when (step.status) { DENIED -> "not allowed"; ERROR -> "failed: " + step.outcome; else -> step.outcome.ifEmpty { "done" } + if (step.size > 80) " (${step.size} characters)" else "" }}"
+    fun text(step: Step): String = if (step.status == START) "${Oracul.GLYPH} ${step.model} ${step.summary}" else "${Oracul.GLYPH} ${step.model} used ${step.tool}${if (step.summary.isEmpty()) "" else " " + step.summary}: ${when (step.status) { DENIED -> "not allowed"; ERROR -> "failed: " + step.outcome; else -> step.outcome.ifEmpty { "done" } + if (step.size > 80) " (${step.size} characters)" else "" }}"
 }

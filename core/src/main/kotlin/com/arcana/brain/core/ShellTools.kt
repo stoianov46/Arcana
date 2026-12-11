@@ -68,11 +68,12 @@ internal fun ToolBox.shellTool() = ToolSpec(
     require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
     // in a git repository the command's own changes are noted, so /undo can take them back (GitCheckpoint)
     if (a.bool("background")) {
-        val job = jobs.start(command, dir)
+        val job = jobs.start(command, dir, jail)
         return@ToolSpec "Started job ${job.id}: $command\nIt keeps running. Read its output with job_output(id: ${job.id}) (wait_seconds: 5 waits for a first line), stop it with job_stop(id: ${job.id})."
     }
-    val checkpoint = runCatching { GitCheckpoint.take(dir) }.getOrNull()
-    val out = runShell(command, dir, (a.int("timeout_seconds") ?: ShellPolicy.DEFAULT_SECONDS).coerceIn(1, ShellPolicy.MAX_SECONDS), live = { line -> jobs.live(command, line) })
+    // a jailed run (an eval) takes no git checkpoint: git would run with the real environment, and /undo is a chat feature
+    val checkpoint = if (jail != null) null else runCatching { GitCheckpoint.take(dir) }.getOrNull()
+    val out = runShell(command, dir, (a.int("timeout_seconds") ?: ShellPolicy.DEFAULT_SECONDS).coerceIn(1, ShellPolicy.MAX_SECONDS), live = { line -> jobs.live(command, line) }, jail = jail)
     jobs.live("", "")
     val changed = checkpoint?.let { runCatching { it.record(command, journal) }.getOrNull() }.orEmpty()
     if (changed.isEmpty()) out else out + "\n(this command changed ${changed.size} file${if (changed.size == 1) "" else "s"}: ${changed.take(5).joinToString(", ")}${if (changed.size > 5) ", …" else ""}; /undo can take that back)"
@@ -86,7 +87,7 @@ internal fun ToolBox.inRepo(a: JsonObject, command: String): String {
     val dir = access.resolve(raw, base)
     requireExists(raw, dir)
     require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
-    return runShell(command, dir, 30)
+    return runShell(command, dir, 30, jail = jail)
 }
 
 internal fun ToolBox.gitStatusTool() = ToolSpec(

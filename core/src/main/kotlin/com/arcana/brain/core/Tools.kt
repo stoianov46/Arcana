@@ -130,7 +130,9 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** The tools of the MCP servers the user added ([com.arcana.brain.core.mcp.McpRegistry]); one whose name a built-in tool already has is left out. */ internal val outside: List<ToolSpec> = emptyList(),
     /** What the model last saw of each file (kept by the chat across messages: a toolbox is made for each message). */ internal val stamps: FileStamps = FileStamps(),
     /** The file changes the tools made in this chat, for `/undo` (kept by the chat across messages). */ val journal: ChangeJournal = ChangeJournal(),
-    /** The background commands of this chat (kept by the chat across messages). */ val jobs: Jobs = Jobs()) {
+    /** The background commands of this chat (kept by the chat across messages). */ val jobs: Jobs = Jobs(),
+    /** Every command (and the syntax check after an edit) starts inside this jail: the fake home, the allow-listed environment and the OS sandbox of an eval run ([ProcessJail]); null = the user's own shell, as in the chat. */ internal val jail: ProcessJail? = null,
+    /** An eval run: nothing of the user's own is used (their global skills are neither found nor readable), only what the case's vault holds. */ internal val isolated: Boolean = jail != null) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal(), jobs: Jobs = Jobs()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
@@ -138,10 +140,10 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal, jobs,
     )
 
-    val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
+    val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { !isolated && skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
 
     /** The skills found now: a toolbox is built for each message, so a skill added in Obsidian is there at once. */
-    val skills: List<Skill> = if (vault != null && skillsFolder.isNotBlank()) Skills.discoverAll(vault, skillsFolder) else emptyList()
+    val skills: List<Skill> = if (vault != null && skillsFolder.isNotBlank()) Skills.discoverAll(vault, skillsFolder, if (isolated) null else Layout.globalSkills()) else emptyList()
 
     val specs: List<ToolSpec> = buildList {
         if (vault != null) addAll(vaultTools(vault))

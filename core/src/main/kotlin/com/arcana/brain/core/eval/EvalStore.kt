@@ -21,6 +21,8 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     val harness: String = "",
     /** The ids of the cases a rerun or a recheck carried over from [rerunOf] as they were, not asked again (so they were not seen under this run's harness); blank on a run saved before it was kept. */
     val carried: List<String> = emptyList(),
+    /** How the commands of this run were isolated ([EvalIsolation]): `os-sandbox`, `env-only` or `none` (no case ran commands); blank on a run saved before it was kept. Not required, so older runs still read. */
+    val isolation: String = "",
     /** The model as saved, when [model] was turned into a variant for the screens (`qwen3:8b · high`, see `EvalStats.byVariant`); blank otherwise. Not saved. */ @kotlinx.serialization.Transient val baseModel: String = "",
 ) {
     val passed: Int get() = results.count { it.passed }
@@ -97,6 +99,7 @@ class EvalStore(private val folder: Path) {
         fun table(run: EvalRun): List<String> = buildList {
             add("${run.suite} · ${run.model} · ${run.at}")
             if (run.setup.isNotBlank()) add("  setup: ${run.setup}")
+            if (run.isolation.isNotBlank() && run.isolation != "none") add("  isolation: ${run.isolation}")
             run.results.forEach { add("  ${if (it.passed) "pass" else "FAIL"}  ${it.id.padEnd(28)} ${"%.2f".format(java.util.Locale.ROOT, it.score)}  ${it.detail}") }
             add("  ${run.passed}/${run.results.size} passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.millis / 1000.0}s")
         }

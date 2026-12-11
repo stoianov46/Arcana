@@ -237,8 +237,8 @@ class EvalJudgeTest {
 class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
-        val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "coding", "coding-hard"), EvalCatalog.BUILT_IN)
+        val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names + "use_skill"
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "coding", "coding-hard", "skills", "skills-hard"), EvalCatalog.BUILT_IN)
         for (name in EvalCatalog.BUILT_IN) {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
@@ -869,5 +869,21 @@ class EvalJudgeAndStatsTest {
         assertEquals(0, EvalCatalog.keepFailures(vault)!!.second)
         assertEquals("basic-search-before-read", EvalCatalog.load("regressions", vault).cases.single().id)
         assertEquals(null, EvalCatalog.keepFailures(Files.createTempDirectory("other")))
+    }
+}
+
+class EvalFingerprintCompatTest {
+    @kotlin.test.Test
+    fun aSuiteWrittenBeforeTheNewFieldsKeepsItsFingerprint() {
+        // the way the fingerprint was made before `skill` and `network` existed: the cases encoded whole, pretty printed
+        val legacy = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+        for (name in listOf("tools-core", "coding", "answers", "retrieval", "safety")) {
+            val text = EvalRunnerTest::class.java.getResource("/evals/$name.json")!!.readText()
+            val suite = EvalSuite.parse(text)
+            val old = java.security.MessageDigest.getInstance("SHA-256").digest(
+                legacy.encodeToString(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), suite.cases.sortedBy { it.id }).replace(Regex("\\n\\s*\"skill\": \"\",?"), "").replace(Regex("\\n\\s*\"network\": false,?"), "").replace(Regex("\\n\\s*\"attach\": true,?"), "").replace(Regex("\\n\\s*\"minCalls\": 0,?"), "").toByteArray(),
+            ).take(6).joinToString("") { "%02x".format(it) }
+            kotlin.test.assertEquals(old, EvalSuite.fingerprint(suite.cases), "fingerprint of $name")
+        }
     }
 }

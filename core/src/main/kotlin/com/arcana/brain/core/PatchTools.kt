@@ -105,7 +105,7 @@ internal fun ToolBox.patchTool() = ToolSpec(
         FileStamps.writeAtomic(p.file, p.after)
         stamps.saw(p.file, p.after)
         runCatching { journal.record(p.file, if (p.before == null) ChangeJournal.Kind.Created else ChangeJournal.Kind.Replaced, "apply_patch", backup = saved) }
-        notes += (if (p.before == null) "Created ${p.raw}" else "Patched ${p.raw}: ${p.applied!!.changes} change${if (p.applied.changes == 1) "" else "s"}" + (if (p.applied.notes.isEmpty()) "" else " (" + p.applied.notes.joinToString("; ") + ")")) + syntaxNote(p.file)
+        notes += (if (p.before == null) "Created ${p.raw}" else "Patched ${p.raw}: ${p.applied!!.changes} change${if (p.applied.changes == 1) "" else "s"}" + (if (p.applied.notes.isEmpty()) "" else " (" + p.applied.notes.joinToString("; ") + ")")) + syntaxNote(p.file, jail)
     }
     "Patched ${plans.size} file${if (plans.size == 1) "" else "s"}. The old versions are backed up.\n" + notes.joinToString("\n")
 }

@@ -280,11 +280,17 @@ class SkillRun(val name: String, val requirements: List<Requirement>) {
         ignoredInARow = 0
         for ((i, r) in requirements.withIndex()) {
             if (satisfied(i) || tool != r.tool) continue
-            if (r.contains.isNotEmpty() && !arguments.contains(r.contains, ignoreCase = true)) continue
+            if (r.contains.isNotEmpty() && !arguments.contains(r.contains, ignoreCase = true) && !unquoted(arguments).contains(unquoted(r.contains), ignoreCase = true)) continue
             if (r.expect.isNotEmpty() && !result.contains(r.expect)) continue
             counts[i]++
         }
     }
+
+    /**
+     * The arguments (JSON text) without quote marks, so a command that quotes the script's path (`python3 ".../csv_progress.py" analyze`, which a model does when the path has a space or
+     * out of habit) still matches a step written `csv_progress.py analyze`. Without it a step that was done was counted as missing, the gate sent the model back, and it ran everything again.
+     */
+    private fun unquoted(text: String) = text.replace("\\\"", "").replace("\"", "").replace("'", "")
 
     private fun failed(result: String) = result.startsWith("Error:") || result.startsWith("Timed out") || result.startsWith("The user denied")
 

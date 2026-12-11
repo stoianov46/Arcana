@@ -176,7 +176,9 @@ internal suspend fun ChatSession.oraculToolbox(model: String): ToolBox? {
  * returns its final text and the tools it used. Reads follow *Read without asking*; **everything else always asks the user**, in Auto mode
  * too, in a dialog marked as the Oracul's. It has no `ask_user`, no mode or access requests: it cannot ask for more power.
  */
-internal suspend fun ChatSession.oraculAgent(model: String, box: ToolBox, request: List<ChatMessage>): Pair<String, List<String>> {
+internal suspend fun ChatSession.oraculAgent(model: String, box: ToolBox, request: List<ChatMessage>, purpose: String? = null): Pair<String, List<String>> {
+    // a heading in the chat first, so the steps that follow are known to be this model's, not the chat model's
+    purpose?.let { add(OraculSteps.start(model, it)) }
     val limit = if (app.config.toolSteps <= 0) 10 else app.config.toolSteps.coerceIn(1, 10)
     val used = ArrayList<String>()
     // onBusy(false) comes before the final state is set and before onComplete hands over the reply: wait for both, in that order
@@ -187,7 +189,7 @@ internal suspend fun ChatSession.oraculAgent(model: String, box: ToolBox, reques
     val loop = Generation(
         app.scope, clientFor(model),
         onBusy = { busy -> if (!busy) stopped.complete(Unit) },
-        onUsage = { chunk -> if (chunk.promptTokens > 0 || chunk.completionTokens > 0) app.recordUsage("Oracul", chunk, model) },
+        onUsage = { chunk -> if (chunk.promptTokens > 0 || chunk.completionTokens > 0) { helperTally.add(chunk); app.recordUsage("Oracul", chunk, model) } },
         onComplete = { text, _ -> completed.complete(text.trim()) },
         onToolRound = { text, calls, _ ->
             if (calls.isEmpty()) listOfNotNull(text.takeIf { it.isNotBlank() }?.let { ChatMessage.assistant(it) })
@@ -289,7 +291,7 @@ internal suspend fun ChatSession.stuckAdvice(): ChatMessage? {
         val turn = Oracul.lastTurn(messages.toList())
         val question = turn.firstOrNull()?.content.orEmpty()
         val box = oraculToolbox(model)
-        val (text, used) = if (box != null) oraculAgent(model, box, Oracul.stuckRequest(question, turn, withTools = true, background = oraculBackground()))
+        val (text, used) = if (box != null) oraculAgent(model, box, Oracul.stuckRequest(question, turn, withTools = true, background = oraculBackground()), "is advising the model that keeps failing, with the tools")
         else Oracul.ask(clientFor(model), Oracul.stuckRequest(question, turn, background = oraculBackground())) { app.recordUsage("Oracul", it, model) } to emptyList()
         return if (text.isEmpty()) null else Oracul.stuckMessage(model, text + Oracul.toolsLine(used))
     } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -318,7 +320,7 @@ suspend fun ChatSession.secondOpinion(reviewer: String? = null, stage: String? =
         val box = oraculToolbox(model)
         val used: List<String>
         val text = if (box != null) {
-            oraculAgent(model, box, Oracul.reviewRequest(question, answer, facts.toolNames, withTools = true, background = oraculBackground())).also { used = it.second }.first
+            oraculAgent(model, box, Oracul.reviewRequest(question, answer, facts.toolNames, withTools = true, background = oraculBackground()), "is checking the last answer with the tools").also { used = it.second }.first
         } else {
             used = emptyList()
             Oracul.ask(clientFor(model), Oracul.reviewRequest(question, answer, facts.toolNames, background = oraculBackground())) { app.recordUsage("Oracul", it, model) }
@@ -350,14 +352,16 @@ suspend fun ChatSession.compare(only: String? = null): String {
             try {
                 val box = oraculToolbox(model)
                 val usedTools: List<String>
+                helperTally.reset()
                 val other = if (box != null) {
-                    oraculAgent(model, box, Oracul.answerRequest(question, withTools = true, background = oraculBackground())).also { usedTools = it.second }.first
+                    oraculAgent(model, box, Oracul.answerRequest(question, withTools = true, background = oraculBackground()), "answers the same question, with the tools (/compare)").also { usedTools = it.second }.first
                 } else {
                     usedTools = emptyList()
-                    Oracul.ask(clientFor(model), Oracul.answerRequest(question, background = oraculBackground())) { app.recordUsage("Oracul", it, model) }
+                    Oracul.ask(clientFor(model), Oracul.answerRequest(question, background = oraculBackground())) { helperTally.add(it); app.recordUsage("Oracul", it, model) }
                 }
                 require(other.isNotEmpty()) { "$model returned an empty answer." }
-                answers += model to other + Oracul.toolsLine(usedTools)
+                // what the answer cost closes it: the Trace pane belongs to the chat model's turn and does not count this
+                answers += model to other + Oracul.toolsLine(usedTools) + helperTally.line(model)
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -368,9 +372,10 @@ suspend fun ChatSession.compare(only: String? = null): String {
         consulting = judge
         // the answers go to the judge without names and in a random order, so neither the first place nor a model's name sways it; the labels get their models back for the reader
         val order = (0..answers.size).shuffled()
-        val verdict = Oracul.judgeLabels(Oracul.ask(clientFor(judge), Oracul.judgeRequest(question, app.config.model, answer, answers, oraculBackground(), order)) { app.recordUsage("Judge", it, judge) }, app.config.model, answers, order)
+        helperTally.reset()
+        val verdict = Oracul.judgeLabels(Oracul.ask(clientFor(judge), Oracul.judgeRequest(question, app.config.model, answer, answers, oraculBackground(), order)) { helperTally.add(it); app.recordUsage("Judge", it, judge) }, app.config.model, answers, order)
         require(verdict.isNotEmpty()) { "$judge returned an empty verdict; nothing was added." }
-        add(Oracul.comparisonMessage(app.config.model, answers, judge, answer, verdict + if (skipped.isEmpty()) "" else "\n\n_Left out: ${skipped.joinToString("; ")}_"))
+        add(Oracul.comparisonMessage(app.config.model, answers, judge, answer, verdict + helperTally.line(judge) + if (skipped.isEmpty()) "" else "\n\n_Left out: ${skipped.joinToString("; ")}_"))
         return "Comparison added: ${answers.joinToString(", ") { it.first }} against ${app.config.model}, judged by $judge." + if (skipped.isEmpty()) "" else " Left out: ${skipped.joinToString { it.substringBefore(" (") }}."
     } finally {
         consulting = null
@@ -393,7 +398,7 @@ suspend fun ChatSession.takeOver(): String {
         val history = Compaction.forModel(messages.toList())
         val box = oraculToolbox(model)
         val request = Prompts.chatMessages(config, history, null, noteTexts(vault, Prompts.window(config.chatHistory, history)), tools = box != null, toolsNote = box?.describe().orEmpty(), memory = if (config.memoryEnabled) vault?.memory().orEmpty() else "", goal = goal.orEmpty())
-        val (text, used) = if (box != null) oraculAgent(model, box, request) else Oracul.ask(clientFor(model), request) { app.recordUsage("Oracul", it, model) } to emptyList()
+        val (text, used) = if (box != null) oraculAgent(model, box, request, "continues the turn with the tools") else Oracul.ask(clientFor(model), request) { app.recordUsage("Oracul", it, model) } to emptyList()
         require(text.isNotEmpty()) { "$model returned an empty answer; nothing was added." }
         add(ChatMessage.assistant(Oracul.takeoverHeading(model) + text + Oracul.toolsLine(used)).copy(model = model))
         return "$model took over and answered."
@@ -441,4 +446,12 @@ fun ChatSession.cancelOracul(): Boolean {
     autoConsult?.cancel()
     manualConsult?.cancel()
     return true
+}
+
+/** What one helper model's answer cost (requests, time, tokens), summed while it works; `/compare` closes each answer with it ([OraculSteps.costLine]). */
+internal class HelperTally {
+    var millis = 0L; var promptTokens = 0; var completionTokens = 0
+    fun reset() { millis = 0; promptTokens = 0; completionTokens = 0 }
+    fun add(chunk: com.arcana.brain.core.ChatChunk) { millis += chunk.totalMillis; promptTokens += chunk.promptTokens; completionTokens += chunk.completionTokens }
+    fun line(model: String) = OraculSteps.costLine(model, millis, promptTokens, completionTokens)
 }

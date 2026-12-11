@@ -200,6 +200,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
      * chat, oldest first, kept with the chat ([traceStore]). [traceTick] changes with every step, so the Trace pane redraws.
      */
     val trace = com.arcana.brain.core.TraceRecorder()
+    internal val contextStore = com.arcana.brain.core.ContextStore(store.dir.resolve(com.arcana.brain.core.ContextStore.FOLDER))
     internal val traceStore = com.arcana.brain.core.TraceStore(store.dir.resolve(com.arcana.brain.core.TraceStore.FOLDER))
     val traces = mutableStateListOf<com.arcana.brain.core.TurnTrace>()
     var traceTick by mutableIntStateOf(0)
@@ -212,6 +213,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     internal var traceSpan = 0
 
     /** The helper model at work ([consulting]): its span in the trace (0 = none); the Oracul's own tool calls hang under it. */
+    internal val helperTally = HelperTally()
     internal var helperSpan = 0
 
     /**

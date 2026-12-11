@@ -190,6 +190,11 @@ internal fun sourceLines(message: ChatMessage, plain: Boolean, width: Int): List
 
 /** A tool call of the Oracul, quiet and dim like a tool's own lines but in the Oracul's colour: `Ψ model  tool  what it was about`, then `↳ ✓ how it ended`. */
 internal fun oraculStepLines(step: OraculSteps.Step, entry: Int, plain: Boolean, width: Int): List<Line> {
+    if (step.status == OraculSteps.START) {
+        // the heading of what follows: who is working and why, so the steps below are not taken for the chat model's own
+        val text = "${if (plain) "*" else Oracul.GLYPH} ${sanitizeForTerminal(step.model)} ${sanitizeForTerminal(step.summary)}".trim()
+        return listOf(Line(text.take(width), Palette.Blue, bold = true, entry = entry))
+    }
     val failed = step.status != OraculSteps.OK
     val head = "${if (plain) "*" else Oracul.GLYPH} ${sanitizeForTerminal(step.model)}  ${step.tool}  ${sanitizeForTerminal(step.summary)}".trim()
     val mark = if (plain) (if (failed) "x" else "ok") else if (failed) "✕" else "✓"
@@ -198,10 +203,14 @@ internal fun oraculStepLines(step: OraculSteps.Step, entry: Int, plain: Boolean,
         OraculSteps.DENIED -> "you did not allow it"
         else -> sanitizeForTerminal(step.outcome).ifEmpty { "done" }
     }
-    val result = "  ${if (plain) "->" else "↳"} $mark ${said.take((width - 8 - size.length).coerceAtLeast(10))}$size"
-    return listOf(
-        Line(head.take(width), Palette.Blue, entry = entry),
-        Line(result.take(width), if (failed) Palette.Red else Palette.Muted, entry = entry),
+    val room = (width - 8 - size.length).coerceAtLeast(10)
+    val arrow = "  ${if (plain) "->" else "↳"} $mark "
+    // a failure is worth reading whole (two lines); a success is a quiet single line
+    val said2 = if (failed && said.length > room) said.drop(room).take(room) else ""
+    return listOfNotNull(
+        Line("  ".plus(head).take(width), Palette.Blue, entry = entry),
+        Line("  ".plus(arrow.trimStart()).plus(said.take(room)).plus(size).take(width), if (failed) Palette.Red else Palette.Muted, entry = entry),
+        said2.takeIf { it.isNotEmpty() }?.let { Line("      $it".take(width), Palette.Red, entry = entry) },
         Line(""),
     )
 }

@@ -121,7 +121,7 @@ requires:
 | Part | Meaning |
 |---|---|
 | `tool` | the exact Arcana tool name (`[a-z_]+`): a call of that tool counts |
-| `~ text` | the call's **arguments** (JSON text) must contain it (case-insensitive); for `run_command` that is the command line |
+| `~ text` | the call's **arguments** (JSON text) must contain it (case-insensitive, quote marks ignored on both sides: `python3 ".../csv_progress.py" analyze` matches `csv_progress.py analyze`); for `run_command` that is the command line |
 | `=> text` | the call's **result** must contain it (case-sensitive) |
 | `xN` | the step needs N matching calls (N ≥ 1; default 1) |
 | `\| label` | what the model is told when the step is missing |

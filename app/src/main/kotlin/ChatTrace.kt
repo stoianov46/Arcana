@@ -49,12 +49,15 @@ internal fun ChatSession.keepTrace(t: TurnTrace) {
         while (traces.size > TraceStore.KEEP) traces.removeAt(0)
     }
     if (app.config.keepChats) runCatching { traceStore.save(t) }
+    // what the model was sent last, kept with the chat so /context works after the app is opened again
+    if (t.chat == id && app.config.keepChats) lastContext?.let { snap -> runCatching { contextStore.save(id, snap) } }
 }
 
 /** The traces of the chat now open, read from its file (a new chat has none). */
 internal fun ChatSession.loadTraces() {
     traces.clear()
     if (app.config.keepChats) traces += runCatching { traceStore.load(id) }.getOrDefault(emptyList())
+    lastContext = if (app.config.keepChats) runCatching { contextStore.load(id) }.getOrNull() else null
 }
 
 /** A helper model's request ended ([AppContext.recordUsage]): its tokens go to the helper or compaction span that is open, which takes the feature's name (Planner, Judge…). */

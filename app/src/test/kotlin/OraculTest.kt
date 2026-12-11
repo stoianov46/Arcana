@@ -232,7 +232,11 @@ class OraculTest {
             assertTrue("misses the edge case" in block && "_Checked with: read_note (" in block && "facts.md" in block.substringAfter("_Checked with:"), block)
             assertEquals(listOf("read_note"), app.toolUsage.map { it.tool }, "its tool calls are recorded like the worker's")
             // the reader sees the call in the chat, before the block; no model is ever sent it
-            val steps = chat.messages.mapNotNull { com.arcana.brain.core.OraculSteps.parse(it) }
+            val all = chat.messages.mapNotNull { com.arcana.brain.core.OraculSteps.parse(it) }
+            // a heading first ("big is checking the last answer with the tools"), then one line for the one call
+            assertEquals(com.arcana.brain.core.OraculSteps.START, all.first().status)
+            assertTrue("checking the last answer" in all.first().summary, all.first().toString())
+            val steps = all.filter { it.status != com.arcana.brain.core.OraculSteps.START }
             assertEquals(1, steps.size, "one line for the one call")
             assertTrue(steps[0].model == "big" && steps[0].tool == "read_note" && "facts.md" in steps[0].summary && steps[0].status == "ok", steps[0].toString())
             assertTrue(chat.messages.indexOfFirst { it.displayOnly } < chat.messages.lastIndex, "the call comes before the opinion block")

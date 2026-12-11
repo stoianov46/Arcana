@@ -60,9 +60,9 @@ class Jobs {
     init { Runtime.getRuntime().addShutdownHook(Thread { stopAll() }) }
 
     /** Starts [command] in [cwd]; at most [MAX_RUNNING] at once. */
-    @Synchronized fun start(command: String, cwd: Path): Job {
+    @Synchronized fun start(command: String, cwd: Path, jail: ProcessJail? = null): Job {
         require(jobs.values.count { it.running } < MAX_RUNNING) { "$MAX_RUNNING background jobs are already running: stop one with job_stop first." }
-        val process = ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command)
+        val process = (if (jail != null) jail.prepare(ProcessBuilder(jail.shell(command))) else ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command))
             .directory(cwd.toFile()).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null"))).start()
         val job = Job(next++, command, cwd, process, System.currentTimeMillis())
         jobs[job.id] = job

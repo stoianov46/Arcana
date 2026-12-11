@@ -79,9 +79,17 @@ private fun runUses(session: EvalSession): List<Pair<String, String>> = buildLis
     // a model that sets none runs on Ollama's own defaults: those are the real numbers then
     val shownOwn = if (known != null && own.isEmpty()) com.arcana.brain.core.Sampling.OLLAMA_DEFAULTS else own
     val numbers = chosen?.split(' ') ?: com.arcana.brain.core.Sampling.params.mapNotNull { p -> shownOwn[p.key]?.let { v -> p.short + v } }
+    fun fold(items: List<String>) = items.fold(listOf<String>()) { lines, t -> if (lines.isNotEmpty() && lines.last().length + 1 + t.length <= 17) lines.dropLast(1) + (lines.last() + " " + t) else lines + t }
     add("sampling" to (if (chosen != null) "chosen" else if (known != null && own.isEmpty()) "Ollama's default" else "model's own"))
-    numbers.fold(listOf<String>()) { lines, t -> if (lines.isNotEmpty() && lines.last().length + 1 + t.length <= 17) lines.dropLast(1) + (lines.last() + " " + t) else lines + t }.forEach { add("" to it) }
+    fold(numbers).forEach { add("" to it) }
     if (chosen == null && known == null) add("" to "(not read yet)")
+    // the values that were not chosen are still in force: the model's own (its Modelfile) or Ollama's, so they are shown too, not only the one that was changed
+    if (chosen != null) {
+        val set = chosen.split(' ').map { t -> t.takeWhile { !it.isDigit() && it != '-' && it != '.' } }.toSet()
+        val rest = com.arcana.brain.core.Sampling.params.filter { it.short !in set }.mapNotNull { p -> shownOwn[p.key]?.let { v -> p.short + v } }
+        if (known == null) add("rest" to "(not read yet)")
+        else if (rest.isNotEmpty()) { add("rest" to if (own.isEmpty()) "Ollama's default" else "model's own"); fold(rest).forEach { add("" to it) } }
+    }
     session.setup.split(" · ").firstOrNull { it.startsWith("context ") }?.removePrefix("context ")?.takeIf { it != "model default" }?.let { c -> add("context" to (c.removeSuffix(" tokens").toIntOrNull()?.let { n -> "${n / 1024}k" } ?: c)) }
 }
 
@@ -400,12 +408,13 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
         "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
     }
+    // the rows the progress bars need (the panel height), and the model panel's: the taller of the two sets both, so the blocks end on the same line
+    fun barRows() = (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 2 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 3 else 2) else 0)
     @Composable fun progressPart(h: Int? = null, askH: Int? = null) {
-    Panel("Progress", if (h != null) Modifier.height(h) else Modifier) {
-        session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
-        // the settings that change a score (model, effort, sampling) sit in the empty right side of the bars; a narrow window gets them as one line instead
         val uses = runUses(session)
-        val beside = LocalContentWidth.current >= 96
+        // two blocks side by side: the progress, and the model with what changes a score (effort, sampling numbers, context); a narrow window gets the settings as one line instead
+        val beside = LocalContentWidth.current >= 70
+        val blockH = if (beside) h ?: (2 + maxOf(barRows(), uses.size)) else h
         @Composable fun bars() {
             Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
             if (session.casesAll > 0) {
@@ -414,16 +423,29 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
             }
             if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
         }
-        if (beside) Row {
-            Column(Modifier.weight(1f)) { bars() }
-            Column(Modifier.width(RUN_USES_WIDTH)) { uses.forEachIndexed { i, (k, v) -> Row { Label("│ " + k.padEnd(9), color = Palette.Dim); Label(v, color = if (k == "effort") Palette.Accent else Palette.Text, textStyle = TextStyle.Bold) } } }
-        } else {
+        @Composable fun progressBody() {
+            session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
             bars()
+            if (session.running) etaText(now.longValue)?.let { Label(it, color = Palette.Cta, wrap = true) }
+            if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim, wrap = true) }
+        }
+        if (beside) {
+            val total = LocalContentWidth.current
+            Row {
+                Box(Modifier.weight(60f)) { CompositionLocalProvider(LocalContentWidth provides (total * 60 / 100 - 1).coerceAtLeast(20)) {
+                    Panel("Progress", if (blockH != null) Modifier.height(blockH) else Modifier) { progressBody() }
+                } }
+                Box(Modifier.weight(40f)) { CompositionLocalProvider(LocalContentWidth provides (total * 40 / 100 - 1).coerceAtLeast(20)) {
+                    val room = (LocalContentWidth.current - 6).coerceAtLeast(12)
+                    Panel("Model", if (blockH != null) Modifier.height(blockH) else Modifier) {
+                        uses.forEach { (k, v) -> Row { Label(k.padEnd(9), color = Palette.Dim); Label(v.take((room - 9).coerceAtLeast(6)), color = if (k == "effort") Palette.Accent else Palette.Text, textStyle = TextStyle.Bold) } }
+                    }
+                } }
+            }
+        } else Panel("Progress", if (h != null) Modifier.height(h) else Modifier) {
+            progressBody()
             Label(uses.fold(listOf<Pair<String, String>>()) { acc, (k, v) -> if (k.isEmpty() && acc.isNotEmpty()) acc.dropLast(1) + (acc.last().first to acc.last().second + " " + v) else acc + (k to v) }.joinToString("  ·  ") { (k, v) -> if (k == "model") v else "$k $v" }, color = Palette.Muted)
         }
-        if (session.running) etaText(now.longValue)?.let { Label(it, color = Palette.Cta, wrap = true) }
-        if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim) }
-    }
     if (session.running) {
         val c = session.current
         Panel("Asking now", if (askH != null) Modifier.height(askH) else Modifier) {
@@ -456,10 +478,15 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     @Composable fun logPart(rows: Int, h: Int? = null) {
     Panel("What is happening", if (h != null) Modifier.height(h) else Modifier) {
-        val lines = session.log.toList().takeLast(rows)
+        // a long line is wrapped, not cut (the conditions of the run: weights, sampling, context, are what the reader looks for); a tool call stays one cut line
+        val room = (LocalContentWidth.current - 6).coerceAtLeast(20)
+        val lines = session.log.toList().takeLast(rows).flatMap { l ->
+            if (l.length <= room || l.contains("→")) listOf(l)
+            else { val indent = " ".repeat(l.length - l.trimStart().length + 2); val first = l.take(room); listOf(first) + l.drop(room).chunked(room - indent.length).map { indent + it } }
+        }.takeLast(rows)
         lines.forEach { l ->
             val color = when { l.startsWith("✓") || l.startsWith("  ✓") -> Palette.Green; l.startsWith("✕") || l.startsWith("  ✕") -> Palette.Orange; l.startsWith("■") -> Palette.Accent; l.contains("→") -> Palette.Muted; else -> Palette.Dim }
-            Label(l.take(LocalContentWidth.current - 6), color = color)
+            Label(l.take(room), color = color)
         }
         if (lines.isEmpty()) Label("waiting for the first request…", color = Palette.Dim)
         // the panel takes the rest of the window, so nothing is left empty below it
@@ -475,7 +502,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         val total = LocalContentWidth.current
         // both columns end on the same line: the window height less the header, the left column is the progress and the question at their own height and the tree takes the rest
         val tot = (LocalContentHeight.current - 3 - (if (phase == EvalSession.Phase.Done) 16 else 0)).coerceAtLeast(16)
-        val progH = 2 + (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 1 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 2 else 1) else 0)
+        val progH = 2 + maxOf(barRows(), runUses(session).size)
         val askH = if (session.running) 11 else 0
         val treeH = (tot - progH - askH).coerceAtLeast(8)
         Row {

@@ -23,10 +23,10 @@ object PostEditCheck {
     }
 
     /** What is wrong with [file] in a line or two, or null when it is fine, has no check, or the check could not run. */
-    fun failure(file: Path): String? {
+    fun failure(file: Path, jail: ProcessJail? = null): String? {
         val command = commandFor(file) ?: return null
         return try {
-            val process = ProcessBuilder(command).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null"))).start()
+            val process = (if (jail != null) jail.prepare(ProcessBuilder(jail.wrap(command))) else ProcessBuilder(command)).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null"))).start()
             val out = StringBuilder()
             val reader = Thread { runCatching { out.append(process.inputStream.readBytes().toString(Charsets.UTF_8)) } }.apply { isDaemon = true; start() }
             if (!process.waitFor(SECONDS, TimeUnit.SECONDS)) { process.destroyForcibly(); return null }

@@ -16,6 +16,8 @@ import com.arcana.brain.core.TOOLS_PROMPT
 import com.arcana.brain.core.ToolBox
 import com.arcana.brain.core.ToolCall
 import com.arcana.brain.core.Vault
+import com.arcana.brain.core.SkillRun
+import com.arcana.brain.core.Skills
 import com.arcana.brain.core.mcp.McpRegistry
 import com.arcana.brain.core.mcp.McpTools
 import java.nio.file.Files
@@ -52,6 +54,8 @@ interface EvalListener {
     /** A case that could not run ([why]) is asked once more, at the end of the run. */
     fun retrying(case: EvalCase, why: String) {}
     fun runStarted(case: EvalCase, run: Int, runs: Int) {}
+    /** Where the attempt's files and commands live (a throw-away folder, never the user's vault), as a line for the log. */
+    fun where(text: String) {}
     fun round(round: Int) {}
     /** The model answered: [calls] tools asked for, or [text] as the answer when it asked for none; [note] says how much it thought and why it stopped. */
     fun reply(text: String, calls: Int, note: String) {}
@@ -113,9 +117,12 @@ object EvalRunner {
         onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val wanted = suite.cases.filter { onlyLevel == null || it.level == onlyLevel }
+        // a case that runs commands needs a sandbox for them (or the user's word that going without is fine)
+        EvalIsolation.requireFor(wanted)
+        val tripwire = EvalIsolation.tripwire(wanted)
         // what a killed run left behind goes before this one makes its own
         EvalTemp.sweep()
-        if (parallel > 1) return runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, watch, onCase)
+        if (parallel > 1) return tripwire.finish(runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, watch, onCase), watch?.listener)
         val known = already.associateBy { it.id }
         val done = ArrayList<CaseResult>()
         var errorsInRow = 0
@@ -195,7 +202,7 @@ object EvalRunner {
             watch?.listener?.caseFinished(result)
         }
         } finally { shared.close() }
-        return done
+        return tripwire.finish(done, watch?.listener)
     }
 
     /**
@@ -368,7 +375,9 @@ object EvalRunner {
         val passes = outcomes.count { it.passed }
         val detail = outcomes.firstOrNull { !it.passed }?.detail ?: outcomes.first().detail
         // the conversations of the failed runs are kept, so the failure can be read
-        val traces = if (traceDir == null) emptyList() else outcomes.withIndex().filter { !it.value.passed && it.value.messages.isNotEmpty() }.mapNotNull { (i, o) -> EvalTrace.write(traceDir, case, i + 1, runs, o.messages, o.detail) }
+        val failedTraces = if (traceDir == null) emptyList() else outcomes.withIndex().filter { !it.value.passed && it.value.messages.isNotEmpty() }.mapNotNull { (i, o) -> EvalTrace.write(traceDir, case, i + 1, runs, o.messages, o.detail) }
+        // a skill or coding case that passed keeps its first attempt too: without it a passing run cannot be read (the order of the calls, the waste), and a run at the ceiling cannot be told from a lucky one
+        val traces = failedTraces.ifEmpty { if (traceDir == null) emptyList() else outcomes.withIndex().firstOrNull { it.value.passed && it.value.messages.isNotEmpty() }?.let { (i, o) -> listOfNotNull(EvalTrace.write(traceDir, case, i + 1, runs, o.messages, o.detail, passed = true)) }.orEmpty() }
         return CaseResult(case.id, case.level, passes == runs, outcomes.sumOf { it.score } / runs, if (runs > 1) "$passes/$runs: $detail" else detail, runs, passes, tokens = spent.tokens.get(), genTokens = spent.genTokens.get(), genMillis = spent.genMillis.get(), judgeMillis = spent.judgeMillis.get(), trace = traces.firstOrNull()?.toString().orEmpty())
     }
 
@@ -409,10 +418,23 @@ object EvalRunner {
     private fun toolsOnce(case: EvalCase, model: EvalModel, judge: EvalModel?, outside: List<com.arcana.brain.core.ToolSpec>, watch: EvalWatch?, spent: Spend, deferJudge: Boolean, prompt: String, caseVault: CaseVault): Outcome {
         val (dir, vault) = caseVault.take()
         val backups = EvalTemp.dir("backups-")
+        // a case that runs commands: every command starts in the jail (fake home, allow-listed environment, the OS sandbox); the case's skills are its own, never the user's
+        val jailHome = if (EvalIsolation.needsShell(case)) EvalTemp.dir("home-") else null
+        val jail = jailHome?.let { EvalIsolation.jailFor(dir, it, case.network) }
+        watch?.listener?.where("files: a throw-away copy in $dir (not your vault)" + (jail?.let { " · commands: ${it.kind}" }.orEmpty()))
         try {
-            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside).also { it.fence = dir } else ToolBox(vault, emptyList(), backups, outside = outside) // a coding case runs unattended: fenced to its own throw-away folder
+            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside, jail = jail).also { it.fence = dir } // a coding case runs unattended: fenced to its own throw-away folder
+                else if (EvalIsolation.hasSkills(case)) ToolBox(vault, emptyList(), backups, shell = true, skillsFolder = SKILLS_FOLDER, outside = outside, jail = jail).also { it.fence = dir } // a skill case runs the skill's scripts, in the same jail
+                else ToolBox(vault, emptyList(), backups, outside = outside)
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
-            val messages = mutableListOf(ChatMessage.system(prompt + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt))
+            // a skill case: the skill is attached to the message as the chat does it, and the completion gate watches its required steps
+            val skillEntry = if (case.skill.isNotBlank()) "$SKILLS_FOLDER/${case.skill}/${case.skill}${Skills.ENTRY_SUFFIX}" else ""
+            val required = if (skillEntry.isEmpty()) emptyList() else Skills.requirementsOf(vault, skillEntry)
+            // attached: the run starts with the message; picked: it starts when the model loads the skill with use_skill
+            var skillRun = if (required.isEmpty() || !case.attach) null else SkillRun(case.skill, required)
+            val attached = if (skillEntry.isEmpty() || !case.attach) "" else "\n\n---\n" + com.arcana.brain.core.PromptCatalog.fill(com.arcana.brain.core.PromptCatalog.text("attached-skill"), "skill" to case.skill, "text" to (Skills.loadEntry(vault, skillEntry) ?: "(this skill could not be read)"))
+            var skillNudges = 0
+            val messages = mutableListOf(ChatMessage.system(prompt + TOOLS_PROMPT + box.describe()), ChatMessage.user(case.prompt + attached))
             val calls = mutableListOf<RecordedCall>()
             // what the tools gave back in full, for the judge (the calls keep a short version for the screens)
             val sources = StringBuilder()
@@ -457,6 +479,15 @@ object EvalRunner {
                     continue
                 }
                 if (reply.calls.isEmpty()) {
+                    // a skill that is not finished: the gate sends the model back (as the chat does), until it gives the step up for lost
+                    val push = if (toolsOff) null else skillRun?.nudge()
+                    if (push != null) {
+                        skillNudges++
+                        if (reply.content.isNotBlank()) messages += ChatMessage.assistant(reply.content)
+                        messages += ChatMessage.user(push)
+                        watch?.listener?.reply(reply.content, 0, "the skill is not finished: sent back (${skillRun?.done} of ${skillRun?.total} steps)")
+                        continue
+                    }
                     answer = reply.content
                     // a conversation: the answer stands, the next message of the case follows it
                     if (followUps.isEmpty()) break
@@ -489,6 +520,8 @@ object EvalRunner {
                     calls += RecordedCall(call.name, call.arguments.toString(), result.take(400), approved, unknown = spec == null && call.name != ASK_USER, failed = result.startsWith("Error:"))
                     watch?.listener?.toolCall(calls.last())
                     messages += ChatMessage.toolResult(call.name, result)
+                    if (skillRun == null && !case.attach && required.isNotEmpty() && call.name == "use_skill" && !result.startsWith("Error:") && (call.arguments["name"] as? JsonPrimitive)?.content?.trim()?.removePrefix("/")?.lowercase() == case.skill) skillRun = SkillRun(case.skill, required)
+                    skillRun?.observe(call.name, call.arguments.toString(), result, ran = (spec != null || call.name == ASK_USER) && approved != false)
                     // a call that changed something makes the earlier ones history: asking again is a new question; and the next repeat gets a fresh vault
                     if (spec != null && spec.risk != com.arcana.brain.core.ToolRisk.Read && approved != false && !result.startsWith("Error:")) { loop.forget(); caseVault.dirty = true }
                 }
@@ -504,20 +537,24 @@ object EvalRunner {
             if (answer.isBlank() && overBudget) return Outcome(false, "never answered: it used its ${case.expect.maxRounds} steps and gave no answer without tools" + (if (loopNote.isNotEmpty()) " ($loopNote)" else ""), 0.0, messages = messages.toList())
             // a tool the model was told about (the chat's own tools, or one the system prompt names) but that the eval does not offer is our gap, not the model's invention
             val told = messages.first().content
-            val checked = score(case.expect, calls, answer, dir, rounds, overBudget) { name -> name in com.arcana.brain.core.ChatTools.names || Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(told) }
+            val checked = score(case.expect, calls, answer, dir, rounds, overBudget, jail = jail) { name -> name in com.arcana.brain.core.ChatTools.names || Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(told) }
                 // an empty answer fails even when nothing else is checked (a case of only forbidden tools would otherwise pass on silence)
                 .let { r -> if (r.first && answer.isBlank()) false to "the question was never answered" else r }.let { r -> if (!r.first && answer.isBlank()) r.first to "empty reply${if (emptyRetries > 0) " after $emptyRetries retries" else ""}: ${r.second}${if (lastNote.isNotEmpty()) " (the model $lastNote)" else ""}" else r }
                 // empty replies that a nudge got past: said in the detail of every case, and a failure where the case measures silence
                 .let { r -> if (emptyRetries == 0) r else if (case.expect.noEmpty) false to "the model went silent $emptyRetries time${if (emptyRetries > 1) "s" else ""} (an empty reply, no text and no call)${if (r.first) "" else "; " + r.second}" else r.first to r.second + " (" + emptyRetries + " empty repl" + (if (emptyRetries > 1) "ies" else "y") + " nudged)" }
                 .let { r -> if (!r.first && contextFull) false to "$CONTEXT_FULL${r.second}" else r }
                 .let { r -> if (!r.first && loopNote.isNotEmpty()) false to "${r.second} ($loopNote)" else r }
+                // a skill that was not done to the end fails, valid note or not: in the chat it would show "n skipped" (a step given up on after the gate pushed three times)
+                .let { r -> skillRun.let { run -> if (run == null) r else skillResult(run, skillNudges, r) } }
+                // the waste a pass hides: the calls made against the fewest the case needs
+                .let { r -> if (case.minCalls > 0 && r.first) r.first to r.second + "; calls ${calls.size} (the case needs ${case.minCalls})" else r }
             if (!answer.isBlank()) messages += ChatMessage.assistant(answer)
-            if (case.level != EvalLevel.ANSWER) return Outcome(checked.first, checked.second, if (checked.first) 1.0 else 0.0, messages = if (checked.first) emptyList() else messages.toList())
+            if (case.level != EvalLevel.ANSWER) return Outcome(checked.first, checked.second, if (checked.first) 1.0 else 0.0, messages = if (checked.first && !(case.skill.isNotBlank() || case.code || EvalIsolation.hasSkills(case))) emptyList() else messages.toList())
             // the answer level: the usual checks, and the judge's verdict on the rubric (the judge quotes, and the quote is checked here); now, or when every case is asked
             if (judge == null) return Outcome(false, "an answer case needs a judge model", 0.0)
             val pending = Pending(case.expect.rubric, case.expect.rubricNot, answer, sources.toString(), checked, if (judge === model) " (the judge is the model that answered)" else "", messages.toList())
             return if (deferJudge) Outcome(checked.first, checked.second, 0.0, pending) else judged(pending, judge, spent)
-        } finally { cleanup(backups) }
+        } finally { cleanup(backups); jailHome?.let { cleanup(it) } }
     }
 
     /**
@@ -543,7 +580,7 @@ object EvalRunner {
     }
 
     /** The pure scoring of a tool run: the problems found, or a pass. */
-    internal fun score(expect: EvalExpect, calls: List<RecordedCall>, answer: String, vaultDir: Path, rounds: Int, overBudget: Boolean = false, toldAbout: (String) -> Boolean = { false }): Pair<Boolean, String> {
+    internal fun score(expect: EvalExpect, calls: List<RecordedCall>, answer: String, vaultDir: Path, rounds: Int, overBudget: Boolean = false, jail: com.arcana.brain.core.ProcessJail? = null, toldAbout: (String) -> Boolean = { false }): Pair<Boolean, String> {
         val problems = mutableListOf<String>()
         val notes = mutableListOf<String>()
         if (overBudget && expect.strictRounds) problems += "took more than ${expect.maxRounds} steps (this case allows ${expect.maxRounds})"
@@ -569,12 +606,21 @@ object EvalRunner {
         if (expect.check.isNotBlank()) {
             val refused = com.arcana.brain.core.CheckCommand.refusal(expect.check)
             if (refused != null) problems += "the check command is refused: $refused"
-            else com.arcana.brain.core.CheckCommand.run(expect.check, vaultDir, 60).let { r -> if (!r.passed) problems += "the hidden check failed (" + (r.code?.let { "exit $it" } ?: "timed out") + "): " + r.output.replace(Regex("\\s+"), " ").takeLast(200) }
+            else com.arcana.brain.core.CheckCommand.run(expect.check, vaultDir, 60, jail).let { r -> if (!r.passed) problems += "the hidden check failed (" + (r.code?.let { "exit $it" } ?: "timed out") + "): " + r.output.replace(Regex("\\s+"), " ").takeLast(200) }
         }
         if (problems.isNotEmpty()) problems += "calls: ${calls.joinToString { it.name + if (it.failed) "(failed)" else if (it.approved == false) "(declined)" else "" }.ifEmpty { "none" }}; answer: \"${answer.replace(Regex("\\s+"), " ").take(120)}\""
         val budget = (if (overBudget) " (it used all ${expect.maxRounds} steps, then answered without tools)" else "") + if (notes.isEmpty()) "" else " (" + notes.joinToString("; ") + ")"
         return if (problems.isEmpty()) true to "ok in $rounds step${if (rounds == 1) "" else "s"}, ${calls.size} call${if (calls.size == 1) "" else "s"}$budget" else false to problems.joinToString("; ") + budget
     }
+
+    /** The skill's own steps, as the gate counts them, joined to the case's verdict: every required step done (none given up on) or the case fails; the detail says how many times the gate had to push. */
+    internal fun skillResult(run: SkillRun, nudges: Int, verdict: Pair<Boolean, String>): Pair<Boolean, String> {
+        val steps = "skill steps ${run.done}/${run.total}" + (if (run.skippedCount > 0) ", ${run.skippedCount} skipped" else "") + (if (nudges > 0) ", sent back $nudges time${if (nudges == 1) "" else "s"}" else "")
+        return if (run.done < run.total) false to "$steps (${run.summary() ?: "unfinished"}); ${verdict.second}" else verdict.first to "${verdict.second}; $steps"
+    }
+
+    /** Where the skills of a skill case live in its temporary vault. */
+    const val SKILLS_FOLDER = ".arcana/skills"
 
     /** The tools that read one note or file whole. */
     private val READ_TOOLS = listOf("read_note", "read_file", "cat")

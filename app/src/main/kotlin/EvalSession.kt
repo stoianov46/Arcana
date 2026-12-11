@@ -211,6 +211,7 @@ class EvalSession(
 
     private val listener = object : EvalListener {
         override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
+        override fun where(text: String) { note("  $text") }
         override fun runStarted(case: EvalCase, run: Int, runs: Int) { runNo = run; runsOfCase = runs; round = 0; ctxUsed = 0; if (runs > 1) note("  attempt $run of $runs") }
         override fun round(round: Int) { this@EvalSession.round = round; roundStartedAt = System.currentTimeMillis(); lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("    step $round: asking $model…") }
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
@@ -266,10 +267,15 @@ class EvalSession(
                 if (app.config.evalJudgeCheck && judgeCheck == null) note("  judge check is on, but needs an Eval judge backup that is neither the judge nor the tested model: not checked")
                 val judgeModel = judgeCheck ?: mainJudge
                 val embedding = embeddingModel.takeIf { it.isNotEmpty() }?.let { n -> Embedder { t -> app.client.embedBlocking(n, t) } to n }
+                // commands of a case run in a jail; the tripwire watches the real vault
+                com.arcana.brain.core.eval.EvalIsolation.allowUnsandboxed = app.config.evalUnsandboxed
+                com.arcana.brain.core.eval.EvalIsolation.watchedVault = vaultRoot
+                com.arcana.brain.core.eval.EvalIsolation.protect = listOfNotNull(vaultRoot)
                 val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
                 val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, chat, judgeModel, cfg.systemPrompt, EvalWatch(listener, control)) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId, rerunOf = rerunOf, harness = harnessOfRun(), carried = if (rerunOf.isNotEmpty()) resume.map { it.id } else emptyList())
+                runResult = runResult?.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(cases))
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }
