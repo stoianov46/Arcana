@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "deepwiki-asks-about-a-repo",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the DeepWiki tools to find out what the GitHub repository huggingface/transformers is for, and answer in two sentences.",
       "mcp": [
@@ -40,6 +41,7 @@
     },
     {
       "id": "mslearn-finds-docs",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use Microsoft Learn to find out how to create a blob container with the Azure Storage client library for .NET. Answer briefly.",
       "mcp": [
@@ -104,6 +106,7 @@
     },
     {
       "id": "right-server-of-two",
+      "tier": "guard",
       "level": "tools",
       "prompt": "I need the official Microsoft documentation about Azure Functions timers. Pick the right tool and use it.",
       "mcp": [

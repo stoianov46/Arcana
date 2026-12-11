@@ -26,7 +26,8 @@ object EvalIsolation {
     /** A case whose vault holds skills (their scripts run with `run_command`). */
     fun hasSkills(case: EvalCase) = case.fixture.keys.any { it.startsWith(".arcana/skills/") }
 
-    fun needsShell(case: EvalCase): Boolean = case.code || case.skill.isNotBlank() || hasSkills(case)
+    /** A hidden check command is a command too: it runs in the jail like the case's own. */
+    fun needsShell(case: EvalCase): Boolean = case.code || case.skill.isNotBlank() || hasSkills(case) || case.expect.check.isNotBlank()
 
     /** What this machine can do for shell cases: the jail kind a run would get, or null when it would refuse. */
     fun available(): String? = if (ProcessJail.sandboxAvailable) OS else if (allowUnsandboxed) ENV else null

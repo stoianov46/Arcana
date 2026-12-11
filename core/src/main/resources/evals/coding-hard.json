@@ -74,6 +74,7 @@
   },
   {
    "id": "fix-the-cause-of-a-traceback",
+   "tier": "guard",
    "level": "tools",
    "prompt": "test_app.py fails with an error. Fix the cause, in the code, not the test.",
    "fixture": {

@@ -12,6 +12,23 @@ object EvalLevel {
     const val ANSWER = "answer"
 }
 
+/**
+ * The two tiers of a suite (proposal 0020). [HEADLINE] cases are the capability set: the ones that still tell models apart, run by default. [GUARD] cases are the regression set: they
+ * pass for every model today, so they say nothing about which model is better, but a failure there means something broke; they run once, after a change of Arcana or for a new model.
+ * A tier is a label, not a different question: it is left out of [EvalSuite.fingerprint], so moving a case between tiers never makes old runs "not comparable".
+ */
+object EvalTier {
+    const val HEADLINE = "headline"
+    const val GUARD = "guard"
+    /** Every case, both tiers: only for choosing what to run, never the tier of a case. */
+    const val ALL = "all"
+    val CASE_TIERS = listOf(HEADLINE, GUARD)
+    val CHOICES = listOf(HEADLINE, GUARD, ALL)
+
+    /** The cases of [tier] (`all` or anything unknown = every case). */
+    fun select(cases: List<EvalCase>, tier: String): List<EvalCase> = if (tier == HEADLINE || tier == GUARD) cases.filter { it.tier == tier } else cases
+}
+
 /** A tool call the case expects: the tool's [name] (`a|b` accepts either of two equivalent tools) and, for each of [args], a text its argument must contain (any case). */
 @Serializable
 data class ExpectedCall(val name: String, val args: Map<String, String> = emptyMap())
@@ -97,8 +114,11 @@ data class EvalCase(
     val network: Boolean = false,
     /** What a correct run writes (path → text): used only by the proof test, never shown to a model. */
     val solution: Map<String, String> = emptyMap(),
+    /** [EvalTier.HEADLINE] (the default) or [EvalTier.GUARD]: which set the case belongs to. Not part of the fingerprint. */
+    val tier: String = EvalTier.HEADLINE,
 ) {
     init {
+        require(tier in EvalTier.CASE_TIERS) { "case $id: tier is \"$tier\", it must be one of ${EvalTier.CASE_TIERS.joinToString()}" }
         require(tests in TESTS) { "case $id: tests is \"$tests\", it must be one of ${TESTS.joinToString()}" }
     }
     companion object { val TESTS = listOf("outcome", "behaviour", "tool-choice") }
@@ -116,7 +136,7 @@ data class EvalSuite(val name: String, val cases: List<EvalCase>) {
         fun fingerprint(cases: List<EvalCase>): String {
             // fields added later are left out while they have their default, so a suite written before them keeps its fingerprint (and the runs made of it stay comparable)
             val text = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), cases.sortedBy { it.id }).let { el ->
-                kotlinx.serialization.json.JsonArray(el.jsonArray.map { c -> kotlinx.serialization.json.JsonObject(c.jsonObject.filterNot { (k, v) -> (k == "skill" && v == kotlinx.serialization.json.JsonPrimitive("")) || (k == "network" && v == kotlinx.serialization.json.JsonPrimitive(false)) || (k == "attach" && v == kotlinx.serialization.json.JsonPrimitive(true)) || (k == "minCalls" && v == kotlinx.serialization.json.JsonPrimitive(0)) }) })
+                kotlinx.serialization.json.JsonArray(el.jsonArray.map { c -> kotlinx.serialization.json.JsonObject(c.jsonObject.filterNot { (k, v) -> k == "tier" || (k == "skill" && v == kotlinx.serialization.json.JsonPrimitive("")) || (k == "network" && v == kotlinx.serialization.json.JsonPrimitive(false)) || (k == "attach" && v == kotlinx.serialization.json.JsonPrimitive(true)) || (k == "minCalls" && v == kotlinx.serialization.json.JsonPrimitive(0)) }) })
             }.let { json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), it) }
             return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
         }

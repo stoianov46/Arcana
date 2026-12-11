@@ -25,6 +25,8 @@ import com.arcana.brain.core.eval.RerunItem
 import kotlinx.coroutines.delay
 import com.arcana.brain.core.eval.EvalSetup
 import com.arcana.brain.core.eval.EvalStats
+import com.arcana.brain.core.eval.EvalInsight
+import com.arcana.brain.core.eval.EvalStore
 import com.idea.ink.chart.Chart
 import com.idea.ink.input.Key
 import com.idea.ink.theme.*
@@ -437,10 +439,17 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
             var both = 0; var neither = 0; var better = 0; var worse = 0
             rows.forEach { (_, c) -> val a = c.perModel[model]; val b = c.perModel[o]; if (a != null && b != null && !a.skipped && !b.skipped) { if (a.passed && b.passed) both++ else if (!a.passed && !b.passed) neither++ else if (a.passed) better++ else worse++ } }
             val net = better - worse
-            val p = EvalStats.mcnemar(better, worse)
-            val verdict = (if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else if (better == 0) "same results" else "level") + if (net != 0) (if (p < 0.05) " (clear)" else " (could be chance)") else ""
+            // paired over the cases both ran, as the share of attempts passed: a gap inside the noise is a tie, whatever the count of wins says
+            val paired = EvalInsight.pairedOf(rows.mapNotNull { (_, c) -> val a = c.perModel[model]; val b = c.perModel[o]; if (a != null && b != null && !a.skipped && !b.skipped && !a.error && !b.error) EvalInsight.rate(a) - EvalInsight.rate(b) else null })
+            val verdict = when (paired.call) {
+                EvalInsight.Call.FIRST -> "we are better by ${Math.round(paired.mean * 100)} points (clear)"
+                EvalInsight.Call.SECOND -> "they are better by ${Math.round(-paired.mean * 100)} points (clear)"
+                EvalInsight.Call.TIE -> (if (net == 0 && better == 0) "same results" else "a tie: ${if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else "level"}, inside the noise")
+                EvalInsight.Call.TOO_FEW -> if (net == 0 && better == 0) "same results" else (if (net > 0) "we win by $net" else if (net < 0) "they win by ${-net}" else "level") + " (too few cases to be sure)"
+            }
+            val net2 = when (paired.call) { EvalInsight.Call.FIRST -> 1; EvalInsight.Call.SECOND -> -1; else -> 0 }
             out += listOf(run("  ${variantShort(o, nameW).padEnd(nameW)}  ", Palette.Text), run("${both + neither + better + worse}".padStart(5) + "  ", Palette.Muted), run("$both".padStart(9) + "  ", Palette.Muted), run("$neither".padStart(9) + "  ", Palette.Muted),
-                run("$better".padStart(12) + "  ", if (better > 0) Palette.Green else Palette.Dim), run("$worse".padStart(14) + "  ", if (worse > 0) Palette.Orange else Palette.Dim), run(verdict, if (net > 0) Palette.Green else if (net < 0) Palette.Orange else Palette.Muted))
+                run("$better".padStart(12) + "  ", if (better > 0) Palette.Green else Palette.Dim), run("$worse".padStart(14) + "  ", if (worse > 0) Palette.Orange else Palette.Dim), run(verdict, if (net2 > 0) Palette.Green else if (net2 < 0) Palette.Orange else Palette.Muted))
             val theirs = EvalStats.latest(runs).filterKeys { it.second == o }.values.map { it.setup }.filter { it.isNotBlank() }.distinct()
             if (setups.size == 1 && theirs.size == 1 && setups[0] != theirs[0]) out += listOf(run("    ⚠ not like for like: ${o.take(22)} ran with ${theirs[0]}", Palette.Orange))
         }
@@ -580,6 +589,8 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
     EvalStats.wilson(ran.count { it.passed }, ran.size).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from ${ran.size} cases ($trials runs)${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
+    // how reliable the run was and what it cost: pass@1 and pass^k side by side, steps and calls per attempt, minutes
+    EvalStore.reliabilityLine(run)?.let { out += note("  $it") }
     val flaky = ran.count { it.runs > 1 && it.passes in 1 until it.runs }
     if (flaky > 0) out += listOf(run("  $flaky flaky case${if (flaky == 1) "" else "s"}: passed some attempts, not all. Their rate is less sure than a case that always passes or always fails; more attempts (Settings → Evals, + while a run goes, arcana --eval-topup) settle it.", Palette.Orange))
     else if (trials == ran.size && ran.isNotEmpty()) out += note("  one attempt per case: a lucky or unlucky run cannot be told from the model. Attempts per case (Settings → Evals) show it.")
@@ -798,6 +809,10 @@ fun EvalsScreen(app: AppContext) {
     // what Arcana is now: read once (it builds the tools to hash them); the drift report is made again when the runs or the system prompt change
     val harnessNow = remember { com.arcana.brain.core.eval.HarnessPrint.current() }
     val driftReport = remember(allRuns, app.config.systemPrompt, harnessNow) { com.arcana.brain.core.eval.EvalDrift.analyse(allRuns, com.arcana.brain.core.eval.EvalDrift.nowParts(harnessNow, app.config.systemPrompt)) }
+    /** The test the cursor is on, on the Drift page (an index into its series; -1 = none): f, v and Enter act on it alone. */
+    var driftFocus by remember { mutableStateOf(-1) }
+    /** Every test is listed on the Drift page (a), not only those that failed or are flaky. */
+    var driftAll by remember { mutableStateOf(false) }
     /** The model (with its reasoning) on Compare whose saved runs are about to be deleted, waiting for y. */
     var deletingModel by remember { mutableStateOf<String?>(null) }
     val holder = app.evalRun
@@ -828,6 +843,8 @@ fun EvalsScreen(app: AppContext) {
             if (p.rounds <= 1) base else (1..p.rounds).flatMap { r -> base.filter { r == 1 || it.needsModel }.map { b -> Step(b.suite, b.model, b.thinking, b.needsModel, b.shownModel, b.shownLevel, r, p.rounds) } }
         }
     }
+    /** The cases a run of a whole suite asks: the tier chosen in Settings → Evals (headline by default); cases ticked by hand ([caseIds]) are always run, whatever their tier. */
+    fun tierCases(cases: List<com.arcana.brain.core.eval.EvalCase>, caseIds: List<String>) = if (caseIds.isNotEmpty()) cases else com.arcana.brain.core.eval.EvalTier.select(cases, app.config.evalTier)
     /** Gets step [at] of a plan ready (not started). */
     fun prepare(suites: List<String>, caseIds: List<String>, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "", sampling: String = "chat", omit: Set<String> = emptySet(), rounds: Int = 1, reruns: List<RerunItem> = emptyList()) {
         val p0 = RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId, sampling, omit, rounds, reruns)
@@ -835,9 +852,9 @@ fun EvalsScreen(app: AppContext) {
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
         // the cases of a step that will really be asked (the ones left out are not part of the progress)
-        fun sizeOf(st: Step) = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(steps.indexOf(st))?.failed?.size ?: 0 else infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().count { "${st.suite}/${it.id}" !in omit }
+        fun sizeOf(st: Step) = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(steps.indexOf(st))?.failed?.size ?: 0 else tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), caseIds).count { "${st.suite}/${it.id}" !in omit }
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
-        val chosen = loaded.copy(cases = loaded.cases.filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
+        val chosen = loaded.copy(cases = tierCases(loaded.cases, caseIds).filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
         plan = p
         val again = p.reruns.getOrNull(at)
@@ -888,16 +905,16 @@ fun EvalsScreen(app: AppContext) {
      * The Drift page asks for a recheck: for every test whose newest results were not seen under the harness running now, the cases that failed or are flaky ([all] false), or every case
      * not seen under it ([all] true). Shown as a plan on the Results page, like a rerun; Enter starts it, Esc comes back to Drift.
      */
-    fun askRecheck(all: Boolean) {
+    fun askRecheck(all: Boolean, only: com.arcana.brain.core.eval.EvalDrift.Series? = null) {
         if (session != null) { navigator.showToast("A run is under way: check the results again when it is saved or cancelled.", true); return }
         val installed = when (val c = app.connection) { is com.arcana.brain.app.Connection.Online -> c.models; is com.arcana.brain.app.Connection.ModelMissing -> c.models; else -> emptyList() }
-        val items = driftReport.series.filter { it.status.state != com.arcana.brain.core.eval.EvalDrift.State.CURRENT }.mapNotNull { s ->
+        val items = driftReport.series.filter { it.status.state != com.arcana.brain.core.eval.EvalDrift.State.CURRENT && (only == null || it === only) }.mapNotNull { s ->
             val ids = (if (all) s.stale else s.recheck).map { it.id }.toSet()
             if (ids.isEmpty()) null else EvalRerun.recheck(s.latestRun, ids) { n -> runCatching { EvalCatalog.load(n, vaultRoot) }.getOrNull() }.let { i ->
                 if (i.ok && installed.isNotEmpty() && i.model !in installed) RerunItem(i.run, i.failed, emptyList(), "${i.model} is not installed now") else i
             }
         }
-        if (items.isEmpty()) { navigator.showToast(if (all) "Every case was last seen under today's harness: nothing to check." else "Nothing that is stale failed or is flaky. v verifies the cases that passed before.", false); return }
+        if (items.isEmpty()) { navigator.showToast(if (only != null && only.status.state == com.arcana.brain.core.eval.EvalDrift.State.CURRENT) "This test was last seen under today's harness: nothing to check." else if (all) "Every case was last seen under today's harness: nothing to check." else "Nothing that is stale failed or is flaky. v verifies the cases that passed before.", false); return }
         runTicks.clear(); runTicks += items.filter { it.ok }.map { runKey(it.run) }
         rerunRecheck = true; rerunBack = page
         page = EvalsPage.Results.ordinal
@@ -949,9 +966,9 @@ fun EvalsScreen(app: AppContext) {
         val saved = EvalCatalog.store(vaultRoot)?.all().orEmpty()
         var known = 0L; var unknown = 0; var caseRuns = 0
         // every case of the suites that will run, once, as the cases panel lists them
-        val listed = steps.map { it.suite }.distinct().flatMap { su -> infos.firstOrNull { it.name == su }?.cases.orEmpty().filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }.map { c -> PlanCase(su, c.id, c.level, if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1), c.tests) } }
+        val listed = steps.map { it.suite }.distinct().flatMap { su -> tierCases(infos.firstOrNull { it.name == su }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }.map { c -> PlanCase(su, c.id, c.level, if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1), c.tests) } }
         steps.forEach { st ->
-            val cases = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
+            val cases = tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
             caseRuns += cases.sumOf { c -> if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
             val model = if (st.needsModel) st.shownModel else EvalStats.SEARCH_ONLY
             val ms = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null && f.omit.isEmpty() }?.millis ?: 0L
@@ -971,7 +988,9 @@ fun EvalsScreen(app: AppContext) {
             if (f.parallel > 1) add("Cases at once: times per case are not comparable with runs made one at a time.")
             if (steps.size > 20 && f.auto) add("${steps.size} runs one after another: start with a small model to see it work.")
         }
-        return FormPlan(steps.map { it.label() }, caseRuns, known, unknown, judge, warnings, listed)
+        val everyCase = steps.map { it.suite }.distinct().sumOf { su -> infos.firstOrNull { it.name == su }?.cases.orEmpty().count { f.level == null || it.level == f.level } }
+        val tierNote = if (f.caseIds.isNotEmpty()) "" else "Cases: the ${app.config.evalTier} tier, ${listed.size} of $everyCase (Settings → Evals → Cases to run: headline tells models apart, guard is the regression check, all is both)"
+        return FormPlan(steps.map { it.label() }, caseRuns, known, unknown, judge, warnings, listed, tierNote)
     }
     /** Starts what the setup says: the first run at once, the rest after it as the setup chose. */
     fun startForm(f: RunForm) {
@@ -1039,12 +1058,12 @@ fun EvalsScreen(app: AppContext) {
     }
     // a new choice shows its details from the top in the same frame (an effect would run after the frame, so the new text was first drawn at the old scroll position)
     remember(chosenModel, chosenRow?.key, page) { output.showTop(); true }
-    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable, rerunAsk, driftReport) {
+    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable, rerunAsk, driftReport, driftFocus, driftAll) {
         when (current) {
             EvalsPage.Run -> emptyList()
             EvalsPage.Results -> if (rerunAsk != null) rerunLines(rerunAsk!!, detailWidth, rerunRecheck) else if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
             EvalsPage.Compare -> if (chosenModel == null) compareLines(runs, sizes, width) else modelDetailLines(detailRuns, sizes, chosenModel, detailWidth)
-            EvalsPage.Drift -> driftLines(driftReport, width)
+            EvalsPage.Drift -> driftLines(driftReport, width, driftFocus, driftAll)
             EvalsPage.Custom -> customLines(customTable, detailWidth)
             EvalsPage.Overview -> compareLines(runs, sizes, width)
             EvalsPage.Cases -> casesLines(runs, suite, width)
@@ -1052,6 +1071,13 @@ fun EvalsScreen(app: AppContext) {
             EvalsPage.History -> historyLines(runs, width)
             EvalsPage.Help -> helpLines(width)
         }.map { rs -> Line(rs.joinToString("") { it.text }, runs = rs) }
+    }
+    // the cursor of the Drift page moves a row that may be far down the page: the view follows it (the offset counts from the bottom, so the row's place is its distance from the end)
+    LaunchedEffect(driftFocus, driftAll, page) {
+        if (current == EvalsPage.Drift && driftFocus >= 0) {
+            val at = lines.indexOfFirst { it.runs?.firstOrNull()?.text == "  ▶ " }
+            if (at >= 0) output.offset = (lines.size - at - output.visible / 3).coerceIn(0, output.maxOffset.coerceAtLeast(0))
+        }
     }
     val ses = session
     com.arcana.brain.app.navigation.KeyHelp(when {
@@ -1081,7 +1107,7 @@ fun EvalsScreen(app: AppContext) {
         }
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
         current == EvalsPage.Results && rerunAsk != null -> Hints("Enter  start", "Esc  back, nothing runs", "↑↓ PgUp PgDn  scroll")
-        current == EvalsPage.Drift -> Hints("↑↓ PgUp PgDn  scroll", "f  check failed and flaky cases again", "v  verify every case not seen under today's harness", "←→  page", "n  run a suite", "r  reload the runs")
+        current == EvalsPage.Drift -> Hints("↑↓ PgUp PgDn  scroll", ".  next test", ",  previous test", "a  ${if (driftAll) "only tests that need a look" else "list every test"}", *(if (driftFocus >= 0) arrayOf("Enter  run its whole suite", "Esc  let go") else emptyArray()), "f  check failed and flaky again", "v  verify every case not seen under today's harness", "←→  page", "n  run a suite", "r  reload the runs")
         current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Space  tick its failed runs", "f  ask failed again", "F  all failed", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "Space  tick", "a  tick all failed", "f  ask failed again", "F  all failed", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
         readingNow -> Hints("↑↓  scroll", "PgUp PgDn  a page", "Home End  top / bottom", *(if (current == EvalsPage.Custom) arrayOf("d  discuss in the Chat", "y  copy it") else emptyArray()), "←→  page", "Enter / Esc  back to the lists")
         current == EvalsPage.Custom -> Hints("Enter  read the report full screen", "Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "d  discuss in the Chat", "y  copy", "←→  page")
@@ -1201,7 +1227,26 @@ fun EvalsScreen(app: AppContext) {
                 }
                 true
             }
-            current == EvalsPage.Drift && (key.char == 'f' || key.char == 'v') -> { askRecheck(key.char == 'v'); true }
+            current == EvalsPage.Drift && (key.char == 'f' || key.char == 'v') -> { askRecheck(key.char == 'v', driftReport.series.getOrNull(driftFocus)); true }
+            // the cursor of the Drift page: . and , move over the tests; Esc lets go; Enter sets up a run of the whole suite of the test it is on, as it was run
+            current == EvalsPage.Drift && (key.char == '.' || key.char == ',') -> {
+                // the cursor goes over the tests the page lists (a shows them all); the quiet ones are skipped
+                val listed = driftReport.series.indices.filter { driftAll || driftReport.series[it].needsLook }
+                if (listed.isNotEmpty()) driftFocus = if (key.char == '.') (listed.firstOrNull { it > driftFocus } ?: listed.first()) else (listed.lastOrNull { it < driftFocus } ?: listed.last())
+                else navigator.showToast("Nothing failed or is flaky: no test needs a look (a lists them all).", false)
+                true
+            }
+            current == EvalsPage.Drift && key.char == 'a' -> { driftAll = !driftAll; true }
+            current == EvalsPage.Drift && driftFocus >= 0 && key == Key.Escape -> { driftFocus = -1; true }
+            current == EvalsPage.Drift && driftFocus >= 0 && key == Key.Enter -> {
+                val sr = driftReport.series.getOrNull(driftFocus)
+                if (sr != null && session == null) {
+                    val level = com.arcana.brain.core.eval.EvalSetup.reasoning(sr.variant).ifBlank { "default" }
+                    holder.lastChoice = RunChoice(listOf(sr.model), listOf(level), 0, 1, true)
+                    openForm(listOf(sr.suite))
+                } else if (sr != null) navigator.showToast("A run is under way: set up the next one when it is saved or cancelled.", true)
+                true
+            }
             // Space ticks a run that has failed cases (a sequence ticks all its own), a ticks the newest such run of every model and suite, f asks the ticked ones again (or the one picked), F does a and f at once
             current == EvalsPage.Results && chosenRow != null && key.char == ' ' -> {
                 val have = (chosenRun?.let { listOf(it) } ?: chosenGroup?.runs.orEmpty()).filter { EvalRerun.hasFailures(it) }

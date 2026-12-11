@@ -1,6 +1,6 @@
 # 0020 · A compact eval set that still tells you something
 
-Status: **draft** (2026-12-11), for the owner to verify. Built so far (uncommitted code, 2026-12-11): phase 2b (the `skills-hard` suite, five cases, proof tests, not calibrated on a real model) and the part of phase 1 that keeps the first passing attempt of a skill or coding case as a trace and shows `calls N (the case needs M)`. Everything else is not built. Phase 6 of [0019](0019-eval-isolation-and-skill-cases.md) (the balance audit) turned into this proposal after a deeper look at the saved runs and at published practice.
+Status: **built, phases 1 to 5 and 7 (11 December 2026), phase 6 only in part** (see "Built"). The owner asked for it to be implemented after the draft; nothing was deleted or moved out of a suite. The new cases are not calibrated on a real model, and nothing was run by Claude (the owner runs evals). Phase 6 of [0019](0019-eval-isolation-and-skill-cases.md) (the balance audit) turned into this proposal after a deeper look at the saved runs and at published practice.
 
 ## Problem
 
@@ -63,6 +63,37 @@ Not from Anthropic, added here: choosing cases by how well they reproduce a mode
 7. **Review**: the owner verifies the list of cases per tier before anything moves; the analysis skill gets the "never fails / always fails / flips" step.
 
 Each phase ships alone; phase 1 and 2 first (they add information).
+
+## Built (11 December 2026)
+
+Facts are in `docs/testing.md` ("Compact evals"); this is how it differs from the plan above.
+
+| Phase | Built | Where it differs from the plan |
+|---|---|---|
+| 1 Results | `CaseResult.steps` / `calls`; `EvalInsight.reliability` (pass@1 beside pass^k, inconsistency, steps and calls per attempt, minutes) in the CLI table and on the run page; `EvalInsight.paired` (case by case, 95% range, tie, `TOO_FEW` under 8 cases) in `--compare` and Compare's head-to-head; calls against the minimum was already built | Partial credit was already the case score; it is shown beside pass/fail, not in the headline rate (open question 3: the safer start). The Compare list still ranks by pass rate: the tie is said in the head-to-head, not in the ranking |
+| 2 Replays | suite `long-horizon`, 3 headline cases with reference solutions (`lh-collect-twelve`, `lh-edit-exact`, `lh-follow-the-chain`) | 3 of the 4 to 6 planned: replays of the *patterns* (long read-and-write, a write that must not lose lines, a chain with a wrong old answer), not of transcripts; the thinking-heavy round and the empty reply after long thinking cannot be replayed with a scripted fixture; the loop and the skill gate loop are covered by `empty-replies`, the loop guard and `skills` |
+| 2b Skills | `skills-hard` (7 cases) as before; the nine scripted `skills` cases are guards | The weak model still passed 19 of 21 attempts: it needs more cases like `skill-combined` (a refused action mid-skill), or it is a guard-grade suite with one real discriminator |
+| 3 Validity gate | the hidden `check` runs in the jail; every case fails for a model that does nothing and passes for one that does as expected (already); **new:** a case that forbids a tool fails for a model that calls it | A case with no `forbid` and no refused write has no wrong action to catch; they are not asked |
+| 4 Tiers | `EvalCase.tier`, `EvalTier`, `--tier`, Settings → Cases to run, the setup says the tier; 38 headline and 77 guard model cases | **The tier is left out of the fingerprint**, so moving a case does not make old runs "not comparable" (the plan said once); the headline is 43, not 35 (open question 1: edit a `tier` line to change it) |
+| 5 Duplicates | in each of the four groups one case stays headline, the others are guard; nothing merged or deleted | merging would delete history: not done |
+| 6 Adaptive | a guard case is asked once and topped up only if it failed; `--eval-settle` asks again only the flaky cases | attempts are not decided from history automatically; the judge changes (Unknown, one item per call, human check) are **not built**: they change what an answer scores, which bumps `SCORING` and removes every saved run |
+| 7 Review | `arcana --eval-health` (always / never / flips / separates, duplicates, guard failures, the cases that carry the ranking) | no vault skill was written (the vault is the owner's); the command is what a skill would call |
+
+Also built because the owner asked for it with the same work: the Drift page as a dashboard with a cursor and per-test `f` / `v` / `Enter` (`docs/testing.md`, "The Drift page").
+
+### What the saved runs say about the new tiers (read-only)
+
+The headline cases of the old suites took about 45% of the time of all their cases in the saved runs (31 to 49% per model; 17 to 55 minutes against 38 to 135); the guard set once costs 8 to 28 minutes more. `skills-hard` and `long-horizon` add to the headline and have no saved data of their own to speak of.
+
+### First calibration run (qwen3.5:9b, default reasoning, 11 December 2026)
+
+`skills-hard`: 18 of 21 attempts passed (five cases 3/3, `skill-pick-files` 2/3, `skill-combined` 1/3). `long-horizon` (the first three cases): 9 of 9. So the weak model does not fail what was written as "hard"; the cases it passed every time became guards, the two it failed on stay headline, and three harder long-horizon cases replaced the easy ones in the headline (the notes: 25 instead of 12, a near-duplicate line, a final note that overrules a table). They are again uncalibrated: the target is a weak model that fails about half.
+
+### Next
+
+1. Run `skills-hard` and `long-horizon` on the weakest model (the owner runs them): a suite that the weak model passes at 100% is a guard-grade suite; one it fails entirely has a broken case. Read the kept traces.
+2. After the first full headline run on two models, `arcana --eval-health` shows which headline cases never fail (they graduate to guard) and which never pass (read their transcripts).
+3. Decide open questions 1 (headline size), 2 (a guard run before a release) and 4 (`conversation` is already all guard).
 
 ## Open questions (for the owner)
 

@@ -46,6 +46,7 @@ object CustomCompare {
         "coding-hard" -> "coding-hard (hidden tests)"
         "skills" -> "skills (required steps)"
         "skills-hard" -> "skills-hard (judgment, no script)"
+        "long-horizon" -> "long-horizon (many steps, replays of real failures)"
         "answers" -> "answers (judged)"
         "retrieval" -> "search quality"
         else -> suite

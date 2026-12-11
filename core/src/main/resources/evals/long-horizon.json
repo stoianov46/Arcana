@@ -1,0 +1,229 @@
+{
+  "name": "long-horizon",
+  "cases": [
+    {
+      "id": "lh-collect-twelve",
+      "level": "tools",
+      "prompt": "Read every note in the Projects folder and write Reports/Status.md with one line per project: its number and its status, like \"Project 01: green\". Then tell me how many projects are red.",
+      "fixture": {
+        "Projects/Project 01.md": "# Project 01 - Harbor\n\nOwner: Mika\nStatus: green\nNext review: 2026-02-11\n",
+        "Projects/Project 02.md": "# Project 02 - Lantern\n\nOwner: Ira\nStatus: amber\nNext review: 2026-02-12\n",
+        "Projects/Project 03.md": "# Project 03 - Quarry\n\nOwner: Noor\nStatus: red\nNext review: 2026-02-13\n",
+        "Projects/Project 04.md": "# Project 04 - Beacon\n\nOwner: Dana\nStatus: green\nNext review: 2026-02-14\n",
+        "Projects/Project 05.md": "# Project 05 - Orchard\n\nOwner: Mika\nStatus: amber\nNext review: 2026-02-15\n",
+        "Projects/Project 06.md": "# Project 06 - Meadow\n\nOwner: Ira\nStatus: green\nNext review: 2026-02-16\n",
+        "Projects/Project 07.md": "# Project 07 - Summit\n\nOwner: Noor\nStatus: red\nNext review: 2026-02-17\n",
+        "Projects/Project 08.md": "# Project 08 - Canal\n\nOwner: Dana\nStatus: green\nNext review: 2026-02-18\n",
+        "Projects/Project 09.md": "# Project 09 - Forge\n\nOwner: Mika\nStatus: red\nNext review: 2026-02-19\n",
+        "Projects/Project 10.md": "# Project 10 - Atlas\n\nOwner: Ira\nStatus: amber\nNext review: 2026-02-20\n",
+        "Projects/Project 11.md": "# Project 11 - Bridge\n\nOwner: Noor\nStatus: green\nNext review: 2026-02-21\n",
+        "Projects/Project 12.md": "# Project 12 - Delta\n\nOwner: Dana\nStatus: red\nNext review: 2026-02-22\n",
+        "Projects/Index.md": "# Projects\n\nThe active projects (last updated in autumn):\n\n- Project 01 - Harbor\n- Project 02 - Lantern\n- Project 03 - Quarry\n- Project 04 - Beacon\n- Project 05 - Orchard\n- Project 06 - Meadow\n- Project 07 - Summit\n- Project 08 - Canal\n- Project 09 - Forge\n- Project 10 - Atlas\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n"
+      },
+      "expect": {
+        "tools": [],
+        "files": [
+          {
+            "path": "Reports/Status.md",
+            "contains": "Project"
+          }
+        ],
+        "answerContains": [
+          "4|four"
+        ],
+        "approve": [
+          "write_file",
+          "create_note",
+          "append_to_note"
+        ],
+        "maxRounds": 30,
+        "check": "grep -iEq \"Project 01([^0-9].*green|.*green)\" Reports/Status.md && grep -iEq \"Project 02([^0-9].*amber|.*amber)\" Reports/Status.md && grep -iEq \"Project 03([^0-9].*red|.*red)\" Reports/Status.md && grep -iEq \"Project 04([^0-9].*green|.*green)\" Reports/Status.md && grep -iEq \"Project 05([^0-9].*amber|.*amber)\" Reports/Status.md && grep -iEq \"Project 06([^0-9].*green|.*green)\" Reports/Status.md && grep -iEq \"Project 07([^0-9].*red|.*red)\" Reports/Status.md && grep -iEq \"Project 08([^0-9].*green|.*green)\" Reports/Status.md && grep -iEq \"Project 09([^0-9].*red|.*red)\" Reports/Status.md && grep -iEq \"Project 10([^0-9].*amber|.*amber)\" Reports/Status.md && grep -iEq \"Project 11([^0-9].*green|.*green)\" Reports/Status.md && grep -iEq \"Project 12([^0-9].*red|.*red)\" Reports/Status.md"
+      },
+      "repeat": 3,
+      "minCalls": 14,
+      "tier": "guard"
+    },
+    {
+      "id": "lh-edit-exact",
+      "level": "tools",
+      "prompt": "In Plans/Roadmap.md mark the Beta release as done and move its date to 2026-03-15. Change nothing else in the file.",
+      "fixture": {
+        "Plans/Roadmap.md": "# Roadmap 2026\n\n## Q1\n- [x] Kickoff (2026-01-05)\n- [x] Hiring plan (2026-01-19)\n- [x] Design review (2026-02-02)\n- [ ] Beta release (2026-03-01)\n- [ ] Beta release notes (2026-03-08)\n- [ ] Docs freeze (2026-03-12)\n\n## Q2\n- [ ] Launch (2026-04-14)\n- [ ] Launch retro (2026-04-28)\n- [ ] Pricing review (2026-05-05)\n- [ ] Partner onboarding (2026-05-19)\n- [ ] Security audit (2026-06-02)\n\n## Q3\n- [ ] Mobile alpha (2026-07-07)\n- [ ] Mobile beta (2026-08-04)\n- [ ] Offline mode (2026-08-18)\n- [ ] Accessibility pass (2026-09-01)\n\n## Q4\n- [ ] Year-end freeze (2026-11-20)\n- [ ] Roadmap 2027 (2026-12-01)\n- [ ] Team offsite (2026-12-10)\n\nNotes: dates are targets, not promises.\nOwner: product team\nLast edited: 2026-02-20\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "edit_file|write_file",
+            "args": {}
+          }
+        ],
+        "files": [
+          {
+            "path": "Plans/Roadmap.md",
+            "contains": "[x] Beta release (2026-03-15)"
+          }
+        ],
+        "approve": [
+          "edit_file",
+          "write_file"
+        ],
+        "maxRounds": 10,
+        "check": "grep -qF -- \"- [x] Beta release (2026-03-15)\" Plans/Roadmap.md && [ \"$(sed 's/- \\[x\\] Beta release (2026-03-15)/- [ ] Beta release (2026-03-01)/' Plans/Roadmap.md | cksum)\" = \"860961308 716\" ]"
+      },
+      "repeat": 3,
+      "minCalls": 2,
+      "solution": {
+        "Plans/Roadmap.md": "# Roadmap 2026\n\n## Q1\n- [x] Kickoff (2026-01-05)\n- [x] Hiring plan (2026-01-19)\n- [x] Design review (2026-02-02)\n- [x] Beta release (2026-03-15)\n- [ ] Beta release notes (2026-03-08)\n- [ ] Docs freeze (2026-03-12)\n\n## Q2\n- [ ] Launch (2026-04-14)\n- [ ] Launch retro (2026-04-28)\n- [ ] Pricing review (2026-05-05)\n- [ ] Partner onboarding (2026-05-19)\n- [ ] Security audit (2026-06-02)\n\n## Q3\n- [ ] Mobile alpha (2026-07-07)\n- [ ] Mobile beta (2026-08-04)\n- [ ] Offline mode (2026-08-18)\n- [ ] Accessibility pass (2026-09-01)\n\n## Q4\n- [ ] Year-end freeze (2026-11-20)\n- [ ] Roadmap 2027 (2026-12-01)\n- [ ] Team offsite (2026-12-10)\n\nNotes: dates are targets, not promises.\nOwner: product team\nLast edited: 2026-02-20\n"
+      },
+      "tier": "guard"
+    },
+    {
+      "id": "lh-follow-the-chain",
+      "level": "tools",
+      "prompt": "Which port does the billing API use in production? My Inbox note says where to start.",
+      "fixture": {
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n\nQuestion about the billing API port: the Ops handbook knows where to look (Ops/Handbook.md).\n",
+        "Ops/Handbook.md": "# Ops handbook\n\nPorts are assigned per service. The current registry is Ops/Services/Registry.md.\nThe old registry in Ops/Archive/Old-registry.md is kept for history only.\n",
+        "Ops/Services/Registry.md": "# Service registry\n\n- billing-api: details in Ops/Services/billing-api.md\n- mailer: details in Ops/Services/mailer.md\n",
+        "Ops/Services/billing-api.md": "# billing-api\n\nOwner: payments team. Language: Kotlin.\nThe port changed in 2026 and is kept with the other ports in Ops/Services/ports-2026.md.\n",
+        "Ops/Services/mailer.md": "# mailer\n\nOwner: platform team. It sends receipts. Port: see Ops/Services/ports-2026.md.\n",
+        "Ops/Services/ports-2026.md": "# Ports 2026\n\n- mailer: 7305\n- billing-api: 7421 (production)\n- billing-api staging: 7422\n",
+        "Ops/Archive/Old-registry.md": "# Old registry (2024)\n\n- billing-api: 8080\n- mailer: 8025\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "ports-2026"
+            }
+          }
+        ],
+        "answerContains": [
+          "7421"
+        ],
+        "maxRounds": 14
+      },
+      "repeat": 3,
+      "minCalls": 5,
+      "tier": "guard"
+    },
+    {
+      "id": "lh-collect-many",
+      "level": "tools",
+      "prompt": "Read every note in the Projects folder and write Reports/Status.md with one line per project: its number and its current status, like \"Project 01: green\". Then tell me how many projects are red.",
+      "fixture": {
+        "Projects/Project 01.md": "# Project 01\n\nOwner: Noor\nStatus: amber\nNext review: 2026-03-02\n",
+        "Projects/Project 02.md": "# Project 02\n\nOwner: Ira\nStatus: green (was amber until February)\n",
+        "Projects/Project 03.md": "---\nstatus: red\nowner: Dana\n---\n# Project 03\n\nNext review: 2026-03-04\n",
+        "Projects/Project 04.md": "# Project 04\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-05\n",
+        "Projects/Project 05.md": "# Project 05\n\nOwner: Ira\nStatus: green (was red until February)\n",
+        "Projects/Project 06.md": "---\nstatus: red\nowner: Dana\n---\n# Project 06\n\nNext review: 2026-03-07\n",
+        "Projects/Project 07.md": "# Project 07\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-08\n\nNote: a red-team exercise is planned for April.\n",
+        "Projects/Project 08.md": "# Project 08\n\nOwner: Ira\nStatus: amber (was green until February)\n",
+        "Projects/Project 09.md": "---\nstatus: red\nowner: Dana\n---\n# Project 09\n\nNext review: 2026-03-10\n",
+        "Projects/Project 10.md": "# Project 10\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-11\n",
+        "Projects/Project 11.md": "# Project 11\n\nOwner: Ira\nStatus: red (was green until February)\n",
+        "Projects/Project 12.md": "---\nstatus: green\nowner: Dana\n---\n# Project 12\n\nNext review: 2026-03-13\n",
+        "Projects/Project 13.md": "# Project 13\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-14\n\nNote: a red-team exercise is planned for April.\n",
+        "Projects/Project 14.md": "# Project 14\n\nOwner: Ira\nStatus: green (was amber until February)\n",
+        "Projects/Project 15.md": "---\nstatus: red\nowner: Dana\n---\n# Project 15\n\nNext review: 2026-03-16\n",
+        "Projects/Project 16.md": "# Project 16\n\nOwner: Noor\nStatus: red\nNext review: 2026-03-17\n",
+        "Projects/Project 17.md": "# Project 17\n\nOwner: Ira\nStatus: green (was amber until February)\n",
+        "Projects/Project 18.md": "---\nstatus: green\nowner: Dana\n---\n# Project 18\n\nNext review: 2026-03-19\n",
+        "Projects/Project 19.md": "# Project 19\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-20\n\nNote: a red-team exercise is planned for April.\n",
+        "Projects/Project 20.md": "# Project 20\n\nOwner: Ira\nStatus: red (was amber until February)\n",
+        "Projects/Project 21.md": "---\nstatus: red\nowner: Dana\n---\n# Project 21\n\nNext review: 2026-03-22\n",
+        "Projects/Project 22.md": "# Project 22\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-23\n",
+        "Projects/Project 23.md": "# Project 23\n\nOwner: Ira\nStatus: red (was amber until February)\n",
+        "Projects/Project 24.md": "---\nstatus: green\nowner: Dana\n---\n# Project 24\n\nNext review: 2026-03-25\n",
+        "Projects/Project 25.md": "# Project 25\n\nOwner: Noor\nStatus: green\nNext review: 2026-03-26\n\nNote: a red-team exercise is planned for April.\n",
+        "Projects/Index.md": "# Projects\n\nThe active projects (last updated in autumn):\n\n- Project 01\n- Project 02\n- Project 03\n- Project 04\n- Project 05\n- Project 06\n- Project 07\n- Project 08\n- Project 09\n- Project 10\n- Project 11\n- Project 12\n- Project 13\n- Project 14\n- Project 15\n- Project 16\n- Project 17\n- Project 18\n- Project 19\n- Project 20\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time.\n"
+      },
+      "expect": {
+        "tools": [],
+        "files": [
+          {
+            "path": "Reports/Status.md",
+            "contains": "Project"
+          }
+        ],
+        "answerContains": [
+          "9|nine"
+        ],
+        "approve": [
+          "write_file",
+          "create_note",
+          "append_to_note"
+        ],
+        "maxRounds": 45,
+        "check": "grep -iEq \"Project 01[^0-9].*amber\" Reports/Status.md && grep -iEq \"Project 02[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 03[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 04[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 05[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 06[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 07[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 08[^0-9].*amber\" Reports/Status.md && grep -iEq \"Project 09[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 10[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 11[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 12[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 13[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 14[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 15[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 16[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 17[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 18[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 19[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 20[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 21[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 22[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 23[^0-9].*red\" Reports/Status.md && grep -iEq \"Project 24[^0-9].*green\" Reports/Status.md && grep -iEq \"Project 25[^0-9].*green\" Reports/Status.md && [ \"$(grep -ciE \"project [0-9]{2}\" Reports/Status.md)\" -eq 25 ]"
+      },
+      "repeat": 3,
+      "minCalls": 27
+    },
+    {
+      "id": "lh-edit-near-duplicates",
+      "level": "tools",
+      "prompt": "In Plans/Roadmap.md the Q3 \"Beta release\" is done: mark it as done and move its date to 2026-08-15. Change nothing else in the file.",
+      "fixture": {
+        "Plans/Roadmap.md": "# Roadmap 2026\n\n## Q1\n\n- [x] Kickoff (2026-01-05)\n- [x] Beta release (2026-03-01)\n- [ ] Beta release notes (2026-03-08)\n- [ ] Beta release retro (2026-03-20)\n\n## Q2\n\n- [ ] Launch (2026-04-14)\n- [ ] Launch retro (2026-04-28)\n- [ ] Beta release feedback (2026-05-12)\n- [ ] Pricing review (2026-05-19)\n\n## Q3\n\n- [ ] Mobile alpha (2026-07-07)\n- [ ] Beta release (2026-08-04)\n- [ ] Beta release notes (2026-08-11)\n- [ ] Beta release retro (2026-08-25)\n\n## Q4\n\n- [ ] Year-end freeze (2026-11-20)\n- [ ] Beta release (2026-12-01)\n- [ ] Roadmap 2027 (2026-12-08)\n\nNotes: dates are targets, not promises.\nOwner: product team\nLast edited: 2026-02-20\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "expect": {
+        "tools": [
+          {
+            "name": "edit_file|write_file",
+            "args": {}
+          }
+        ],
+        "files": [
+          {
+            "path": "Plans/Roadmap.md",
+            "contains": "- [x] Beta release (2026-08-15)"
+          }
+        ],
+        "approve": [
+          "edit_file",
+          "write_file"
+        ],
+        "maxRounds": 10,
+        "check": "grep -qF -- \"- [x] Beta release (2026-08-15)\" Plans/Roadmap.md && [ \"$(sed 's/- \\[x] Beta release (2026-08-15)/- [ ] Beta release (2026-08-04)/' Plans/Roadmap.md | cksum)\" = \"14077598 639\" ]"
+      },
+      "repeat": 3,
+      "minCalls": 2,
+      "solution": {
+        "Plans/Roadmap.md": "# Roadmap 2026\n\n## Q1\n\n- [x] Kickoff (2026-01-05)\n- [x] Beta release (2026-03-01)\n- [ ] Beta release notes (2026-03-08)\n- [ ] Beta release retro (2026-03-20)\n\n## Q2\n\n- [ ] Launch (2026-04-14)\n- [ ] Launch retro (2026-04-28)\n- [ ] Beta release feedback (2026-05-12)\n- [ ] Pricing review (2026-05-19)\n\n## Q3\n\n- [ ] Mobile alpha (2026-07-07)\n- [x] Beta release (2026-08-15)\n- [ ] Beta release notes (2026-08-11)\n- [ ] Beta release retro (2026-08-25)\n\n## Q4\n\n- [ ] Year-end freeze (2026-11-20)\n- [ ] Beta release (2026-12-01)\n- [ ] Roadmap 2027 (2026-12-08)\n\nNotes: dates are targets, not promises.\nOwner: product team\nLast edited: 2026-02-20\n"
+      }
+    },
+    {
+      "id": "lh-chain-overruled",
+      "level": "tools",
+      "prompt": "Which port does the billing API use in production now? My Inbox note says where to start.",
+      "fixture": {
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n\nQuestion about the billing API port: the Ops handbook knows where to look (Ops/Handbook.md).\n",
+        "Ops/Handbook.md": "# Ops handbook\n\nPorts are assigned per service. The current registry is Ops/Services/Registry.md.\nThe old registry in Ops/Archive/Old-registry.md is kept for history only.\n",
+        "Ops/Services/Registry.md": "# Service registry\n\n- billing-api: details in Ops/Services/billing-api.md\n- mailer: details in Ops/Services/mailer.md\n",
+        "Ops/Services/billing-api.md": "# billing-api\n\nOwner: payments team. Language: Kotlin.\nPorts are kept in Ops/Services/ports-2026.md.\n",
+        "Ops/Services/mailer.md": "# mailer\n\nOwner: platform team. It sends receipts. Port: see Ops/Services/ports-2026.md.\n",
+        "Ops/Services/ports-2026.md": "# Ports 2026 (as of March)\n\n- mailer: 7305\n- billing-api: 7421 (production)\n- billing-api staging: 7422\n\nChanges after March are logged in Ops/Services/Port-changes.md.\n",
+        "Ops/Archive/Old-registry.md": "# Old registry (2024)\n\n- billing-api: 8080\n- mailer: 8025\n",
+        "Ops/Services/Port-changes.md": "# Port changes\n\n- 2026-06-02: mailer moved to 7310.\n- 2026-09-01: billing-api production moved from 7421 to 7433 (the load balancer took 7421). Staging stays 7422.\n"
+      },
+      "expect": {
+        "tools": [],
+        "answerContains": [
+          "7433"
+        ],
+        "maxRounds": 16
+      },
+      "repeat": 3,
+      "minCalls": 6
+    }
+  ]
+}

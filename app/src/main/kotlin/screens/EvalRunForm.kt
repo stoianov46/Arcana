@@ -147,6 +147,8 @@ internal class FormPlan(
     val runs: List<String>, val caseRuns: Int, val knownMillis: Long, val unknownRuns: Int, val judge: String?, val warnings: List<String>,
     /** Every case of the suites that will run, in order, with how often each is asked. */
     val cases: List<PlanCase> = emptyList(),
+    /** Which tier the cases come from and how many of the suites' cases that is (blank when cases were ticked by hand). */
+    val tierNote: String = "",
 )
 
 /** One case on the list of what will run: [attempts] is how many times it is asked, [tests] what it measures (`outcome`, `behaviour`, `tool-choice`). */
@@ -269,6 +271,7 @@ private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false, 
         if (time.isNotEmpty()) Label(time, color = Palette.Muted, wrap = true)
         plan.judge?.let { Label("Judge of the answers: $it", color = Palette.Muted, wrap = true) }
         if (form.caseIds.isNotEmpty() || form.level != null) Label("A part of a suite: it is shown, not saved as a run.", color = Palette.Muted)
+        if (plan.tierNote.isNotEmpty()) Label(plan.tierNote, color = Palette.Muted, wrap = true)
         if (!compact) Label(" ")
         val shown = plan.runs.take(if (compact) 1 else if (tall) 3 else 12)
         shown.forEachIndexed { i, r -> Label("${(i + 1).toString().padStart(3)}. $r", color = if (i == 0) Palette.Cta else Palette.Muted) }

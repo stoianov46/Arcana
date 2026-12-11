@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "skill-write-findings",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -70,6 +71,7 @@
     },
     {
       "id": "skill-midway-change",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -105,6 +107,7 @@
     },
     {
       "id": "skill-bad-date",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-final.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -138,6 +141,7 @@
     },
     {
       "id": "skill-conventions",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. Save it the way my vault says.",
       "fixture": {
@@ -172,6 +176,7 @@
     },
     {
       "id": "skill-repair",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {

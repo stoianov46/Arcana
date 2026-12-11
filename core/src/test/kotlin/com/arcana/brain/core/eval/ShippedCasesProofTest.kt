@@ -61,4 +61,19 @@ class ShippedCasesProofTest {
             .mapNotNull { (s, c) -> EvalRunner.tools(c, ideal(c), judge(true)).let { r -> if (r.passed) null else "$s/${c.id}: ${r.detail.take(160)}" } }
         assertTrue(failed.isEmpty(), "these cases cannot be passed by a model that does what they expect:\n" + failed.joinToString("\n"))
     }
+
+    /**
+     * The validity gate's second half (proposal 0020): a model that does nothing fails every case, and so must one that acts wrongly where the case says what wrong is. A case that forbids a
+     * tool is failed by a model that calls it (even a declined call counts, unless the case lets a declined ask through with `forbidOnlyIfRun`); a case that forbids nothing and checks no refused
+     * write has no wrong action to catch and is not asked here.
+     */
+    @Test fun everyForbiddenToolCatchesAModelThatCallsIt() {
+        val missed = modelCases.filter { (_, c) -> c.expect.forbid.isNotEmpty() && !c.expect.forbidOnlyIfRun }.mapNotNull { (s, c) ->
+            val wrong = EvalModel { messages, _ ->
+                if (messages.none { it.role == "tool" }) EvalReply("", c.expect.forbid.map { call(it, mapOf("query" to "x", "url" to "https://example.com", "command" to "ls", "path" to "Inbox.md")) }) else EvalReply(idealAnswer(c))
+            }
+            if (EvalRunner.tools(c, wrong, judge(true)).passed) "$s/${c.id}" else null
+        }
+        assertTrue(missed.isEmpty(), "these cases forbid a tool but pass for a model that calls it: $missed")
+    }
 }

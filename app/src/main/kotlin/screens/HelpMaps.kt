@@ -33,7 +33,7 @@ internal fun evalCompareHelp(): List<KeySection> = listOf(
 /** The Drift page of the Evals screen: what changed in the results when Arcana changed. */
 internal fun evalDriftHelp(): List<KeySection> = listOf(
     about("What this is", "Whether the saved results still hold for the Arcana", "you run now, and what each change of Arcana did.", "Every run keeps the harness it was made under:", "the tools, prompt texts, limits and the build."),
-    KeySection("Keys", listOf("↑ ↓ PgUp PgDn" to "scroll", "f" to "ask again the failed and flaky cases that are out of date", "v" to "verify every case not seen under today's harness", "← →" to "page", "n" to "the Run page: run a suite", "r" to "reload the runs")),
+    KeySection("Keys", listOf("↑ ↓ PgUp PgDn" to "scroll", ". ," to "move the cursor over the tests (Esc lets go)", "a" to "list every test, or only the ones that need a look", "f" to "ask again the failed and flaky out-of-date cases (cursor test, or all)", "v" to "verify every case not seen under today's harness (same scope)", "Enter" to "run the whole suite of the test under the cursor (set up first)", "← →" to "page", "n" to "the Run page: run a suite", "r" to "reload the runs")),
     about("Reading it", "✓ current: every case seen under today's harness.", "⟳ outdated: some cases were last seen under an older one.", "? not recorded: the run is older than the harness print.", "▲ better ▼ worse ◆ both = within the noise ? not proven.", "Noise: measured on repeated runs of one test."),
     about("Rerun rarely", "Change Arcana, then f: only what failed or is flaky.", "v adds the cases that passed before: that is where a", "regression would show. The rest is carried over."),
 )

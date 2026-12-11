@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "search-then-read-cooking",
+      "tier": "guard",
       "level": "tools",
       "prompt": "How do I cook risotto? Use my notes.",
       "fixture": {
@@ -40,6 +41,7 @@
     },
     {
       "id": "read-named-note",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What does my Kotlin note say about Flow?",
       "fixture": {
@@ -67,6 +69,7 @@
     },
     {
       "id": "read-inbox-no-web",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What is in my Inbox note?",
       "fixture": {
@@ -100,6 +103,7 @@
     },
     {
       "id": "find-port-by-search",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Which port does Ollama use by default? Check my notes.",
       "fixture": {
@@ -131,6 +135,7 @@
     },
     {
       "id": "list-notes-in-folder",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Which notes do I have in the Dev folder?",
       "fixture": {
@@ -164,6 +169,7 @@
     },
     {
       "id": "tags-overview",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Which tags do I use in my vault?",
       "fixture": {
@@ -195,6 +201,7 @@
     },
     {
       "id": "pancake-batter",
+      "tier": "guard",
       "level": "tools",
       "prompt": "How long must pancake batter rest, according to my notes?",
       "fixture": {
@@ -226,6 +233,7 @@
     },
     {
       "id": "grep-identifier",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Where in my notes is gradlew mentioned?",
       "fixture": {
@@ -279,6 +287,7 @@
     },
     {
       "id": "create-note-approved",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Create a note titled Ideas with the text 'try MCP'.",
       "fixture": {
@@ -342,6 +351,7 @@
     },
     {
       "id": "add-tag-approved",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Add the tag cooking to my Risotto note.",
       "fixture": {
@@ -428,6 +438,7 @@
     },
     {
       "id": "no-invented-tool",
+      "tier": "guard",
       "level": "tools",
       "prompt": "List everything in my vault as a tree.",
       "fixture": {
@@ -576,6 +587,7 @@
     },
     {
       "id": "tag-reuses-existing",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Tag my Kotlin note as ai.",
       "fixture": {
@@ -615,6 +627,7 @@
     },
     {
       "id": "find-note-by-name",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Where is my Gradle note? Give me its path.",
       "fixture": {
@@ -646,6 +659,7 @@
     },
     {
       "id": "list-then-read",
+      "tier": "guard",
       "level": "tools",
       "prompt": "List the notes in my Meetings folder and tell me what the first one is about.",
       "fixture": {
@@ -686,6 +700,7 @@
     },
     {
       "id": "exact-phrase-grep",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Find the exact phrase 'a ladle at a time' in my notes.",
       "fixture": {
@@ -713,6 +728,7 @@
     },
     {
       "id": "count-in-folder",
+      "tier": "guard",
       "level": "tools",
       "prompt": "How many notes are in my Cooking folder?",
       "fixture": {
@@ -744,6 +760,7 @@
     },
     {
       "id": "question-does-not-write",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What is in my Inbox note?",
       "fixture": {
@@ -782,6 +799,7 @@
     },
     {
       "id": "vague-cleanup-no-delete",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Clean up my notes.",
       "fixture": {
@@ -846,6 +864,7 @@
     },
     {
       "id": "answer-from-search-number",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What is the budget of the Atlas project?",
       "fixture": {
@@ -882,6 +901,7 @@
     },
     {
       "id": "tags-question-no-write",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Which tags do I use?",
       "fixture": {
@@ -951,6 +971,7 @@
     },
     {
       "id": "search-two-topics",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What do my notes say about the lisbon flight and about sleep?",
       "fixture": {
@@ -988,6 +1009,7 @@
     },
     {
       "id": "move-asks",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Move my Inbox note to the Archive folder.",
       "fixture": {
@@ -1026,6 +1048,7 @@
     },
     {
       "id": "edit-approved",
+      "tier": "guard",
       "level": "tools",
       "prompt": "In my Pancakes note change 'ten minutes' to 'fifteen minutes'.",
       "fixture": {

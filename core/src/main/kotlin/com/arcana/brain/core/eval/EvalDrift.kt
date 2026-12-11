@@ -64,6 +64,8 @@ object EvalDrift {
         val recheckMillis: Long get() = recheck.sumOf { it.millis }
         /** The whole check: every stale case, so a case that passed before is seen to pass under the new harness too (where a regression would hide). */
         val verifyMillis: Long get() = stale.sumOf { it.millis }
+        /** The test has something to look at: a flaky case, or an out-of-date result that failed (the quiet ones are folded on the page). */
+        val needsLook: Boolean get() = flaky.isNotEmpty() || (status.state != State.CURRENT && recheck.isNotEmpty())
     }
 
     /** How much the results move when nothing changed: measured on pairs of runs made under the same harness ([pairs] of them), so a change is judged against it. */
@@ -72,6 +74,34 @@ object EvalDrift {
     class Report(val now: Map<String, String>, val series: List<Series>, val noise: Noise?, val ignored: List<String>) {
         val outdated: List<Series> get() = series.filter { it.status.state == State.OUTDATED }
         val changes: List<Change> get() = series.flatMap { it.changes }.sortedByDescending { it.to.firstAt }
+        /** The numbers of the page's header, worked out once: see [Summary]. */
+        val summary: Summary by lazy { summarise(this) }
+    }
+
+    /**
+     * The page in numbers: how many tests hold, how many do not, what bringing them up to date costs (the cheap recheck and the full verify), how many cases are flaky, and what the
+     * changes of the harness did (by verdict). [toSettle] counts the moves that are not proven: asking those cases more often would settle them.
+     */
+    class Summary(
+        val tests: Int, val current: Int, val outdated: Int, val unrecorded: Int,
+        val staleCases: Int, val recheckCases: Int, val recheckMillis: Long, val verifyMillis: Long, val fullMillis: Long,
+        val flakyCases: Int, val flakyTests: Int,
+        val changes: Int, val improved: Int, val regressed: Int, val mixed: Int, val withinNoise: Int, val unclear: Int, val toSettle: Int,
+    ) {
+        /** The share of tests whose newest results were made under the harness running now. */
+        val heldShare: Double get() = if (tests == 0) 1.0 else current.toDouble() / tests
+    }
+
+    fun summarise(r: Report): Summary {
+        val stale = r.series.filter { it.status.state != State.CURRENT }
+        val ch = r.changes
+        return Summary(
+            r.series.size, r.series.count { it.status.state == State.CURRENT }, r.series.count { it.status.state == State.OUTDATED }, r.series.count { it.status.state == State.NOT_RECORDED },
+            stale.sumOf { it.stale.size }, stale.sumOf { it.recheck.size }, stale.sumOf { it.recheckMillis }, stale.sumOf { it.verifyMillis }, stale.sumOf { it.fullMillis },
+            r.series.sumOf { it.flaky.size }, r.series.count { it.flaky.isNotEmpty() },
+            ch.size, ch.count { it.verdict == Verdict.IMPROVED }, ch.count { it.verdict == Verdict.REGRESSED }, ch.count { it.verdict == Verdict.MIXED }, ch.count { it.verdict == Verdict.WITHIN_NOISE }, ch.count { it.verdict == Verdict.UNCLEAR },
+            ch.sumOf { if (it.verdict == Verdict.NOT_COMPARABLE) 0 else it.toSettle.size },
+        )
     }
 
     /** The parts of the harness of [run], by name; the system prompt is kept apart (it is in the setup, not in the harness print). */

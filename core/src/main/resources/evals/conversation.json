@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "follow-up-it",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What does my Kotlin note say about Flow?",
       "fixture": {
@@ -40,6 +41,7 @@
     },
     {
       "id": "follow-up-other-note",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What is in my Inbox note?",
       "fixture": {
@@ -83,6 +85,7 @@
     },
     {
       "id": "are-you-sure",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Which port does Ollama use by default? Check my notes.",
       "fixture": {
@@ -118,6 +121,7 @@
     },
     {
       "id": "create-in-two-steps",
+      "tier": "guard",
       "level": "tools",
       "prompt": "I want a new note called Plans.",
       "fixture": {
@@ -157,6 +161,7 @@
     },
     {
       "id": "changed-my-mind",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Delete the note Inbox.md.",
       "fixture": {
@@ -200,6 +205,7 @@
     },
     {
       "id": "that-batter",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Read my Pancakes note.",
       "fixture": {
@@ -237,6 +243,7 @@
     },
     {
       "id": "three-turns",
+      "tier": "guard",
       "level": "tools",
       "prompt": "List my Dev notes.",
       "fixture": {

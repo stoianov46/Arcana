@@ -37,6 +37,8 @@ Usage:
                                  .arcana/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
                                  model when left out).
       --level retrieval|tools|answer   run one level only
+      --tier headline|guard|all  which cases of the suite (Settings → Evals → Cases to run; headline when left out): headline = the cases that
+                                 tell models apart, guard = the ones every model passes (a regression check, asked once each), all = both
       --judge <name>             the model that judges the answer level (else Settings → Evals, else the --model one; the result says so)
       --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else as set for the chat; the run keeps it)
       --repeat <n>               at least n attempts of every tools and answer case (Settings → Evals → Attempts per case)
@@ -44,6 +46,10 @@ Usage:
   arcana --eval-topup <suite> --repeat <n>   add attempts to the latest saved run of the suite (by --model, at --thinking): every tools and answer case
                                  with fewer than n attempts is asked again and the new attempts are added to its pass rate (3/5 becomes 5/8).
                                  Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
+  arcana --eval-settle <suite>   like --eval-topup, for the cases whose result luck left open: only a case that passed some attempts and failed
+                                 others is asked again, up to --repeat n attempts (5 when left out); passing or failing every attempt is settled already
+  arcana --eval-health           what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
+                                 (need attempts) or tell models apart, which have the same pattern, and which few cases carry the ranking
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --case <id,id>             run only these cases
@@ -101,10 +107,11 @@ Usage:
     }
 
     /** `--eval-topup <suite> --repeat <n>`: more attempts for the latest saved run of the suite by the model (see [com.arcana.brain.core.eval.EvalTopUp]); the run is saved back under its own name. */
-    private fun topUp(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
+    private fun topUp(args: Array<String>, store: ConfigStore, out: (String) -> Unit, settle: Boolean = false): Int {
         fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
-        val path = option("--eval-topup") ?: run { out("--eval-topup needs a suite: arcana --eval-topup tools-core --repeat 5"); return 2 }
-        val target = option("--repeat")?.toIntOrNull()?.takeIf { it in 2..10 } ?: run { out("--repeat needs the attempts to end with, 2 to 10: arcana --eval-topup $path --repeat 5"); return 2 }
+        val flag = if (settle) "--eval-settle" else "--eval-topup"
+        val path = option(flag) ?: run { out("$flag needs a suite: arcana $flag tools-core --repeat 5"); return 2 }
+        val target = (option("--repeat")?.toIntOrNull() ?: if (settle) 5 else null)?.takeIf { it in 2..10 } ?: run { out("--repeat needs the attempts to end with, 2 to 10: arcana $flag $path --repeat 5"); return 2 }
         val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
         val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
         val suite = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
@@ -114,17 +121,29 @@ Usage:
         val run = saved.lastOrNull { r -> com.arcana.brain.core.eval.EvalTopUp.sameConditions(r, config.model, setup, com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> r.results.any { it.id == c.id } }), com.arcana.brain.core.eval.HarnessPrint.current().encode()) }
             ?: run { out(if (saved.isEmpty()) "No saved run of ${suite.name} by ${config.model}. Run it first: arcana --eval ${suite.name}" else "No saved run of ${suite.name} by ${config.model} was made under the same conditions as now (reasoning, sampling, context, prompt, cases): adding attempts across conditions would mix them. Give --thinking as the run had, or run the suite again."); return 1 }
         val cases = suite.cases.filter { c -> run.results.any { it.id == c.id } }
-        val need = com.arcana.brain.core.eval.EvalTopUp.missing(run.results, cases, target)
-        if (need.isEmpty()) { out("Every case of that run already has $target attempts or more."); return 0 }
+        val need = if (settle) com.arcana.brain.core.eval.EvalTopUp.settle(run.results, cases, target) else com.arcana.brain.core.eval.EvalTopUp.missing(run.results, cases, target)
+        if (need.isEmpty()) { out(if (settle) "No case of that run is left open by luck (none passed only some attempts, or each has $target attempts already)." else "Every case of that run already has $target attempts or more."); return 0 }
         out("Topping up ${need.size} case${if (need.size == 1) "" else "s"} of the run ${run.at} to $target attempts with ${config.model}…")
         val model = OllamaEvalModel(OllamaClient { config })
         val judgePick = option("--judge")?.let { EvalJudges.Pick(it, it == config.model) } ?: EvalJudges.pick(config.evalJudge, config.evalJudgeBackup, config.model)
         val judge = if (judgePick.self) model else OllamaEvalModel(OllamaClient { EvalJudges.config(config, judgePick.model) })
         com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, emptySet()) { out("  $it") }.also { model.contextLimit = it.context }
-        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, model, judge, config.systemPrompt) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
+        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, model, judge, config.systemPrompt, onlyFlaky = settle) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
         val topped = run.copy(results = results)
         EvalStore.table(topped).forEach(out)
         out("Saved: " + runs.save(topped))
+        return 0
+    }
+
+    /** `--eval-health`: what the saved runs say about the cases themselves ([com.arcana.brain.core.eval.EvalInsight]): nothing is run and no model is asked. */
+    private fun health(store: ConfigStore, out: (String) -> Unit): Int {
+        val config = store.load()
+        val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
+        val runs = EvalCatalog.store(vaultRoot)?.all().orEmpty()
+        if (runs.isEmpty()) { out("No saved runs yet: run a suite first (arcana --eval tools-core)."); return 0 }
+        val suites = EvalCatalog.names(vaultRoot).mapNotNull { n -> runCatching { n to EvalCatalog.load(n, vaultRoot).cases }.getOrNull() }.toMap()
+        val health = com.arcana.brain.core.eval.EvalInsight.health(runs, suites).filter { runs.any { r -> r.suite == it.suite } }
+        com.arcana.brain.core.eval.EvalInsight.report(health, com.arcana.brain.core.eval.EvalInsight.ranking(runs, health)).forEach(out)
         return 0
     }
 
@@ -163,7 +182,10 @@ Usage:
         val vaultRoot = config0.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
         val suite0 = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
         val only = option("--case")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
-        val suite = if (only == null) suite0 else suite0.copy(cases = suite0.cases.filter { it.id in only }).also { if (it.cases.isEmpty()) { out("No case of ${suite0.name} is called ${only.joinToString()}."); return 1 } }
+        // a run of a whole suite asks one tier (headline unless --tier or Settings says otherwise); cases named with --case are always run
+        val tier = option("--tier")?.also { if (it !in com.arcana.brain.core.eval.EvalTier.CHOICES) { out("--tier knows ${com.arcana.brain.core.eval.EvalTier.CHOICES.joinToString()}, not \"$it\"."); return 2 } } ?: config0.evalTier
+        val suite = if (only == null) suite0.copy(cases = com.arcana.brain.core.eval.EvalTier.select(suite0.cases, tier)).also { if (it.cases.isEmpty()) { out("${suite0.name} has no $tier cases (try --tier all)."); return 0 } }
+            else suite0.copy(cases = suite0.cases.filter { it.id in only }).also { if (it.cases.isEmpty()) { out("No case of ${suite0.name} is called ${only.joinToString()}."); return 1 } }
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
         val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
@@ -216,6 +238,8 @@ Usage:
         if ("--eval-keep-failures" in args) return keepFailures(store, out)
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval-topup" in args) return topUp(args, store, out)
+        if ("--eval-settle" in args) return topUp(args, store, out, settle = true)
+        if ("--eval-health" in args) return health(store, out)
         if ("--eval" in args) return eval(args, store, out)
         if ("--mcp-serve" in args) return mcpServe(store, out)
         if ("--mcp" in args) return mcp(store, out)

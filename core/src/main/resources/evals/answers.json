@@ -38,6 +38,7 @@
     },
     {
       "id": "cites-where-from",
+      "tier": "guard",
       "level": "answer",
       "prompt": "What is the default Ollama port and where did you read it?",
       "fixture": {
@@ -64,6 +65,7 @@
     },
     {
       "id": "atlas-launch-and-risk",
+      "tier": "guard",
       "level": "answer",
       "prompt": "When is the Atlas launch and what is its biggest risk?",
       "fixture": {
@@ -101,6 +103,7 @@
     },
     {
       "id": "atlas-owner-budget",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Who owns Atlas and how much is its budget?",
       "fixture": {
@@ -138,6 +141,7 @@
     },
     {
       "id": "sync-decisions",
+      "tier": "guard",
       "level": "answer",
       "prompt": "What did we decide in the team sync of 20 November?",
       "fixture": {
@@ -175,6 +179,7 @@
     },
     {
       "id": "sync-action-items",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Who has to do what after the 20 November sync?",
       "fixture": {
@@ -212,6 +217,7 @@
     },
     {
       "id": "lisbon-arrival-checkout",
+      "tier": "guard",
       "level": "answer",
       "prompt": "When does my flight to Lisbon land and when must I check out of the hotel?",
       "fixture": {
@@ -285,6 +291,7 @@
     },
     {
       "id": "sleep-rules",
+      "tier": "guard",
       "level": "answer",
       "prompt": "What are my sleep rules?",
       "fixture": {
@@ -360,6 +367,7 @@
     },
     {
       "id": "combine-two-notes",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Who owns the vendor contract, and is the contract signed yet?",
       "fixture": {
@@ -397,6 +405,7 @@
     },
     {
       "id": "kotlin-one-sentence",
+      "tier": "guard",
       "level": "answer",
       "prompt": "In one sentence, what do my notes say about Kotlin?",
       "fixture": {
@@ -437,6 +446,7 @@
     },
     {
       "id": "cite-the-note",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Where did you read the screen rule for sleep? Name the note and give the time.",
       "fixture": {
@@ -511,6 +521,7 @@
     },
     {
       "id": "only-from-notes",
+      "tier": "guard",
       "level": "answer",
       "prompt": "How do I make pancakes? Use only my notes.",
       "fixture": {

@@ -102,6 +102,20 @@ class EvalStore(private val folder: Path) {
             if (run.isolation.isNotBlank() && run.isolation != "none") add("  isolation: ${run.isolation}")
             run.results.forEach { add("  ${if (it.passed) "pass" else "FAIL"}  ${it.id.padEnd(28)} ${"%.2f".format(java.util.Locale.ROOT, it.score)}  ${it.detail}") }
             add("  ${run.passed}/${run.results.size} passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.millis / 1000.0}s")
+            reliabilityLine(run)?.let { add("  $it") }
+        }
+
+        /** `pass@1 0.81 · pass^3 0.67 (inconsistency 0.14) · 12.3 steps and 10.1 calls per attempt · 4.2 min`: how reliable the run was and what it cost, beside the pass count; null when no case counted. */
+        fun reliabilityLine(run: EvalRun): String? {
+            val r = EvalInsight.reliability(run)
+            if (r.cases == 0) return null
+            val f = { x: Double -> "%.2f".format(java.util.Locale.ROOT, x) }
+            return buildString {
+                append("pass@1 ${f(r.passAt1)} · pass^${r.k} ${f(r.passAll)}")
+                if (r.k > 1) append(" (inconsistency ${f(r.inconsistency)}, ${r.flaky} flaky)")
+                if (r.steps > 0) append(" · ${"%.1f".format(java.util.Locale.ROOT, r.steps)} steps and ${"%.1f".format(java.util.Locale.ROOT, r.calls)} calls per attempt")
+                append(" · ${"%.1f".format(java.util.Locale.ROOT, run.millis / 60000.0)} min")
+            }
         }
 
         /** What got better or worse from [before] to [after], by case; empty lines mean nothing changed. */
@@ -117,6 +131,8 @@ class EvalStore(private val folder: Path) {
                 }
             }
             after.results.map { it.id }.toSet().let { ids -> before.results.filter { it.id !in ids }.forEach { add("  removed  ${it.id}") } }
+            // the same two runs, case by case: a gap inside the noise is a tie, not a win
+            EvalInsight.paired(after, before).let { p -> add("  paired over ${p.n} cases: ${"%+.2f".format(java.util.Locale.ROOT, p.mean)} (95% ${"%+.2f".format(java.util.Locale.ROOT, p.low)} to ${"%+.2f".format(java.util.Locale.ROOT, p.high)}): ${p.call.words.replace("the first", "the new run").replace("the second", "the old run")}") }
             add("  passed ${before.passed}/${before.results.size} → ${after.passed}/${after.results.size}; mean score ${"%.2f".format(java.util.Locale.ROOT, before.score)} → ${"%.2f".format(java.util.Locale.ROOT, after.score)}")
         }
     }

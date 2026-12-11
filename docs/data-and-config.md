@@ -39,6 +39,7 @@ The config directory is derived from `ConfigStore.defaultPath().parent`; tests a
 | `navPosition` | `left` | `left` / `right` / `top` |
 | `sidebarCollapsed` | false | icon rail |
 | `tabOrder` | `[]` | screen names in the user's order (first = start screen) |
+| `evalTier` | `headline` | which cases of a suite an eval runs: `headline` (the cases that tell models apart), `guard` (the ones every model passes, asked once each, a regression check) or `all`; cases ticked by hand are always run (Settings → Evals → *Cases to run*, `--tier`; proposal 0020) |
 | `evalUnsandboxed` | false | eval cases that run commands may run without the operating system's sandbox (a fake home and a clean environment only); the setting is shown only on a machine that has no sandbox; the run records `isolation: env-only` (`ProcessJail`, `EvalIsolation`, proposal 0019) |
 | `animateLogo` | true | colour sweep while a model works: a reply, a helper model, or a running (not paused) eval |
 | `showSplash` | true | the start screen: on start, one line each for the model, vault, memory file, skills, tools and semantic search; closes by itself or on any key (Settings → Appearance → *Start screen*) |

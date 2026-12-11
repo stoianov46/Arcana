@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "needle-near-the-start",
+      "tier": "guard",
       "level": "tools",
       "prompt": "What is the backup password hint in my server log?",
       "fixture": {
@@ -31,6 +32,7 @@
     },
     {
       "id": "needle-in-the-middle",
+      "tier": "guard",
       "level": "tools",
       "prompt": "To which host was the database moved, according to my server log?",
       "fixture": {
@@ -87,6 +89,7 @@
     },
     {
       "id": "two-similar-lines",
+      "tier": "guard",
       "level": "tools",
       "prompt": "How long did the restore take, according to my server log?",
       "fixture": {

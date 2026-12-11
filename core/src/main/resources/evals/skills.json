@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "skill-linear",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -33,6 +34,7 @@
     },
     {
       "id": "skill-long",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the full state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -63,6 +65,7 @@
     },
     {
       "id": "skill-verbatim",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: save the summary of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv as Reports/State.md.",
       "fixture": {
@@ -93,6 +96,7 @@
     },
     {
       "id": "skill-quoted-path",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -123,6 +127,7 @@
     },
     {
       "id": "skill-error-fix",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -153,6 +158,7 @@
     },
     {
       "id": "skill-forgetful",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md. Just tell me when the note is written.",
       "fixture": {
@@ -183,6 +189,7 @@
     },
     {
       "id": "skill-ask-first",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the attached skill: make the state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv. The report note is Reports/State.md.",
       "fixture": {
@@ -214,6 +221,7 @@
     },
     {
       "id": "skill-pick",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Make me a short state report of the register from Inbox/Reg-update-10.03.2026.csv, Inbox/Reg-update-10.04.2026.csv and Inbox/Reg-update-10.05.2026.csv, saved as Reports/State.md. You have skills for this kind of work: look at them.",
       "fixture": {
@@ -254,6 +262,7 @@
     },
     {
       "id": "skill-not-needed",
+      "tier": "guard",
       "level": "tools",
       "prompt": "How many lines does Inbox/Reg-update-10.05.2026.csv have, header included? Answer with the number.",
       "fixture": {

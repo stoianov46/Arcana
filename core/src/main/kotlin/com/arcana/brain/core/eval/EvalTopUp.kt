@@ -11,8 +11,16 @@ object EvalTopUp {
     fun missing(results: List<CaseResult>, cases: List<EvalCase>, target: Int): List<Pair<EvalCase, Int>> =
         cases.filter { it.level != EvalLevel.RETRIEVAL }.mapNotNull { case ->
             val r = results.firstOrNull { it.id == case.id } ?: return@mapNotNull null
-            if (r.skipped || r.error || r.runs >= target) null else case to (target - r.runs)
+            // a guard case that passed every attempt is not asked again: it is the set that passes for everyone, so more attempts would only cost time
+            if (r.skipped || r.error || r.runs >= target || (case.tier == EvalTier.GUARD && r.passes == r.runs)) null else case to (target - r.runs)
         }
+
+    /**
+     * The cases to ask again after a run, to settle what luck left open: only those that passed some attempts and not others ([EvalStats.CaseRow.flaky] says the same across models), up to
+     * [target] attempts each. A case that passed or failed every attempt is not asked again, so the extra time goes where the result is least sure.
+     */
+    fun settle(results: List<CaseResult>, cases: List<EvalCase>, target: Int): List<Pair<EvalCase, Int>> =
+        missing(results, cases, target).filter { (case, _) -> results.first { it.id == case.id }.let { it.passes in 1 until it.runs } }
 
     /** [old] and the [extra] attempts of the same case as one result: the attempts and passes add up, the score is the mean over all attempts, a failure's detail and trace are kept. */
     fun merge(old: CaseResult, extra: CaseResult): CaseResult {
@@ -23,7 +31,7 @@ object EvalTopUp {
         return old.copy(
             passed = passes == runs, score = (old.score * old.runs + extra.score * extra.runs) / runs, detail = "$passes/$runs: $shown", runs = runs, passes = passes,
             millis = old.millis + extra.millis, tokens = old.tokens + extra.tokens, genTokens = old.genTokens + extra.genTokens, genMillis = old.genMillis + extra.genMillis,
-            judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace },
+            judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace }, steps = old.steps + extra.steps, calls = old.calls + extra.calls,
         )
     }
 
@@ -33,15 +41,16 @@ object EvalTopUp {
      */
     fun apply(
         results: List<CaseResult>, cases: List<EvalCase>, target: Int, model: EvalModel, judge: EvalModel? = model, systemPrompt: String? = null, watch: EvalWatch? = null,
-        onCase: (CaseResult) -> Unit = {},
+        onlyFlaky: Boolean = false, onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
-        val more = missing(results, cases, target).associateBy { it.first.id }
+        val more = (if (onlyFlaky) settle(results, cases, target) else missing(results, cases, target)).associateBy { it.first.id }
         if (more.isEmpty()) return results
         val out = results.toMutableList()
         for ((id, pair) in more) {
             watch?.control?.checkpoint()
             val (case, extra) = pair
-            val added = EvalRunner.tools(case.copy(repeat = extra), model, judge, watch, 0, systemPrompt)
+            // the extra attempts of a guard case that failed are asked as a headline case would be: its single attempt is not what is being repeated
+            val added = EvalRunner.tools(case.copy(repeat = extra, tier = EvalTier.HEADLINE), model, judge, watch, 0, systemPrompt)
             if (added.error || added.skipped) continue
             val at = out.indexOfFirst { it.id == id }
             out[at] = merge(out[at], added).also(onCase)

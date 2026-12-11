@@ -238,7 +238,7 @@ class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
         val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names + "use_skill"
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "coding", "coding-hard", "skills", "skills-hard"), EvalCatalog.BUILT_IN)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "coding", "coding-hard", "skills", "skills-hard", "long-horizon"), EvalCatalog.BUILT_IN)
         for (name in EvalCatalog.BUILT_IN) {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")
@@ -881,7 +881,7 @@ class EvalFingerprintCompatTest {
             val text = EvalRunnerTest::class.java.getResource("/evals/$name.json")!!.readText()
             val suite = EvalSuite.parse(text)
             val old = java.security.MessageDigest.getInstance("SHA-256").digest(
-                legacy.encodeToString(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), suite.cases.sortedBy { it.id }).replace(Regex("\\n\\s*\"skill\": \"\",?"), "").replace(Regex("\\n\\s*\"network\": false,?"), "").replace(Regex("\\n\\s*\"attach\": true,?"), "").replace(Regex("\\n\\s*\"minCalls\": 0,?"), "").toByteArray(),
+                legacy.encodeToString(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), suite.cases.sortedBy { it.id }).replace(Regex("\\n\\s*\"skill\": \"\",?"), "").replace(Regex("\\n\\s*\"network\": false,?"), "").replace(Regex("\\n\\s*\"attach\": true,?"), "").replace(Regex("\\n\\s*\"minCalls\": 0,?"), "").replace(Regex(",\\n\\s*\"tier\": \"[a-z]+\""), "").toByteArray(),
             ).take(6).joinToString("") { "%02x".format(it) }
             kotlin.test.assertEquals(old, EvalSuite.fingerprint(suite.cases), "fingerprint of $name")
         }

@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "fix-average",
+      "tier": "guard",
       "level": "tools",
       "prompt": "The function average in stats.py gives wrong results (average([2, 4, 6]) should be 4). Find the cause and fix it. Do not change anything else.",
       "fixture": {
@@ -64,6 +65,7 @@
     },
     {
       "id": "rename-across-files",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Rename the function calc_total to order_total everywhere in this project (its definition and every use), without changing what anything does.",
       "fixture": {
@@ -98,6 +100,7 @@
     },
     {
       "id": "make-tests-pass",
+      "tier": "guard",
       "level": "tools",
       "prompt": "The tests in test_cart.py fail. Make them pass by fixing the code in cart.py. Do not change test_cart.py.",
       "fixture": {
@@ -129,6 +132,7 @@
     },
     {
       "id": "tabs-and-spaces",
+      "tier": "guard",
       "level": "tools",
       "prompt": "In config.py change the default timeout from 30 to 45 seconds. The file is indented with tabs; keep it that way and change nothing else.",
       "fixture": {
@@ -190,6 +194,7 @@
     },
     {
       "id": "two-edits-one-file",
+      "tier": "guard",
       "level": "tools",
       "prompt": "In shapes.py the function area_circle uses 3.14 and area_square forgets to return its result. Fix both: use math.pi for the circle (import math), and return the square's area.",
       "fixture": {
