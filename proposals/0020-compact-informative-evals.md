@@ -18,6 +18,10 @@ Checked on the 165 saved runs in the owner's vault (latest run per suite, model 
 | What real use showed | the failures of the 70-minute `mxhxzk681ynb` run (thinking-heavy rounds, an empty reply after 14 minutes, a 22-call loop, a write over an edited file) and the skill gate loop (60 messages) are **not measured**: the suites are short (8 to 25 steps), pass/fail only (time and tokens are recorded but never scored), with clean inputs |
 | Coverage gaps (as far as known, not re-audited case by case) | long-horizon work (> 25 steps), context compaction, loop handling, web research and report quality, the memory tool, `todo` and `ask_user` flows, images, efficiency |
 
+### First run of the `skills` suite (2026-12-11, qwen4:35b-a3b-iq3_xxs, default reasoning, `isolation: os-sandbox`)
+
+27 of 27 attempts passed, every one with all required steps done and **no step sent back by the gate**. Every attempt used exactly the minimum number of calls (linear 8, long 20, verbatim 4: the case's steps and nothing else), including `skill-error-fix` (2 more calls: the folder it had to create and the second `analyze`). Cost: about 23 minutes and 2.7 million tokens for one model (`skill-long` alone 295 s, 688k tokens). So for the best model the suite is a ceiling, as the rest of the suites are: it says nothing until a weaker model (qwen3.5 9b, gemma4 26b, a `think=false` run) is run on it. What it did show: the jail records `os-sandbox`, the cases run end to end in a real run, and the error-then-fix path was exercised. What could not be analysed: a **passing** attempt keeps no transcript (`trace` is empty), so the order of calls, the narration and the waste inside an attempt are not visible; only failed attempts keep their messages. That conflicts with "read the transcripts" and is decision 9.
+
 ## What good practice says (and where this plan goes beyond it)
 
 The Anthropic article "Demystifying evals for AI agents" (read in full, 2026-12-11: anthropic.com/engineering/demystifying-evals-for-ai-agents) says, in short:
@@ -42,11 +46,12 @@ Not from Anthropic, added here: choosing cases by how well they reproduce a mode
 5. **Reliability and noise**: pass@1 and pass^k (k = attempts) side by side; a model comparison is paired per case with a confidence interval, and a gap inside it is shown as a tie. Attempts per case adapt: one for a case that passes for everyone, five or more for a flaky one.
 6. **A validity gate in CI**: every case must fail for a model that does nothing and for one that acts wrongly (coding and skills already do); cases with a reference solution say so.
 7. **Judge** (answers suite only): an "Unknown" option, one rubric item per call, and an occasional human check recorded in the run.
+9. **Keep the call sequence of every attempt, passing ones too** (tool names and short arguments, results cut, no model text; a few kilobytes per case), and show "calls vs the minimum the case needs" as an efficiency number where the case has a known minimum (the skill cases do). Without it a passing run cannot be read, and a ceiling run cannot be told from a lucky one.
 8. **A routine, not a project**: after each run the analysis skill lists cases that never fail, always fail or flip, and the failed transcripts of any new suite are read before its score is trusted.
 
 ## Phases
 
-1. **Results first** (adds information, removes nothing): pass^k, steps and minutes, partial credit, paired comparison with ties, in the CLI table, the run page and Compare. Test: golden runs from the saved ones; a made-up pair of runs 0.03 apart is shown as a tie, a pair 0.3 apart is not.
+1. **Results first** (adds information, removes nothing): pass^k, steps and minutes, calls against the minimum, the kept call sequence of passing attempts, partial credit, paired comparison with ties, in the CLI table, the run page and Compare. Test: golden runs from the saved ones; a made-up pair of runs 0.03 apart is shown as a tie, a pair 0.3 apart is not.
 2. **Replays of real failures** (4 to 6 cases, long-horizon): the thinking-heavy run, the repeated-calls loop, a write over an edited file, an empty reply after long thinking, the skill gate loop. Via `regressions.json` where it fits. Each has a reference solution and passes the validity gate. Baseline run on at least two models; failed transcripts read.
 3. **Validity gate** in CI for every suite (do-nothing and wrong-action models).
 4. **Tiers**: `tier` on a suite or case (`headline` / `guard`), the Run page and `--eval` default to headline, a switch for guard or both; the fingerprint ignores the new field while it has its default (as `skill` does), but moving cases between suites changes those suites' fingerprints **once**: Drift shows it as a new variant.
