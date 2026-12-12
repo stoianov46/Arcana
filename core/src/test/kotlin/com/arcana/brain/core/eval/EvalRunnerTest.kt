@@ -870,4 +870,14 @@ class EvalJudgeAndStatsTest {
         assertEquals("basic-search-before-read", EvalCatalog.load("regressions", vault).cases.single().id)
         assertEquals(null, EvalCatalog.keepFailures(Files.createTempDirectory("other")))
     }
+
+    @Test fun aMalformedToolCallIsTheModelsFailure_aStalledRuntimeIsNotCounted() {
+        val case = EvalCase("m", EvalLevel.TOOLS, "Say hi", expect = EvalExpect(answerContains = listOf("hi")))
+        val bad = EvalRunner.tools(case, EvalModel { _, _ -> throw com.arcana.brain.core.OllamaException("invalid arguments in call to tool \"edit_file\": invalid character ':' after array element") })
+        assertFalse(bad.passed); assertFalse(bad.error); assertFalse(bad.skipped); assertEquals(1, bad.malformedCalls)
+        assertTrue(bad.detail.startsWith("malformed tool call"), bad.detail)
+        val stalled = EvalRunner.run(EvalSuite("s", listOf(case)), EvalModel { _, _ -> throw com.arcana.brain.core.OllamaException("No answer from Ollama for 600 seconds: the runtime stalled") }).single()
+        assertTrue(stalled.error && stalled.skipped, stalled.detail)
+        assertEquals(0, stalled.malformedCalls)
+    }
 }

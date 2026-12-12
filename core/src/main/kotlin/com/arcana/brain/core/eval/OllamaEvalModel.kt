@@ -18,8 +18,13 @@ class OllamaEvalModel(private val client: OllamaClient, /** The context the mode
         val text = StringBuilder()
         val calls = mutableListOf<ToolCall>()
         var pieces = 0; val thoughts = StringBuilder(); var reason = ""; var tokens = 0L; var genTokens = 0L; var genMillis = 0L; var promptTokens = 0
-        client.chat(messages, tools = tools).collect { chunk -> text.append(chunk.content); thoughts.append(chunk.thinking); if (chunk.content.isNotEmpty() || chunk.thinking.isNotEmpty()) pieces++; progress(thoughts.length, text.length, pieces); calls += chunk.toolCalls; if (chunk.doneReason.isNotEmpty()) reason = chunk.doneReason; if (chunk.done) { promptTokens = chunk.promptTokens; finished(chunk.promptTokens, chunk.completionTokens, chunk.evalMillis); tokens += chunk.promptTokens + chunk.completionTokens; if (chunk.evalMillis > 0) { genTokens += chunk.completionTokens; genMillis += chunk.evalMillis } } }
+        client.chat(messages, tools = tools, firstByteSeconds = EVAL_FIRST_BYTE_SECONDS).collect { chunk -> text.append(chunk.content); thoughts.append(chunk.thinking); if (chunk.content.isNotEmpty() || chunk.thinking.isNotEmpty()) pieces++; progress(thoughts.length, text.length, pieces); calls += chunk.toolCalls; if (chunk.doneReason.isNotEmpty()) reason = chunk.doneReason; if (chunk.done) { promptTokens = chunk.promptTokens; finished(chunk.promptTokens, chunk.completionTokens, chunk.evalMillis); tokens += chunk.promptTokens + chunk.completionTokens; if (chunk.evalMillis > 0) { genTokens += chunk.completionTokens; genMillis += chunk.evalMillis } } }
         val limit = contextLimit
         EvalReply(text.toString(), calls, "thought ${thoughts.length} characters and stopped: ${reason.ifEmpty { "(no reason)" }}", thoughts.toString(), tokens, genTokens, genMillis, contextFull = limit > 0 && promptTokens >= limit * 98 / 100)
+    }
+
+    companion object {
+        /** How long an eval request may stay silent before it is given up as "could not run" (retried, not counted against the model). The chat waits 30 minutes because Ollama sends nothing while a model writes a long tool call; an eval reply is short, and one stalled runtime (gemma on 2026-12-12) held a run for 33 minutes. */
+        const val EVAL_FIRST_BYTE_SECONDS = 600L
     }
 }

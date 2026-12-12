@@ -48,6 +48,7 @@ Usage:
                                  Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
   arcana --eval-settle <suite>   like --eval-topup, for the cases whose result luck left open: only a case that passed some attempts and failed
                                  others is asked again, up to --repeat n attempts (5 when left out); passing or failing every attempt is settled already
+  arcana --eval-prune            deletes the kept attempts (<vault>/.arcana/evals/attempts) that no saved run and no unfinished run refers to; never by age
   arcana --eval-health           what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
                                  (need attempts) or tell models apart, which have the same pattern, and which few cases carry the ranking
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
@@ -128,10 +129,26 @@ Usage:
         val judgePick = option("--judge")?.let { EvalJudges.Pick(it, it == config.model) } ?: EvalJudges.pick(config.evalJudge, config.evalJudgeBackup, config.model)
         val judge = if (judgePick.self) model else OllamaEvalModel(OllamaClient { EvalJudges.config(config, judgePick.model) })
         com.arcana.brain.core.eval.EvalPrepare.warm(OllamaClient { config }, config.model, emptySet()) { out("  $it") }.also { model.contextLimit = it.context }
-        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, model, judge, config.systemPrompt, onlyFlaky = settle) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
+        // the attempts kept for this run's variant; refused when the weights are not the ones the run was made with
+        val digest = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.installed() }.firstOrNull { it.name == config.model }?.digest }.getOrNull().orEmpty().removePrefix("sha256:").take(12)
+        val ranWith = Regex("weights (\\w+)").find(run.applied)?.groupValues?.get(1).orEmpty()
+        if (ranWith.isNotEmpty() && digest.isNotEmpty() && ranWith != digest) { out("The weights of ${config.model} changed since that run ($ranWith, now $digest): a top-up would mix two models."); return 1 }
+        val harnessText = com.arcana.brain.core.eval.HarnessPrint.current().encode()
+        val variant = com.arcana.brain.core.eval.EvalVariant.key(config.model, digest, setup, run.think)
+        val recorder = if (variant != null) com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(vaultRoot), variant, com.arcana.brain.core.eval.AttemptStore.harnessKey(harnessText), suite.name) else null
+        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, model, judge, config.systemPrompt, onlyFlaky = settle, recorder = recorder) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
         val topped = run.copy(results = results)
         EvalStore.table(topped).forEach(out)
         out("Saved: " + runs.save(topped))
+        return 0
+    }
+
+    /** `--eval-prune`: removes the kept attempts that no run refers to ([com.arcana.brain.core.eval.AttemptStore.prune]). */
+    private fun prune(store: ConfigStore, out: (String) -> Unit): Int {
+        val config = store.load()
+        val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no kept attempts."); return 1 }
+        val (files, bytes) = com.arcana.brain.core.eval.AttemptStore.prune(vaultRoot)
+        out("Removed $files attempt${if (files == 1) "" else "s"} no run refers to (${"%.1f".format(java.util.Locale.ROOT, bytes / 1_048_576.0)} MB freed).")
         return 0
     }
 
@@ -194,6 +211,7 @@ Usage:
         // the reasoning is checked against the model's own list first: a level it does not take would be dropped, and the saved run would still carry its name
         var thinkSent = ""
         var cliApplied = ""
+        var variantDigest = ""
         if (wantsModel) {
             val values = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.show(config.model) }.thinkingValues }.getOrElse { out("Cannot ask Ollama about ${config.model}: ${it.message}"); return 1 }
             val level = config.thinking.ifBlank { "default" }
@@ -214,6 +232,7 @@ Usage:
         if (wantsModel) {
             val shown = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.show(config.model) } }.getOrNull()
             val digest = runCatching { kotlinx.coroutines.runBlocking { OllamaClient { config }.installed() }.firstOrNull { it.name == config.model }?.digest }.getOrNull().orEmpty().removePrefix("sha256:").take(12)
+            variantDigest = digest
             val profile = shown?.let { com.arcana.brain.core.ModelProfile(config.model, digest, shown.capabilities, shown.contextLength, shown.experts, shown.thinkingValues, shown.thinkingDefault, shown.onLevel, shown.parameters) }
             val sampling = if (config.samplingMode == com.arcana.brain.core.Sampling.MODEL) (profile?.samplingText() ?: "the model's own (not read)") else com.arcana.brain.core.Sampling.options(config).entries.joinToString(" ") { "${it.key} ${it.value}" }
             cliApplied = listOfNotNull(digest.takeIf { it.isNotEmpty() }?.let { "weights $it" }, "sampling $sampling", "context " + (if (config.contextTokens > 0) "${config.contextTokens} tokens asked" else ready?.context?.takeIf { it > 0 }?.let { "$it tokens loaded by Ollama" } ?: "the model's default")).joinToString(" · ")
@@ -222,8 +241,13 @@ Usage:
         com.arcana.brain.core.eval.EvalIsolation.allowUnsandboxed = "--eval-unsandboxed" in args || config.evalUnsandboxed
         com.arcana.brain.core.eval.EvalIsolation.watchedVault = vaultRoot
         com.arcana.brain.core.eval.EvalIsolation.protect = listOfNotNull(vaultRoot)
-        val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, systemPrompt = config.systemPrompt, parallel = parallel, traceDir = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${config.model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
-        val run0 = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", think = if (wantsModel) thinkSent else "", applied = if (wantsModel) cliApplied else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "", harness = if (wantsModel) com.arcana.brain.core.eval.HarnessPrint.current().encode() else "")
+        // every attempt is kept (proposal 0021): to be graded again and read; nothing is kept when the model's weights are not known
+        val harnessText = if (wantsModel) com.arcana.brain.core.eval.HarnessPrint.current().encode() else ""
+        val variant = if (wantsModel) com.arcana.brain.core.eval.EvalVariant.key(config.model, variantDigest, com.arcana.brain.core.eval.EvalSetup.describe(config), thinkSent) else null
+        val recorder = if (variant != null && vaultRoot != null) com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(vaultRoot), variant, com.arcana.brain.core.eval.AttemptStore.harnessKey(harnessText), suite.name) else null
+        if (wantsModel && variant == null) out("The weights of ${config.model} are not known (no digest): attempts are not kept for this run.")
+        val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, recorder = recorder, systemPrompt = config.systemPrompt, parallel = parallel, traceDir = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${config.model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
+        val run0 = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", think = if (wantsModel) thinkSent else "", applied = if (wantsModel) cliApplied else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "", harness = harnessText)
         val run = run0.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(suite.cases.filter { level == null || it.level == level }))
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
@@ -241,6 +265,7 @@ Usage:
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval-topup" in args) return topUp(args, store, out)
         if ("--eval-settle" in args) return topUp(args, store, out, settle = true)
+        if ("--eval-prune" in args) return prune(store, out)
         if ("--eval-health" in args) return health(store, out)
         if ("--eval" in args) return eval(args, store, out)
         if ("--mcp-serve" in args) return mcpServe(store, out)

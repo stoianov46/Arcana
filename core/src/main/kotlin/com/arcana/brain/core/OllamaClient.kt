@@ -454,6 +454,9 @@ object OllamaProtocol {
         "$model stopped sending anything for ${seconds / 60} minutes, so the reply was stopped. Ollama may be stuck: try again, or restart Ollama if it happens again."
 
     /** True when an error from Ollama says the model ran out of memory (Metal's "Insufficient Memory" from the MLX runner, CUDA, llama.cpp allocation failures). */
+    /** True when Ollama refused a tool call the model itself wrote badly (its arguments were not valid JSON): the model's failure, not the runtime's (proposal 0021, 2.5). */
+    fun isMalformedCall(error: String): Boolean = Regex("""(?i)invalid arguments in call to tool|error parsing tool call""").containsMatchIn(error)
+
     fun isOutOfMemory(error: String): Boolean =
         Regex("""(?i)insufficient memory|out ?of ?memory|OutOfMemory|failed to allocate|cudaMalloc failed|unable to allocate|requires more system memory""").containsMatchIn(error)
 
@@ -512,13 +515,13 @@ class OllamaClient(private val config: () -> AppConfig) {
      * flow, a reply that goes silent for [idleSeconds] is stopped as stalled. A failure before anything streamed (Ollama restarting, busy, its runner stopping) is tried
      * again up to [RETRIES] times; one during the stream is not (the reply would be doubled). Cancelling the collector closes the stream at once, so Ollama stops too.
      */
-    fun chat(messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, repeatPenalty: Double? = null, think: String? = null, format: kotlinx.serialization.json.JsonElement? = null): Flow<ChatChunk> = flow {
+    fun chat(messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, repeatPenalty: Double? = null, think: String? = null, format: kotlinx.serialization.json.JsonElement? = null, /** How long to wait for the first byte; null = the chat's rule (at least [TOOL_CALL_WAIT_SECONDS] with tools). An eval reply is short, so it passes less. */ firstByteSeconds: Long? = null): Flow<ChatChunk> = flow {
         val cfg = config()
         runCatching { makeRoom(cfg) }
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/chat"))
             // Ollama sends nothing, not even the headers, while the model writes a tool call (a whole file in one call is 10k tokens, 10 minutes at 17 tok/s), so with tools
             // the wait for the first byte is at least [TOOL_CALL_WAIT_SECONDS]
-            .timeout(Duration.ofSeconds(if (tools != null) maxOf(cfg.timeoutSeconds.toLong(), TOOL_CALL_WAIT_SECONDS) else cfg.timeoutSeconds.toLong()))
+            .timeout(Duration.ofSeconds(firstByteSeconds ?: if (tools != null) maxOf(cfg.timeoutSeconds.toLong(), TOOL_CALL_WAIT_SECONDS) else cfg.timeoutSeconds.toLong()))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(OllamaProtocol.chatRequest(cfg, messages, jsonMode, tools, thinkFor(cfg, think), repeatPenalty, format).toString()))
             .build()

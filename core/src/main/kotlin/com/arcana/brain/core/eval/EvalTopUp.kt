@@ -33,7 +33,7 @@ object EvalTopUp {
         return old.copy(
             passed = passes == runs, score = (old.score * old.runs + extra.score * extra.runs) / runs, detail = "$passes/$runs: $shown", runs = runs, passes = passes,
             millis = old.millis + extra.millis, tokens = old.tokens + extra.tokens, genTokens = old.genTokens + extra.genTokens, genMillis = old.genMillis + extra.genMillis,
-            judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace }, steps = old.steps + extra.steps, calls = old.calls + extra.calls, thinkChars = old.thinkChars + extra.thinkChars,
+            judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace }, steps = old.steps + extra.steps, calls = old.calls + extra.calls, thinkChars = old.thinkChars + extra.thinkChars, malformedCalls = old.malformedCalls + extra.malformedCalls,
             attempts = old.attempts + extra.attempts, modelMillis = old.modelMillis + extra.modelMillis, requests = old.requests + extra.requests, replayed = old.replayed + extra.replayed,
         )
     }
@@ -44,7 +44,7 @@ object EvalTopUp {
      */
     fun apply(
         results: List<CaseResult>, cases: List<EvalCase>, target: Int, model: EvalModel, judge: EvalModel? = model, systemPrompt: String? = null, watch: EvalWatch? = null,
-        onlyFlaky: Boolean = false, onCase: (CaseResult) -> Unit = {},
+        onlyFlaky: Boolean = false, recorder: EvalRecorder? = null, onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val more = (if (onlyFlaky) settle(results, cases, target) else missing(results, cases, target)).associateBy { it.first.id }
         if (more.isEmpty()) return results
@@ -54,7 +54,7 @@ object EvalTopUp {
             val (case, extra) = pair
             // the extra attempts of a guard case that failed are asked as a headline case would be: its single attempt is not what is being repeated
             val firstSlot = (results.firstOrNull { it.id == id }?.runs ?: 0) + 1
-            val added = EvalRunner.tools(case.copy(repeat = extra, tier = EvalTier.HEADLINE), model, judge, watch, 0, systemPrompt, firstSlot = firstSlot)
+            val added = EvalRunner.tools(case.copy(repeat = extra, tier = EvalTier.HEADLINE), model, judge, watch, 0, systemPrompt, recorder, firstSlot)
             if (added.error || added.skipped) continue
             val at = out.indexOfFirst { it.id == id }
             out[at] = merge(out[at], added).also(onCase)

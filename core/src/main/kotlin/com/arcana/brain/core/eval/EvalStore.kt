@@ -122,8 +122,9 @@ class EvalStore(private val folder: Path) {
                 if (leadWithPassAt1) "pass@1 ${f(r.passAt1)}" else null,
                 r.passK?.let { "pass^${r.k} ${f(it)} over ${r.kCases} case${if (r.kCases == 1) "" else "s"}" + (r.inconsistency?.let { d -> " (inconsistency ${f(d)}, ${r.flaky} flaky)" } ?: "") },
                 if (r.steps > 0) "${g(r.steps)} steps and ${g(r.calls)} calls per attempt" else null,
+                run.results.sumOf { it.malformedCalls }.takeIf { it > 0 }?.let { "$it malformed tool call${if (it == 1) "" else "s"}" },
                 "${g(run.millis / 60000.0)} min",
-                r.minutesPerSuccess?.let { "${g(it)} min per success" + if (r.thinkPerAttempt > 0) " · ${thinking(r.thinkPerAttempt)} thinking characters per attempt" else "" },
+                r.minutesPerSuccess?.takeIf { it >= 0.05 }?.let { "${g(it)} min per success" + if (r.thinkPerAttempt > 0) " · ${thinking(r.thinkPerAttempt)} thinking characters per attempt" else "" },
             )
             return parts.joinToString(" · ")
         }

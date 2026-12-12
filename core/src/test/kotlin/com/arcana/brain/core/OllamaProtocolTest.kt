@@ -199,4 +199,10 @@ class OllamaProtocolTest {
         assertTrue(TextToolCalls.extract("fetch_url(url=https://a.b)", tools).first.isEmpty())
         assertTrue(TextToolCalls.extract("fetch_url(url=\"x\")", emptySet()).first.isEmpty())
     }
+
+    @Test fun malformedCallIsRecognised() {
+        assertTrue(OllamaProtocol.isMalformedCall("invalid arguments in call to tool \"edit_file\": invalid character ':' after array element"))
+        assertTrue(OllamaProtocol.isMalformedCall("error parsing tool call: raw='{\"path\":'"))
+        assertFalse(OllamaProtocol.isMalformedCall("connection refused"))
+    }
 }

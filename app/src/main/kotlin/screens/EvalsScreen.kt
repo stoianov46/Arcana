@@ -1153,15 +1153,16 @@ fun EvalsScreen(app: AppContext) {
         val s = session
         val f = form
         when {
-            deleting != null -> { val r = deleting; if (key.char == 'y' && r != null) { val gone = EvalCatalog.store(vaultRoot)?.delete(r) == true; tick++; navigator.showToast(if (gone) "Deleted: that run is gone from the vault." else "Could not delete it.", !gone) }; deleting = null; true }
+            deleting != null -> { val r = deleting; if (key.char == 'y' && r != null) { val gone = EvalCatalog.store(vaultRoot)?.delete(r) == true; val freed = if (gone && vaultRoot != null) com.arcana.brain.core.eval.AttemptStore.prune(vaultRoot).second else 0L; tick++; navigator.showToast(if (gone) "Deleted: that run is gone from the vault." + (if (freed > 0) " ${"%.1f".format(java.util.Locale.ROOT, freed / 1_048_576.0)} MB of kept attempts freed." else "") else "Could not delete it.", !gone) }; deleting = null; true }
             deletingModel != null -> {
                 val m = deletingModel
                 if (key.char == 'y' && m != null) {
                     val store = EvalCatalog.store(vaultRoot)
                     val mine = allRuns.filter { it.model == m }
                     val gone = mine.count { store?.delete(it) == true }
+                    val freed = if (gone > 0 && vaultRoot != null) com.arcana.brain.core.eval.AttemptStore.prune(vaultRoot).second else 0L
                     ticked.remove(m); modelPicker.reset(); tick++
-                    navigator.showToast(if (gone == mine.size) "Deleted ${variantLabel(m)}: $gone saved run${if (gone == 1) "" else "s"} gone from the vault." else "Deleted $gone of ${mine.size} runs of ${variantLabel(m)}; the rest could not be removed.", gone != mine.size)
+                    navigator.showToast(if (gone == mine.size) "Deleted ${variantLabel(m)}: $gone saved run${if (gone == 1) "" else "s"} gone from the vault." + (if (freed > 0) " ${"%.1f".format(java.util.Locale.ROOT, freed / 1_048_576.0)} MB of kept attempts freed." else "") else "Deleted $gone of ${mine.size} runs of ${variantLabel(m)}; the rest could not be removed.", gone != mine.size)
                 }
                 deletingModel = null; true
             }
