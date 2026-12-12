@@ -1,13 +1,27 @@
 # 0021 · An eval foundation that does not need a full rerun for every change
 
-Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). Nothing built. Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
+Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). Nothing built. Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
 
 **Clean slate (owner, 2026-12-11):** old runs are not migrated. Phase 0 raises `EvalCatalog.SCORING` to 3, which deletes every saved run, trace and journal on the next start. No field, default or branch is kept for reading runs made before this proposal.
+
+## Revision (2026-12-12, after a review by Claude; owner's answers)
+
+The review found six weak spots. The owner agreed with five of them (the proposal is **not** split; one file) and the text below was changed accordingly:
+
+| # | Weak spot | Change | Where |
+|---|---|---|---|
+| 2 | `separated()` was a normal approximation, too liberal at 3 attempts (3/3 vs 0/3 has Fisher p = 0.1) | Fisher's exact test, two-sided, p < 0.05, on attempts pooled over the seeds and rungs of the same case or family | 5.2, 8.3 rule 0 |
+| 3 | `discrimination` is a Pearson correlation over as many points as there are models; with 3 models it is nearly always ±1 | computed and shown only with at least 5 models; 8.3 ranks by the smallest Fisher p over the model pairs, then cost | 5.2, 8.3 step 4 |
+| 4 | A replay key hashes the whole request; a random jail path, a clock time or a duration in one tool result makes every later request miss | new **4.0**: volatile text is normalised before hashing; test that two identical runs give identical keys; the hit rate is printed and the "about 100%" claim is dropped until measured | 4.0, 4.3, Validation, "What this buys" |
+| 5 | A held-out half of about 10 cases cannot detect overfitting statistically | described as process discipline, not a test | 8.1 |
+| 6 | Phase 0 deletes every saved run | the `SCORING` bump is committed, and the app started, only after "Implementation notes" records the verified copy of step 0.0 | 0.1 |
+
+**Order of work:** phase 5 first (it needs no storage change; 5.4 says "no labelled cases yet" until phase 8 labels cases), then 0.0 and phases 0 to 4, 6, 7, 8, 9. The implementer stops at the owner steps 8.4 and 8.5.
 
 ## Rules for whoever implements this
 
 1. **Never run a real model.** The owner runs evals ([[arcana-user-runs-evals-themself]]). Every test here uses a scripted `EvalModel` (as `EvalRunnerTest` does). The CLI smoke tests use the `retrieval` suite (no model) in an isolated home (`-Duser.home`, see "Validation" below).
-2. **One phase at a time, in order.** A phase is done when its tests pass, `./gradlew :core:test :app:test` is green and its "Done when" list is true. Commit each phase separately on `develop`, message `Eval foundation (0021) phase N: …`.
+2. **One phase at a time, in the order of "Revision" above (5, 0, 1, 2, 3, 4, 6, 7, 8, 9).** A phase is done when its tests pass, `./gradlew :core:test :app:test` is green and its "Done when" list is true. Commit each phase separately on `develop`, message `Eval foundation (0021) phase N: …`.
 3. **A refactor phase changes no behaviour.** Phase 1 must leave every existing test passing *unchanged*. If an existing test has to be edited, stop: the refactor is wrong.
 4. **Never delete, rename or re-tier a shipped case.** Only the owner does that. Phase 8 adds fields, reports and the new cases of 8.5 (second variants and one local MCP case, next to the originals). It moves cases only through the owner-confirmed table of 8.4.
 5. **Keep the code style of the repo:** KDoc on every public class and function, plain words, no abbreviations in user-facing text, `java.util.Locale.ROOT` for every number format.
@@ -238,6 +252,8 @@ Then:
 The copy is read only by the one-off selection in phase 8 (`--eval-health --runs <folder>`). The product never reads it: it is input to an analysis, not legacy support.
 
 ### 0.1 Raise the scoring and sweep the new folders
+
+**Gate (owner, 2026-12-12):** the `SCORING = 3` change below is written and committed, and the app is started (anything that calls `EvalCatalog.sweepOld`: the CLI, `installDist` smoke runs, tests that use a real vault), **only after** "Implementation notes" says, in the implementer's words, that step 0.0 printed `Copied …`, with the folder and the file count. Until then the constant stays 2. Tests use temporary vaults and are safe either way.
 
 `core/src/main/kotlin/com/arcana/brain/core/eval/EvalCatalog.kt`:
 
@@ -948,6 +964,72 @@ class EvalRegradeTest {
 
 **Goal:** a request the model has already answered, for the same variant and slot, is answered from disk. Unchanged parts of a rerun cost seconds.
 
+### 4.0 Volatile text is normalised before a key is made (first, before the cache exists)
+
+A key hashes the whole request, so one value that differs between two identical runs makes every later request of that attempt miss. Three kinds are known: the **case folder and the jail's folders** (a new temporary path every run; they appear in `run_command`, `list_dir` and error text), **times** from the `current_time` tool (`ClockTools.kt`) and from file stamps, and **durations** printed by commands ("took 0.42s"). A missed key is safe (the real model is asked), but it would make the hit rate low for exactly the shell cases, so it is handled before the cache is built.
+
+New file `core/src/main/kotlin/com/arcana/brain/core/eval/RequestNormaliser.kt`:
+
+```kotlin
+package com.arcana.brain.core.eval
+
+/**
+ * Replaces the text of a request that changes between two identical runs with a fixed placeholder, so [ReplayModel] gives the same key for the same request (proposal 0021, 4.0).
+ * Only tool results ("tool" messages) are changed; the system prompt, the user's messages and the model's own words are hashed as they are, because a change there is a real change.
+ * [folders] are the run's temporary folders with the placeholder each becomes (the case folder, the jail's home and temp folders), longest first so a folder inside another is not cut.
+ */
+class RequestNormaliser(folders: List<Pair<String, String>> = emptyList()) {
+    private val ordered = folders.filter { it.first.isNotBlank() }.sortedByDescending { it.first.length }
+
+    fun text(role: String, content: String): String {
+        if (role != "tool") return content
+        var out = content
+        for ((folder, name) in ordered) out = out.replace(folder, name)
+        return out.replace(TIME, "<time>").replace(DURATION, "<duration>")
+    }
+
+    /** The reverse for a kept reply: the placeholders become this run's folders again, so a call that names a path points at today's folder. Times and durations are not given back (a call does not repeat them). */
+    fun restore(content: String): String = ordered.fold(content) { acc, (folder, name) -> acc.replace(name, folder) }
+
+    /** The same for a text the model wrote (a reply or a call's arguments) before it is kept. */
+    fun keep(content: String): String = ordered.fold(content) { acc, (folder, name) -> acc.replace(folder, name) }
+
+    companion object {
+        /** An ISO date and time, with or without seconds, fraction and zone: `2026-12-12T14:03:55.123+02:00`. A date alone is a fixture's fact and is left. */
+        private val TIME = Regex("""\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?""")
+        /** A run time printed by a command: `0.42s`, `120 ms`, `took 3 seconds`. */
+        private val DURATION = Regex("""\b\d+(\.\d+)?\s?(ms|s|sec|secs|seconds)\b""")
+    }
+}
+```
+
+`ReplayModel.key(...)` takes the normaliser: every message is mapped to `m.copy(content = normaliser.text(m.role, m.content))` before it is serialised. `StoredReply` is written with `normaliser.keep(...)` applied to the content and to the string arguments of every call, and read with `restore(...)`. `EvalRunner` builds the normaliser from the folders it already knows (`EvalIsolation` makes the case folder and the jail; give it a `volatileFolders(): List<Pair<String, String>>` that returns `caseFolder to "<case>"`, `jail.home to "<home>"`, `jail.tmp to "<tmp>"`). `EvalModel.chat(messages, tools, slot)` gets no folder knowledge: `ReplayModel` is given a `() -> RequestNormaliser` that the runner updates per attempt, because the folders are new for every attempt.
+
+Tests (`RequestNormaliserTest`, and one in `ReplayModelTest`):
+
+```kotlin
+@Test fun folderTimeAndDurationBecomePlaceholdersInToolResultsOnly() {
+    val n = RequestNormaliser(listOf("/tmp/case-8f3a" to "<case>"))
+    assertEquals("saved to <case>/Reports/a.md at <time> in <duration>", n.text("tool", "saved to /tmp/case-8f3a/Reports/a.md at 2026-12-12T14:03:55.123+02:00 in 0.42s"))
+    assertEquals("see /tmp/case-8f3a at 2026-12-12T14:03:55Z", n.text("user", "see /tmp/case-8f3a at 2026-12-12T14:03:55Z"))
+    assertEquals("due 2026-12-12", n.text("tool", "due 2026-12-12"))   // a date alone is a fixture's fact
+}
+
+@Test fun aKeptReplyPointsAtTodaysFolder() {
+    val first = RequestNormaliser(listOf("/tmp/case-1111" to "<case>")); val second = RequestNormaliser(listOf("/tmp/case-2222" to "<case>"))
+    assertEquals("write /tmp/case-2222/a.md", second.restore(first.keep("write /tmp/case-1111/a.md")))
+}
+
+@Test fun twoIdenticalScriptedRunsProduceIdenticalKeysForEveryRequest() {
+    // a case whose tool results carry the case folder, a clock time and a duration; a scripted model that records ReplayModel.key of every request it is asked.
+    // Run it twice (the runner makes a new case folder each time): the two lists of keys are equal, and the second run asks the inner model nothing.
+}
+```
+
+Write the third test fully: the scripted model calls `list_dir` (its result shows the case folder in an error for a missing path) and, where `ProcessJail.sandboxAvailable`, `run_command` with `pwd; date; echo ok` (skipped without a sandbox: the placeholder tests above still hold). Assert `keys1 == keys2`, `keys1.isNotEmpty()`, and `replay.asked == 0` in the second run. If a request still differs, the test prints the first message that differs: that is a volatile text to add to the normaliser, with its own test.
+
+**The hit rate is printed, never assumed.** Every run summary says `Replayed 412 of 497 requests (83%)` (4.3), and the first time the owner runs the same headline twice the figure goes into "Implementation notes". Until then no document promises a rate.
+
 ### 4.1 The slot reaches the model, and a seed reaches Ollama
 
 `EvalRunner.kt`:
@@ -1066,7 +1148,7 @@ val asked: EvalModel? = if (model != null && variant != null && vaultRoot != nul
 Pass `asked` to `EvalRunner.run` as the tested model. The judge keeps the plain model: when the judge is the tested model itself (`judgePick.self`), pass the unwrapped `model` as the judge.
 
 After the run, print and keep the replay share:
-- CLI: `Replayed ${replay.replayed} of ${replay.replayed + replay.asked} requests.`
+- CLI: `Replayed ${replay.replayed} of ${replay.replayed + replay.asked} requests (N%).` (the hit rate as a whole percent; `0 of 0` when nothing was asked)
 - `EvalRun` gets `val replayed: String = ""` (`"412/430"`), shown in the run's setup lines on the Evals screen and in `EvalStore.table`.
 
 Add `--eval-fresh` to `HELP`: `do not reuse kept replies: ask the model again (new samples)`.
@@ -1146,9 +1228,10 @@ Add `EvalRunnerTest.theSlotReachesTheModel`: a model that records the `slot` it 
 ### Validation (phase 4)
 
 - Unit tests above.
-- **For the owner** (the implementer does not run this): run `arcana --eval tools-core --tier headline --model <small model>` twice. The second run prints `Replayed N of N requests`, takes under a minute, and has the same pass counts. Then edit one nudge in Settings → Prompts that tools-core never triggers and run again: still all replayed. Then edit the system prompt: nothing is replayed.
+- **For the owner** (the implementer does not run this): run `arcana --eval tools-core --tier headline --model <small model>` twice. The second run prints its hit rate (`Replayed N of M requests (P%)`) and has the same pass counts; write P in "Implementation notes". If P is low, the first request that differed is a volatile text to add to the normaliser (4.0). A high P is expected but **not promised** until measured. Then edit one nudge in Settings → Prompts that tools-core never triggers and run again: still all replayed. Then edit the system prompt: nothing is replayed.
 
 ### Done when (phase 4)
+- [ ] 4.0 exists first: `RequestNormaliser`, its tests, and two identical scripted runs give identical keys.
 - [ ] `EvalModel.chat(…, slot)` exists and the runner uses it. Ollama gets `seed = slot`.
 - [ ] `ReplayModel` is wired in the CLI, top-up and the Evals screen, never for the judge.
 - [ ] Screens show `costMillis`, and runs say how many requests were replayed.
@@ -1210,39 +1293,52 @@ and pass `passK, ks.size, passAt1OfK` to the constructor.
 
 ### 5.2 Health that uses the noise
 
+**Revised 2026-12-12.** Whether two pass rates differ is decided by **Fisher's exact test** (two-sided, p < 0.05) on the **attempts pooled** over the seeds and rungs of the same case or family. With 3 attempts a normal approximation is too eager: 3/3 against 0/3 has p = 0.1 and is **not** separated; 6/6 against 0/6 (two seeds of 3) has p = 0.002 and is.
+
 ```kotlin
-/** Whether two pass rates differ by more than their attempts' noise (a two-proportion test at 95%). Two rates both 0 or both 1 never differ. */
-fun separated(p1: Double, n1: Int, p2: Double, n2: Int): Boolean {
-    if (n1 <= 0 || n2 <= 0) return false
-    val pooled = (p1 * n1 + p2 * n2) / (n1 + n2)
-    if (pooled <= 0.0 || pooled >= 1.0) return false
-    val se = sqrt(pooled * (1 - pooled) * (1.0 / n1 + 1.0 / n2))
-    return abs(p1 - p2) / se >= Z
+/** The two-sided Fisher exact p-value for [c1] passes of [n1] attempts against [c2] of [n2]: the chance of a split at least as unlikely as the one seen, given the totals. 1.0 with no attempts. */
+fun fisherP(c1: Int, n1: Int, c2: Int, n2: Int): Double {
+    if (n1 <= 0 || n2 <= 0) return 1.0
+    val k = c1 + c2; val n = n1 + n2
+    fun choose(a: Int, b: Int): Double { if (b < 0 || b > a) return 0.0; val m = minOf(b, a - b); var r = 1.0; for (i in 1..m) r = r * (a - m + i) / i; return r }
+    val total = choose(n, k)
+    fun p(x: Int) = choose(n1, x) * choose(n2, k - x) / total
+    val seen = p(c1)
+    var sum = 0.0
+    for (x in maxOf(0, k - n2)..minOf(n1, k)) if (p(x) <= seen * (1 + 1e-9)) sum += p(x)
+    return minOf(1.0, sum)
 }
+
+/** Whether [c1] of [n1] and [c2] of [n2] attempts differ by more than luck allows: Fisher p < [ALPHA]. Equal rates never do. */
+fun separated(c1: Int, n1: Int, c2: Int, n2: Int): Boolean = fisherP(c1, n1, c2, n2) < ALPHA
+const val ALPHA = 0.05
 ```
 
-`CaseHealth` gets `val attempts: Map<String, Int>` (model → attempts) and `val discrimination: Double?`. In `health(…)`, after `rates`, build `attempts` the same way from `it.second.runs`. The classification becomes:
+**What is pooled.** A case id of a ladder is `<family>@<rung>#<seed>` (7.1). `poolKey(id)` is the id up to the `#` (`aggregate@3`): the seeds of one rung are pooled, so two seeds of 3 attempts are 6 attempts. A case that is no ladder instance pools with nothing (its own 3 attempts: 3/3 against 0/3 is then *not* separated, by design: one fixed case cannot prove a difference alone). A whole family is pooled over its rungs by `familyKey(id)` (the id up to the `@`) when a report asks "does this family tell the models apart at all?".
+
+`CaseHealth` becomes a `data class` with `val passes: Map<String, Int>` and `val attempts: Map<String, Int>` (model → passes and attempts, **pooled by `poolKey`**: `health(...)` sums the `passes` and `runs` of every case that shares the pool key before it classifies, so a pooled entry is named by the pool key), `val separationP: Double?` (the **smallest Fisher p over all pairs of models**; null with fewer than 2 models) and `val discrimination: Double?` (below). The classification:
 
 ```kotlin
-val best = rates.maxByOrNull { it.value }; val worst = rates.minByOrNull { it.value }
 val health = when {
     values.size < EvalStats.SUSPECT_MIN -> Health.TOO_FEW
     values.all { it >= 1.0 - 1e-9 } -> Health.ALWAYS
     values.all { it <= 1e-9 } -> Health.NEVER
-    best != null && worst != null && separated(best.value, attempts.getValue(best.key), worst.value, attempts.getValue(worst.key)) -> Health.SEPARATES
+    separationP != null && separationP < ALPHA -> Health.SEPARATES
     else -> Health.FLIPS
 }
 ```
 
 Rename the words of `FLIPS` to `"not told apart yet: add attempts"`.
 
-Discrimination is computed after all cases are known: the correlation, over the models, between this case's rate and each model's mean on **the other** cases:
+**Discrimination, only with at least 5 models.** Computed after all cases are known: the correlation, over the models, between this case's rate and each model's mean on **the other** cases. A correlation over 3 or 4 models has 3 or 4 points and is nearly always ±1, so it is `null` below `MIN_DISCRIMINATION_MODELS = 5` and **not shown at all** (no line, no column, no "low discrimination" section) until the vault has five model variants.
 
 ```kotlin
-/** How much a case agrees with the rest about which model is better: Pearson over the models of (this case's rate, the model's mean on every other case). Near 1: it ranks like the suite. Near 0 or negative: it measures something else, or noise. Null with fewer than 3 models. */
+const val MIN_DISCRIMINATION_MODELS = 5
+
+/** How much a case agrees with the rest about which model is better: Pearson over the models of (this case's rate, the model's mean on every other case). Null with fewer than [MIN_DISCRIMINATION_MODELS] models. */
 fun discrimination(case: CaseHealth, all: List<CaseHealth>): Double? {
     val models = case.rates.keys.toList()
-    if (models.size < 3) return null
+    if (models.size < MIN_DISCRIMINATION_MODELS) return null
     val others = models.map { m -> all.filter { it !== case && m in it.rates }.map { it.rates.getValue(m) }.ifEmpty { return null }.average() }
     return pearson(models.map { case.rates.getValue(it) }, others)
 }
@@ -1255,9 +1351,9 @@ fun pearson(a: List<Double>, b: List<Double>): Double? {
 }
 ```
 
-`health(…)` returns the list with `discrimination` filled in a second pass (`list.map { it.copy(discrimination = discrimination(it, list)) }`, so make `CaseHealth` a `data class`).
+`health(…)` fills `separationP` and, in a second pass, `discrimination` (`list.map { it.copy(discrimination = discrimination(it, list)) }`).
 
-`report(…)`: under "Cases that carry the ranking", add the line `(a hint from N models: never choose tiers by it)`. Add a section "Low discrimination (below 0.2) among the headline: they measure something else or noise", which lists headline cases whose `discrimination` is below 0.2.
+`report(…)`: under "Cases that carry the ranking", add the line `(a hint from N models: never choose tiers by it)`. When at least one case has a non-null `discrimination`, add a section "Low discrimination (below 0.2) among the headline: they measure something else or noise"; otherwise print nothing about discrimination. For every `SEPARATES` case the report shows its `separationP` (`p 0.002`, `Locale.ROOT`, up to 3 decimals).
 
 ### 5.3 Cost per success (from the probe)
 
@@ -1313,23 +1409,32 @@ Extend `EvalInsightTest` (keep the existing tests; edit only the ones whose expe
     assertEquals(0.0, before, 1e-9); assertEquals(0.2, after, 1e-9)
 }
 
-@Test fun aThirdAgainstAllIsNotYetSeparated_noneAgainstAllIs() {
-    assertFalse(EvalInsight.separated(1.0 / 3, 3, 1.0, 3))
-    assertTrue(EvalInsight.separated(0.0, 3, 1.0, 3))
-    assertTrue(EvalInsight.separated(0.2, 10, 0.9, 10))
+@Test fun fisherSaysThreeAgainstNoneIsNotYetSeparated() {
+    assertEquals(0.1, EvalInsight.fisherP(3, 3, 0, 3), 1e-9)
+    assertFalse(EvalInsight.separated(3, 3, 0, 3))        // 3/3 against 0/3: p = 0.1
+    assertTrue(EvalInsight.separated(6, 6, 0, 6))         // two seeds of 3: p = 2/924
+    assertFalse(EvalInsight.separated(1, 3, 3, 3))        // 1/3 against 3/3: p = 0.4
+    assertFalse(EvalInsight.separated(2, 4, 2, 4))        // equal counts never differ
+    assertTrue(EvalInsight.separated(2, 10, 9, 10))
 }
 
-@Test fun discriminationIsHighForACaseThatRanksLikeTheRest() {
-    // three models; case a follows the others, case b is reversed
-    // build CaseHealth rows by hand with rates m1=0.2, m2=0.5, m3=0.9 on four cases, a = same order, b = reversed; assert discrimination(a) > 0.9 and discrimination(b) < 0
+@Test fun theSeedsOfOneRungArePooledBeforeHealthIsDecided() {
+    // aggregate@3#1: strong 3/3, weak 0/3; aggregate@3#2: strong 3/3, weak 0/3. Alone each is FLIPS (p 0.1); pooled by poolKey they are SEPARATES (6/6 against 0/6).
+    // Build two runs by hand (one per model) with the four results and assert health(...) has one entry for "aggregate@3" with SEPARATES and separationP < 0.05.
+}
+
+@Test fun discriminationIsNullBelowFiveModelsAndHighForACaseThatRanksLikeTheRest() {
+    // three models: every case has discrimination == null
+    // five models m1..m5 with means 0.1..0.9 on four cases: a follows the order, b is reversed; assert discrimination(a) > 0.9 and discrimination(b) < 0
+    // and report(...) with three models contains no "discrimination" word at all
 }
 ```
 
-(Write the last test fully. The comment says what to build.)
+(Write the last two tests fully. The comments say what to build.)
 
 ### Done when (phase 5)
 - [ ] pass^k is pass^3 everywhere with the unbiased estimator. pass@1 leads every tally and ranking.
-- [ ] `SEPARATES` is decided by `separated`. `discrimination` is shown in `--eval-health`.
+- [ ] `SEPARATES` is decided by Fisher's exact test on pooled attempts (`separated`, `poolKey`). `discrimination` is null and not shown below 5 models, and shown in `--eval-health` from 5.
 - [ ] The words of `FLIPS` changed, and the Evals screen shows them.
 - [ ] `areaScores` (5.4) exists with its test; until phase 8 it says `no labelled cases yet`.
 
@@ -1737,7 +1842,7 @@ Also add `"ladders"` to whatever list `ShippedCasesProofTest` and `ShippedTiersT
 ```kotlin
 /** The ability the case measures, one of [AXES]; blank on a case not yet labelled. Not in any hash. */
 val axis: String = "",
-/** `dev` (look at it while tuning prompts) or `holdout` (do not look at it while tuning: it says whether a gain is real). Not in any hash. */
+/** `dev` (look at it while tuning prompts) or `holdout` (do not look at it while tuning). This is **process discipline, not a statistical test**: about 10 held-out cases cannot show overfitting by themselves; they make a gain that appears only on `dev` visible and make the tuner say so. Not in any hash. */
 val split: String = "dev",
 ```
 
@@ -1779,11 +1884,11 @@ Validate in `init`: `require(axis.isEmpty() || axis in AXES)` and `require(split
 
 **The rule** (deterministic, so the implementer can apply it and the owner can check it):
 
-0. **Proven before headline:** a new case (a ladder rung or a probe case) becomes a headline candidate only after one run on the three reference models (`qwen4:35b-a3b-iq3_xxs`, `gemma4:26b` and `qwen3.5:9b` at reasoning default) shows `SEPARATES` for **some pair** of them, or a cost ratio of 3 or more. It must hold on **at least two seeds**, and a case where every model fails about equally often (`FLIPS` for all three) is guard, never headline. The fourth probe adds the area map and time budget above the phase list; this rule applies them. The probes of 2026-12-12 prove `aggregate` (all four rungs, two seeds at rung 2) and `triage` (two seeds, items right 0.99 vs 0.67), and reject conflicting sources in two designs (`latest-wins` separated on one seed only; the implied plan change on none) and shows `collect-status` up to 40, path recovery and filtered edit as guard-grade for this pair.
+0. **Proven before headline:** a new case (a ladder rung or a probe case) becomes a headline candidate only after one run on the three reference models (`qwen4:35b-a3b-iq3_xxs`, `gemma4:26b` and `qwen3.5:9b` at reasoning default) shows **Fisher p < 0.05 for some pair** of them (5.2) on the attempts **pooled over its two seeds** (2 seeds × 3 attempts = 6 against 6), or a cost ratio of 3 or more. It must hold on **at least two seeds**, and a case where every model fails about equally often (`FLIPS` for all three) is guard, never headline. The fourth probe adds the area map and time budget above the phase list; this rule applies them. The probes of 2026-12-12 prove `aggregate` (all four rungs, two seeds at rung 2) and `triage` (two seeds, items right 0.99 vs 0.67), and reject conflicting sources in two designs (`latest-wins` separated on one seed only; the implied plan change on none) and shows `collect-status` up to 40, path recovery and filtered edit as guard-grade for this pair.
 1. **Input:** `arcana --eval-health --runs <the folder step 0.0 wrote in Implementation notes>`, with the phase 5 health code. The implementer runs it (it reads JSON files only and asks no model). Add the `--runs <folder>` option: it reads runs from that folder with `EvalStore(folder)` instead of the vault's.
 2. **Candidates:** every model case of the shipped suites except: `ALWAYS` (passes for every model), `NEVER` (listed for the owner to read: a broken case or a real ceiling, never headline unread), and all but the first of each `duplicates` group.
 3. **Label** each candidate with an `axis` (by what it checks, not by its suite).
-4. **Per axis:** rank by `discrimination` (high first; null counts as 0), then by mean cost (low first). Take the top 3, then trim the axes with the most cases until the total is 24. No axis goes below 2 while it has 2 candidates.
+4. **Per axis:** rank by the **smallest Fisher p over the model pairs** (`separationP`, low first; null last), then by mean cost (low first). `discrimination` is not used: with 3 reference models it is null. Take the top 3, then trim the axes with the most cases until the total is 24. No axis goes below 2 while it has 2 candidates.
 5. **An axis with fewer than 2 candidates** is listed as a gap ("error-recovery: 1 candidate, needs a case"). It is not padded with `ALWAYS` cases. The ladders count for `multi-step` (collect-status) and `long-context` (needle-depth).
 6. **Split:** within each axis, alternate dev and holdout in rank order (rank 1 dev, rank 2 holdout, rank 3 dev). Ladder rungs alternate by rung.
 7. **Everything else** is guard.
@@ -1844,8 +1949,8 @@ Per [[arcana-docs-everywhere]], audit and do not assume:
 | 1 | every old test passes unchanged; `EvalGraderTest` | none needed |
 | 2 | `AttemptStoreTest`, top-up slots; retrieval CLI smoke | after a run, `attempts/` has one file per attempt |
 | 3 | `EvalRegradeTest`; `--eval-regrade` smoke | change one `answerContains`, regrade: verdicts move, no model loaded |
-| 4 | `ReplayModelTest`, slot test, seed request test | the same headline run twice: second ≈100% replayed, < 1 min, same counts |
-| 5 | `EvalInsightTest` additions | `--eval-health` shows SEPARATES and discrimination on real runs |
+| 4 | `RequestNormaliserTest` (identical runs give identical keys), `ReplayModelTest`, slot test, seed request test | the same headline run twice: the hit rate is printed and written down; same counts |
+| 5 | `EvalInsightTest` additions | `--eval-health` shows SEPARATES with its p (discrimination only from 5 models) on real runs |
 | 6 | `EvalCheckTest` | `--eval-check` before and after a system-prompt edit |
 | 7 | `LaddersTest` | ladders on the weakest and the strongest model: different rungs reached |
 | 8 | label validation, coverage test | the owner confirms the label table |
@@ -1863,7 +1968,7 @@ Commands the implementer runs after every phase:
 |---|---|---|
 | A check, rubric item or grader fix | whole suites, all models (or deleting all runs) | none (`--eval-regrade`); answer cases ask only the judge |
 | A new or edited case | its whole suite | that case |
-| Tool or runner code whose results stay the same | everything | about none (replayed) |
+| Tool or runner code whose results stay the same | everything | the requests that replay (a hit rate printed on every run; measured, not promised) |
 | A nudge most cases never trigger | everything (the harness print changed) | only the attempts that reach the nudge |
 | The system prompt or a tool description | everything | still every request, because the model sees it. Use the check: headline, one model, 2 attempts, more only on moved cases |
 | A crashed or stopped run | the rest of the run, or all of it | replayed up to where it stopped |
