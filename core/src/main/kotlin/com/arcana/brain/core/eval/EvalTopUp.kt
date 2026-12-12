@@ -53,7 +53,8 @@ object EvalTopUp {
             watch?.control?.checkpoint()
             val (case, extra) = pair
             // the extra attempts of a guard case that failed are asked as a headline case would be: its single attempt is not what is being repeated
-            val added = EvalRunner.tools(case.copy(repeat = extra, tier = EvalTier.HEADLINE), model, judge, watch, 0, systemPrompt)
+            val firstSlot = (results.firstOrNull { it.id == id }?.runs ?: 0) + 1
+            val added = EvalRunner.tools(case.copy(repeat = extra, tier = EvalTier.HEADLINE), model, judge, watch, 0, systemPrompt, firstSlot = firstSlot)
             if (added.error || added.skipped) continue
             val at = out.indexOfFirst { it.id == id }
             out[at] = merge(out[at], added).also(onCase)
