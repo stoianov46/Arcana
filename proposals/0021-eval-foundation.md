@@ -1,6 +1,6 @@
 # 0021 · An eval foundation that does not need a full rerun for every change
 
-Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). Nothing built. Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
+Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). **Phase 5 built (2026-12-12); the rest not.** Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
 
 **Clean slate (owner, 2026-12-11):** old runs are not migrated. Phase 0 raises `EvalCatalog.SCORING` to 3, which deletes every saved run, trace and journal on the next start. No field, default or branch is kept for reading runs made before this proposal.
 
@@ -1987,3 +1987,8 @@ Commands the implementer runs after every phase:
 ## Implementation notes
 
 (Written by the implementer: anything that differed from this plan, and why.)
+
+**Phase 5 (2026-12-12).**
+- `ModelSummary.rate` and `Cell.rate` are now pass@1 (they carry a `passAt1Sum`, defaulting to `passed`), so the Compare list, the Overview and `models()` rank by it without touching the screens; the Wilson `range` is worked out from the rounded pass@1 sum.
+- `EvalStore.table` prints `tally` and a reliability line without a second pass@1 (`leadWithPassAt1 = false`). Existing tests that asserted the old words (`1/2 passed`, `1/1 passed`) were edited: `EvalRunnerTest` summary, `SetupTest`, `EvalInsightTest` (the reliability test now reads `passK`, and the health test's `sep` case, 3/3 against 0/3, is `FLIPS` with p = 0.1, as 5.2 intends).
+- 5.3 is in `Reliability` and `reliabilityLine`; **not done:** the Compare head-to-head line for cost per success. 5.4: `areaScores` and `areaLine` exist and `--eval-health` prints the line; **not done:** the Compare screen rows per axis and the line in the CLI summary of a run, both of which show nothing until phase 8 labels cases.

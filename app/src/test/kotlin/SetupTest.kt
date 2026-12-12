@@ -83,7 +83,7 @@ class EvalCliTest {
         val suite = dir.resolve("s.json")
         Files.writeString(suite, """{"name":"s","cases":[{"id":"rice","prompt":"arborio rice","fixture":{"R.md":"# Risotto\n\nToast the arborio rice.\n","K.md":"# Kotlin\n\nCoroutines.\n"},"expect":{"notes":["R.md"]}}]}""")
         val (code, text) = run("--eval", suite.toString(), "--level", "retrieval", store = store)
-        assertEquals(0, code); assertTrue("pass" in text && "1/1 passed" in text && "Saved:" in text, text)
+        assertEquals(0, code); assertTrue("pass" in text && "pass@1 1.00 (1 of 1 cases passed every attempt)" in text && "Saved:" in text, text)
         val (_, again) = run("--eval", suite.toString(), "--level", "retrieval", "--compare", store = store)
         assertTrue("Compared with" in again && "passed 1/1 → 1/1" in again, again)
         assertEquals(2, run("--eval", "--level", "nope", store = store).first)

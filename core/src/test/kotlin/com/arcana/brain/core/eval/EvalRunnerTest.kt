@@ -260,7 +260,7 @@ class ShippedSuitesTest {
         assertEquals(EvalCatalog.BUILT_IN + "mine", EvalCatalog.names(vault))
         assertTrue("Built in: basic, tools-core, answers, retrieval, mcp-open" in assertFailsWith<IllegalArgumentException> { EvalCatalog.load("nope", vault) }.message!!)
         val run = EvalRun("s", "m", "t", listOf(CaseResult("a", "tools", true, 1.0, "ok"), CaseResult("b", "tools", false, 0.0, "x")))
-        assertEquals("s · m: 1/2 passed, mean 0.50 (was 2/2); failing: b", EvalCatalog.summary(run, EvalRun("s", "m", "t0", listOf(CaseResult("a", "tools", true, 1.0, ""), CaseResult("b", "tools", true, 1.0, "")))))
+        assertEquals("s · m: pass@1 0.50 (1 of 2 cases passed every attempt), mean 0.50 (was pass@1 1.00 (2 of 2 cases passed every attempt)); failing: b", EvalCatalog.summary(run, EvalRun("s", "m", "t0", listOf(CaseResult("a", "tools", true, 1.0, ""), CaseResult("b", "tools", true, 1.0, "")))))
     }
 
     private inline fun <reified T : Throwable> assertFailsWith(block: () -> Unit): T { try { block() } catch (e: Throwable) { if (e is T) return e; throw e }; throw AssertionError("expected ${T::class.simpleName}") }

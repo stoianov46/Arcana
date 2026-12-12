@@ -2,6 +2,8 @@ package com.arcana.brain.core.eval
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EvalInsightTest {
@@ -14,12 +16,13 @@ class EvalInsightTest {
         val rel = EvalInsight.reliability(r)
         assertEquals(3, rel.cases); assertEquals(9, rel.attempts)
         assertEquals((1.0 + 2 / 3.0 + 0.0) / 3, rel.passAt1, 1e-9)
-        assertEquals(1 / 3.0, rel.passAll, 1e-9)
+        assertEquals(1 / 3.0, rel.passK!!, 1e-9)      // pass^3 of 3/3, 2/3 and 0/3 attempts: 1, 0, 0
+        assertEquals(3, rel.kCases)
         assertEquals(1, rel.flaky)
         assertEquals(3, rel.k)
         assertEquals((12 + 15 + 30) / 9.0, rel.steps, 1e-9)
         assertEquals((9 + 12 + 3) / 9.0, rel.calls, 1e-9)
-        assertEquals(5 / 9.0 - 1 / 3.0, rel.inconsistency, 1e-9)
+        assertEquals(5 / 9.0 - 1 / 3.0, rel.inconsistency!!, 1e-9)
     }
 
     @Test fun aGapOfThreePointsIsATie_aGapOfThirtyIsNot() {
@@ -64,7 +67,9 @@ class EvalInsightTest {
         assertEquals(EvalInsight.Health.ALWAYS, h.getValue("all").health)
         assertEquals(EvalInsight.Health.NEVER, h.getValue("none").health)
         assertEquals(EvalInsight.Health.FLIPS, h.getValue("luck").health)
-        assertEquals(EvalInsight.Health.SEPARATES, h.getValue("sep").health)
+        // 3/3 against 0/3 has Fisher p = 0.1: with three attempts one case alone does not prove a difference
+        assertEquals(EvalInsight.Health.FLIPS, h.getValue("sep").health)
+        assertEquals(0.1, h.getValue("sep").separationP!!, 1e-9)
         assertEquals(EvalTier.GUARD, h.getValue("all").suggestedTier)
         assertEquals(EvalTier.HEADLINE, h.getValue("sep").suggestedTier)
         assertEquals(2 / 3.0, h.getValue("sep").separation, 1e-9)
@@ -116,5 +121,77 @@ class EvalInsightTest {
         assertEquals(2, EvalTier.select(listOf(a, a.copy(id = "y", tier = EvalTier.GUARD)), EvalTier.ALL).size)
         val bad = runCatching { EvalCase("z", EvalLevel.TOOLS, "p", tier = "gold") }
         assertTrue(bad.isFailure)
+    }
+
+    @Test fun passHatKIsUnbiasedAndFixed() {
+        assertEquals(1.0, EvalInsight.passHatK(3, 3)!!, 1e-9)
+        assertEquals(0.0, EvalInsight.passHatK(2, 3)!!, 1e-9)
+        assertEquals(0.4, EvalInsight.passHatK(4, 5)!!, 1e-9)   // C(4,3) / C(5,3) = 4 / 10
+        assertNull(EvalInsight.passHatK(1, 1))
+    }
+
+    @Test fun settlingNoLongerLowersPassK() {
+        // 2 of 3, then settled to 4 of 6: pass^3 follows the rate, it does not fall because more attempts were asked
+        assertEquals(0.0, EvalInsight.passHatK(2, 3)!!, 1e-9)
+        assertEquals(0.2, EvalInsight.passHatK(4, 6)!!, 1e-9)
+    }
+
+    @Test fun fisherSaysThreeAgainstNoneIsNotYetSeparated() {
+        assertEquals(0.1, EvalInsight.fisherP(3, 3, 0, 3), 1e-9)
+        assertFalse(EvalInsight.separated(3, 3, 0, 3))        // 3/3 against 0/3: p = 0.1
+        assertTrue(EvalInsight.separated(6, 6, 0, 6))         // two seeds of 3: p = 2/924
+        assertFalse(EvalInsight.separated(1, 3, 3, 3))        // 1/3 against 3/3: p = 0.4
+        assertFalse(EvalInsight.separated(2, 4, 2, 4))        // equal counts never differ
+        assertTrue(EvalInsight.separated(2, 10, 9, 10))
+        assertEquals(2.0 / 924, EvalInsight.fisherP(6, 6, 0, 6), 1e-9)
+        assertEquals(1.0, EvalInsight.fisherP(0, 0, 3, 3), 1e-9)
+    }
+
+    @Test fun theSeedsOfOneRungArePooledBeforeHealthIsDecided() {
+        val ladder = listOf("aggregate@3#1", "aggregate@3#2").map { EvalCase(it, EvalLevel.TOOLS, "p") }
+        val runs = listOf(
+            run("strong", res("aggregate@3#1", 3), res("aggregate@3#2", 3)), run("weak", res("aggregate@3#1", 0), res("aggregate@3#2", 0)),
+            run("middle", res("aggregate@3#1", 3), res("aggregate@3#2", 2)),
+        )
+        val alone = EvalInsight.health(runs.take(2) + runs[2], mapOf("s" to listOf(ladder[0])))
+        assertEquals(EvalInsight.Health.FLIPS, alone.single().health, "one seed alone: p = 0.1")
+        val pooled = EvalInsight.health(runs, mapOf("s" to ladder)).single()
+        assertEquals("aggregate@3", pooled.id)
+        assertEquals(EvalInsight.Health.SEPARATES, pooled.health)
+        assertTrue(pooled.separationP!! < 0.05, "${pooled.separationP}")
+        assertEquals(6, pooled.attempts.getValue("strong")); assertEquals("aggregate", EvalInsight.familyKey("aggregate@3#2"))
+    }
+
+    @Test fun discriminationIsNullBelowFiveModelsAndHighForACaseThatRanksLikeTheRest() {
+        fun runsFor(n: Int) = (1..n).map { m ->   // model m passes a case when its ability (m) reaches the case's level; 'rev' goes the other way
+            run("m$m", res("a", if (m >= 3) 3 else 0), res("b", if (m >= 2) 3 else 0), res("c", if (m >= 4) 3 else 0), res("d", if (m >= 3) 3 else 0), res("e", if (m >= 2) 3 else 0), res("rev", if (m <= 2) 3 else 0))
+        }
+        val cases = listOf("a", "b", "c", "d", "e", "rev").map { EvalCase(it, EvalLevel.TOOLS, "p") }
+        val three = EvalInsight.health(runsFor(3), mapOf("s" to cases))
+        assertTrue(three.all { it.discrimination == null })
+        assertTrue(EvalInsight.report(three, emptyList()).none { "iscrimination" in it })
+        val five = EvalInsight.health(runsFor(5), mapOf("s" to cases)).associateBy { it.id }
+        assertTrue(five.getValue("a").discrimination!! > 0.7, "${five.getValue("a").discrimination}")
+        assertTrue(five.getValue("rev").discrimination!! < 0.0, "${five.getValue("rev").discrimination}")
+    }
+
+    @Test fun areaScoresAverageOverAreasNotCases() {
+        val results = (1..10).map { res("a$it", 3) } + res("b1", 0) + res("u1", 3) + res("e1", 0).copy(error = true)
+        val r = run("m", *results.toTypedArray())
+        val s = EvalInsight.areaScores(listOf(r)) { _, id -> when { id.startsWith("a") -> "aggregation"; id.startsWith("b") -> "multi-step"; else -> "" } }
+        assertEquals(mapOf("aggregation" to 1.0, "multi-step" to 0.0), s.byAxis)
+        assertEquals(0.5, s.overall!!, 1e-9)    // a mean over cases would say 0.91
+        assertEquals(1, s.unlabelled)           // the error case is left out
+        assertEquals("areas: no labelled cases yet", EvalInsight.areaLine(EvalInsight.areaScores(listOf(r)) { _, _ -> "" }))
+        assertTrue("mean of 2 areas 0.50" in EvalInsight.areaLine(s))
+    }
+
+    @Test fun costPerSuccessAndThinkingShowInTheReliabilityLine() {
+        val r = run("m", res("a", 3).copy(millis = 180_000, thinkChars = 9_000), res("b", 0).copy(millis = 60_000, thinkChars = 3_000))
+        val rel = EvalInsight.reliability(r)
+        assertEquals(4.0 / 3, rel.minutesPerSuccess!!, 1e-9)   // 4 minutes for 3 passed attempts
+        assertEquals(2000.0, rel.thinkPerAttempt, 1e-9)        // 12,000 characters over 6 attempts
+        val line = EvalStore.reliabilityLine(r)!!
+        assertTrue("min per success" in line && "2,000 thinking characters per attempt" in line, line)
     }
 }

@@ -14,25 +14,48 @@ object EvalInsight {
     /** The share of attempts of [r] that passed (a case asked once is 0 or 1). */
     fun rate(r: CaseResult): Double = if (r.runs <= 0) 0.0 else r.passes.toDouble() / r.runs
 
+    /** The k of pass^k on every screen: fixed, so two runs always mean the same thing by it (proposal 0021, 5.1). */
+    const val K = 3
+
     /**
-     * How a run did, in the numbers an agent eval needs side by side. [passAt1] is the mean over cases of the share of attempts passed (one attempt, the way the model is used);
-     * [passAll] is the share of cases that passed every attempt (pass^k: the model can be relied on); the gap between them is the model's inconsistency. [partial] is the mean score
-     * (steps done of a skill, tests passed of a coding case, rubric items met). [steps] and [calls] are means per attempt over the cases that counted them.
+     * The chance that [k] attempts, drawn from the [n] made, all passed, when [c] of them did: C(c,k) / C(n,k). It is the unbiased estimate of pass^k from n ≥ k attempts, so a case
+     * asked 5 times and one asked 3 times are on the same scale. Null when fewer than [k] attempts were made (the case says nothing about pass^k).
      */
-    class Reliability(val cases: Int, val attempts: Int, val passAt1: Double, val passAll: Double, val flaky: Int, val partial: Double, val steps: Double, val calls: Double) {
-        /** The most attempts any case had: pass^k is pass^[k]. */
-        val k: Int get() = maxOf(1, attempts / maxOf(cases, 1))
-        val inconsistency: Double get() = passAt1 - passAll
+    fun passHatK(c: Int, n: Int, k: Int = K): Double? {
+        if (n < k) return null
+        if (c < k) return 0.0
+        var p = 1.0
+        for (i in 0 until k) p *= (c - i).toDouble() / (n - i)
+        return p
+    }
+
+    /**
+     * How a run did, in the numbers an agent eval needs side by side. [passAt1] is the mean over cases of the share of attempts passed (one attempt, the way the model is used, and the headline);
+     * [passK] is pass^[K] over the [kCases] cases with at least [K] attempts (null when none has): the model can be relied on. [passAt1OfK] is pass@1 over those same cases, so the gap between them
+     * ([inconsistency]) compares like with like. [partial] is the mean score (steps done of a skill, tests passed of a coding case, rubric items met). [steps] and [calls] are means per attempt over
+     * the cases that counted them. [minutesPerSuccess] is the model's minutes divided by the attempts that passed (null with none) and [thinkPerAttempt] the characters thought per attempt: a cost.
+     */
+    class Reliability(
+        val cases: Int, val attempts: Int, val passAt1: Double, val passK: Double?, val kCases: Int, val passAt1OfK: Double?, val flaky: Int, val partial: Double, val steps: Double, val calls: Double,
+        val minutesPerSuccess: Double? = null, val thinkPerAttempt: Double = 0.0,
+    ) {
+        val k: Int get() = K
+        /** pass@1 − pass^k over the same cases: how much a model's single tries overstate what it does every time. */
+        val inconsistency: Double? get() = if (passK == null || passAt1OfK == null) null else passAt1OfK - passK
     }
 
     fun reliability(run: EvalRun): Reliability {
         val rs = run.results.filter { counted(it) }
-        if (rs.isEmpty()) return Reliability(0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0.0)
+        if (rs.isEmpty()) return Reliability(0, 0, 0.0, null, 0, null, 0, 0.0, 0.0, 0.0)
         val counting = rs.filter { it.steps > 0 }
         val attempts = rs.sumOf { it.runs }
+        val ks = rs.mapNotNull { r -> passHatK(r.passes, r.runs)?.let { r to it } }
+        val successes = rs.sumOf { it.passes }
         return Reliability(
-            rs.size, attempts, rs.map { rate(it) }.average(), rs.count { it.passes == it.runs }.toDouble() / rs.size, rs.count { it.passes in 1 until it.runs }, rs.sumOf { it.score } / rs.size,
+            rs.size, attempts, rs.map { rate(it) }.average(), ks.takeIf { it.isNotEmpty() }?.map { it.second }?.average(), ks.size, ks.takeIf { it.isNotEmpty() }?.map { rate(it.first) }?.average(),
+            rs.count { it.passes in 1 until it.runs }, rs.sumOf { it.score } / rs.size,
             if (counting.isEmpty()) 0.0 else counting.sumOf { it.steps }.toDouble() / counting.sumOf { it.runs }, if (counting.isEmpty()) 0.0 else counting.sumOf { it.calls }.toDouble() / counting.sumOf { it.runs },
+            if (successes == 0) null else rs.sumOf { it.millis } / 60000.0 / successes, if (attempts == 0) 0.0 else rs.sumOf { it.thinkChars }.toDouble() / attempts,
         )
     }
 
@@ -79,46 +102,106 @@ object EvalInsight {
         ALWAYS("always passes"),
         /** No model passed any attempt: most likely the case is broken (Anthropic: a 0% pass rate over many trials usually is). */
         NEVER("never passes: suspect the case"),
-        /** Some model passed some attempts and failed others: luck decides; it needs more attempts. */
-        FLIPS("flips"),
-        /** Models differ and none is flaky on it: the case tells them apart. */
+        /** The models differ by no more than their attempts' noise allows (Fisher p ≥ [ALPHA]): luck may decide; it needs more attempts, or more seeds pooled. */
+        FLIPS("not told apart yet: add attempts"),
+        /** Some pair of models differs by more than luck allows (Fisher p < [ALPHA] on the pooled attempts): the case tells them apart. */
         SEPARATES("tells models apart"),
         /** Fewer than [EvalStats.SUSPECT_MIN] models ran it. */
         TOO_FEW("too few models to say"),
     }
 
-    /** One case over the latest run of every model variant that ran it ([rates]: model · reasoning → share of attempts passed). [separation] is the share of model pairs it puts in a different place. */
-    class CaseHealth(val suite: String, val id: String, val tier: String, val rates: Map<String, Double>, val health: Health, val separation: Double, val steps: Double, val millis: Long) {
+    /** The two-sided Fisher exact p-value for [c1] passes of [n1] attempts against [c2] of [n2]: the chance of a split at least as unlikely as the one seen, given the totals. 1.0 with no attempts. */
+    fun fisherP(c1: Int, n1: Int, c2: Int, n2: Int): Double {
+        if (n1 <= 0 || n2 <= 0) return 1.0
+        val k = c1 + c2; val n = n1 + n2
+        fun choose(a: Int, b: Int): Double { if (b < 0 || b > a) return 0.0; val m = minOf(b, a - b); var r = 1.0; for (i in 1..m) r = r * (a - m + i) / i; return r }
+        val total = choose(n, k)
+        fun p(x: Int) = choose(n1, x) * choose(n2, k - x) / total
+        val seen = p(c1)
+        var sum = 0.0
+        for (x in maxOf(0, k - n2)..minOf(n1, k)) if (p(x) <= seen * (1 + 1e-9)) sum += p(x)
+        return minOf(1.0, sum)
+    }
+
+    /** Whether [c1] of [n1] and [c2] of [n2] attempts differ by more than luck allows: Fisher p < [ALPHA]. Equal rates never do. */
+    fun separated(c1: Int, n1: Int, c2: Int, n2: Int): Boolean = fisherP(c1, n1, c2, n2) < ALPHA
+    const val ALPHA = 0.05
+
+    /** The id of a ladder instance without its seed (`aggregate@3#2` → `aggregate@3`): the seeds of one rung are pooled before health is decided. A case that is no ladder instance is its own pool. */
+    fun poolKey(id: String): String = id.substringBefore('#')
+    /** The id of a ladder instance without rung and seed (`aggregate@3#2` → `aggregate`): the whole family, for a report that asks whether it tells the models apart at all. */
+    fun familyKey(id: String): String = id.substringBefore('@')
+
+    /** The fewest models for [discrimination]: a correlation over 3 or 4 models has 3 or 4 points and is nearly always ±1. */
+    const val MIN_DISCRIMINATION_MODELS = 5
+
+    /**
+     * One case (or, for a ladder, one rung with its seeds pooled) over the latest run of every model variant that ran it ([rates]: model · reasoning → share of attempts passed; [passes] and
+     * [attempts] the counts behind them). [separationP] is the smallest Fisher p over the pairs of models (null with fewer than two models); [separation] is the share of model pairs it puts in a
+     * different place; [discrimination] is how much the case agrees with the rest about which model is better (null below [MIN_DISCRIMINATION_MODELS] models).
+     */
+    data class CaseHealth(
+        val suite: String, val id: String, val tier: String, val rates: Map<String, Double>, val health: Health, val separation: Double, val steps: Double, val millis: Long,
+        val passes: Map<String, Int> = emptyMap(), val attempts: Map<String, Int> = emptyMap(), val separationP: Double? = null, val discrimination: Double? = null,
+    ) {
         val key: String get() = "$suite/$id"
         /** The tier the data supports: a case that always passes is a guard; anything else still carries information. */
         val suggestedTier: String get() = if (health == Health.ALWAYS) EvalTier.GUARD else EvalTier.HEADLINE
     }
 
     /**
-     * The health of every case of [suites] (name → cases), over the latest run of each model variant (reasoning level is part of a model's identity, as everywhere in the evals). Retrieval cases
-     * and search-only runs are left out: a search gives the same answer every time.
+     * The health of every case of [suites] (name → cases), over the latest run of each model variant (reasoning level is part of a model's identity, as everywhere in the evals). The attempts of the
+     * seeds of one ladder rung are pooled ([poolKey]). Retrieval cases and search-only runs are left out: a search gives the same answer every time.
      */
     fun health(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>): List<CaseHealth> {
         val latest = EvalStats.latest(EvalStats.byVariant(runs.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" })).values
-        return suites.flatMap { (suite, cases) ->
+        val list = suites.flatMap { (suite, cases) ->
             val mine = latest.filter { it.suite == suite }
-            cases.filter { it.level != EvalLevel.RETRIEVAL }.map { case ->
-                val per = mine.mapNotNull { r -> r.results.firstOrNull { it.id == case.id && counted(it) }?.let { r.model to it } }
-                val rates = per.associate { it.first to rate(it.second) }
+            cases.filter { it.level != EvalLevel.RETRIEVAL }.groupBy { poolKey(it.id) }.map { (pool, group) ->
+                val ids = group.map { it.id }.toSet()
+                val per = mine.mapNotNull { r -> r.results.filter { it.id in ids && counted(it) }.takeIf { it.isNotEmpty() }?.let { r.model to it } }
+                val passes = per.associate { (m, rs) -> m to rs.sumOf { it.passes } }
+                val attempts = per.associate { (m, rs) -> m to rs.sumOf { it.runs } }
+                val rates = per.associate { (m, _) -> m to passes.getValue(m).toDouble() / attempts.getValue(m) }
+                val models = rates.keys.toList()
                 val values = rates.values.toList()
                 val pairs = values.indices.sumOf { i -> (i + 1 until values.size).count { j -> abs(values[i] - values[j]) > 1e-9 } }
                 val total = values.size * (values.size - 1) / 2
+                val p = models.indices.flatMap { i -> (i + 1 until models.size).map { j -> fisherP(passes.getValue(models[i]), attempts.getValue(models[i]), passes.getValue(models[j]), attempts.getValue(models[j])) } }.minOrNull()
                 val health = when {
                     values.size < EvalStats.SUSPECT_MIN -> Health.TOO_FEW
                     values.all { it >= 1.0 - 1e-9 } -> Health.ALWAYS
                     values.all { it <= 1e-9 } -> Health.NEVER
-                    values.any { it > 1e-9 && it < 1.0 - 1e-9 } -> Health.FLIPS
-                    else -> Health.SEPARATES
+                    p != null && p < ALPHA -> Health.SEPARATES
+                    else -> Health.FLIPS
                 }
-                val steps = per.map { it.second }.filter { it.steps > 0 }.let { s -> if (s.isEmpty()) 0.0 else s.sumOf { it.steps }.toDouble() / s.sumOf { it.runs } }
-                CaseHealth(suite, case.id, case.tier, rates, health, if (total == 0) 0.0 else pairs.toDouble() / total, steps, if (per.isEmpty()) 0 else per.sumOf { it.second.millis } / per.size)
+                val counted = per.flatMap { it.second }.filter { it.steps > 0 }
+                CaseHealth(
+                    suite, pool, group.first().tier, rates, health, if (total == 0) 0.0 else pairs.toDouble() / total, if (counted.isEmpty()) 0.0 else counted.sumOf { it.steps }.toDouble() / counted.sumOf { it.runs },
+                    if (per.isEmpty()) 0 else per.sumOf { (_, rs) -> rs.sumOf { it.millis } } / per.size, passes, attempts, p,
+                )
             }
         }
+        return list.map { it.copy(discrimination = discrimination(it, list)) }
+    }
+
+    /**
+     * How much a case agrees with the rest about which model is better: Pearson over the models of (this case's rate, the model's mean on every other case). Near 1: it ranks like the suite. Near 0
+     * or negative: it measures something else, or noise. Null with fewer than [MIN_DISCRIMINATION_MODELS] models.
+     */
+    fun discrimination(case: CaseHealth, all: List<CaseHealth>): Double? {
+        val models = case.rates.keys.toList()
+        if (models.size < MIN_DISCRIMINATION_MODELS) return null
+        val others = models.map { m -> all.filter { it !== case && m in it.rates }.map { it.rates.getValue(m) }.ifEmpty { return null }.average() }
+        return pearson(models.map { case.rates.getValue(it) }, others)
+    }
+
+    /** The Pearson correlation of two lists; null when either has no spread. */
+    fun pearson(a: List<Double>, b: List<Double>): Double? {
+        val ma = a.average(); val mb = b.average()
+        val va = a.sumOf { (it - ma) * (it - ma) }; val vb = b.sumOf { (it - mb) * (it - mb) }
+        if (va <= 0 || vb <= 0) return null
+        return a.indices.sumOf { (a[it] - ma) * (b[it] - mb) } / sqrt(va * vb)
     }
 
     /** Cases whose pass/fail pattern over the models is the same and not trivial (they fail for the same models): candidates to be one case. A hint for the owner, never a reason to delete. */
@@ -167,12 +250,41 @@ object EvalInsight {
         add("Case health over the latest run of every model variant (${health.map { it.suite }.distinct().size} suites, ${health.size} cases)")
         Health.entries.forEach { h -> by[h]?.let { add("  ${h.words.padEnd(34)} ${it.size}") } }
         by[Health.NEVER]?.let { add(""); add("Never pass (read a failed transcript before trusting the failure):"); it.forEach { c -> add("  ${c.key}") } }
-        by[Health.FLIPS]?.let { add(""); add("Flip (add attempts: arcana --eval-settle <suite>):"); it.forEach { c -> add("  ${c.key}  ${c.rates.values.joinToString(" ") { r -> "%.2f".format(java.util.Locale.ROOT, r) }}") } }
+        by[Health.FLIPS]?.let { add(""); add("Not told apart yet (add attempts: arcana --eval-settle <suite>, or more seeds):"); it.forEach { c -> add("  ${c.key}  ${c.rates.values.joinToString(" ") { r -> "%.2f".format(java.util.Locale.ROOT, r) }}") } }
+        by[Health.SEPARATES]?.let { add(""); add("Tell models apart (Fisher p over the best and worst pair, on the attempts pooled over seeds):"); it.sortedBy { c -> c.separationP ?: 1.0 }.forEach { c -> add("  ${c.key}  p ${"%.3f".format(java.util.Locale.ROOT, c.separationP ?: 1.0)}  ${c.rates.values.joinToString(" ") { r -> "%.2f".format(java.util.Locale.ROOT, r) }}") } }
         val always = by[Health.ALWAYS].orEmpty()
         if (always.isNotEmpty()) { add(""); add("Always pass (${always.size}): guard tier. Not yet there: ${always.filter { it.tier != EvalTier.GUARD }.joinToString { it.key }.ifEmpty { "none, all are guards" }}") }
         val headlineAlways = health.filter { it.tier == EvalTier.GUARD && it.health != Health.ALWAYS && it.health != Health.TOO_FEW }
         if (headlineAlways.isNotEmpty()) { add(""); add("Guard cases that failed for some model (a regression, or promote to headline):"); headlineAlways.forEach { c -> add("  ${c.key}") } }
         duplicates(health).takeIf { it.isNotEmpty() }?.let { g -> add(""); add("Same pattern over the models (candidates to be one case):"); g.forEach { grp -> add("  ${grp.joinToString(" = ") { it.key }}") } }
-        if (ranked.isNotEmpty()) { add(""); add("Cases that carry the ranking (in-sample, few models):"); ranked.forEachIndexed { i, r -> add("  ${i + 1}. ${r.key.padEnd(40)} correlation with the full ranking ${"%.2f".format(java.util.Locale.ROOT, r.correlation)}") } }
+        if (ranked.isNotEmpty()) { add(""); add("Cases that carry the ranking (in-sample, a hint from ${health.flatMap { it.rates.keys }.distinct().size} models: never choose tiers by it):"); ranked.forEachIndexed { i, r -> add("  ${i + 1}. ${r.key.padEnd(40)} correlation with the full ranking ${"%.2f".format(java.util.Locale.ROOT, r.correlation)}") } }
+        // only with enough models: a correlation over 3 or 4 of them is nearly always ±1, so nothing about it is said
+        val low = health.filter { it.tier == EvalTier.HEADLINE && (it.discrimination ?: 1.0) < 0.2 }
+        if (health.any { it.discrimination != null } && low.isNotEmpty()) { add(""); add("Low discrimination (below 0.2) among the headline: they measure something else or noise:"); low.forEach { c -> add("  ${c.key}  ${"%.2f".format(java.util.Locale.ROOT, c.discrimination!!)}") } }
+    }
+
+    /** pass@1 per axis over the headline cases of one model's runs, and the mean over the axes that have a case (never over cases: an area with more cases must not weigh more). */
+    data class AreaScores(val byAxis: Map<String, Double>, val overall: Double?, val unlabelled: Int)
+
+    /** [axisOf] gives a case id's axis (blank = not labelled yet; those are counted, not scored). A ladder instance counts for its family: the id before `@`. */
+    fun areaScores(runs: List<EvalRun>, axisOf: (suite: String, caseId: String) -> String): AreaScores {
+        val sums = mutableMapOf<String, Pair<Int, Int>>()   // axis → (passes, attempts)
+        var unlabelled = 0
+        for (run in runs) for (r in run.results) {
+            if (r.error || r.skipped || r.runs == 0) continue
+            val axis = axisOf(run.suite, r.id)
+            if (axis.isBlank()) { unlabelled++; continue }
+            val (p, n) = sums[axis] ?: (0 to 0)
+            sums[axis] = (p + r.passes) to (n + r.runs)
+        }
+        val byAxis = sums.filterValues { it.second > 0 }.mapValues { (_, v) -> v.first.toDouble() / v.second }.toSortedMap()
+        return AreaScores(byAxis, byAxis.values.takeIf { it.isNotEmpty() }?.average(), unlabelled)
+    }
+
+    /** `areas: aggregation 0.33 · … · mean of 7 areas 0.71 (2 cases not labelled)`, or `areas: no labelled cases yet`. */
+    fun areaLine(a: AreaScores): String {
+        if (a.byAxis.isEmpty()) return "areas: no labelled cases yet"
+        val f = { x: Double -> "%.2f".format(java.util.Locale.ROOT, x) }
+        return "areas: " + a.byAxis.entries.joinToString(" · ") { "${it.key} ${f(it.value)}" } + " · mean of ${a.byAxis.size} areas ${f(a.overall!!)}" + if (a.unlabelled > 0) " (${a.unlabelled} cases not labelled)" else ""
     }
 }

@@ -101,22 +101,35 @@ class EvalStore(private val folder: Path) {
             if (run.setup.isNotBlank()) add("  setup: ${run.setup}")
             if (run.isolation.isNotBlank() && run.isolation != "none") add("  isolation: ${run.isolation}")
             run.results.forEach { add("  ${if (it.passed) "pass" else "FAIL"}  ${it.id.padEnd(28)} ${"%.2f".format(java.util.Locale.ROOT, it.score)}  ${it.detail}") }
-            add("  ${run.passed}/${run.results.size} passed · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.millis / 1000.0}s")
-            reliabilityLine(run)?.let { add("  $it") }
+            add("  ${EvalStore.tally(run)} · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.millis / 1000.0}s")
+            reliabilityLine(run, leadWithPassAt1 = false)?.let { add("  $it") }
+        }
+
+        /** `pass@1 0.81 (13 of 16 cases passed every attempt)`: the tally of a run, led by pass@1 (proposal 0021, 5.1). */
+        fun tally(run: EvalRun): String {
+            val counted = run.results.filter { !it.skipped && !it.error && it.runs > 0 }
+            val rate = if (counted.isEmpty()) 0.0 else counted.map { EvalInsight.rate(it) }.average()
+            return "pass@1 ${"%.2f".format(java.util.Locale.ROOT, rate)} (${run.passed} of ${run.results.size} cases passed every attempt)"
         }
 
         /** `pass@1 0.81 · pass^3 0.67 (inconsistency 0.14) · 12.3 steps and 10.1 calls per attempt · 4.2 min`: how reliable the run was and what it cost, beside the pass count; null when no case counted. */
-        fun reliabilityLine(run: EvalRun): String? {
+        fun reliabilityLine(run: EvalRun, leadWithPassAt1: Boolean = true): String? {
             val r = EvalInsight.reliability(run)
             if (r.cases == 0) return null
             val f = { x: Double -> "%.2f".format(java.util.Locale.ROOT, x) }
-            return buildString {
-                append("pass@1 ${f(r.passAt1)} · pass^${r.k} ${f(r.passAll)}")
-                if (r.k > 1) append(" (inconsistency ${f(r.inconsistency)}, ${r.flaky} flaky)")
-                if (r.steps > 0) append(" · ${"%.1f".format(java.util.Locale.ROOT, r.steps)} steps and ${"%.1f".format(java.util.Locale.ROOT, r.calls)} calls per attempt")
-                append(" · ${"%.1f".format(java.util.Locale.ROOT, run.millis / 60000.0)} min")
-            }
+            val g = { x: Double -> "%.1f".format(java.util.Locale.ROOT, x) }
+            val parts = listOfNotNull(
+                if (leadWithPassAt1) "pass@1 ${f(r.passAt1)}" else null,
+                r.passK?.let { "pass^${r.k} ${f(it)} over ${r.kCases} case${if (r.kCases == 1) "" else "s"}" + (r.inconsistency?.let { d -> " (inconsistency ${f(d)}, ${r.flaky} flaky)" } ?: "") },
+                if (r.steps > 0) "${g(r.steps)} steps and ${g(r.calls)} calls per attempt" else null,
+                "${g(run.millis / 60000.0)} min",
+                r.minutesPerSuccess?.let { "${g(it)} min per success" + if (r.thinkPerAttempt > 0) " · ${thinking(r.thinkPerAttempt)} thinking characters per attempt" else "" },
+            )
+            return parts.joinToString(" · ")
         }
+
+        /** 150, 2,600: whole characters with a thousands separator. */
+        private fun thinking(x: Double): String = "%,d".format(java.util.Locale.ROOT, Math.round(x))
 
         /** What got better or worse from [before] to [after], by case; empty lines mean nothing changed. */
         fun compare(before: EvalRun, after: EvalRun): List<String> = buildList {

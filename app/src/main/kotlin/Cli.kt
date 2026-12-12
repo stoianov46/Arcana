@@ -144,6 +144,8 @@ Usage:
         val suites = EvalCatalog.names(vaultRoot).mapNotNull { n -> runCatching { n to EvalCatalog.load(n, vaultRoot).cases }.getOrNull() }.toMap()
         val health = com.arcana.brain.core.eval.EvalInsight.health(runs, suites).filter { runs.any { r -> r.suite == it.suite } }
         com.arcana.brain.core.eval.EvalInsight.report(health, com.arcana.brain.core.eval.EvalInsight.ranking(runs, health)).forEach(out)
+        // per area: there is no label on any shipped case until phase 8 of proposal 0021, so this says so
+        out(""); out(com.arcana.brain.core.eval.EvalInsight.areaLine(com.arcana.brain.core.eval.EvalInsight.areaScores(runs) { _, _ -> "" }))
         return 0
     }
 

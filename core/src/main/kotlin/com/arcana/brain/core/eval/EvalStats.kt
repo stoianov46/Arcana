@@ -84,14 +84,14 @@ object EvalStats {
     fun models(runs: List<EvalRun>): List<String> = runs.map { it.model }.distinct().filter { it != SEARCH_ONLY }.sortedByDescending { summary(runs, it).rate }
 
     /** How one suite went for one model in its latest run. [total] is how many cases the suite has (a run that covered fewer is [partial]). */
-    class Cell(val suite: String, val model: String, val passed: Int, val ran: Int, val skipped: Int, val total: Int, val score: Double, val millis: Long, val at: String) {
-        val rate: Double get() = if (ran == 0) 0.0 else passed.toDouble() / ran
+    class Cell(val suite: String, val model: String, val passed: Int, val ran: Int, val skipped: Int, val total: Int, val score: Double, val millis: Long, val at: String, /** The sum of the share of attempts passed over the cases that ran: [rate] is pass@1. */ val passAt1Sum: Double = passed.toDouble()) {
+        val rate: Double get() = if (ran == 0) 0.0 else passAt1Sum / ran
         val partial: Boolean get() = total > 0 && ran < total
     }
 
     /** One cell per suite and model; [suiteSizes] says how many cases each suite has now (to tell a partial run). */
     fun cells(runs: List<EvalRun>, suiteSizes: Map<String, Int> = emptyMap()): List<Cell> = latest(runs).values.map { r ->
-        Cell(r.suite, r.model, r.results.count { it.passed }, r.results.count { !it.skipped }, r.results.count { it.skipped }, suiteSizes[r.suite] ?: r.results.size, r.score, r.millis, r.at)
+        Cell(r.suite, r.model, r.results.count { it.passed }, r.results.count { !it.skipped }, r.results.count { it.skipped }, suiteSizes[r.suite] ?: r.results.size, r.score, r.millis, r.at, r.results.filter { !it.skipped }.sumOf { EvalInsight.rate(it) })
     }
 
     /**
@@ -110,6 +110,8 @@ object EvalStats {
         val byLevel: Map<String, Pair<Int, Int>>, val failures: Map<String, Int>, val latestAt: String,
         /** Every single run of every case counted (a case asked three times is three trials) and how many passed: the sample the range is worked out from. */
         val trials: Int = 0, val trialPasses: Int = 0, val tokens: Long = 0, val genTokens: Long = 0, val genMillis: Long = 0,
+        /** The sum over cases of the share of attempts passed: [rate] is this over the cases (pass@1, the headline, proposal 0021 5.1); defaults to [passed], the same when every case was asked once. */
+        val passAt1Sum: Double = passed.toDouble(),
     ) {
         /** Tokens written per second of generating, from the time Ollama reports; 0 when nothing was generated (search only). */
         val tokensPerSecond: Double get() = if (genMillis <= 0) 0.0 else genTokens * 1000.0 / genMillis
@@ -117,9 +119,10 @@ object EvalStats {
          * The range the true pass rate probably lies in (95%, Wilson), around the rate shown ([passed] of [cases]): counted by case, because the repeats of one case are not independent
          * (counting them as separate trials made the range too narrow, and it did not even hold the rate shown when a case passes only some of its repeats).
          */
-        val range: Pair<Double, Double> get() = wilson(passed, cases)
+        val range: Pair<Double, Double> get() = wilson(Math.round(passAt1Sum).toInt(), cases)
         val tokensPerCase: Long get() = if (cases == 0) 0 else tokens / cases
-        val rate: Double get() = if (cases == 0) 0.0 else passed.toDouble() / cases
+        /** pass@1: the mean over cases of the share of attempts passed. The Compare list and the Overview rank by it, not by the cases that passed every attempt. */
+        val rate: Double get() = if (cases == 0) 0.0 else passAt1Sum / cases
         val perCaseMillis: Long get() = if (cases == 0) 0 else millis / cases
     }
 
@@ -132,6 +135,7 @@ object EvalStats {
             results.groupBy { it.level }.mapValues { (_, r) -> r.count { it.passed } to r.size },
             results.filter { !it.passed }.groupingBy { failureKind(it.detail) }.eachCount(), mine.maxOfOrNull { it.at }.orEmpty(),
             results.sumOf { it.runs.coerceAtLeast(1) }, results.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }, results.sumOf { it.tokens }, results.filter { it.genMillis > 0 }.sumOf { it.genTokens }, results.sumOf { it.genMillis },
+            results.sumOf { EvalInsight.rate(it) },
         )
     }
 

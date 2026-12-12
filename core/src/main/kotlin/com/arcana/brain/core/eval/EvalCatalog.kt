@@ -123,8 +123,8 @@ object EvalCatalog {
     /** `tools-core · qwen3:14b: 14/16 passed, mean 0.91 (was 13/16); failing: no-invented-tool, write-refused`. */
     fun summary(run: EvalRun, before: EvalRun?): String {
         val failing = run.results.filter { !it.passed }.map { it.id }
-        return "${run.suite} · ${run.model}: ${run.passed}/${run.results.size} passed, mean ${"%.2f".format(java.util.Locale.ROOT, run.score)}" +
-            (before?.let { " (was ${it.passed}/${it.results.size})" } ?: "") +
+        return "${run.suite} · ${run.model}: ${EvalStore.tally(run)}, mean ${"%.2f".format(java.util.Locale.ROOT, run.score)}" +
+            (before?.let { " (was ${EvalStore.tally(it)})" } ?: "") +
             (if (failing.isEmpty()) "" else "; failing: ${failing.take(4).joinToString()}${if (failing.size > 4) " and ${failing.size - 4} more" else ""}")
     }
 }
