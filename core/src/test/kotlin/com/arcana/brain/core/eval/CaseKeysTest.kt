@@ -56,4 +56,11 @@ class CaseKeysTest {
         val b = run(*ids.mapIndexed { i, c -> result(c, 0, ask = if (i < 4) "edited" else CaseKeys.ask(c)) }.toTypedArray())
         assertEquals(6, EvalInsight.paired(a, b).n, "the four edited cases are left out of the pairing")
     }
+
+    @Test fun theNewExpectationFieldsChangeNoExistingHash() {
+        val plain = EvalCase("c", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("x")))
+        assertEquals(CaseKeys.expect(plain), CaseKeys.expect(plain.copy(expect = plain.expect.copy(answerLacks = emptyList(), answerLine = ""))))
+        assertNotEquals(CaseKeys.expect(plain), CaseKeys.expect(plain.copy(expect = plain.expect.copy(answerLacks = listOf("y")))))
+        assertEquals(CaseKeys.ask(plain), CaseKeys.ask(plain.copy(ladderOf = "f", rung = 2)), "a rung's label is not part of the question")
+    }
 }

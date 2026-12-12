@@ -107,6 +107,7 @@ class EvalStore(private val folder: Path) {
             run.results.forEach { add("  ${if (it.passed) "pass" else "FAIL"}  ${it.id.padEnd(28)} ${"%.2f".format(java.util.Locale.ROOT, it.score)}  ${it.detail}") }
             add("  ${EvalStore.tally(run)} · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.costMillis / 1000.0}s")
             reliabilityLine(run, leadWithPassAt1 = false)?.let { add("  $it") }
+            EvalInsight.ladders(run).forEach { add("  ${it.line()}") }
         }
 
         /** `pass@1 0.81 (13 of 16 cases passed every attempt)`: the tally of a run, led by pass@1 (proposal 0021, 5.1). */

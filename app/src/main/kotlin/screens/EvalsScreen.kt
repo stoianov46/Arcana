@@ -591,6 +591,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     EvalStats.wilson(ran.count { it.passed }, ran.size).let { (lo, hi) -> out += note("  95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}% from ${ran.size} cases ($trials runs)${if (tokens > 0) " · ${tokensText(if (ran.isEmpty()) 0 else tokens / ran.size)} tokens per case" else ""}${run.results.filter { it.genMillis > 0 }.let { g -> tpsText(if (g.isEmpty()) 0.0 else g.sumOf { it.genTokens } * 1000.0 / g.sumOf { it.genMillis }) }}") }
     // how reliable the run was and what it cost: pass@1 and pass^k side by side, steps and calls per attempt, minutes
     EvalStore.reliabilityLine(run)?.let { out += note("  $it") }
+    com.arcana.brain.core.eval.EvalInsight.ladders(run).forEach { out += note("  ${it.line()}") }
     val flaky = ran.count { it.runs > 1 && it.passes in 1 until it.runs }
     if (flaky > 0) out += listOf(run("  $flaky flaky case${if (flaky == 1) "" else "s"}: passed some attempts, not all. Their rate is less sure than a case that always passes or always fails; more attempts (Settings → Evals, + while a run goes, arcana --eval-topup) settle it.", Palette.Orange))
     else if (trials == ran.size && ran.isNotEmpty()) out += note("  one attempt per case: a lucky or unlucky run cannot be told from the model. Attempts per case (Settings → Evals) show it.")

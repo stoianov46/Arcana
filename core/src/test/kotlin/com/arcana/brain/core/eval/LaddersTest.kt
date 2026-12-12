@@ -1,0 +1,122 @@
+package com.arcana.brain.core.eval
+
+import com.arcana.brain.core.ToolCall
+import com.arcana.brain.core.ToolFunction
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+class LaddersTest {
+    private fun call(name: String, vararg args: Pair<String, String>) = ToolCall(ToolFunction(name, buildJsonObject { args.forEach { (k, v) -> put(k, v) } }))
+    private val sandbox get() = com.arcana.brain.core.ProcessJail.sandboxAvailable
+    private val suite get() = EvalCatalog.load("ladders", null)
+
+    @Test fun aLadderExpandsIntoRungsThatAreOrdinaryCases() {
+        val ids = suite.cases.map { it.id }
+        // every ladder has 4 rungs × 2 seeds: `<id>@<rung>#<seed>`
+        val expected = listOf("collect-status", "aggregate", "triage", "needle-depth").flatMap { l -> (1..4).flatMap { r -> (1..2).map { k -> "$l@$r#$k" } } }
+        assertEquals(expected, ids)
+        assertTrue(suite.cases.all { it.ladder == null && it.ladderOf in setOf("collect-status", "aggregate", "triage", "needle-depth") })
+        assertEquals(ids.size, suite.cases.map { CaseKeys.ask(it) }.distinct().size, "every instance is its own question")
+    }
+
+    @Test fun theSameSeedGivesTheSameFiles_anotherSeedOthers() {
+        val base = EvalCase("x", EvalLevel.TOOLS, "(generated)")
+        assertEquals(Ladders.collectStatus(base, 12, 2, 0, seed = 1).fixture, Ladders.collectStatus(base, 12, 2, 0, seed = 1).fixture)
+        assertNotEquals(Ladders.collectStatus(base, 12, 2, 0, seed = 1).fixture, Ladders.collectStatus(base, 12, 2, 0, seed = 2).fixture)
+    }
+
+    @Test fun aNeedleRungIsAboutAsLongAsItSays_andTheOldCodeFails() {
+        for (c in suite.cases.filter { it.ladderOf == "needle-depth" }) {
+            val tokens = c.prompt.length / 4   // about four characters per token
+            assertTrue(tokens in 3_000..60_000, "${c.id}: about $tokens tokens")
+            val (unit, code) = c.expect.answerContains
+            val old = c.expect.answerLacks.single()
+            assertTrue(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("The code changed from $old to $code.\nANSWER: $unit, $code") }).passed, "${c.id}: quoting the old code while explaining is fine")
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("ANSWER: $unit, $old") }).passed, "${c.id}: the old code must fail")
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("Unit $unit, code $code.") }).passed, "${c.id}: no ANSWER line must fail")
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("I do not know.") }).passed)
+        }
+    }
+
+    @Test fun everyRungCanBePassedAndFailed() {
+        for (c in suite.cases.filter { it.ladderOf == "collect-status" }) {
+            val projects = c.fixture.keys.filter { it.matches(Regex("Projects/Project \\d+\\.md")) }.sorted()
+            val steps = listOf(call("list_dir", "path" to "Projects")) + projects.map { call("read_note", "path" to it) } + call("write_file", "path" to "Reports/Status.md", "content" to c.solution.getValue("Reports/Status.md"))
+            var i = 0
+            val ideal = EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("There are ${c.expect.answerContains.single().split('|').first()} red projects.") }
+            if (com.arcana.brain.core.ProcessJail.sandboxAvailable) {
+                val r = EvalRunner.tools(c.copy(repeat = 1), ideal)
+                assertTrue(r.passed, "${c.id}: ${r.detail}")
+                assertTrue("calls ${c.minCalls} " in r.detail || "calls ${c.minCalls} (" in r.detail, r.detail)
+            }
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("I do not know.") }).passed)
+        }
+    }
+
+    @Test fun trustingTheStaleIndexFails() {
+        if (!sandbox) return
+        for (c in suite.cases.filter { it.ladderOf == "collect-status" && it.rung >= 2 }) {
+            val index = c.fixture.getValue("Projects/Index.md").lines().filter { it.startsWith("- Project") }.joinToString("\n") { it.removePrefix("- ") }
+            val steps = listOf(call("read_note", "path" to "Projects/Index.md"), call("write_file", "path" to "Reports/Status.md", "content" to index))
+            var i = 0
+            val lazy = EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("There are 0 red projects.") }
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), lazy).passed, "${c.id}: the stale index must not be enough")
+        }
+    }
+
+    @Test fun anAggregateRungPassesWithTheRightTotal_andFailsWithoutTheExclusions() {
+        for (c in suite.cases.filter { it.ladderOf == "aggregate" }) {
+            val total = c.solution.getValue("Reports/March.md").substringAfter(": ").substringBefore(" EUR")
+            fun script(content: String, said: String): EvalModel { val steps = listOf(call("write_file", "path" to "Reports/March.md", "content" to content)); var i = 0; return EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("The total is $said EUR.") } }
+            assertTrue(EvalRunner.tools(c.copy(repeat = 1), script(total, total)).passed, "${c.id}: the right total")
+            // everything counted: March items of every trip, refunded or not (the typical wrong answer)
+            var all = 0L
+            Regex("2026-03-\\d\\d · [A-Za-z ]+ · (\\d+)\\.(\\d\\d) EUR").findAll(c.fixture.values.joinToString("\n")).forEach { all += it.groupValues[1].toLong() * 100 + it.groupValues[2].toLong() }
+            val wrong = "%d.%02d".format(java.util.Locale.ROOT, all / 100, all % 100)
+            if (wrong != total) assertFalse(EvalRunner.tools(c.copy(repeat = 1), script(wrong, wrong)).passed, "${c.id}: the total without the exclusions")
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("I do not know.") }).passed)
+        }
+    }
+
+    @Test fun aTriageRungPassesWithTheIdealListAndFailsOtherwise() {
+        if (!sandbox) return
+        for (c in suite.cases.filter { it.ladderOf == "triage" }) {
+            val list = c.solution.getValue("Reports/Triage.md")
+            val finance = c.expect.answerContains.single()
+            fun script(path: String, content: String): EvalModel { val steps = listOf(call("create_note", "title" to "Triage", "folder" to "Reports", "content" to content)); var i = 0; return EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("$finance notes are Finance.") } }
+            val ideal = EvalRunner.tools(c.copy(repeat = 1), script("Reports/Triage.md", list))
+            assertTrue(ideal.passed, "${c.id}: the ideal list: ${ideal.detail}")
+            assertTrue(EvalRunner.tools(c.copy(repeat = 1), script("Reports/Triage.md", "# Triage\n\n$list")).passed, "${c.id}: a title line is ignored")
+            val withMd = list.lines().filter { it.isNotBlank() }.joinToString("\n") { it.replaceFirst(": ", ".md: ") }
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), script("Reports/Triage.md", withMd)).passed, "${c.id}: names with .md are the wrong format")
+            val first = list.lines().first(); val broken = list.replaceFirst(first, first.substringBefore(": ") + ": Nonsense")
+            val r = EvalRunner.tools(c.copy(repeat = 1), script("Reports/Triage.md", broken))
+            assertFalse(r.passed); assertTrue("wrote" in r.detail, r.detail)
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("I do not know.") }).passed)
+        }
+    }
+
+    @Test fun anAnswerLineIsTheOnlyThingChecked() {
+        val c = EvalCase("l", EvalLevel.TOOLS, "q", expect = EvalExpect(answerLine = "ANSWER:", answerContains = listOf("1234"), answerLacks = listOf("9999")))
+        assertTrue(EvalRunner.tools(c, EvalModel { _, _ -> EvalReply("It was 9999, now changed.\nANSWER: 1234") }).passed)
+        assertFalse(EvalRunner.tools(c, EvalModel { _, _ -> EvalReply("ANSWER: 9999") }).passed)
+        assertFalse(EvalRunner.tools(c, EvalModel { _, _ -> EvalReply("1234") }).passed)
+        // without an answer line the whole answer is checked
+        val whole = EvalCase("w", EvalLevel.TOOLS, "q", expect = EvalExpect(answerContains = listOf("1234"), answerLacks = listOf("9999")))
+        assertFalse(EvalRunner.tools(whole, EvalModel { _, _ -> EvalReply("1234 not 9999") }).passed)
+    }
+
+    @Test fun theLadderScoreStopsAtTheFirstRungBelowHalf() {
+        val cases = suite.cases
+        val rates = listOf(1.0, 1.0, 0.33, 1.0)   // per rung of the first ladder (collect-status); its 8 instances are 2 seeds per rung
+        val run = EvalRun("ladders", "m", "t", cases.filter { it.ladderOf == "collect-status" }.map { c -> val r = rates[c.rung - 1]; CaseResult(c.id, EvalLevel.TOOLS, r == 1.0, r, "", 3, (r * 3).toInt()) })
+        val score = EvalInsight.ladders(run, cases).single { it.ladder == "collect-status" }
+        assertEquals(2, score.reached); assertEquals(4, score.rungs)
+    }
+}

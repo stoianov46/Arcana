@@ -14,6 +14,25 @@ object EvalInsight {
     /** The share of attempts of [r] that passed (a case asked once is 0 or 1). */
     fun rate(r: CaseResult): Double = if (r.runs <= 0) 0.0 else r.passes.toDouble() / r.runs
 
+    /** How far up a ladder a run got: [reached] is the highest rung such that it and every rung below passed at least half of their attempts (0 = not even the first). [rates] has one entry per rung (null: not asked). */
+    class LadderScore(val ladder: String, val reached: Int, val rungs: Int, val rates: List<Double?>) {
+        fun line(): String = "ladder $ladder: rung $reached of $rungs (" + rates.joinToString(" ") { if (it == null) "–" else "%.2f".format(java.util.Locale.ROOT, it) } + ")"
+    }
+
+    fun ladders(run: EvalRun, cases: List<EvalCase>): List<LadderScore> = scores(run, cases.filter { it.ladderOf.isNotEmpty() }.associate { it.id to (it.ladderOf to it.rung) })
+
+    private val RUNG_ID = Regex("^(.+)@(\\d+)(#\\d+)?$")
+
+    /** The same from the ids alone (`collect-status@2#1`): what a screen has when it does not load the suite. */
+    fun ladders(run: EvalRun): List<LadderScore> = scores(run, run.results.mapNotNull { r -> RUNG_ID.find(r.id)?.let { m -> r.id to (m.groupValues[1] to m.groupValues[2].toInt()) } }.toMap())
+
+    private fun scores(run: EvalRun, rungOf: Map<String, Pair<String, Int>>): List<LadderScore> =
+        rungOf.entries.groupBy({ it.value.first }, { it.key to it.value.second }).mapNotNull { (id, instances) ->
+            // a rung's rate pools its instances (every seed): passes over attempts
+            val rates = instances.groupBy({ it.second }, { it.first }).toSortedMap().values.map { ids -> ids.mapNotNull { cid -> run.results.firstOrNull { it.id == cid && counted(it) } }.takeIf { it.isNotEmpty() }?.let { rs -> rs.sumOf { it.passes }.toDouble() / rs.sumOf { it.runs } } }
+            if (rates.all { it == null }) null else LadderScore(id, rates.takeWhile { it != null && it >= 0.5 }.size, rates.size, rates)
+        }
+
     /** The k of pass^k on every screen: fixed, so two runs always mean the same thing by it (proposal 0021, 5.1). */
     const val K = 3
 

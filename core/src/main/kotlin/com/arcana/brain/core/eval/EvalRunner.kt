@@ -632,7 +632,11 @@ object EvalRunner {
             else if (!Files.isRegularFile(file)) problems += "file ${f.path} does not exist"
             else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
         }
-        expect.answerContains.filter { !contains(answer, it) }.forEach { problems += "answer lacks \"$it\"" }
+        // with an answer line only that line is checked: the model may quote a rejected value above it
+        val checked = if (expect.answerLine.isEmpty()) answer else answer.lines().lastOrNull { it.trim().startsWith(expect.answerLine, ignoreCase = true) }
+        if (checked == null) problems += "no ${expect.answerLine} line"
+        else expect.answerContains.filter { !contains(checked, it) }.forEach { problems += "answer lacks \"$it\"" }
+        expect.answerLacks.filter { contains(checked ?: answer, it) }.forEach { problems += "answer has \"$it\", which it must not (an out-of-date or wrong value)" }
         if (expect.check.isNotBlank()) {
             val refused = com.arcana.brain.core.CheckCommand.refusal(expect.check)
             if (refused != null) problems += "the check command is refused: $refused"

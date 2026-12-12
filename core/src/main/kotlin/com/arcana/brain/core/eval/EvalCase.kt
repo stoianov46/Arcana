@@ -72,6 +72,13 @@ data class EvalExpect(
      * not whether the model says so. Written with what any machine has (`python3 -c "…"`, `grep`, `test`); refused when Arcana would never run such a command.
      */
     val check: String = "",
+    /**
+     * A prefix such as `ANSWER:`. When set, [answerContains] and [answerLacks] look only at the last line of the answer that starts with it, and an answer without such a line fails
+     * ("no ANSWER: line"): the model may explain itself above the line, quoting what it rejects, and only its final word counts.
+     */
+    val answerLine: String = "",
+    /** Texts the checked part of the answer (the [answerLine], else the whole answer) must NOT contain: an out-of-date or wrong value. Same matching as [answerContains]. */
+    val answerLacks: List<String> = emptyList(),
 ) {
     init {
         rubric.firstOrNull { EvalJudge.saysMustNot(it) }?.let { throw IllegalArgumentException("the rubric item \"$it\" says what the answer must not do: put it in rubricNot, where no quote is asked for") }
@@ -116,6 +123,11 @@ data class EvalCase(
     val solution: Map<String, String> = emptyMap(),
     /** [EvalTier.HEADLINE] (the default) or [EvalTier.GUARD]: which set the case belongs to. Not part of the fingerprint. */
     val tier: String = EvalTier.HEADLINE,
+    /** A case written as a generator (proposal 0021): expanded at load into one case per rung and seed, `<id>@1#1`, `<id>@1#2`, `<id>@2#1`… Null on an ordinary case and on the expanded rungs. */
+    val ladder: Ladder? = null,
+    /** On an expanded rung: the ladder's id and the rung's number (1 = easiest). Not in [CaseKeys.ask]: the expanded prompt and fixture already carry the difference. */
+    val ladderOf: String = "",
+    val rung: Int = 0,
 ) {
     init {
         require(tier in EvalTier.CASE_TIERS) { "case $id: tier is \"$tier\", it must be one of ${EvalTier.CASE_TIERS.joinToString()}" }
@@ -129,7 +141,7 @@ data class EvalSuite(val name: String, val cases: List<EvalCase>) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
-        fun parse(text: String): EvalSuite = json.decodeFromString(serializer(), text)
+        fun parse(text: String): EvalSuite = json.decodeFromString(serializer(), text).let { s -> s.copy(cases = s.cases.flatMap { Ladders.expand(it) }) }
         fun toJson(suite: EvalSuite): String = json.encodeToString(serializer(), suite)
 
         /** A short fingerprint of [cases] (what is asked and expected): two runs with different ones did not answer the same questions, so the screens warn before comparing them. It is made of the per-case hashes of [CaseKeys]. */

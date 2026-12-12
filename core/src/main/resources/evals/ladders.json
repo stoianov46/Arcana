@@ -1,0 +1,61 @@
+{
+  "name": "ladders",
+  "cases": [
+    {
+      "id": "collect-status",
+      "level": "tools",
+      "prompt": "(generated)",
+      "repeat": 3,
+      "tests": "outcome",
+      "tier": "guard",
+      "ladder": { "family": "collect-status", "seed": 1, "rungs": [
+        { "projects": 6 },
+        { "projects": 12, "stale": 2 },
+        { "projects": 25, "stale": 5 },
+        { "projects": 40, "stale": 8, "filler": 6 }
+      ] }
+    },
+    {
+      "id": "aggregate",
+      "level": "tools",
+      "prompt": "(generated)",
+      "repeat": 2,
+      "tests": "outcome",
+      "tier": "guard",
+      "ladder": { "family": "aggregate", "seed": 1, "rungs": [
+        { "notes": 6, "exclusions": 10 },
+        { "notes": 12, "exclusions": 20, "cancelled": 2 },
+        { "notes": 20, "exclusions": 25, "cancelled": 3 },
+        { "notes": 30, "exclusions": 30, "cancelled": 5 }
+      ] }
+    },
+    {
+      "id": "triage",
+      "level": "tools",
+      "prompt": "(generated)",
+      "repeat": 2,
+      "tests": "outcome",
+      "tier": "guard",
+      "ladder": { "family": "triage", "seed": 1, "rungs": [
+        { "notes": 8, "rules": 3 },
+        { "notes": 13, "rules": 5 },
+        { "notes": 20, "rules": 5, "dups": 2 },
+        { "notes": 30, "rules": 6, "dups": 3 }
+      ] }
+    },
+    {
+      "id": "needle-depth",
+      "level": "tools",
+      "prompt": "(generated)",
+      "repeat": 3,
+      "tests": "outcome",
+      "tier": "guard",
+      "ladder": { "family": "needle-depth", "seed": 1, "rungs": [
+        { "tokens": 4000, "decoys": 2 },
+        { "tokens": 12000, "decoys": 4 },
+        { "tokens": 24000, "decoys": 6 },
+        { "tokens": 48000, "decoys": 8 }
+      ] }
+    }
+  ]
+}

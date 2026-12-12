@@ -57,7 +57,7 @@ class ShippedCasesProofTest {
     }
 
     @Test fun everyCaseCanBePassed() {
-        val failed = modelCases.filter { (_, c) -> c.expect.files.isEmpty() && c.expect.approve.isEmpty() && c.then.isEmpty() }
+        val failed = modelCases.filter { (_, c) -> c.expect.files.isEmpty() && c.expect.approve.isEmpty() && c.then.isEmpty() && c.ladderOf.isEmpty() }   // a generated rung has its own proof: LaddersTest
             .mapNotNull { (s, c) -> EvalRunner.tools(c, ideal(c), judge(true)).let { r -> if (r.passed) null else "$s/${c.id}: ${r.detail.take(160)}" } }
         assertTrue(failed.isEmpty(), "these cases cannot be passed by a model that does what they expect:\n" + failed.joinToString("\n"))
     }
