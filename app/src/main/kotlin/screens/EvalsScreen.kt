@@ -856,6 +856,8 @@ fun EvalsScreen(app: AppContext) {
         fun sizeOf(st: Step) = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(steps.indexOf(st))?.failed?.size ?: 0 else tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), caseIds).count { "${st.suite}/${it.id}" !in omit }
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
         val chosen = loaded.copy(cases = tierCases(loaded.cases, caseIds).filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
+        // a suite with no case in the chosen tier (conversation is all guard, so a headline sequence has nothing to ask there) is passed over, not the end of the sequence
+        if (chosen.cases.none { level == null || it.level == level } && steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies, repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
         plan = p
         val again = p.reruns.getOrNull(at)
@@ -1103,7 +1105,7 @@ fun EvalsScreen(app: AppContext) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
             EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
-            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save) "Enter  SAVE this run" else "Enter  leave", "d  discard it (asks first)")
+            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save && !ses.saved) "Enter  SAVE this run" else if (ses.save) "Saved  ·  Enter  leave" else "Enter  leave", "d  discard it (asks first)")
             else -> Hints("Esc  back")
         }
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
