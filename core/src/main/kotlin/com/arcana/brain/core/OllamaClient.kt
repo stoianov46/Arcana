@@ -230,7 +230,7 @@ object OllamaProtocol {
 
     /** [jsonMode] asks Ollama to constrain the reply to valid JSON (used when the app needs to read the answer). */
     /** [format] is a JSON schema the reply must follow (Ollama's structured outputs); it wins over [jsonMode]. */
-    fun chatRequest(config: AppConfig, messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, think: kotlinx.serialization.json.JsonElement? = null, repeatPenalty: Double? = null, format: kotlinx.serialization.json.JsonElement? = null): JsonObject = buildJsonObject {
+    fun chatRequest(config: AppConfig, messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, think: kotlinx.serialization.json.JsonElement? = null, repeatPenalty: Double? = null, format: kotlinx.serialization.json.JsonElement? = null, /** A seed for the sampler: the same request with the same seed is likely (not certainly) answered the same way. Null = none sent. */ seed: Int? = null): JsonObject = buildJsonObject {
         put("model", config.model)
         put("stream", true)
         if (think != null) put("think", think)
@@ -248,6 +248,7 @@ object OllamaProtocol {
             if (config.contextTokens > 0) put("num_ctx", config.contextTokens)
             // the retry after a loop asks for more than whatever is set
             if (repeatPenalty != null) put("repeat_penalty", repeatPenalty)
+            if (seed != null) put("seed", seed)
         })
     }
 
@@ -515,7 +516,7 @@ class OllamaClient(private val config: () -> AppConfig) {
      * flow, a reply that goes silent for [idleSeconds] is stopped as stalled. A failure before anything streamed (Ollama restarting, busy, its runner stopping) is tried
      * again up to [RETRIES] times; one during the stream is not (the reply would be doubled). Cancelling the collector closes the stream at once, so Ollama stops too.
      */
-    fun chat(messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, repeatPenalty: Double? = null, think: String? = null, format: kotlinx.serialization.json.JsonElement? = null, /** How long to wait for the first byte; null = the chat's rule (at least [TOOL_CALL_WAIT_SECONDS] with tools). An eval reply is short, so it passes less. */ firstByteSeconds: Long? = null): Flow<ChatChunk> = flow {
+    fun chat(messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, repeatPenalty: Double? = null, think: String? = null, format: kotlinx.serialization.json.JsonElement? = null, /** How long to wait for the first byte; null = the chat's rule (at least [TOOL_CALL_WAIT_SECONDS] with tools). An eval reply is short, so it passes less. */ firstByteSeconds: Long? = null, /** The seed of the sampler; see [OllamaProtocol.chatRequest]. */ seed: Int? = null): Flow<ChatChunk> = flow {
         val cfg = config()
         runCatching { makeRoom(cfg) }
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/chat"))
@@ -523,7 +524,7 @@ class OllamaClient(private val config: () -> AppConfig) {
             // the wait for the first byte is at least [TOOL_CALL_WAIT_SECONDS]
             .timeout(Duration.ofSeconds(firstByteSeconds ?: if (tools != null) maxOf(cfg.timeoutSeconds.toLong(), TOOL_CALL_WAIT_SECONDS) else cfg.timeoutSeconds.toLong()))
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(OllamaProtocol.chatRequest(cfg, messages, jsonMode, tools, thinkFor(cfg, think), repeatPenalty, format).toString()))
+            .POST(HttpRequest.BodyPublishers.ofString(OllamaProtocol.chatRequest(cfg, messages, jsonMode, tools, thinkFor(cfg, think), repeatPenalty, format, seed).toString()))
             .build()
         val stream = open(cfg, request)
         // closing the stream is what really stops the request: the reader below is blocked in a read, and Ollama stops generating when the connection goes

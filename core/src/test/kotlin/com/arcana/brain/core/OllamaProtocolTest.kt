@@ -205,4 +205,10 @@ class OllamaProtocolTest {
         assertTrue(OllamaProtocol.isMalformedCall("error parsing tool call: raw='{\"path\":'"))
         assertFalse(OllamaProtocol.isMalformedCall("connection refused"))
     }
+
+    @Test fun aSeedIsSentOnlyWhenGiven() {
+        val with = OllamaProtocol.chatRequest(AppConfig(), listOf(ChatMessage.user("hi")), seed = 3)
+        assertEquals(3, (with["options"] as kotlinx.serialization.json.JsonObject)["seed"]!!.let { (it as kotlinx.serialization.json.JsonPrimitive).content.toInt() })
+        assertFalse("seed" in OllamaProtocol.chatRequest(AppConfig(), listOf(ChatMessage.user("hi"))).toString())
+    }
 }

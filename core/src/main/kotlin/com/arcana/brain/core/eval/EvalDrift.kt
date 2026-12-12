@@ -139,7 +139,7 @@ object EvalDrift {
     }
 
     private fun obsOf(results: List<CaseResult>, id: String): CaseObs? = results.filter { it.id == id }.let { rs ->
-        if (rs.isEmpty()) null else CaseObs(id, rs.first().level, rs.sumOf { it.passes }, rs.sumOf { it.runs }, rs.sumOf { it.millis })
+        if (rs.isEmpty()) null else CaseObs(id, rs.first().level, rs.sumOf { it.passes }, rs.sumOf { it.runs }, rs.sumOf { it.costMillis })
     }
 
     /** The cases of a run that were asked in it: not skipped, not unrunnable, not search (a search gives the same answer under any harness), and not carried over from the run it is a rerun of. */

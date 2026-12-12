@@ -48,10 +48,12 @@ Usage:
                                  Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
   arcana --eval-settle <suite>   like --eval-topup, for the cases whose result luck left open: only a case that passed some attempts and failed
                                  others is asked again, up to --repeat n attempts (5 when left out); passing or failing every attempt is settled already
+  arcana --eval-replay-clear  deletes every kept model reply (the cache a rerun answers from); safe: attempts and runs stay
   arcana --eval-regrade          grade saved runs again with the current checks (no model is asked for tools cases; answer cases ask the judge: --judge <name>)
   arcana --eval-prune            deletes the kept attempts (<vault>/.arcana/evals/attempts) that no saved run and no unfinished run refers to; never by age
   arcana --eval-health           what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
                                  (need attempts) or tell models apart, which have the same pattern, and which few cases carry the ranking
+      --eval-fresh               with --eval: do not reuse kept replies, ask the model again (new samples)
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --case <id,id>             run only these cases
@@ -137,10 +139,20 @@ Usage:
         val harnessText = com.arcana.brain.core.eval.HarnessPrint.current().encode()
         val variant = com.arcana.brain.core.eval.EvalVariant.key(config.model, digest, setup, run.think)
         val recorder = if (variant != null) com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(vaultRoot), variant, com.arcana.brain.core.eval.AttemptStore.harnessKey(harnessText), suite.name) else null
-        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, model, judge, config.systemPrompt, onlyFlaky = settle, recorder = recorder) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
+        val replay = if (variant != null) com.arcana.brain.core.eval.ReplayModel(model, com.arcana.brain.core.eval.ReplayModel.folder(vaultRoot, variant)) else null
+        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, replay ?: model, judge, config.systemPrompt, onlyFlaky = settle, recorder = recorder) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
         val topped = run.copy(results = results)
         EvalStore.table(topped).forEach(out)
         out("Saved: " + runs.save(topped))
+        return 0
+    }
+
+    /** `--eval-replay-clear`: deletes the kept replies ([com.arcana.brain.core.eval.ReplayModel]); the attempts and runs stay. */
+    private fun replayClear(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
+        val config = store.load()
+        val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no kept replies."); return 1 }
+        val (files, bytes) = com.arcana.brain.core.eval.ReplayModel.clear(vaultRoot)
+        out("Removed $files kept repl${if (files == 1) "y" else "ies"} (${"%.1f".format(java.util.Locale.ROOT, bytes / 1_048_576.0)} MB freed).")
         return 0
     }
 
@@ -258,12 +270,17 @@ Usage:
         val variant = if (wantsModel) com.arcana.brain.core.eval.EvalVariant.key(config.model, variantDigest, com.arcana.brain.core.eval.EvalSetup.describe(config), thinkSent) else null
         val recorder = if (variant != null && vaultRoot != null) com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(vaultRoot), variant, com.arcana.brain.core.eval.AttemptStore.harnessKey(harnessText), suite.name) else null
         if (wantsModel && variant == null) out("The weights of ${config.model} are not known (no digest): attempts are not kept for this run.")
-        val results = runCatching { EvalRunner.run(suite, model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, recorder = recorder, systemPrompt = config.systemPrompt, parallel = parallel, traceDir = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${config.model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
-        val run0 = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", think = if (wantsModel) thinkSent else "", applied = if (wantsModel) cliApplied else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "", harness = harnessText)
+        // a request the model has already answered (same variant, same attempt slot) is given back from disk; --eval-fresh asks again with new samples
+        val fresh = "--eval-fresh" in args
+        if (fresh && model != null) model.seedBase = (System.currentTimeMillis() % 100_000).toInt() * 10
+        val replay = if (model != null && variant != null && vaultRoot != null) com.arcana.brain.core.eval.ReplayModel(model, com.arcana.brain.core.eval.ReplayModel.folder(vaultRoot, variant), read = !fresh) else null
+        val results = runCatching { EvalRunner.run(suite, replay ?: model, level, judge, embedding, vaultRoot, minRepeat = minRepeat, recorder = recorder, systemPrompt = config.systemPrompt, parallel = parallel, traceDir = vaultRoot?.let { EvalCatalog.userFolder(it).resolve("traces").resolve("${EvalStore.now()}-${config.model.replace(Regex("[^A-Za-z0-9._-]+"), "_")}-${suite.name}") }, onCase = { out("  ${if (it.passed) "pass" else "FAIL"}  ${it.id}") }) }.getOrElse { out("The run failed: ${it.message}"); return 1 }
+        val run0 = EvalRun(suite.name, if (wantsModel) config.model else "none", EvalStore.now(), results, setup = if (wantsModel) com.arcana.brain.core.eval.EvalSetup.describe(config) + (if (parallel > 1) " · parallel $parallel" else "") else "", think = if (wantsModel) thinkSent else "", applied = if (wantsModel) cliApplied else "", suiteHash = com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> level == null || c.level == level }), cpuPercent = ready?.cpuPercent ?: -1, judge = if (wantsModel && results.any { it.level == EvalLevel.ANSWER }) (if (judgePick.self) "${judgePick.model} (the tested model itself)" else EvalJudges.describe(judgePick.model)) else "", harness = harnessText, replayed = replay?.takeIf { it.asked.get() + it.replayed.get() > 0 }?.hitRate().orEmpty())
         val run = run0.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(suite.cases.filter { level == null || it.level == level }))
         val runs = EvalCatalog.store(vaultRoot)
         val last = runs?.runs(suite.name, run.model)?.lastOrNull()
         EvalStore.table(run).forEach(out)
+        if (run.replayed.isNotEmpty()) out("Replayed ${run.replayed}.")
         if ("--compare" in args) { if (last == null) out("No earlier run of this suite to compare with.") else { out("Compared with ${last.at}:"); EvalStore.compare(last, run).forEach(out) } }
         out(if (runs == null) "No vault is chosen, so the run is not saved." else "Saved: " + runs.save(run))
         return if (results.all { it.passed }) 0 else 1
@@ -277,6 +294,7 @@ Usage:
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval-topup" in args) return topUp(args, store, out)
         if ("--eval-settle" in args) return topUp(args, store, out, settle = true)
+        if ("--eval-replay-clear" in args) return replayClear(args, store, out)
         if ("--eval-regrade" in args) return regrade(args, store, out)
         if ("--eval-prune" in args) return prune(store, out)
         if ("--eval-health" in args) return health(store, out)

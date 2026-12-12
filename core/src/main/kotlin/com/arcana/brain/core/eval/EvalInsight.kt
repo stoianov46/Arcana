@@ -55,7 +55,7 @@ object EvalInsight {
             rs.size, attempts, rs.map { rate(it) }.average(), ks.takeIf { it.isNotEmpty() }?.map { it.second }?.average(), ks.size, ks.takeIf { it.isNotEmpty() }?.map { rate(it.first) }?.average(),
             rs.count { it.passes in 1 until it.runs }, rs.sumOf { it.score } / rs.size,
             if (counting.isEmpty()) 0.0 else counting.sumOf { it.steps }.toDouble() / counting.sumOf { it.runs }, if (counting.isEmpty()) 0.0 else counting.sumOf { it.calls }.toDouble() / counting.sumOf { it.runs },
-            if (successes == 0) null else rs.sumOf { it.millis } / 60000.0 / successes, if (attempts == 0) 0.0 else rs.sumOf { it.thinkChars }.toDouble() / attempts,
+            if (successes == 0) null else rs.sumOf { it.costMillis } / 60000.0 / successes, if (attempts == 0) 0.0 else rs.sumOf { it.thinkChars }.toDouble() / attempts,
         )
     }
 
@@ -178,7 +178,7 @@ object EvalInsight {
                 val counted = per.flatMap { it.second }.filter { it.steps > 0 }
                 CaseHealth(
                     suite, pool, group.first().tier, rates, health, if (total == 0) 0.0 else pairs.toDouble() / total, if (counted.isEmpty()) 0.0 else counted.sumOf { it.steps }.toDouble() / counted.sumOf { it.runs },
-                    if (per.isEmpty()) 0 else per.sumOf { (_, rs) -> rs.sumOf { it.millis } } / per.size, passes, attempts, p,
+                    if (per.isEmpty()) 0 else per.sumOf { (_, rs) -> rs.sumOf { it.costMillis } } / per.size, passes, attempts, p,
                 )
             }
         }

@@ -32,6 +32,10 @@ data class EvalReply(val content: String, val calls: List<ToolCall> = emptyList(
 /** The model an eval talks to; a test gives a scripted one, the app gives Ollama ([OllamaEvalModel]). */
 fun interface EvalModel {
     fun chat(messages: List<ChatMessage>, tools: JsonArray): EvalReply
+    /** The same, for attempt [slot] of a case (1, 2, 3…; 0 = not an attempt, such as the judge): a model that keeps or seeds its samples uses it; a scripted one ignores it. */
+    fun chat(messages: List<ChatMessage>, tools: JsonArray, slot: Int): EvalReply = chat(messages, tools)
+    /** The model as it should be asked during one attempt whose temporary folders are [normaliser]'s: a [ReplayModel] needs them to hash a request without the random paths in it; any other model is the same. */
+    fun forAttempt(normaliser: RequestNormaliser): EvalModel = this
 }
 
 /** One tool call made in a run, as the scorers see it. */
@@ -46,7 +50,10 @@ class Spend {
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, @kotlinx.serialization.Required val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ @kotlinx.serialization.Required val rank: Int = 0, /** Tokens the model read and wrote in this case (0 for a search-only case). */ @kotlinx.serialization.Required val tokens: Long = 0, /** Tokens the model wrote and the milliseconds Ollama spent writing them, summed over the case (0 when nothing was generated). */ @kotlinx.serialization.Required val genTokens: Long = 0, @kotlinx.serialization.Required val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked). */ @kotlinx.serialization.Required val judgeMillis: Long = 0, /** Where the whole conversation of a failed run of this case was kept (a Markdown file, see [EvalTrace]); blank when it passed or nothing was kept. */ val trace: String = "", /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false, /** Tool-use rounds and tool calls added up over all [runs] attempts (0 when not counted: a retrieval case, or a run saved before they were kept): the mean per attempt is `steps / runs`. Efficiency is a result of its own, next to pass or fail. */ val steps: Int = 0, val calls: Int = 0, /** The characters the model thought, added up over the attempts (a cost: a model that thinks 10 to 20 times more than another is slower and less able to finish; proposal 0021, 5.3). */ val thinkChars: Long = 0, /** [CaseKeys.ask] and [CaseKeys.expect] of the case when it ran: results are compared case by case only when [ask] is the same; a different [expect] is graded again, not rerun. */ val ask: String = "", val expect: String = "", /** The kept attempts ([AttemptStore] ids), in slot order; empty for a retrieval case. */ val attempts: List<String> = emptyList(), /** Milliseconds the model spent on this case, from its own requests (a replayed request counts the time it took when it was first asked). Times shown on screens come from here once set: a replayed case finishes in a second. */ val modelMillis: Long = 0, /** Requests to the model, and how many of them were answered from the replay store. */ val requests: Int = 0, val replayed: Int = 0, /** Attempts that ended with a tool call the model wrote badly (arguments that are not valid JSON): the model's failure, shown with steps and calls (proposal 0021, 2.5). */ val malformedCalls: Int = 0)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, @kotlinx.serialization.Required val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ @kotlinx.serialization.Required val rank: Int = 0, /** Tokens the model read and wrote in this case (0 for a search-only case). */ @kotlinx.serialization.Required val tokens: Long = 0, /** Tokens the model wrote and the milliseconds Ollama spent writing them, summed over the case (0 when nothing was generated). */ @kotlinx.serialization.Required val genTokens: Long = 0, @kotlinx.serialization.Required val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked). */ @kotlinx.serialization.Required val judgeMillis: Long = 0, /** Where the whole conversation of a failed run of this case was kept (a Markdown file, see [EvalTrace]); blank when it passed or nothing was kept. */ val trace: String = "", /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false, /** Tool-use rounds and tool calls added up over all [runs] attempts (0 when not counted: a retrieval case, or a run saved before they were kept): the mean per attempt is `steps / runs`. Efficiency is a result of its own, next to pass or fail. */ val steps: Int = 0, val calls: Int = 0, /** The characters the model thought, added up over the attempts (a cost: a model that thinks 10 to 20 times more than another is slower and less able to finish; proposal 0021, 5.3). */ val thinkChars: Long = 0, /** [CaseKeys.ask] and [CaseKeys.expect] of the case when it ran: results are compared case by case only when [ask] is the same; a different [expect] is graded again, not rerun. */ val ask: String = "", val expect: String = "", /** The kept attempts ([AttemptStore] ids), in slot order; empty for a retrieval case. */ val attempts: List<String> = emptyList(), /** Milliseconds the model spent on this case, from its own requests (a replayed request counts the time it took when it was first asked). Times shown on screens come from here once set: a replayed case finishes in a second. */ val modelMillis: Long = 0, /** Requests to the model, and how many of them were answered from the replay store. */ val requests: Int = 0, val replayed: Int = 0, /** Attempts that ended with a tool call the model wrote badly (arguments that are not valid JSON): the model's failure, shown with steps and calls (proposal 0021, 2.5). */ val malformedCalls: Int = 0) {
+    /** The time this case costs the model (and the judge), replayed requests counted at the time they first took: what screens show. The wall clock is [millis]. */
+    val costMillis: Long get() = if (modelMillis > 0) modelMillis + judgeMillis else millis
+}
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -204,6 +211,12 @@ object EvalRunner {
         }
         } finally { shared.close() }
         return keyed(wanted, tripwire.finish(done, watch?.listener))
+    }
+
+    /** The temporary folders of one attempt with the placeholder each becomes in a replay key; both the path as made and its real path (a symlinked temp folder shows up either way). */
+    private fun volatileFolders(dir: Path, home: Path?, backups: Path): List<Pair<String, String>> {
+        fun both(p: Path, name: String) = listOfNotNull(p.toString() to name, runCatching { p.toRealPath().toString() }.getOrNull()?.let { it to name }).distinct()
+        return both(dir, "<case>") + (home?.let { both(it, "<home>") }.orEmpty()) + both(backups, "<backups>")
     }
 
     /** Stamps every result with the two hashes of its case ([CaseKeys.ask], [CaseKeys.expect]), so a later run can tell which results still answer the same question. */
@@ -430,6 +443,8 @@ object EvalRunner {
         // a case that runs commands: every command starts in the jail (fake home, allow-listed environment, the OS sandbox); the case's skills are its own, never the user's
         val jailHome = if (EvalIsolation.needsShell(case)) EvalTemp.dir("home-") else null
         val jail = jailHome?.let { EvalIsolation.jailFor(dir, it, case.network) }
+        // a replaying model hashes a request without this attempt's random folders in it (the case folder, the jail's home, the backups)
+        val attemptModel = model.forAttempt(RequestNormaliser(volatileFolders(dir, jailHome, backups)))
         watch?.listener?.where("files: a throw-away copy in $dir (not your vault)" + (jail?.let { " · commands: ${it.kind}" }.orEmpty()))
         try {
             val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside, jail = jail).also { it.fence = dir } // a coding case runs unattended: fenced to its own throw-away folder
@@ -470,7 +485,7 @@ object EvalRunner {
                 }
                 rounds++
                 watch?.listener?.round(rounds)
-                val asked = try { ask(model, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control) } catch (e: com.arcana.brain.core.OllamaException) {
+                val asked = try { ask(attemptModel, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control, slot) } catch (e: com.arcana.brain.core.OllamaException) {
                     // a tool call the model wrote badly (arguments that are not JSON) is the model's failure, counted as such; any other error is the runtime's and the case could not run
                     if (!com.arcana.brain.core.OllamaProtocol.isMalformedCall(e.message.orEmpty())) throw e
                     return Outcome(false, "malformed tool call: ${e.message.orEmpty().lineSequence().first().take(200)}", 0.0, messages = messages.toList(), steps = rounds, calls = calls.size, malformed = 1)
@@ -574,15 +589,15 @@ object EvalRunner {
     val EMPTY_NUDGE: String get() = com.arcana.brain.core.PromptCatalog.text("eval-empty", EMPTY_NUDGE_DEFAULT)
     const val EMPTY_NUDGE_DEFAULT = "Your last reply was empty. Answer the question now, or call a tool."
 
-    private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?): EvalReply {
+    private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int = 0): EvalReply {
         val started = System.nanoTime()
-        val reply = askOnce(model, messages, tools, control)
+        val reply = askOnce(model, messages, tools, control, slot)
         return if (reply.millis > 0) reply else reply.copy(millis = (System.nanoTime() - started) / 1_000_000)
     }
 
-    private fun askOnce(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?): EvalReply {
-        if (control == null) return model.chat(messages, tools)
-        val task = java.util.concurrent.FutureTask<EvalReply> { model.chat(messages, tools) }
+    private fun askOnce(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int): EvalReply {
+        if (control == null) return model.chat(messages, tools, slot)
+        val task = java.util.concurrent.FutureTask<EvalReply> { model.chat(messages, tools, slot) }
         val worker = Thread(task, "arcana-eval-request").apply { isDaemon = true; start() }
         try {
             return task.get()

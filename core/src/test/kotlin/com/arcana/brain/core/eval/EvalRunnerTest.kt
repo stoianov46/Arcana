@@ -1,5 +1,6 @@
 package com.arcana.brain.core.eval
 
+import com.arcana.brain.core.ChatMessage
 import com.arcana.brain.core.ToolCall
 import com.arcana.brain.core.ToolFunction
 import java.nio.file.Files
@@ -8,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -879,5 +881,18 @@ class EvalJudgeAndStatsTest {
         val stalled = EvalRunner.run(EvalSuite("s", listOf(case)), EvalModel { _, _ -> throw com.arcana.brain.core.OllamaException("No answer from Ollama for 600 seconds: the runtime stalled") }).single()
         assertTrue(stalled.error && stalled.skipped, stalled.detail)
         assertEquals(0, stalled.malformedCalls)
+    }
+
+    @Test fun theSlotReachesTheModel() {
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        val model = object : EvalModel {
+            override fun chat(messages: List<ChatMessage>, tools: JsonArray): EvalReply = chat(messages, tools, 0)
+            override fun chat(messages: List<ChatMessage>, tools: JsonArray, slot: Int): EvalReply { seen += slot; return EvalReply("hi") }
+        }
+        val case = EvalCase("s", EvalLevel.TOOLS, "Say hi", expect = EvalExpect(answerContains = listOf("hi")), repeat = 3)
+        val first = EvalRunner.run(EvalSuite("s", listOf(case)), model)
+        assertEquals(listOf(1, 2, 3), seen.toList())
+        EvalTopUp.apply(first, listOf(case), 4, model)
+        assertEquals(listOf(1, 2, 3, 4), seen.toList(), "a top-up continues after the attempts already made")
     }
 }

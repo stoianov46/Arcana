@@ -409,10 +409,10 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
             (if (t.size >= 2 && t.last().suiteHash != t[t.size - 2].suiteHash) "  (its cases changed since)" else "") + (if (r.cpuPercent > 0) "  · ${r.cpuPercent}% on CPU" else "")
         val partial = sizes[r.suite]?.let { ran < it } == true
         out += listOf(run("  ${r.suite.padEnd(13)}", Palette.Text), run("${r.passed}/$ran${if (partial) "*" else ""}".padEnd(8), passColor(rate))) + rateBar(rate, 8) +
-            listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${f2(r.score)}  ${clock(r.millis).padStart(7)}  ", Palette.Muted), run(change, if (change.startsWith("▼")) Palette.Orange else Palette.Dim))
+            listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${f2(r.score)}  ${clock(r.costMillis).padStart(7)}  ", Palette.Muted), run(change, if (change.startsWith("▼")) Palette.Orange else Palette.Dim))
     }
     out += blank()
-    out += timeBlock("Time by suite (latest runs)", mine.map { Triple(it.suite, it.millis, it.results.count { r -> !r.skipped }) }, 13, 16)
+    out += timeBlock("Time by suite (latest runs)", mine.map { Triple(it.suite, it.costMillis, it.results.count { r -> !r.skipped }) }, 13, 16)
     mine.sumOf { it.judgeMillis }.takeIf { it > 0 }?.let { j -> if (out.isNotEmpty() && out.last().isEmpty()) { out.removeAt(out.size - 1); out += note("  of which the judge grading answers: ${clock(j)} (${100 * j / mine.sumOf { it.millis }.coerceAtLeast(1)}% of the time)"); out += blank() } }
     // by kind
     val kinds = listOf("retrieval", "tools", "answer").mapNotNull { l -> s.byLevel[l]?.takeIf { it.second > 0 }?.let { l to it } }
@@ -478,10 +478,10 @@ internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, mode
     }
     out += blank()
     // the slowest
-    val slow = mine.flatMap { r -> r.results.filter { !it.skipped }.map { r.suite to it } }.sortedByDescending { it.second.millis }.take(5)
+    val slow = mine.flatMap { r -> r.results.filter { !it.skipped }.map { r.suite to it } }.sortedByDescending { it.second.costMillis }.take(5)
     if (slow.isNotEmpty()) {
         out += heading("Slowest cases")
-        slow.forEach { (suite, c) -> out += listOf(run("  ${clock(c.millis).padStart(7)}  ", Palette.Muted), run("$suite › ${c.id}", Palette.Text), run(if (c.tokens > 0) "  ${tokensText(c.tokens)} tokens" else "", Palette.Dim)) }
+        slow.forEach { (suite, c) -> out += listOf(run("  ${clock(c.costMillis).padStart(7)}  ", Palette.Muted), run("$suite › ${c.id}", Palette.Text), run(if (c.tokens > 0) "  ${tokensText(c.tokens)} tokens" else "", Palette.Dim)) }
         out += blank()
     }
     // over time
@@ -518,7 +518,7 @@ internal fun rerunLines(items: List<RerunItem>, width: Int, recheck: Boolean = f
     }
     out += blank()
     val cases = ok.sumOf { it.failed.size }
-    val took = ok.sumOf { i -> i.failed.sumOf { it.millis } }
+    val took = ok.sumOf { i -> i.failed.sumOf { it.costMillis } }
     out += listOf(run("  ${ok.size} run${if (ok.size == 1) "" else "s"} · $cases case${if (cases == 1) "" else "s"} asked again", Palette.Text)) + (if (took > 0) listOf(run(" · they took ${clock(took)} last time", Palette.Dim)) else emptyList())
     if (items.size > ok.size) out += note("  ${items.size - ok.size} cannot be done (above): those stay as they are.")
     out += blank()
@@ -584,7 +584,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val ran = run.results.filter { !it.skipped }
     val rate = if (ran.isEmpty()) 0.0 else ran.count { it.passed }.toDouble() / ran.size
     out += heading("${run.suite} · ${runVariant(run)}")
-    out += note("  ${run.at.replace('T', ' ')} · ${clock(run.millis)} in all" + (if (run.judgeMillis > 0) " · ${clock(run.judgeMillis)} of it the judge grading" else ""))
+    out += note("  ${run.at.replace('T', ' ')} · ${clock(run.costMillis)} in all" + (if (run.judgeMillis > 0) " · ${clock(run.judgeMillis)} of it the judge grading" else ""))
     out += listOf(run("  passed  ", Palette.Dim)) + rateBar(rate, 16) + listOf(run(" ${pct(rate)}  ", passColor(rate)), run("${ran.count { it.passed }}/${ran.size} cases · mean score ${f2(run.score)}${run.results.count { it.skipped }.let { if (it > 0) " · $it skipped" else "" }}", Palette.Text))
     val tokens = run.results.sumOf { it.tokens }
     val trials = ran.sumOf { it.runs.coerceAtLeast(1) }
@@ -613,7 +613,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     val failed = run.results.filter { !it.passed && !it.skipped }
     out += heading(if (failed.isEmpty()) "Every case passed" else "Failed (${failed.size})")
     failed.forEach { c ->
-        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) " · search only, no model" else ""}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs (${pct(c.passes.toDouble() / c.runs).trim()})${if (c.passes > 0) " · flaky" else ""}" else ""} · ${clock(c.millis)}", Palette.Dim))
+        out += listOf(run("  ✕ ${c.id}", Palette.Orange), run("  ${f2(c.score)}${if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) " · search only, no model" else ""}${if (c.runs > 1) " · ${c.passes}/${c.runs} runs (${pct(c.passes.toDouble() / c.runs).trim()})${if (c.passes > 0) " · flaky" else ""}" else ""} · ${clock(c.costMillis)}", Palette.Dim))
         wrapText(c.detail, w, "    ").forEach { out += listOf(run("    $it", Palette.Muted)) }
         if (c.trace.isNotBlank()) out += listOf(run("    the whole conversation: ", Palette.Dim), run(c.trace, Palette.Accent))
     }
@@ -621,7 +621,7 @@ internal fun runDetailLines(runs: List<EvalRun>, run: EvalRun, width: Int): List
     if (passed.isNotEmpty()) {
         out += blank()
         out += heading("Passed (${passed.size})")
-        passed.forEach { c -> out += listOf(run("  ✓ ${c.id.padEnd(30)}", Palette.Green), run("${f2(c.score)}  ${if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) "search only, no model" else if (c.runs > 1) "${c.passes}/${c.runs} runs" else "1 run"}  ${clock(c.millis)}", Palette.Dim)) }
+        passed.forEach { c -> out += listOf(run("  ✓ ${c.id.padEnd(30)}", Palette.Green), run("${f2(c.score)}  ${if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) "search only, no model" else if (c.runs > 1) "${c.passes}/${c.runs} runs" else "1 run"}  ${clock(c.costMillis)}", Palette.Dim)) }
     }
     val skipped = run.results.filter { it.skipped }
     if (skipped.isNotEmpty()) { out += blank(); out += heading("Skipped by you (${skipped.size})"); skipped.forEach { out += note("  ↷ ${it.id}") } }

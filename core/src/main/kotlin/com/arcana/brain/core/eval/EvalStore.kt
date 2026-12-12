@@ -19,6 +19,8 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     /** Set when this run is a rerun of the cases another run failed: the time of that run ([EvalRun.at]). The cases that passed there are carried over as they were; only the others were asked again. */ val rerunOf: String = "",
     /** What Arcana put between the model and the task: [HarnessPrint.encode] (tools, prompts, limits, build). Blank on a run saved before it was kept; [HarnessPrint.MIXED] when a run was continued after Arcana changed, so its cases were asked under two harnesses. Not required: older files read without it. */
     val harness: String = "",
+    /** How many of the model's requests were answered from the replay store (`412 of 497 requests (83%)`); blank when none was kept or asked ([ReplayModel]). */
+    val replayed: String = "",
     /** The ids of the cases a rerun or a recheck carried over from [rerunOf] as they were, not asked again (so they were not seen under this run's harness); blank on a run saved before it was kept. */
     val carried: List<String> = emptyList(),
     /** How the commands of this run were isolated ([EvalIsolation]): `os-sandbox`, `env-only` or `none` (no case ran commands); blank on a run saved before it was kept. Not required, so older runs still read. */
@@ -35,6 +37,8 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     fun tally(): String = "$passed passed · $failed failed" + (if (skipped > 0) " · $skipped skipped" else "") + (if (errors > 0) " · $errors could not run" else "")
     val score: Double get() = if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size
     val millis: Long get() = results.sumOf { it.millis }
+    /** The time this run costs the model and the judge ([CaseResult.costMillis]): what screens show, so a run that mostly replayed does not look quick. */
+    val costMillis: Long get() = results.sumOf { it.costMillis }
     /** The part of [millis] the judge spent grading. */
     val judgeMillis: Long get() = results.sumOf { it.judgeMillis }
 }
@@ -101,7 +105,7 @@ class EvalStore(private val folder: Path) {
             if (run.setup.isNotBlank()) add("  setup: ${run.setup}")
             if (run.isolation.isNotBlank() && run.isolation != "none") add("  isolation: ${run.isolation}")
             run.results.forEach { add("  ${if (it.passed) "pass" else "FAIL"}  ${it.id.padEnd(28)} ${"%.2f".format(java.util.Locale.ROOT, it.score)}  ${it.detail}") }
-            add("  ${EvalStore.tally(run)} · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.millis / 1000.0}s")
+            add("  ${EvalStore.tally(run)} · mean score ${"%.2f".format(java.util.Locale.ROOT, run.score)} · ${run.costMillis / 1000.0}s")
             reliabilityLine(run, leadWithPassAt1 = false)?.let { add("  $it") }
         }
 
@@ -123,7 +127,7 @@ class EvalStore(private val folder: Path) {
                 r.passK?.let { "pass^${r.k} ${f(it)} over ${r.kCases} case${if (r.kCases == 1) "" else "s"}" + (r.inconsistency?.let { d -> " (inconsistency ${f(d)}, ${r.flaky} flaky)" } ?: "") },
                 if (r.steps > 0) "${g(r.steps)} steps and ${g(r.calls)} calls per attempt" else null,
                 run.results.sumOf { it.malformedCalls }.takeIf { it > 0 }?.let { "$it malformed tool call${if (it == 1) "" else "s"}" },
-                "${g(run.millis / 60000.0)} min",
+                "${g(run.costMillis / 60000.0)} min",
                 r.minutesPerSuccess?.takeIf { it >= 0.05 }?.let { "${g(it)} min per success" + if (r.thinkPerAttempt > 0) " · ${thinking(r.thinkPerAttempt)} thinking characters per attempt" else "" },
             )
             return parts.joinToString(" · ")

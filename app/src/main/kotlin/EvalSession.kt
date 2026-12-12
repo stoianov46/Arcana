@@ -276,11 +276,14 @@ class EvalSession(
                 val variant = if (needsModel) com.arcana.brain.core.eval.EvalVariant.key(model, digest, setup, thinkSent) else null
                 val recorder = if (variant != null && vaultRoot != null) com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(vaultRoot), variant, com.arcana.brain.core.eval.AttemptStore.harnessKey(harnessOfRun()), suite.name) else null
                 if (needsModel && variant == null) note("  the weights of $model are not known (no digest): attempts are not kept for this run")
-                val done = EvalRunner.run(suite, chat, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, recorder = recorder, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
+                // a request already answered (same weights and setup, same attempt slot) is given back from disk instead of asked again
+                val replay = if (chat != null && variant != null && vaultRoot != null) com.arcana.brain.core.eval.ReplayModel(chat, com.arcana.brain.core.eval.ReplayModel.folder(vaultRoot, variant)) else null
+                val askModel = replay ?: chat
+                val done = EvalRunner.run(suite, askModel, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, recorder = recorder, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
-                val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, chat, judgeModel, cfg.systemPrompt, EvalWatch(listener, control), recorder = recorder) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
+                val final = if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, askModel!!, judgeModel, cfg.systemPrompt, EvalWatch(listener, control), recorder = recorder) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
                 runResult = EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId, rerunOf = rerunOf, harness = harnessOfRun(), carried = if (rerunOf.isNotEmpty()) resume.map { it.id } else emptyList())
-                runResult = runResult?.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(cases))
+                runResult = runResult?.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(cases), replayed = replay?.takeIf { it.asked.get() + it.replayed.get() > 0 }?.hitRate().orEmpty())
                 phase = Phase.Done
             } catch (e: EvalCancelled) { phase = Phase.Cancelled
             } catch (e: Exception) { if (control.cancelled) phase = Phase.Cancelled else { error = e.message ?: e.javaClass.simpleName; phase = Phase.Failed }

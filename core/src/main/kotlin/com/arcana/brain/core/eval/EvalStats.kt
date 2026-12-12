@@ -13,7 +13,7 @@ object EvalStats {
         val startedAt: String get() = runs.first().at
         val passed: Int get() = runs.sumOf { it.passed }
         val failed: Int get() = runs.sumOf { it.failed }
-        val millis: Long get() = runs.sumOf { it.millis }
+        val millis: Long get() = runs.sumOf { it.costMillis }
         val models: List<String> get() = runs.map { it.model }.filter { it != SEARCH_ONLY }.distinct()
     }
 
@@ -91,7 +91,7 @@ object EvalStats {
 
     /** One cell per suite and model; [suiteSizes] says how many cases each suite has now (to tell a partial run). */
     fun cells(runs: List<EvalRun>, suiteSizes: Map<String, Int> = emptyMap()): List<Cell> = latest(runs).values.map { r ->
-        Cell(r.suite, r.model, r.results.count { it.passed }, r.results.count { !it.skipped }, r.results.count { it.skipped }, suiteSizes[r.suite] ?: r.results.size, r.score, r.millis, r.at, r.results.filter { !it.skipped }.sumOf { EvalInsight.rate(it) })
+        Cell(r.suite, r.model, r.results.count { it.passed }, r.results.count { !it.skipped }, r.results.count { it.skipped }, suiteSizes[r.suite] ?: r.results.size, r.score, r.costMillis, r.at, r.results.filter { !it.skipped }.sumOf { EvalInsight.rate(it) })
     }
 
     /**
@@ -131,7 +131,7 @@ object EvalStats {
         val mine = latest(runs).filterKeys { it.second == model && it.first !in ONLINE_SUITES }.values
         val results = mine.flatMap { it.results }.filter { !it.skipped }
         return ModelSummary(
-            model, mine.size, results.size, results.count { it.passed }, if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size, mine.sumOf { it.millis },
+            model, mine.size, results.size, results.count { it.passed }, if (results.isEmpty()) 0.0 else results.sumOf { it.score } / results.size, mine.sumOf { it.costMillis },
             results.groupBy { it.level }.mapValues { (_, r) -> r.count { it.passed } to r.size },
             results.filter { !it.passed }.groupingBy { failureKind(it.detail) }.eachCount(), mine.maxOfOrNull { it.at }.orEmpty(),
             results.sumOf { it.runs.coerceAtLeast(1) }, results.sumOf { if (it.runs <= 1) (if (it.passed) 1 else 0) else it.passes }, results.sumOf { it.tokens }, results.filter { it.genMillis > 0 }.sumOf { it.genTokens }, results.sumOf { it.genMillis },
@@ -190,7 +190,7 @@ object EvalStats {
 
     /** The runs of [suite] by [model] over time (oldest first): the share passed, the mean score and the time of each. */
     fun trend(runs: List<EvalRun>, suite: String, model: String): List<Point> =
-        runs.filter { it.suite == suite && it.model == model }.sortedBy { it.at }.map { r -> Point(r.at, if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size, r.score, r.millis, r.suiteHash) }
+        runs.filter { it.suite == suite && it.model == model }.sortedBy { it.at }.map { r -> Point(r.at, if (r.results.isEmpty()) 0.0 else r.passed.toDouble() / r.results.size, r.score, r.costMillis, r.suiteHash) }
 
     /** The 95% Wilson interval of [passes] out of [n] trials: honest about a small sample (3 of 3 is not "certainly 100%"). */
     fun wilson(passes: Int, n: Int): Pair<Double, Double> {
