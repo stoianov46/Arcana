@@ -80,6 +80,9 @@ interface EvalListener {
 /** The run was cancelled by the user. */
 class EvalCancelled : RuntimeException("The run was cancelled.")
 
+/** A request to the model was given up while it was still running: the user skipped the case, or the attempt used its time ([EvalRunner.attemptLimitMillis]). */
+internal class EvalAttemptStopped(val tookTooLong: Boolean) : RuntimeException(if (tookTooLong) "The attempt took too long." else "The case was skipped.")
+
 /**
  * The user's hands on a run: [paused] holds it at the next step, [skipCase] gives up the case under way, [stopAfterCase] ends the run when this case is done, and [cancel] stops it now
  * (the request to the model is interrupted). The runner looks at them between requests, cases and runs, so nothing is torn in the middle of a tool call.
@@ -477,8 +480,12 @@ object EvalRunner {
             var overBudget = false
             val names = box.specs.map { it.name }.toSet()
             val followUps = ArrayDeque(case.then)
+            // the attempt's clock: time spent paused does not count against the model
+            var deadline = System.nanoTime() + attemptLimitMillis * 1_000_000
             while (true) {
+                val pausedAt = System.nanoTime()
                 watch?.control?.checkpoint()
+                deadline += System.nanoTime() - pausedAt
                 if (watch?.control?.skipCase == true) return Outcome(false, "skipped by you", 0.0)
                 if (rounds >= case.expect.maxRounds) {
                     // one more request, without tools, for the answer; a model that still gives none has not answered
@@ -487,7 +494,11 @@ object EvalRunner {
                 }
                 rounds++
                 watch?.listener?.round(rounds)
-                val asked = try { ask(attemptModel, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control, slot) } catch (e: com.arcana.brain.core.OllamaException) {
+                val asked = try { ask(attemptModel, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control, slot, deadline) } catch (e: EvalAttemptStopped) {
+                    // the user skipped the case, or the attempt used its time: the model was still going and is cut off
+                    return if (!e.tookTooLong) Outcome(false, "skipped by you", 0.0)
+                    else Outcome(false, "took too long: more than ${attemptLimitMillis / 60_000} minutes on one attempt, the model was still going", 0.0, messages = messages.toList(), steps = rounds, calls = calls.size)
+                } catch (e: com.arcana.brain.core.OllamaException) {
                     // a tool call the model wrote badly (arguments that are not JSON) is the model's failure, counted as such; any other error is the runtime's and the case could not run
                     if (!com.arcana.brain.core.OllamaProtocol.isMalformedCall(e.message.orEmpty())) throw e
                     return Outcome(false, "malformed tool call: ${e.message.orEmpty().lineSequence().first().take(200)}", 0.0, messages = messages.toList(), steps = rounds, calls = calls.size, malformed = 1)
@@ -591,21 +602,32 @@ object EvalRunner {
     val EMPTY_NUDGE: String get() = com.arcana.brain.core.PromptCatalog.text("eval-empty", EMPTY_NUDGE_DEFAULT)
     const val EMPTY_NUDGE_DEFAULT = "Your last reply was empty. Answer the question now, or call a tool."
 
-    private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int = 0): EvalReply {
+    /** The most one attempt may take, all its requests together (2026-12-12: a model thought for over an hour on one question and a skip could not reach it). Over it, the attempt is the model's failure: "took too long". */
+    const val ATTEMPT_MINUTES = 15L
+    @Volatile internal var attemptLimitMillis: Long = ATTEMPT_MINUTES * 60_000
+
+    private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int = 0, deadlineNanos: Long = Long.MAX_VALUE): EvalReply {
         val started = System.nanoTime()
-        val reply = askOnce(model, messages, tools, control, slot)
+        val reply = askOnce(model, messages, tools, control, slot, deadlineNanos)
         return if (reply.millis > 0) reply else reply.copy(millis = (System.nanoTime() - started) / 1_000_000)
     }
 
-    private fun askOnce(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int): EvalReply {
-        if (control == null) return model.chat(messages, tools, slot)
+    /**
+     * One request, asked on its own thread so the run can reach it while the model is still writing: a skip or the attempt's time limit cancels it (which closes the connection, and
+     * Ollama stops generating), and a cancel of the whole run interrupts it.
+     */
+    private fun askOnce(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int, deadlineNanos: Long): EvalReply {
         val task = java.util.concurrent.FutureTask<EvalReply> { model.chat(messages, tools, slot) }
         val worker = Thread(task, "arcana-eval-request").apply { isDaemon = true; start() }
         try {
-            return task.get()
+            while (true) {
+                try { return task.get(200, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: java.util.concurrent.TimeoutException) { /* still writing: look at the control and the clock */ }
+                if (control?.skipCase == true) { task.cancel(true); worker.interrupt(); throw EvalAttemptStopped(false) }
+                if (System.nanoTime() - deadlineNanos > 0) { task.cancel(true); worker.interrupt(); throw EvalAttemptStopped(true) }
+            }
         } catch (e: InterruptedException) {
             task.cancel(true); worker.interrupt()
-            if (control.cancelled) throw EvalCancelled() else throw e
+            if (control?.cancelled == true) throw EvalCancelled() else throw e
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
         }

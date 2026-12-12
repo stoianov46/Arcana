@@ -99,6 +99,34 @@ class EvalRunnerTest {
         assertFalse(result.passed); assertTrue("never answered" in result.detail, result.detail)
     }
 
+    /** A model that never answers: it waits until it is interrupted, as a request to Ollama is when the connection is closed. */
+    private fun endless(stopped: java.util.concurrent.atomic.AtomicBoolean) = EvalModel { _, _ -> try { Thread.sleep(60_000); EvalReply("late") } catch (e: InterruptedException) { stopped.set(true); throw e } }
+
+    @Test fun anAttemptThatTakesTooLongIsTheModelsFailure_andTheRequestIsCutOff() {
+        val old = EvalRunner.attemptLimitMillis
+        EvalRunner.attemptLimitMillis = 600
+        try {
+            val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+            val case = EvalCase("slow", EvalLevel.TOOLS, "go", fixture, EvalExpect(answerContains = listOf("x")))
+            val result = EvalRunner.tools(case, endless(stopped))
+            assertFalse(result.passed); assertFalse(result.error, result.detail)
+            assertTrue("took too long" in result.detail, result.detail)
+            Thread.sleep(300); assertTrue(stopped.get(), "the request was not interrupted")
+        } finally { EvalRunner.attemptLimitMillis = old }
+    }
+
+    @Test fun skippingReachesARequestThatIsStillRunning() {
+        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+        val control = EvalControl()
+        val case = EvalCase("slow", EvalLevel.TOOLS, "go", fixture, EvalExpect(answerContains = listOf("x")))
+        Thread { Thread.sleep(500); control.skipCase = true }.start()
+        val started = System.nanoTime()
+        val result = EvalRunner.tools(case, endless(stopped), watch = EvalWatch(null, control))
+        assertTrue(result.skipped, result.detail)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000, "the skip waited for the model")
+        Thread.sleep(300); assertTrue(stopped.get())
+    }
+
     @Test fun theRoundBudgetEndsInAnAnswerWithoutTools_asTheChatDoes() {
         // the model keeps calling tools; with its budget used up it gets no tools and answers: the answer is checked, the budget is only noted
         val tools = mutableListOf<Int>()

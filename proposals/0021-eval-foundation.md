@@ -1992,6 +1992,14 @@ Commands the implementer runs after every phase:
 
 **Phase 8, before the owner's steps (2026-12-12).** Built: `axis` and `split` on `EvalCase` with validation and `AXES`; `EvalInsight.coverage` printed by `--eval-health`; `--eval-health --runs <folder>`; the nine `-v2` cases next to their originals (originals untouched; each asks the same behaviour with other notes and wording, and keeps the original's tier); `shop_mcp.py` shipped unchanged under `evals/mcp/`, `EvalMcpFiles` (the placeholder is expanded in `toolsCase`; the shared folder is made on first use and removed by a shutdown hook, not per run), and the guard case `mcp-shop` (axis `tool-choice`) with its proof test. `areaScores` now reads the axis of headline cases in `--eval-health`. **Not built:** the label table (8.4) and the new headline/guard tiers: they wait for the owner's proving runs, below. `ShippedTiersTest` checks that every axis is known; the stricter checks come after the labels are confirmed.
 
+### The attempt time limit and the skip fix (owner decision 2026-12-12, during the proving runs)
+
+During the proving sequence one gemma4:26b attempt on `needle-depth@4#2` thought for 1:15 hours (101k tokens, 0 written). Nothing capped it (the 10-minute rule only fires when no byte arrives), and `s` (skip) only set a flag that was read between requests, so it could not reach the open request. The owner stopped the sequence; the fix:
+- `EvalRunner.ATTEMPT_MINUTES = 15`: one attempt may take 15 minutes in all (its requests together; time spent paused does not count). Past it the request is cancelled (the connection closes) and the attempt is the model's failure with the detail "took too long: more than 15 minutes on one attempt, the model was still going". The conversation so far is kept as the failed trace. It is a constant, not a setting; it is in no hash and does not change `GRADER_VERSION`.
+- `askOnce` now always runs the request on its own thread and looks every 200 ms at the skip flag and the clock; a skip ends the open request within a fraction of a second.
+- A timed-out attempt is not kept in the replay cache (its reply never finished), so a rerun of the same slot may take the 15 minutes again.
+- Tests: `anAttemptThatTakesTooLongIsTheModelsFailure_andTheRequestIsCutOff`, `skippingReachesARequestThatIsStillRunning`.
+
 ### Phase 8 proving runs (for the owner)
 
 Run these, one model after another, with the three reference models at reasoning default (nothing here was run by the implementer; it takes a while, and a stalled request is retried by itself):
