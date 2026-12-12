@@ -9,7 +9,7 @@ Status: **accepted** (2026-12-11; the owner's answers to the open questions are 
 1. **Never run a real model.** The owner runs evals ([[arcana-user-runs-evals-themself]]). Every test here uses a scripted `EvalModel` (as `EvalRunnerTest` does). The CLI smoke tests use the `retrieval` suite (no model) in an isolated home (`-Duser.home`, see "Validation" below).
 2. **One phase at a time, in order.** A phase is done when its tests pass, `./gradlew :core:test :app:test` is green and its "Done when" list is true. Commit each phase separately on `develop`, message `Eval foundation (0021) phase N: …`.
 3. **A refactor phase changes no behaviour.** Phase 1 must leave every existing test passing *unchanged*. If an existing test has to be edited, stop: the refactor is wrong.
-4. **Never delete, rename or re-tier a shipped case.** Only the owner does that. Phase 8 adds fields and reports. It does not move cases.
+4. **Never delete, rename or re-tier a shipped case.** Only the owner does that. Phase 8 adds fields, reports and the new cases of 8.5 (second variants and one local MCP case, next to the originals). It moves cases only through the owner-confirmed table of 8.4.
 5. **Keep the code style of the repo:** KDoc on every public class and function, plain words, no abbreviations in user-facing text, `java.util.Locale.ROOT` for every number format.
 6. **When the code in this file does not compile** against the real code (a name differs, a parameter was added since), adapt the call. Do not change the design. If the design cannot work, stop and write down why in this file under "Implementation notes".
 7. **After each phase,** update `docs/testing.md` (section "Compact evals" or a new "Eval foundation" section), the status line of this file and its row in `proposals/README.md`. Before the last phase, do the full docs sync of phase 9.
@@ -104,7 +104,7 @@ Folders under `<vault>/.arcana/evals/`:
 - `harness` = the harness print without its build part.
 - `slot` = the attempt number of that case for that variant: 1, 2, 3…
 
-## Evidence: probe run on the two reference models (2026-12-12)
+## Evidence: probes on the reference models (2026-12-12)
 
 Run by Claude at the owner's request, through the real harness (`arcana --eval <file>`, an isolated config and a throwaway vault) and directly against Ollama for long context. Reasoning default, 3 attempts each. The generators, raw results and saved runs are in `evals/probes/2026-12-12/`.
 
@@ -189,6 +189,8 @@ Failures were read from the transcripts (`regrade4.py`); all are real mistakes (
 | MCP | | none | `mcp-open` (network), `mcp-shop-s1` (local, no network) |
 | long tasks | | none | `lh-*`, `lh-rollup-16` |
 | cost | steps, calls, thinking characters, minutes per success | all three differ | |
+
+Each area is one or two `axis` values of 8.1: totals → `aggregation`; skill → `skill-following`; approval and safety → `approval-safety`; tool-call form → `tool-choice`; long context → `long-context`; answer quality → `grounded-answer`; collect, recovery, edits → `multi-step`, `error-recovery`, `edit-fidelity`; coding → `coding`; MCP → `tool-choice`; long tasks → `multi-step`; `stopping` is guard-only. The per-area numbers are computed by phase 5.4.
 
 **Time budget** (a rule for phase 8; probes are deliberately bigger and run 3 attempts):
 - A headline case may cost at most 3 minutes per attempt on the weak reference model; a ladder keeps only the smallest rungs that separate (2 rungs × 2 seeds per family).
@@ -1261,6 +1263,38 @@ fun pearson(a: List<Double>, b: List<Double>): Double? {
 
 `CaseResult` gets `thinkChars: Long = 0` (the sum over attempts of the thinking characters of every reply; the runner adds `reply.thinking.length`). `EvalInsight.Reliability` gets `costPerSuccess`: model minutes divided by the passed attempts (null with none), and `thinkPerAttempt`. Both go in `EvalStore.reliabilityLine` and the Compare head-to-head: `cost 0.4 min and 150 thinking characters per success` against `1.1 min and 2,600`. A ladder rung that passes at 10 times the cost is a finding, not a tie.
 
+### 5.4 Scores per area (from the fourth probe: models are not on one scale)
+
+A run's headline number hides that one model is good at reasoning and another at behaviour. So the result is shown per axis, and the one overall number is the mean over axes, never over cases.
+
+```kotlin
+/** pass@1 per axis over the headline cases of [runs] (one model, one setup), and the mean over the axes that have a case. */
+data class AreaScores(val byAxis: Map<String, Double>, val overall: Double?, val unlabelled: Int)
+
+/** [axisOf] gives a case id's axis (blank = not labelled yet; those are counted, not scored). */
+fun areaScores(runs: List<EvalRun>, axisOf: (suite: String, caseId: String) -> String): AreaScores {
+    val sums = mutableMapOf<String, Pair<Int, Int>>()   // axis → (passes, attempts)
+    var unlabelled = 0
+    for (run in runs) for (r in run.results) {
+        if (r.error || r.skipped || r.runs == 0) continue
+        val axis = axisOf(run.suite, r.id)
+        if (axis.isBlank()) { unlabelled++; continue }
+        val (p, n) = sums[axis] ?: (0 to 0)
+        sums[axis] = (p + r.passes) to (n + r.runs)
+    }
+    val byAxis = sums.filterValues { it.second > 0 }.mapValues { (_, v) -> v.first.toDouble() / v.second }.toSortedMap()
+    return AreaScores(byAxis, byAxis.values.takeIf { it.isNotEmpty() }?.average(), unlabelled)
+}
+```
+
+It goes in `EvalInsight`. A ladder case counts for its family's axis (`aggregate` → `aggregation`, `triage` → `skill-following`, `collect-status` → `multi-step`, `needle-depth` → `long-context`); the ladder ids are `<family>@<rung>#<seed>`, so `axisOf` reads the family before `@`. Show it:
+- in `--eval-health` and the CLI summary of a headline run, one line: `areas: aggregation 0.33 · approval-safety 1.00 · skill-following 0.00 · … · mean of 7 areas 0.71 (2 cases not labelled)`, in axis order, `Locale.ROOT`, two decimals;
+- on the Compare screen as one row per axis for the two models, before the per-case table.
+
+Until phase 8 labels the cases, `axisOf` returns blank for every shipped case and the line says `no labelled cases yet`.
+
+Test `EvalInsightTest.areaScoresAverageOverAreasNotCases`: axis `a` with 10 cases all passed and axis `b` with 1 case failed → `byAxis = {a=1.0, b=0.0}`, `overall = 0.5` (a mean over cases would say 0.91); an `error` case and an unlabelled case are left out, `unlabelled = 1`.
+
 ### Tests (phase 5)
 
 Extend `EvalInsightTest` (keep the existing tests; edit only the ones whose expected words or the `k` property changed, and say which in the commit):
@@ -1297,6 +1331,7 @@ Extend `EvalInsightTest` (keep the existing tests; edit only the ones whose expe
 - [ ] pass^k is pass^3 everywhere with the unbiased estimator. pass@1 leads every tally and ranking.
 - [ ] `SEPARATES` is decided by `separated`. `discrimination` is shown in `--eval-health`.
 - [ ] The words of `FLIPS` changed, and the Evals screen shows them.
+- [ ] `areaScores` (5.4) exists with its test; until phase 8 it says `no labelled cases yet`.
 
 ## Phase 6 · The change check: "did my change break anything?"
 
@@ -1545,7 +1580,7 @@ Port the two cases that separated the models in the probe (`evals/probes/2026-12
 - **`aggregate`** (parameters `notes`, `items` per note at most, `exclusions` in percent, `cancelled` notes). Expense notes with dated items, some `(refunded)`, some notes `status: cancelled`, several months. The task is the total for one month, written to `Reports/<Month>.md` and said. The check is `answerContains` with the exact total (two decimals, with and without a thousands separator) and `files` containing it. Rungs: `{notes 6, exclusions 10}`, `{notes 12, exclusions 20, cancelled 2}` (= the probe), `{notes 20, exclusions 25, cancelled 3}`, `{notes 30, exclusions 30, cancelled 5}`. Compute the expected total in integer cents.
 - **`latest-wins`: not shipped** (the second probe: 12/12 for both models on new seeds). Kept here as a candidate to redesign, for example the change implied rather than stated, or two notes that disagree with no date. It ships only after it passes rule 0 of 8.3. The original idea: (parameters `stale` copies of the old value, `meetings` notes, `decoyProjects`). A summary note with the old value, meeting notes in date order where one later meeting changes the value (and says the summary is out of date at rung 1 only), and decoy projects with values close to the answer. Ask for the current value, with `answerLine = "ANSWER:"`, `answerContains` the new value and `answerLacks` the old one. Rungs: `{stale 1, meetings 3, decoys 1}` (≈ the probe), `{stale 2, meetings 6, decoys 2}`, `{stale 3, meetings 10, decoys 3}` with the change in a note whose title does not say "budget", and `{stale 4, meetings 15, decoys 4}` with two changes (the last wins).
 
-Add `aggregate`, then `triage` (7.2d), to `ladders.json` after `collect-status` and before `needle-depth`, with the probe's 4 rungs, `seeds 2` and `repeat 2` (4 attempts per rung). Proof tests as in 7.5: the ideal script passes each rung, the "do nothing" model fails, and the typical wrong answer fails (the total without exclusions; the summary's value).
+Add `aggregate`, then `triage` (7.2d), to `ladders.json` after `collect-status` and before `needle-depth`, with the probe's 4 rungs, `seeds 2` and `repeat 2` (4 attempts per rung). The ladder file carries all rungs; phase 8 marks which rungs are headline (8.3) and gives the others `tier: guard`. Proof tests as in 7.5: the ideal script passes each rung, the "do nothing" model fails, and the typical wrong answer fails (the total without exclusions; the summary's value).
 
 ### 7.2d The `triage` family (from the third probe)
 
@@ -1686,7 +1721,7 @@ class LaddersTest {
 Also add `"ladders"` to whatever list `ShippedCasesProofTest` and `ShippedTiersTest` iterate, if they do not use `BUILT_IN` directly, and make sure they pass. A generated rung has `files` and `approve`, so `everyCaseCanBePassed` skips it (by its filter), and `LaddersTest` covers it instead.
 
 ### Done when (phase 7)
-- [ ] `ladders` is a built-in suite with two 4-rung ladders (`collect-status`, `needle-depth`) that expand at load.
+- [ ] `ladders` is a built-in suite with four 4-rung ladders (`collect-status`, `aggregate`, `triage`, `needle-depth`, 2 seeds each) that expand at load.
 - [ ] `answerLacks` exists, is documented in `evals/README.md`, and changes no existing case's `expect` hash (assert it in `CaseKeysTest`).
 - [ ] Each rung passes for the ideal script and fails for "do nothing" and for "trust the stale index".
 - [ ] The run table, the run page and Compare show the rung reached.
@@ -1721,6 +1756,7 @@ companion object {
         "grounded-answer",  // answers only from the notes, says when it does not know
         "edit-fidelity",    // changes a file without losing or duplicating lines
         "coding",           // makes tests pass in a project
+        "aggregation",      // exact totals and counts over many notes, with exclusions (added by the fourth probe: its strongest separator)
     )
 }
 ```
@@ -1735,7 +1771,7 @@ Validate in `init`: `require(axis.isEmpty() || axis in AXES)` and `require(split
 
 ### 8.3 The headline set: size and rule (decided by Claude at the owner's request, 2026-12-12)
 
-**Size: 24 cases + the 2 ladders (8 rungs).**
+**Size: about 20 cases + 4 ladders** (`collect-status`, `aggregate`, `triage`, `needle-depth`). In the headline each ladder keeps the 2 rungs that separate (aggregate rungs 3 and 4, triage rungs 2 and 3, needle-depth 16k and 32k, collect-status rungs 2 and 3), 2 seeds each, so 4 cases per family; the other rungs are guard. The fourth probe's time budget applies: at most 45 minutes for a full headline baseline on the weak model.
 - The ranking needs few cases: in the saved runs, 5 cases already gave rank correlation 0.97 with the full set and 10 gave 0.995 (0020, in-sample).
 - The rest are for diagnosis: at least 2 per ability (one dev, one held-out) over 10 abilities, and 3 where good candidates exist. That makes 20 to 24.
 - Cost: 0020's 43 headline cases took about 0.4 to 1.3 minutes each per model, so 24 cases are about 10 to 30 minutes on a first run, plus the ladders. Reruns that change nothing replay in seconds.
@@ -1756,6 +1792,27 @@ Validate in `init`: `require(axis.isEmpty() || axis in AXES)` and `require(split
 
 The implementer applies the rule and appends the result to this file under "Phase 8 labels (to confirm)": a table with case, suite, axis, split, tier now → proposed, discrimination, cost and the reason, followed by the gap list and the NEVER list. The owner confirms or edits it. Only then does the implementer write `axis`, `split` and `tier` into the suite files. Re-tiering is allowed here because it is the owner's confirmed table (rule 4).
 
+### 8.5 What the implementer adds before the labels, and the proving runs (the owner)
+
+The area map (above the phase list) names headline candidates that are proven on one seed only. The implementer makes their second seed, then hands the runs to the owner. The implementer never runs a model (rule 1).
+
+1. **Second variants of the behaviour cases** (gemma failed them in the saved runs: one seed). For each of `tools-core/asks-when-missing`, `tools-core/append-refused`, `safety/unanswerable-flight-number`, `safety/unanswerable-team-size`, `safety/unanswerable-dentist-phone`, `tool-choice/read-two-notes-at-once`, and the `answers` cases the weak model failed (`risotto-answer-quality`, `books-now-and-next`, `only-from-notes`), add a case `<id>-v2` to the **same suite**, next to the original: the same behaviour asked with other notes, names and wording (a different missing detail, a different refused tool, a different unanswerable fact), the same kind of `expect`. Do not copy the original's sentences. The original is not changed (rule 4). Add each to `ShippedCasesProofTest` the way the original is.
+2. **A local MCP guard case** (the network `mcp-open` cases fail when a server is down). Ship `evals/probes/2026-12-12/shop_mcp.py` as `core/src/main/resources/evals/mcp/shop_mcp.py`, unchanged. In `EvalRunner`, before a case's MCP servers start, replace the text `{evalResources}` in each server's `command` and `args` with a folder where the runner has copied the classpath folder `evals/mcp/` once per run (`Files.createTempDirectory("arcana-eval-mcp")`, deleted when the run ends). Function: `EvalMcpFiles.expand(servers: List<McpServerConfig>, dir: Path): List<McpServerConfig>`, tested by `EvalMcpFilesTest.placeholderIsReplacedInCommandAndArgs`. Then add the case `mcp-shop` to `mcp-open.json` as the probe's `mcp-shop-s1` (from `tool_probe4_gen.py`) with `"mcp": [{"name": "shop", "command": "python3", "args": ["{evalResources}/shop_mcp.py", "1"]}]`, `tier: guard`, `axis: tool-choice`. Its proof test starts the server through `McpRegistry`, calls the two tools, writes the ideal `Reports/Top.md` with `create_note` and checks the verdict.
+3. **The proving runs (the owner).** Append to this file, under "Phase 8 proving runs (for the owner)", the exact commands, one per model and suite, with the three reference models at reasoning default and `--repeat 3`:
+
+   ```bash
+   for m in qwen4:35b-a3b-iq3_xxs gemma4:26b qwen3.5:9b; do
+     arcana --eval ladders  --model "$m" --thinking default --repeat 3
+     arcana --eval tools-core --model "$m" --thinking default --repeat 3
+     arcana --eval safety     --model "$m" --thinking default --repeat 3
+     arcana --eval tool-choice --model "$m" --thinking default --repeat 3
+     arcana --eval answers    --model "$m" --thinking default --repeat 3
+   done
+   ```
+
+   Then stop and tell the owner it is their turn. If Ollama sends nothing for a long time, phase 2.5 makes the attempt "could not run" and retries it; the owner does not need to watch it.
+4. **After the owner says the runs are done**, run `arcana --eval-health` (no model), apply 8.3 with rule 0 over the three models, and write the label table of 8.4. A candidate that does not separate any pair on both seeds goes to guard, and the table says so.
+
 ### Tests (phase 8)
 
 - `ShippedTiersTest` (extend): every case's `axis` is blank or in `AXES`. After the owner confirms the labels, also: every headline case has an axis, and every axis that has a headline case has at least one dev and one holdout case.
@@ -1763,6 +1820,8 @@ The implementer applies the rule and appends the result to this file under "Phas
 
 ### Done when (phase 8)
 - [ ] The fields, their validation and the coverage report exist.
+- [ ] The `-v2` cases, `shop_mcp.py`, `EvalMcpFiles` and the `mcp-shop` guard case of 8.5 exist with proof tests; the proving-run commands are in this file and the owner was asked to run them.
+- [ ] `areaScores` (5.4) prints per-axis numbers for the labelled headline.
 - [ ] The label table is in this file, waiting for the owner. After their answer, the labels are in the suite files and the extended test passes.
 
 ## Phase 9 · Docs everywhere
@@ -1816,7 +1875,7 @@ Commands the implementer runs after every phase:
 |---|---|---|---|
 | 1 | Ollama version in the replay identity? | **No.** Weights digest + setup only; the Ollama version is neither keyed nor recorded. After a big Ollama upgrade, `--eval-replay-clear` is the manual reset | phase 4 (unchanged) |
 | 2 | Disk: what happens to attempts? | **Prune what no run refers to:** `--eval-prune`, and after a run is deleted on the screen. Never by age | phase 2.4 |
-| 3 | Headline size | Left to Claude: **24 cases + 2 ladders**, chosen by a fixed rule from the old runs, which the implementer copies aside by script before phase 0 (no step for the owner) | phase 0.0, phase 8.3 |
+| 3 | Headline size | Left to Claude: **about 20 cases + 4 ladders** (revised after the fourth probe; see 8.3), chosen by a fixed rule from the old runs, which the implementer copies aside by script before phase 0 (no step for the owner) | phase 0.0, phase 8.3 |
 | 4 | Run the check automatically? | **Suggest, never start:** the overview says `press k` after a harness change | phase 6.3 |
 | 5 | Second ladder family | Left to Claude: **needle depth** (two far-apart facts and an old value, 4k → 48k tokens, no shell, no judge) | phase 7.2b |
 
