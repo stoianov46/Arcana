@@ -48,6 +48,7 @@ Usage:
                                  Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
   arcana --eval-settle <suite>   like --eval-topup, for the cases whose result luck left open: only a case that passed some attempts and failed
                                  others is asked again, up to --repeat n attempts (5 when left out); passing or failing every attempt is settled already
+  arcana --eval-check [--model m] [--suite a,b]  did my change break anything? the headline cases twice with the reference model (kept replies are replayed), the cases that moved settled with more attempts, one verdict
   arcana --eval-replay-clear  deletes every kept model reply (the cache a rerun answers from); safe: attempts and runs stay
   arcana --eval-regrade          grade saved runs again with the current checks (no model is asked for tools cases; answer cases ask the judge: --judge <name>)
   arcana --eval-prune            deletes the kept attempts (<vault>/.arcana/evals/attempts) that no saved run and no unfinished run refers to; never by age
@@ -145,6 +146,42 @@ Usage:
         EvalStore.table(topped).forEach(out)
         out("Saved: " + runs.save(topped))
         return 0
+    }
+
+    /**
+     * `--eval-check` (proposal 0021, phase 6): the headline cases of the built-in suites with one fixed model, twice each; what the model already answered is replayed, so only what a change touched
+     * costs model time. The runs before the change are the latest saved runs of the same variant made under another harness. Then [com.arcana.brain.core.eval.EvalTopUp.settle] asks the cases that
+     * passed only some attempts again up to 5, and [com.arcana.brain.core.eval.EvalCheck] prints the cases that moved and one paired verdict. Exit code 1 when something got worse.
+     */
+    private fun check(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
+        fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
+        val config = store.load()
+        val model = option("--model") ?: config.evalReference.trim().ifEmpty { config.model }
+        val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs to check against."); return 1 }
+        val runs = EvalCatalog.store(vaultRoot) ?: return 1
+        val names = option("--suite")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: EvalCatalog.BUILT_IN.filter { n -> runCatching { com.arcana.brain.core.eval.EvalTier.select(EvalCatalog.load(n, vaultRoot).cases, "headline").isNotEmpty() }.getOrDefault(false) }
+        val setup = com.arcana.brain.core.eval.EvalSetup.describe(config.copy(model = model))
+        val harnessNow = com.arcana.brain.core.eval.HarnessPrint.current().encode()
+        val started = EvalStore.now()
+        // before: the latest saved run of this variant made under another harness, for each suite
+        val before = names.mapNotNull { n -> com.arcana.brain.core.eval.EvalStats.sameVariant(runs.runs(n), n, model, setup).filter { it.harness != harnessNow }.maxByOrNull { it.at } }
+        if (before.isEmpty()) out("No run before a change to compare with: this run is the baseline.")
+        val passThrough = listOf("--judge", "--thinking").flatMap { f -> option(f)?.let { listOf(f, it) } ?: emptyList() }
+        val newest = HashMap<String, String>()
+        for (n in names) {
+            val code = eval(arrayOf("--eval", n, "--model", model, "--tier", "headline", "--repeat", "2") + passThrough, store, out)
+            if (code == 2) return 2
+            newest[n] = runs.runs(n, model).lastOrNull()?.at.orEmpty()
+            if (com.arcana.brain.core.eval.EvalStats.sameVariant(runs.runs(n), n, model, setup).any { it.at == newest[n] }) {
+                // the cases that passed only some attempts are asked up to 5 (a replayed attempt costs nothing)
+                topUp(arrayOf("--eval-settle", n, "--model", model, "--repeat", "5") + passThrough, store, out, settle = true)
+            }
+        }
+        val now = names.mapNotNull { n -> runs.runs(n, model).lastOrNull { it.at >= started } }
+        val report = com.arcana.brain.core.eval.EvalCheck.compare(before, now)
+        out(""); com.arcana.brain.core.eval.EvalCheck.lines(report).forEach(out)
+        return if (report.moved.any { !it.better } || report.all.call == com.arcana.brain.core.eval.EvalInsight.Call.SECOND) 1 else 0
     }
 
     /** `--eval-replay-clear`: deletes the kept replies ([com.arcana.brain.core.eval.ReplayModel]); the attempts and runs stay. */
@@ -294,6 +331,7 @@ Usage:
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval-topup" in args) return topUp(args, store, out)
         if ("--eval-settle" in args) return topUp(args, store, out, settle = true)
+        if ("--eval-check" in args) return check(args, store, out)
         if ("--eval-replay-clear" in args) return replayClear(args, store, out)
         if ("--eval-regrade" in args) return regrade(args, store, out)
         if ("--eval-prune" in args) return prune(store, out)

@@ -189,6 +189,8 @@ data class AppConfig(
     val evalJudge: String = "",
     /** The judge used instead when [evalJudge] is the model being tested (a model should not grade itself); blank = it grades itself then. */
     val evalJudgeBackup: String = "",
+    /** The model the change check uses (`arcana --eval-check`, proposal 0021); blank = the chat model. */
+    val evalReference: String = "",
     /** True: the backup judge also grades every answer, only to count how often it disagrees with the judge (the score is the judge's alone). Costs one more judge call per answer. */
     val evalJudgeCheck: Boolean = false,
     /** True: eval cases that run commands may run without the operating system's sandbox (only the fake home and the clean environment hold them); off by default, and only offered on a machine that has no sandbox. */
