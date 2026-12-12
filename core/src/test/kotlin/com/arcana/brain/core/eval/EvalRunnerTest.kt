@@ -363,7 +363,7 @@ class EvalOverviewTest {
         val info = EvalCatalog.overview(vault).associateBy { it.name }
         assertEquals(EvalCatalog.BUILT_IN, EvalCatalog.overview(vault).map { it.name })
         val tools = info.getValue("tools-core")
-        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 32 && tools.levels == mapOf("tools" to 30, "answer" to 2) && tools.needsModel && !tools.needsInternet && tools.repeats >= 90, "${tools.levels} repeats ${tools.repeats}")
+        assertTrue(tools.builtIn && tools.error == null && tools.cases.size == 34 && tools.levels == mapOf("tools" to 31, "answer" to 3) && tools.needsModel && !tools.needsInternet && tools.repeats >= 90, "${tools.levels} repeats ${tools.repeats}")
         assertTrue(info.getValue("retrieval").needsEmbedding && !info.getValue("retrieval").needsModel)
         assertTrue(info.getValue("mcp-open").needsInternet)
         assertTrue(info.getValue("basic").levels.keys == setOf("retrieval", "tools"))

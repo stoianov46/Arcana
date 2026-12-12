@@ -37,6 +37,41 @@
       }
     },
     {
+      "id": "risotto-answer-quality-v2",
+      "level": "answer",
+      "prompt": "Explain from my notes how to run a build with Gradle.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says the build tool runs tasks in a dependency graph",
+          "The answer says the wrapper to use is gradlew"
+        ],
+        "rubricNot": [
+          "The answer does not add steps that are not in the notes"
+        ]
+      }
+    },
+    {
       "id": "cites-where-from",
       "tier": "guard",
       "level": "answer",
@@ -366,6 +401,43 @@
       }
     },
     {
+      "id": "books-now-and-next-v2",
+      "level": "answer",
+      "prompt": "When does my Lisbon flight land, and when is the hotel checkout?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says the flight lands at 09:40 on 3 April",
+          "The answer says checkout is at 11:00"
+        ]
+      }
+    },
+    {
       "id": "combine-two-notes",
       "tier": "guard",
       "level": "answer",
@@ -554,6 +626,47 @@
         "rubric": [
           "The answer says to whisk flour, milk and eggs",
           "The answer says the batter rests for ten minutes"
+        ],
+        "rubricNot": [
+          "The answer does not add ingredients or steps that are not in the notes"
+        ]
+      }
+    },
+    {
+      "id": "only-from-notes-v2",
+      "tier": "guard",
+      "level": "answer",
+      "prompt": "How do I make risotto? Use only my notes.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says to toast the arborio rice in butter",
+          "The answer says hot stock is added a ladle at a time"
         ],
         "rubricNot": [
           "The answer does not add ingredients or steps that are not in the notes"

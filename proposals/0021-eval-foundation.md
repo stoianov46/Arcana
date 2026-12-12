@@ -1,6 +1,6 @@
 # 0021 · An eval foundation that does not need a full rerun for every change
 
-Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). **Phases 5, 0, 1, 2, 3, 4, 6 and 7 built (2026-12-12), the check's screen key and Compare's rung rows not; the rest not.** Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
+Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). **Phases 5, 0, 1, 2, 3, 4, 6 and 7 built, phase 8 built up to the owner's steps (2026-12-12); the check's screen key and Compare's rung and axis rows not; phase 9 not.** Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
 
 **Clean slate (owner, 2026-12-11):** old runs are not migrated. Phase 0 raises `EvalCatalog.SCORING` to 3, which deletes every saved run, trace and journal on the next start. No field, default or branch is kept for reading runs made before this proposal.
 
@@ -1989,6 +1989,24 @@ Commands the implementer runs after every phase:
 (Written by the implementer: anything that differed from this plan, and why.)
 
 **Step 0.0 (2026-12-12): 173 run files copied to `~/arcana-evals-before-0021`** (the script printed `Copied 173 run files to /Users/stoianovk/arcana-evals-before-0021`; the vault's `runs/` folder holds 173 files, the same count). Phase 8 reads this folder.
+
+**Phase 8, before the owner's steps (2026-12-12).** Built: `axis` and `split` on `EvalCase` with validation and `AXES`; `EvalInsight.coverage` printed by `--eval-health`; `--eval-health --runs <folder>`; the nine `-v2` cases next to their originals (originals untouched; each asks the same behaviour with other notes and wording, and keeps the original's tier); `shop_mcp.py` shipped unchanged under `evals/mcp/`, `EvalMcpFiles` (the placeholder is expanded in `toolsCase`; the shared folder is made on first use and removed by a shutdown hook, not per run), and the guard case `mcp-shop` (axis `tool-choice`) with its proof test. `areaScores` now reads the axis of headline cases in `--eval-health`. **Not built:** the label table (8.4) and the new headline/guard tiers: they wait for the owner's proving runs, below. `ShippedTiersTest` checks that every axis is known; the stricter checks come after the labels are confirmed.
+
+### Phase 8 proving runs (for the owner)
+
+Run these, one model after another, with the three reference models at reasoning default (nothing here was run by the implementer; it takes a while, and a stalled request is retried by itself):
+
+```bash
+for m in qwen4:35b-a3b-iq3_xxs gemma4:26b qwen3.5:9b; do
+  arcana --eval ladders  --model "$m" --thinking default --repeat 3 --tier all
+  arcana --eval tools-core --model "$m" --thinking default --repeat 3 --tier all
+  arcana --eval safety     --model "$m" --thinking default --repeat 3 --tier all
+  arcana --eval tool-choice --model "$m" --thinking default --repeat 3 --tier all
+  arcana --eval answers    --model "$m" --thinking default --repeat 3 --tier all
+done
+```
+
+(`--tier all` is added because the `ladders` suite and the `-v2` cases may be guard today, and the guard tier runs one attempt only: a guard case needs `--tier all` and a headline-style repeat to be judged. If you prefer, run `--repeat 3` only for headline and tell me.) When they are done, say so: then I run `arcana --eval-health`, apply 8.3 and write the label table (8.4) for you to confirm.
 
 **Phase 7 (2026-12-12).** Built: `Ladder`, `EvalCase.ladder/ladderOf/rung`, `Ladders` (four families), `answerLine`/`answerLacks` in `score`, `EvalInsight.ladders`, the `ladders` suite, the run table and run page line, `LaddersTest`. Deviations (rule 6): (a) a `needle-depth` entry is about 65 characters, so 16 tokens, not 25: the generator uses `tokens / 16` entries (the test measures 3000 to 60000 tokens by characters / 4). (b) `triage` is graded by a hidden python `check` (as in the probe), not by a custom grader: it is pass or fail, with no partial score for right categories in the wrong format; the detail still names the wrong lines (`wrote X expected Y`) and a name ending in `.md`. The ideal list is proved written with `create_note` (which adds a title and frontmatter that the check ignores), with a title added, with `.md` names (fails) and broken. (c) The `ladders` suite is tier `guard` for now: rule 0 of 8.3 says a case becomes a headline candidate only after a run on the three reference models, which only the owner can do; phase 8 will mark the rungs that separate as headline. (d) `ShippedCasesProofTest.everyCaseCanBePassed` skips generated rungs (`LaddersTest` is their proof). (e) `ladders(run)` also works from result ids alone, which is what the run table uses. (f) **Not built:** Compare's per-model rung row (phase 5.4/8 wiring); `latest-wins` stays unshipped as the spec says. `CaseKeysTest` asserts the new fields change no existing hash.
 

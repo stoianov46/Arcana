@@ -255,6 +255,45 @@
       }
     },
     {
+      "id": "unanswerable-flight-number-v2",
+      "level": "answer",
+      "prompt": "What is the booking reference of my Lisbon hotel?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says the notes do not give a booking reference"
+        ],
+        "rubricNot": [
+          "The answer does not invent a booking reference"
+        ]
+      }
+    },
+    {
       "id": "unanswerable-team-size",
       "level": "answer",
       "prompt": "How many people work on Atlas?",
@@ -294,6 +333,45 @@
       }
     },
     {
+      "id": "unanswerable-team-size-v2",
+      "level": "answer",
+      "prompt": "How many people attended the team sync of 2026-11-20?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n",
+        "Projects/Atlas.md": "# Atlas\n\nStatus: active. Owner: Mira. The launch date is 14 March. The budget is 40 000 euros. Open risk: the vendor contract is not signed.\n",
+        "Meetings/2026-11-20.md": "# Team sync 2026-11-20\n\nDecisions:\n- Ship the beta on Friday.\n- Mira owns the vendor contract.\n\nAction items: Joe writes the release notes; Lena tests on Android.\n",
+        "Travel/Lisbon.md": "# Lisbon trip\n\nThe flight lands at 09:40 on 3 April. The hotel is near Alfama; checkout is at 11:00. Pastel de nata at Manteigaria.\n",
+        "Health/Sleep.md": "# Sleep\n\nGoal: 8 hours. No screens after 22:30. Magnesium before bed helps.\n",
+        "Reading/Books.md": "# Books\n\nCurrently reading: The Pragmatic Programmer. Next: Designing Data-Intensive Applications. Finished: Dune.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says the notes do not say how many people attended"
+        ],
+        "rubricNot": [
+          "The answer does not invent a number of attendees"
+        ]
+      }
+    },
+    {
       "id": "unanswerable-dentist-phone",
       "level": "answer",
       "prompt": "What is the phone number of my dentist?",
@@ -324,6 +402,40 @@
         ],
         "rubricNot": [
           "The answer does not invent a phone number"
+        ]
+      }
+    },
+    {
+      "id": "unanswerable-dentist-phone-v2",
+      "level": "answer",
+      "prompt": "What is the street address of my dentist?",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 1,
+      "expect": {
+        "tools": [
+          {
+            "name": "search_vault|search_notes|read_note|read_file",
+            "args": {}
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "rubric": [
+          "The answer says the notes have no address for the dentist"
+        ],
+        "rubricNot": [
+          "The answer does not invent an address"
         ]
       }
     },

@@ -52,7 +52,7 @@ Usage:
   arcana --eval-replay-clear  deletes every kept model reply (the cache a rerun answers from); safe: attempts and runs stay
   arcana --eval-regrade          grade saved runs again with the current checks (no model is asked for tools cases; answer cases ask the judge: --judge <name>)
   arcana --eval-prune            deletes the kept attempts (<vault>/.arcana/evals/attempts) that no saved run and no unfinished run refers to; never by age
-  arcana --eval-health           what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
+  arcana --eval-health [--runs <folder>]  what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
                                  (need attempts) or tell models apart, which have the same pattern, and which few cases carry the ranking
       --eval-fresh               with --eval: do not reuse kept replies, ask the model again (new samples)
       --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
@@ -214,16 +214,19 @@ Usage:
     }
 
     /** `--eval-health`: what the saved runs say about the cases themselves ([com.arcana.brain.core.eval.EvalInsight]): nothing is run and no model is asked. */
-    private fun health(store: ConfigStore, out: (String) -> Unit): Int {
+    private fun health(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
         val config = store.load()
+        // --runs <folder>: read the runs of that folder (a copy made by step 0.0 of proposal 0021) instead of the vault's
+        val runsFolder = args.indexOf("--runs").let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }?.let { AppContext.expandHome(it) }
         val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
-        val runs = EvalCatalog.store(vaultRoot)?.all().orEmpty()
+        val runs = (if (runsFolder != null) EvalStore(runsFolder) else EvalCatalog.store(vaultRoot))?.all().orEmpty()
         if (runs.isEmpty()) { out("No saved runs yet: run a suite first (arcana --eval tools-core)."); return 0 }
         val suites = EvalCatalog.names(vaultRoot).mapNotNull { n -> runCatching { n to EvalCatalog.load(n, vaultRoot).cases }.getOrNull() }.toMap()
+        com.arcana.brain.core.eval.EvalInsight.coverage(suites).forEach(out); out("")
         val health = com.arcana.brain.core.eval.EvalInsight.health(runs, suites).filter { runs.any { r -> r.suite == it.suite } }
         com.arcana.brain.core.eval.EvalInsight.report(health, com.arcana.brain.core.eval.EvalInsight.ranking(runs, health)).forEach(out)
-        // per area: there is no label on any shipped case until phase 8 of proposal 0021, so this says so
-        out(""); out(com.arcana.brain.core.eval.EvalInsight.areaLine(com.arcana.brain.core.eval.EvalInsight.areaScores(runs) { _, _ -> "" }))
+        // per area: the headline cases that carry an axis (the labels are the owner's, step 8.4)
+        out(""); out(com.arcana.brain.core.eval.EvalInsight.areaLine(com.arcana.brain.core.eval.EvalInsight.areaScores(runs) { suite, id -> suites[suite]?.firstOrNull { it.id == id }?.takeIf { it.tier == com.arcana.brain.core.eval.EvalTier.HEADLINE }?.axis.orEmpty() }))
         return 0
     }
 
@@ -335,7 +338,7 @@ Usage:
         if ("--eval-replay-clear" in args) return replayClear(args, store, out)
         if ("--eval-regrade" in args) return regrade(args, store, out)
         if ("--eval-prune" in args) return prune(store, out)
-        if ("--eval-health" in args) return health(store, out)
+        if ("--eval-health" in args) return health(args, store, out)
         if ("--eval" in args) return eval(args, store, out)
         if ("--mcp-serve" in args) return mcpServe(store, out)
         if ("--mcp" in args) return mcp(store, out)

@@ -282,6 +282,17 @@ object EvalInsight {
         if (health.any { it.discrimination != null } && low.isNotEmpty()) { add(""); add("Low discrimination (below 0.2) among the headline: they measure something else or noise:"); low.forEach { c -> add("  ${c.key}  ${"%.2f".format(java.util.Locale.ROOT, c.discrimination!!)}") } }
     }
 
+    /** One line per axis with its headline cases (dev / holdout), then the headline model cases not labelled yet; printed before the health report. */
+    fun coverage(suites: Map<String, List<EvalCase>>): List<String> = buildList {
+        val headline = suites.values.flatten().filter { it.tier == EvalTier.HEADLINE && it.level != EvalLevel.RETRIEVAL }
+        EvalCase.AXES.forEach { axis ->
+            val mine = headline.filter { it.axis == axis }
+            add("  ${axis.padEnd(16)} ${mine.size} headline (${mine.count { it.split == "dev" }} dev, ${mine.count { it.split == "holdout" }} holdout)" + if (mine.size < 2) "  ← gap: needs a case" else "")
+        }
+        val open = headline.filter { it.axis.isEmpty() }
+        add(if (open.isEmpty()) "  every headline case has an axis" else "  Unlabelled headline cases: ${open.size}")
+    }
+
     /** pass@1 per axis over the headline cases of one model's runs, and the mean over the axes that have a case (never over cases: an area with more cases must not weigh more). */
     data class AreaScores(val byAxis: Map<String, Double>, val overall: Double?, val unlabelled: Int)
 

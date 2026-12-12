@@ -379,9 +379,11 @@ object EvalRunner {
         // the case's MCP servers: the run's, started once for all its cases; or, for a case run alone, started for it and stopped when it ends
         val own = if (case.mcp.isEmpty() || shared != null) null else McpRegistry(startMillis = 30_000)
         val registry = if (case.mcp.isEmpty()) null else own ?: shared!!.registry.also { shared.registryUsed = true }
+        // `{evalResources}` in a server's command is the folder of the files Arcana ships for such servers (a local one needs no network)
+        val servers = EvalMcpFiles.expand(case.mcp)
         try {
-            val outside = registry?.tools(case.mcp, web = true).orEmpty()
-            if (registry != null) registry.status(case.mcp).filter { it.enabled && it.error != null }.takeIf { it.isNotEmpty() }?.let { bad ->
+            val outside = registry?.tools(servers, web = true).orEmpty()
+            if (registry != null) registry.status(servers).filter { it.enabled && it.error != null }.takeIf { it.isNotEmpty() }?.let { bad ->
                 // a server that cannot be reached is the network's fault, not the model's: the case could not run (it is not counted)
                 return CaseResult(case.id, case.level, false, 0.0, ERROR_PREFIX + "MCP server ${bad.joinToString { "${it.name}: ${it.error}" }}", runs, 0, skipped = true, error = true) to null
             }

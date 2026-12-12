@@ -2,6 +2,7 @@ package com.arcana.brain.core.eval
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -193,5 +194,18 @@ class EvalInsightTest {
         assertEquals(2000.0, rel.thinkPerAttempt, 1e-9)        // 12,000 characters over 6 attempts
         val line = EvalStore.reliabilityLine(r)!!
         assertTrue("min per success" in line && "2,000 thinking characters per attempt" in line, line)
+    }
+
+    @Test fun coverageListsEveryAxis() {
+        val cases = listOf(
+            EvalCase("a", EvalLevel.TOOLS, "q", axis = "tool-choice"), EvalCase("b", EvalLevel.TOOLS, "q", axis = "tool-choice", split = "holdout"),
+            EvalCase("c", EvalLevel.TOOLS, "q", axis = "coding"), EvalCase("d", EvalLevel.TOOLS, "q"), EvalCase("e", EvalLevel.TOOLS, "q", axis = "coding", tier = EvalTier.GUARD),
+        )
+        val lines = EvalInsight.coverage(mapOf("s" to cases))
+        assertEquals(EvalCase.AXES.size + 1, lines.size)
+        assertTrue(lines.any { "tool-choice" in it && "2 headline (1 dev, 1 holdout)" in it && "gap" !in it })
+        assertTrue(lines.any { "coding" in it && "1 headline" in it && "gap" in it }, "a guard case does not count for coverage")
+        assertTrue(lines.last().contains("Unlabelled headline cases: 1"))
+        assertFailsWith<IllegalArgumentException> { EvalCase("x", EvalLevel.TOOLS, "q", axis = "nonsense") }
     }
 }

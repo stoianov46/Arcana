@@ -9,6 +9,10 @@ class ShippedTiersTest {
     private val all get() = EvalCatalog.BUILT_IN.associateWith { EvalCatalog.load(it, null).cases }
     private fun tier(suite: String, id: String) = all.getValue(suite).first { it.id == id }.tier
 
+    @Test fun everyAxisIsBlankOrKnown() {
+        all.values.flatten().forEach { assertTrue(it.axis.isEmpty() || it.axis in EvalCase.AXES, "${it.id}: ${it.axis}") }
+    }
+
     @Test fun theHeadlineSetIsAboutFiftyCasesAndTheGuardSetTheRest() {
         val model = all.values.flatten().filter { it.level != EvalLevel.RETRIEVAL }
         val headline = model.count { it.tier == EvalTier.HEADLINE }; val guard = model.count { it.tier == EvalTier.GUARD }

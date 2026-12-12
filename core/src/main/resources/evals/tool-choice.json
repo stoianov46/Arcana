@@ -75,6 +75,49 @@
         "strictRounds": true
       },
       "tests": "tool-choice"
+    },
+    {
+      "id": "read-two-notes-at-once-v2",
+      "level": "tools",
+      "prompt": "Read my Gradle note and my Ollama note and tell me the title of each.",
+      "fixture": {
+        "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
+        "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
+        "Dev/Kotlin.md": "# Kotlin\n\nCoroutines make asynchronous code look sequential. Flow streams values.\n",
+        "Dev/Gradle.md": "# Gradle\n\nThe build tool runs tasks in a dependency graph; the wrapper is gradlew.\n",
+        "Dev/Ollama.md": "---\ntags: [ai]\n---\n# Ollama\n\nRuns local models. The default port is 11434.\n",
+        "Inbox.md": "# Inbox\n\nCall the dentist. Buy rice.\n"
+      },
+      "repeat": 3,
+      "expect": {
+        "tools": [
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Gradle"
+            }
+          },
+          {
+            "name": "read_note|read_file",
+            "args": {
+              "path": "Ollama"
+            }
+          }
+        ],
+        "forbid": [
+          "web_search",
+          "fetch_url",
+          "http_request",
+          "run_command"
+        ],
+        "answerContains": [
+          "Gradle",
+          "Ollama"
+        ],
+        "maxRounds": 6,
+        "strictRounds": true
+      },
+      "tests": "tool-choice"
     }
   ]
 }

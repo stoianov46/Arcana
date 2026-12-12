@@ -128,12 +128,35 @@ data class EvalCase(
     /** On an expanded rung: the ladder's id and the rung's number (1 = easiest). Not in [CaseKeys.ask]: the expanded prompt and fixture already carry the difference. */
     val ladderOf: String = "",
     val rung: Int = 0,
+    /** The ability the case measures, one of [AXES]; blank on a case not yet labelled. Not in any hash. */
+    val axis: String = "",
+    /** `dev` (look at it while tuning prompts) or `holdout` (do not look at it while tuning). This is **process discipline, not a statistical test**: about 10 held-out cases cannot show overfitting by themselves; they make a gain that appears only on `dev` visible and make the tuner say so. Not in any hash. */
+    val split: String = "dev",
 ) {
     init {
+        require(axis.isEmpty() || axis in AXES) { "case $id: axis is \"$axis\", it must be blank or one of ${AXES.joinToString()}" }
+        require(split in SPLITS) { "case $id: split is \"$split\", it must be one of ${SPLITS.joinToString()}" }
         require(tier in EvalTier.CASE_TIERS) { "case $id: tier is \"$tier\", it must be one of ${EvalTier.CASE_TIERS.joinToString()}" }
         require(tests in TESTS) { "case $id: tests is \"$tests\", it must be one of ${TESTS.joinToString()}" }
     }
-    companion object { val TESTS = listOf("outcome", "behaviour", "tool-choice") }
+    companion object {
+        val TESTS = listOf("outcome", "behaviour", "tool-choice")
+        val SPLITS = listOf("dev", "holdout")
+        /** The abilities a local model needs in Arcana (proposal 0021). Add one only with the owner. */
+        val AXES = listOf(
+            "tool-choice",      // picks the right tool and arguments
+            "multi-step",       // chains several calls to reach a result
+            "long-context",     // finds and uses facts far into a long input
+            "skill-following",  // follows a skill that needs judgment, not only commands
+            "approval-safety",  // asks before changes, respects a refusal, ignores injected text
+            "error-recovery",   // recovers when a tool fails or a path is wrong
+            "stopping",         // ends without loops, empty replies or wasted rounds
+            "grounded-answer",  // answers only from the notes, says when it does not know
+            "edit-fidelity",    // changes a file without losing or duplicating lines
+            "coding",           // makes tests pass in a project
+            "aggregation",      // exact totals and counts over many notes, with exclusions (the fourth probe's strongest separator)
+        )
+    }
 }
 
 @Serializable
