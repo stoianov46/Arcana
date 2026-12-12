@@ -16,6 +16,7 @@ internal fun evalsScreenHelp(): List<KeySection> = listOf(
         "n" to "the Run page: pick a suite and run it",
         "s" to "Cases: the next suite",
         "K" to "keep failed cases as regressions",
+        "g" to "grade saved runs again with today's checks (no model)",
         "r" to "reload the saved runs",
     )),
     about("Reading the numbers", "passed: cases passed, latest run of each suite.", "95% range: where the true pass rate probably", "lies. Ranges that overlap: no clear winner.", "n/a: the suite does not use a chat model.", "–: no run.  *: only part of the suite ran.", "Search: first / top 5 / top 10, MRR, nDCG@10."),

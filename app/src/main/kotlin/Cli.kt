@@ -48,6 +48,7 @@ Usage:
                                  Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
   arcana --eval-settle <suite>   like --eval-topup, for the cases whose result luck left open: only a case that passed some attempts and failed
                                  others is asked again, up to --repeat n attempts (5 when left out); passing or failing every attempt is settled already
+  arcana --eval-regrade          grade saved runs again with the current checks (no model is asked for tools cases; answer cases ask the judge: --judge <name>)
   arcana --eval-prune            deletes the kept attempts (<vault>/.arcana/evals/attempts) that no saved run and no unfinished run refers to; never by age
   arcana --eval-health           what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
                                  (need attempts) or tell models apart, which have the same pattern, and which few cases carry the ranking
@@ -140,6 +141,17 @@ Usage:
         val topped = run.copy(results = results)
         EvalStore.table(topped).forEach(out)
         out("Saved: " + runs.save(topped))
+        return 0
+    }
+
+    /** `--eval-regrade`: saved runs graded again from their kept attempts ([com.arcana.brain.core.eval.EvalRegrade]): a fixed check costs no model time. */
+    private fun regrade(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
+        fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
+        val config = store.load()
+        val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
+        val judgePick = option("--judge")?.let { EvalJudges.Pick(it, it == config.model) } ?: EvalJudges.pick(config.evalJudge, config.evalJudgeBackup, config.model)
+        val judge = OllamaEvalModel(OllamaClient { EvalJudges.config(config, judgePick.model) })
+        com.arcana.brain.core.eval.EvalRegrade.all(vaultRoot, judge).lines().forEach(out)
         return 0
     }
 
@@ -265,6 +277,7 @@ Usage:
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval-topup" in args) return topUp(args, store, out)
         if ("--eval-settle" in args) return topUp(args, store, out, settle = true)
+        if ("--eval-regrade" in args) return regrade(args, store, out)
         if ("--eval-prune" in args) return prune(store, out)
         if ("--eval-health" in args) return health(store, out)
         if ("--eval" in args) return eval(args, store, out)
