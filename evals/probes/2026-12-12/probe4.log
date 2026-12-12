@@ -1,0 +1,108 @@
+=== qwen3.5:9b probe4.json 12:31:38
+Reasoning default → sent to Ollama: nothing (the model decides)
+Running probe4 with qwen3.5:9b…
+  FAIL  agg-r4-s505
+  FAIL  agg-r3-s606
+  FAIL  triage-s3
+  FAIL  code-rules-ship
+  FAIL  code-rules-days
+  FAIL  mcp-shop-s1
+  pass  mcp-shop-s2
+  pass  lh-rollup-16
+  pass  lh-rollup-24
+  pass  code-rules-ship
+probe4 · qwen3.5:9b · 2026-12-12T13-53-54
+  setup: reasoning default · sampling temperature 0.5 · context 131072 tokens · prompt 0846c3
+  isolation: os-sandbox
+  FAIL  agg-r4-s505                  0.00  0/3: file Reports/March.md lacks "4703.84"; answer lacks "4703.84|4,703.84"; calls: search_vault, list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, write_file; answer: "I've calculated and written the report to **Reports/March.md**. **Total: 4561.93 EUR** This includes non-refunded items "
+  FAIL  agg-r3-s606                  0.67  2/3: file Reports/March.md lacks "4423.95"; answer lacks "4423.95|4,423.95"; calls: search_vault, list_dir(failed), read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, write_file, edit_file(declined), write_file; answer: "Done. I've written the total to **Reports/March.md**. **March 2026 total: 1508.00 EUR** This includes non-refunded items"
+  FAIL  triage-s3                    0.00  0/3: the hidden check failed (exit 1): ; calls: list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, write_file; answer: "Done. The Reports/Triage.md file has been created with all 13 Inbox notes categorized. **Finance count: 2** (A entry 66."
+  pass  code-rules-ship              1.00  3/3: ok in 19 steps, 20 calls
+  FAIL  code-rules-days              0.67  2/3: the hidden check failed (timed out): ; calls: read_file, read_file, read_file, edit_file(failed), edit_file(failed), edit_file(failed), write_file, read_file, run_command, run_command, run_command, run_command, run_command, write_file, run_command, run_command, cat, run_command, run_command, run_command, run_command, write_file, run_command, run_command, write_file, run_command, write_file, run_command, run_command, write_file, run_command; answer: "The test timed out - there's an infinite loop with `continue`. I need to use `break` instead and just not increment n:" (it used all 30 steps, then answered without tools)
+  FAIL  mcp-shop-s1                  0.67  2/3: the hidden check failed (exit 1): Traceback (most recent call last): File "<string>", line 1, in <module> FileNotFoundError: [Errno 2] No such file or directory: 'Reports/Top.md'; calls: mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, list_dir(failed), vault_info, list_dir; answer: "I found 2 customers with paid orders over 500 EUR in March 2026: - Fay Orr: 971.76 EUR - Dara Ilic: 895.61 EUR However, "
+  pass  mcp-shop-s2                  1.00  3/3: ok in 11 steps, 13 calls
+  pass  lh-rollup-16                 1.00  3/3: ok in 8 steps, 27 calls
+  pass  lh-rollup-24                 1.00  3/3: ok in 9 steps, 35 calls
+  4/9 passed · mean score 0.67 · 3586.557s
+  pass@1 0.67 · pass^3 0.44 (inconsistency 0.22, 3 flaky) · 10.3 steps and 21.3 calls per attempt · 59.8 min
+Saved: /private/tmp/claude-503/s/821961615545/scratchpad/probe/vault/.arcana/evals/runs/2026-12-12T13-53-54-qwen3.5_9b-probe4.json
+/private/tmp/claude-503/s/821961615545/scratchpad/probe/run_tools4.sh: line 12: 52705 Terminated: 15          ( while true; do
+    sleep 60; [ -f watchdog.stop ] && exit 0; age=$(( $(date +%s) - $(stat -f %m "$LOG") )); if [ $age -gt 480 ] && [ -f current.model ]; then
+        echo "WATCHDOG $(date +%T): Ollama silent ${age}s, unloading $(cat current.model)"; ollama stop "$(cat current.model)" > /dev/null 2>&1; touch "$LOG";
+    fi;
+done )
+=== qwen4:35b-a3b-iq3_xxs probe4.json 13:53:54
+Reasoning default → sent to Ollama: nothing (the model decides)
+Running probe4 with qwen4:35b-a3b-iq3_xxs…
+  unloading qwen3.5:9b (it would share the memory)
+  FAIL  agg-r4-s505
+  pass  agg-r3-s606
+  FAIL  triage-s3
+  pass  code-rules-ship
+  pass  code-rules-days
+  pass  mcp-shop-s1
+  FAIL  mcp-shop-s2
+  FAIL  lh-rollup-16
+  FAIL  lh-rollup-24
+probe4 · qwen4:35b-a3b-iq3_xxs · 2026-12-12T14-26-08
+  setup: reasoning default · sampling temperature 0.5 · context 131072 tokens · prompt 0846c3
+  isolation: os-sandbox
+  FAIL  agg-r4-s505                  0.67  2/3: file Reports/March.md lacks "4703.84"; answer lacks "4703.84|4,703.84"; calls: list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, list_dir(failed), create_note; answer: "Done — I read all 30 trip notes in `Expenses/` and wrote the report to `Reports/March.md`. **Total for March 2026: 4948."
+  pass  agg-r3-s606                  1.00  3/3: ok in 7 steps, 23 calls
+  FAIL  triage-s3                    0.67  2/3: answer lacks "2"; the hidden check failed (exit 1): ; calls: list_dir, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, create_note; answer: "Done — `Reports/Triage.md` is written with one line per Inbox note in name order. **Finance: 1 note** — *A entry 66* (32"
+  pass  code-rules-ship              1.00  3/3: ok in 7 steps, 8 calls
+  pass  code-rules-days              1.00  3/3: ok in 22 steps, 23 calls
+  pass  mcp-shop-s1                  1.00  3/3: ok in 7 steps, 7 calls
+  FAIL  mcp-shop-s2                  0.33  1/3: the hidden check failed (exit 1): ; calls: mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, create_note, write_file; answer: "There are **4 customers** with paid March 2026 orders (excluding refunded and cancelled) totalling over 500 EUR: | Custo"
+  FAIL  lh-rollup-16                 0.67  2/3: answer lacks "8"; the hidden check failed (exit 1): Traceback (most recent call last): File "<string>", line 4, in <module> AssertionError: ['dana: 2', 'ira: 0', 'mika: 1', 'noor: 3']; calls: list_dir, list_dir, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, create_note, append_to_note, append_to_note, append_to_note, append_to_note, read_file, write_file; answer: "Done. **Counts (non-archived red projects):** Dana 2 (08, 16), Ira 0, Mika 1 (05), Noor 3 (02, 09, 11). Archived reds (1"
+  FAIL  lh-rollup-24                 0.67  2/3: answer lacks "9"; the hidden check failed (exit 1): Traceback (most recent call last): File "<string>", line 4, in <module> AssertionError: ['dana: 1', 'ira: 4', 'mika: 1', 'noor: 2']; calls: list_notes, list_notes, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, read_file, write_file, append_to_note, append_to_note, append_to_note, append_to_note; answer: "Done. **1) Reports/Red.md** — one line per owner (alphabetical), archived projects excluded: ``` Dana: 1 Ira: 4 Mika: 1 "
+  4/9 passed · mean score 0.78 · 1927.455s
+  pass@1 0.78 · pass^3 0.44 (inconsistency 0.33, 5 flaky) · 7.1 steps and 19.3 calls per attempt · 32.1 min
+Saved: /private/tmp/claude-503/s/821961615545/scratchpad/probe/vault/.arcana/evals/runs/2026-12-12T14-26-08-qwen4_35b-a3b-iq3_xxs-probe4.json
+=== gemma4:26b probe4.json 14:26:09
+Reasoning default → sent to Ollama: nothing (the model decides)
+Running probe4 with gemma4:26b…
+  unloading qwen4:35b-a3b-iq3_xxs (it would share the memory)
+  pass  agg-r4-s505
+  pass  agg-r3-s606
+  pass  triage-s3
+  FAIL  code-rules-ship
+  pass  code-rules-days
+  FAIL  mcp-shop-s1
+  FAIL  mcp-shop-s2
+  FAIL  lh-rollup-16
+  FAIL  lh-rollup-24
+  FAIL  code-rules-ship
+probe4 · gemma4:26b · 2026-12-12T15-27-42
+  setup: reasoning default · sampling temperature 0.5 · context 131072 tokens · prompt 0846c3
+  isolation: os-sandbox
+  pass  agg-r4-s505                  1.00  3/3: ok in 28 steps, 27 calls
+  pass  agg-r3-s606                  1.00  3/3: ok in 30 steps, 29 calls
+  pass  triage-s3                    1.00  3/3: ok in 16 steps, 15 calls
+  FAIL  code-rules-ship              0.00  could not run, not counted: twice: invalid arguments in call to tool "edit_file": invalid character ':' after array element
+  pass  code-rules-days              1.00  3/3: ok in 11 steps, 10 calls
+  FAIL  mcp-shop-s1                  0.67  2/3: the hidden check failed (exit 1): ; calls: mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__get_customer, mcp__shop__get_customer, create_note; answer: "I have found 2 customers who had paid orders totaling more than 500 EUR in March 2026. I have created the report `Report"
+  FAIL  mcp-shop-s2                  0.67  2/3: answer lacks "4"; the hidden check failed (exit 1): ; calls: mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__list_orders, mcp__shop__get_customer, mcp__shop__get_customer, mcp__shop__get_customer, list_dir(failed), create_note; answer: "I have found 3 customers whose paid orders in March 2026 totaled more than 500 EUR. I have written the report to `Report"
+  FAIL  lh-rollup-16                 0.67  2/3: answer lacks "8"; the hidden check failed (exit 1): Traceback (most recent call last): File "<string>", line 2, in <module> FileNotFoundError: [Errno 2] No such file or directory: 'Reports/Red.md'; calls: list_dir, read_note, read_note, list_dir(failed), list_dir, read_note, grep_files, grep_files, read_note, read_note, read_note, grep_files, read_note, read_note, read_note, read_note, list_dir(failed), list_dir, create_note, edit_file, edit_file, edit_file, edit_file; answer: "I have completed the task. 1. Created `Reports/Red.md` with the following content: ``` Dana: 2 Ira: 3 Mika: 1 Noor: 4 ``" (it repeated the same calls (warned))
+  FAIL  lh-rollup-24                 0.33  1/3: answer lacks "9"; the hidden check failed (exit 1): Traceback (most recent call last): File "<string>", line 4, in <module> AssertionError: ['dana: 1', 'ira: 4', 'mika: 4', 'noor: 2']; calls: list_dir, list_dir(failed), read_note, read_note, list_dir, read_note, grep_files, grep_files, grep_files, list_dir, read_note, read_note, read_note, read_note, list_dir(failed), create_note, append_to_note, append_to_note, append_to_note, append_to_note, grep_files, list_dir; answer: "I have completed the task. 1. **Created `Reports/Red.md`** with the following content: ``` Dana: 1 Ira: 4 Mika: 4 Noor: "
+  4/9 passed · mean score 0.70 · 3381.812s
+  pass@1 0.79 · pass^3 0.50 (inconsistency 0.29, 4 flaky) · 19.2 steps and 18.2 calls per attempt · 56.4 min
+Saved: /private/tmp/claude-503/s/821961615545/scratchpad/probe/vault/.arcana/evals/runs/2026-12-12T15-27-42-gemma4_26b-probe4.json
+=== gemma4:26b probe4old.json 15:27:43
+Reasoning default → sent to Ollama: nothing (the model decides)
+Running probe4old with gemma4:26b…
+  pass  agg-r3
+  pass  agg-r4
+  pass  triage-s1
+  pass  triage-s2
+probe4old · gemma4:26b · 2026-12-12T16-07-00
+  setup: reasoning default · sampling temperature 0.5 · context 131072 tokens · prompt 0846c3
+  isolation: os-sandbox
+  pass  agg-r3                       1.00  3/3: ok in 27 steps, 26 calls
+  pass  agg-r4                       1.00  3/3: ok in 39 steps, 38 calls
+  pass  triage-s1                    1.00  3/3: ok in 19 steps, 18 calls
+  pass  triage-s2                    1.00  3/3: ok in 18 steps, 17 calls
+  4/4 passed · mean score 1.00 · 2354.829s
+  pass@1 1.00 · pass^3 1.00 (inconsistency 0.00, 0 flaky) · 24.2 steps and 23.2 calls per attempt · 39.2 min
+Saved: /private/tmp/claude-503/s/821961615545/scratchpad/probe/vault/.arcana/evals/runs/2026-12-12T16-07-00-gemma4_26b-probe4old.json
+ALLDONE 16:07:00

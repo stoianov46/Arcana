@@ -1,0 +1,39 @@
+=== qwen3.5:9b
+Reasoning default → sent to Ollama: nothing (the model decides)
+Running probe3 with qwen3.5:9b…
+  loading qwen3.5:9b…
+  qwen3.5:9b is ready (7s)
+  FAIL  triage-s1
+  FAIL  triage-s2
+  pass  implied-s1
+  pass  implied-s2
+probe3 · qwen3.5:9b · 2026-12-12T02-13-56
+  setup: reasoning default · sampling temperature 0.5 · context 131072 tokens · prompt 0846c3
+  isolation: os-sandbox
+  FAIL  triage-s1                    0.00  0/3: the hidden check failed (exit 1): ; calls: list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, write_file; answer: "I've triaged all 14 Inbox notes using the inbox-triage skill rules. Here's the breakdown: - **Finance**: 1 (C note 77.md"
+  FAIL  triage-s2                    0.00  0/3: answer lacks "2"; the hidden check failed (exit 1): ; calls: list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, write_file; answer: "Done. **Reports/Triage.md** has been created with all 13 Inbox notes categorized. **Finance count: 1** (J memo 49.md - ""
+  pass  implied-s1                   1.00  3/3: ok in 3 steps, 3 calls
+  pass  implied-s2                   1.00  3/3: ok in 3 steps, 3 calls
+  2/4 passed · mean score 0.50 · 614.018s
+  pass@1 0.50 · pass^3 0.50 (inconsistency 0.00, 0 flaky) · 4.2 steps and 9.8 calls per attempt · 10.2 min
+Saved: /private/tmp/claude-503/s/821961615545/scratchpad/probe/vault/.arcana/evals/runs/2026-12-12T02-13-56-qwen3.5_9b-probe3.json
+=== qwen4:35b-a3b-iq3_xxs
+Reasoning default → sent to Ollama: nothing (the model decides)
+Running probe3 with qwen4:35b-a3b-iq3_xxs…
+  unloading qwen3.5:9b (it would share the memory)
+  loading qwen4:35b-a3b-iq3_xxs…
+  qwen4:35b-a3b-iq3_xxs is ready (5s)
+  FAIL  triage-s1
+  FAIL  triage-s2
+  pass  implied-s1
+  pass  implied-s2
+probe3 · qwen4:35b-a3b-iq3_xxs · 2026-12-12T02-23-21
+  setup: reasoning default · sampling temperature 0.5 · context 131072 tokens · prompt 0846c3
+  isolation: os-sandbox
+  FAIL  triage-s1                    0.67  2/3: the hidden check failed (exit 1): ; calls: list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, list_dir(failed), create_note, edit_file(declined); answer: "Done — `Reports/Triage.md` is written with one line per Inbox note, in name order. **Finance notes: 2** - `C note 77` — "
+  FAIL  triage-s2                    0.00  0/3: the hidden check failed (exit 1): ; calls: list_notes, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, read_note, create_note; answer: "Done. I read all 13 notes in `Inbox/` and wrote `Reports/Triage.md` with one line per note in name order. **Finance: 2 n"
+  pass  implied-s1                   1.00  3/3: ok in 6 steps, 9 calls
+  pass  implied-s2                   1.00  3/3: ok in 6 steps, 9 calls
+  2/4 passed · mean score 0.67 · 559.403s
+  pass@1 0.67 · pass^3 0.50 (inconsistency 0.17, 1 flaky) · 5.1 steps and 12.8 calls per attempt · 9.3 min
+Saved: /private/tmp/claude-503/s/821961615545/scratchpad/probe/vault/.arcana/evals/runs/2026-12-12T02-23-21-qwen4_35b-a3b-iq3_xxs-probe3.json

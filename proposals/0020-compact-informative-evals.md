@@ -68,6 +68,8 @@ Each phase ships alone; phase 1 and 2 first (they add information).
 
 Facts are in `docs/testing.md` ("Compact evals"); this is how it differs from the plan above.
 
+**Follow-up: [0021](0021-eval-foundation.md)** (proposed 2026-12-11) replaces the storage (attempts kept whole, regrade, replay) and fixes statistics built here: `Reliability.k` mixes attempt counts, settling lowers "passed every attempt", and `FLIPS` swallows cases that tell models apart.
+
 | Phase | Built | Where it differs from the plan |
 |---|---|---|
 | 1 Results | `CaseResult.steps` / `calls`; `EvalInsight.reliability` (pass@1 beside pass^k, inconsistency, steps and calls per attempt, minutes) in the CLI table and on the run page; `EvalInsight.paired` (case by case, 95% range, tie, `TOO_FEW` under 8 cases) in `--compare` and Compare's head-to-head; calls against the minimum was already built | Partial credit was already the case score; it is shown beside pass/fail, not in the headline rate (open question 3: the safer start). The Compare list still ranks by pass rate: the tie is said in the head-to-head, not in the ranking |
