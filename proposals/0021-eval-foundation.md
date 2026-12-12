@@ -1,6 +1,6 @@
 # 0021 · An eval foundation that does not need a full rerun for every change
 
-Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). **Phase 5 built (2026-12-12); the rest not.** Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
+Status: **accepted** (2026-12-11; the owner's answers to the open questions are in "Decisions" at the end, 2026-12-12). **Phases 5 and 0 built (2026-12-12); the rest not.** Revised 2026-12-12 after a review ("Revision" below). Written to be implemented phase by phase by a model that follows it literally: every phase names its files, gives the code, the tests and the commands that prove it, and says when it is done. Follows [0020](0020-compact-informative-evals.md) (whose tiers, health report and paired comparison stay) and replaces its storage and some of its statistics.
 
 **Clean slate (owner, 2026-12-11):** old runs are not migrated. Phase 0 raises `EvalCatalog.SCORING` to 3, which deletes every saved run, trace and journal on the next start. No field, default or branch is kept for reading runs made before this proposal.
 
@@ -1987,6 +1987,10 @@ Commands the implementer runs after every phase:
 ## Implementation notes
 
 (Written by the implementer: anything that differed from this plan, and why.)
+
+**Step 0.0 (2026-12-12): 173 run files copied to `~/arcana-evals-before-0021`** (the script printed `Copied 173 run files to /Users/stoianovk/arcana-evals-before-0021`; the vault's `runs/` folder holds 173 files, the same count). Phase 8 reads this folder.
+
+**Phase 0 (2026-12-12).** Built as written, with two differences. `CaseKeysTest.everyShippedCaseHasItsOwnAskHash` failed on two real pairs of shipped cases that ask the same question and differ only in the check (listed in `docs/testing.md`), so it became `shippedCasesShareAnAskHashOnlyWhenTheyAskTheSameQuestion`, which fixes that set and fails on a new clash. `EvalFingerprintCompatTest` was deleted as the proposal says. `EvalRunner.run` stamps the hashes through a private `keyed(...)` at both return points (sequential and `--parallel`); `EvalRunner.tools(...)` called directly (top-up, tests) does not, and `EvalTopUp.merge` keeps the old result's. The `SCORING = 3` bump is in the commit, after step 0.0's verified copy; the real vault will be swept the first time the app starts on it.
 
 **Phase 5 (2026-12-12).**
 - `ModelSummary.rate` and `Cell.rate` are now pass@1 (they carry a `passAt1Sum`, defaulting to `passed`), so the Compare list, the Overview and `models()` rank by it without touching the screens; the Wilson `range` is worked out from the rounded pass@1 sum.

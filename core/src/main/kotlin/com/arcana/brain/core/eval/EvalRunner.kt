@@ -46,7 +46,7 @@ class Spend {
 
 /** The result of a case: [score] is 0..1 (retrieval: reciprocal rank; tools: the share of runs that passed), [passed] needs every run to pass. */
 @Serializable
-data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, @kotlinx.serialization.Required val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ @kotlinx.serialization.Required val rank: Int = 0, /** Tokens the model read and wrote in this case (0 for a search-only case). */ @kotlinx.serialization.Required val tokens: Long = 0, /** Tokens the model wrote and the milliseconds Ollama spent writing them, summed over the case (0 when nothing was generated). */ @kotlinx.serialization.Required val genTokens: Long = 0, @kotlinx.serialization.Required val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked). */ @kotlinx.serialization.Required val judgeMillis: Long = 0, /** Where the whole conversation of a failed run of this case was kept (a Markdown file, see [EvalTrace]); blank when it passed or nothing was kept. */ val trace: String = "", /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false, /** Tool-use rounds and tool calls added up over all [runs] attempts (0 when not counted: a retrieval case, or a run saved before they were kept): the mean per attempt is `steps / runs`. Efficiency is a result of its own, next to pass or fail. */ val steps: Int = 0, val calls: Int = 0, /** The characters the model thought, added up over the attempts (a cost: a model that thinks 10 to 20 times more than another is slower and less able to finish; proposal 0021, 5.3). */ val thinkChars: Long = 0)
+data class CaseResult(val id: String, val level: String, val passed: Boolean, val score: Double, val detail: String, val runs: Int = 1, val passes: Int = if (passed) 1 else 0, @kotlinx.serialization.Required val millis: Long = 0, /** The user skipped this case while it ran: it is neither a pass nor a failure of the model. */ val skipped: Boolean = false, /** Retrieval: the place the expected note came in the search (1 = first); 0 = not found or not a retrieval case. */ @kotlinx.serialization.Required val rank: Int = 0, /** Tokens the model read and wrote in this case (0 for a search-only case). */ @kotlinx.serialization.Required val tokens: Long = 0, /** Tokens the model wrote and the milliseconds Ollama spent writing them, summed over the case (0 when nothing was generated). */ @kotlinx.serialization.Required val genTokens: Long = 0, @kotlinx.serialization.Required val genMillis: Long = 0, /** Milliseconds the judge spent grading this case (part of [millis]; 0 when no judge was asked). */ @kotlinx.serialization.Required val judgeMillis: Long = 0, /** Where the whole conversation of a failed run of this case was kept (a Markdown file, see [EvalTrace]); blank when it passed or nothing was kept. */ val trace: String = "", /** The case could not be run (Ollama did not answer, the judge failed…): not the model's fault, so it is not counted, like a skipped case ([skipped] is true too). */ val error: Boolean = false, /** Tool-use rounds and tool calls added up over all [runs] attempts (0 when not counted: a retrieval case, or a run saved before they were kept): the mean per attempt is `steps / runs`. Efficiency is a result of its own, next to pass or fail. */ val steps: Int = 0, val calls: Int = 0, /** The characters the model thought, added up over the attempts (a cost: a model that thinks 10 to 20 times more than another is slower and less able to finish; proposal 0021, 5.3). */ val thinkChars: Long = 0, /** [CaseKeys.ask] and [CaseKeys.expect] of the case when it ran: results are compared case by case only when [ask] is the same; a different [expect] is graded again, not rerun. */ val ask: String = "", val expect: String = "", /** The kept attempts ([AttemptStore] ids), in slot order; empty for a retrieval case. */ val attempts: List<String> = emptyList(), /** Milliseconds the model spent on this case, from its own requests (a replayed request counts the time it took when it was first asked). Times shown on screens come from here once set: a replayed case finishes in a second. */ val modelMillis: Long = 0, /** Requests to the model, and how many of them were answered from the replay store. */ val requests: Int = 0, val replayed: Int = 0)
 
 /** What a run is doing, step by step, for a screen that shows it live (every call has a default that does nothing). */
 interface EvalListener {
@@ -122,7 +122,7 @@ object EvalRunner {
         val tripwire = EvalIsolation.tripwire(wanted)
         // what a killed run left behind goes before this one makes its own
         EvalTemp.sweep()
-        if (parallel > 1) return tripwire.finish(runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, watch, onCase), watch?.listener)
+        if (parallel > 1) return keyed(wanted, tripwire.finish(runTogether(wanted, model, judge, embedding, vaultRoot, minRepeat, already, traceDir, systemPrompt ?: DEFAULT_PROMPT, parallel, watch, onCase), watch?.listener))
         val known = already.associateBy { it.id }
         val done = ArrayList<CaseResult>()
         var errorsInRow = 0
@@ -202,7 +202,13 @@ object EvalRunner {
             watch?.listener?.caseFinished(result)
         }
         } finally { shared.close() }
-        return tripwire.finish(done, watch?.listener)
+        return keyed(wanted, tripwire.finish(done, watch?.listener))
+    }
+
+    /** Stamps every result with the two hashes of its case ([CaseKeys.ask], [CaseKeys.expect]), so a later run can tell which results still answer the same question. */
+    private fun keyed(wanted: List<EvalCase>, results: List<CaseResult>): List<CaseResult> {
+        val byId = wanted.associateBy { it.id }
+        return results.map { r -> byId[r.id]?.let { c -> r.copy(ask = CaseKeys.ask(c), expect = CaseKeys.expect(c)) } ?: r }
     }
 
     /**

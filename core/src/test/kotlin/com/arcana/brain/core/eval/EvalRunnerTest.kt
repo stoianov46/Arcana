@@ -871,19 +871,3 @@ class EvalJudgeAndStatsTest {
         assertEquals(null, EvalCatalog.keepFailures(Files.createTempDirectory("other")))
     }
 }
-
-class EvalFingerprintCompatTest {
-    @kotlin.test.Test
-    fun aSuiteWrittenBeforeTheNewFieldsKeepsItsFingerprint() {
-        // the way the fingerprint was made before `skill` and `network` existed: the cases encoded whole, pretty printed
-        val legacy = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
-        for (name in listOf("tools-core", "coding", "answers", "retrieval", "safety")) {
-            val text = EvalRunnerTest::class.java.getResource("/evals/$name.json")!!.readText()
-            val suite = EvalSuite.parse(text)
-            val old = java.security.MessageDigest.getInstance("SHA-256").digest(
-                legacy.encodeToString(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), suite.cases.sortedBy { it.id }).replace(Regex("\\n\\s*\"skill\": \"\",?"), "").replace(Regex("\\n\\s*\"network\": false,?"), "").replace(Regex("\\n\\s*\"attach\": true,?"), "").replace(Regex("\\n\\s*\"minCalls\": 0,?"), "").replace(Regex(",\\n\\s*\"tier\": \"[a-z]+\""), "").toByteArray(),
-            ).take(6).joinToString("") { "%02x".format(it) }
-            kotlin.test.assertEquals(old, EvalSuite.fingerprint(suite.cases), "fingerprint of $name")
-        }
-    }
-}

@@ -132,13 +132,7 @@ data class EvalSuite(val name: String, val cases: List<EvalCase>) {
         fun parse(text: String): EvalSuite = json.decodeFromString(serializer(), text)
         fun toJson(suite: EvalSuite): String = json.encodeToString(serializer(), suite)
 
-        /** A short fingerprint of [cases] (what is asked and expected): two runs with different ones did not answer the same questions, so the screens warn before comparing them. */
-        fun fingerprint(cases: List<EvalCase>): String {
-            // fields added later are left out while they have their default, so a suite written before them keeps its fingerprint (and the runs made of it stay comparable)
-            val text = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(EvalCase.serializer()), cases.sortedBy { it.id }).let { el ->
-                kotlinx.serialization.json.JsonArray(el.jsonArray.map { c -> kotlinx.serialization.json.JsonObject(c.jsonObject.filterNot { (k, v) -> k == "tier" || (k == "skill" && v == kotlinx.serialization.json.JsonPrimitive("")) || (k == "network" && v == kotlinx.serialization.json.JsonPrimitive(false)) || (k == "attach" && v == kotlinx.serialization.json.JsonPrimitive(true)) || (k == "minCalls" && v == kotlinx.serialization.json.JsonPrimitive(0)) }) })
-            }.let { json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), it) }
-            return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
-        }
+        /** A short fingerprint of [cases] (what is asked and expected): two runs with different ones did not answer the same questions, so the screens warn before comparing them. It is made of the per-case hashes of [CaseKeys]. */
+        fun fingerprint(cases: List<EvalCase>): String = CaseKeys.suite(cases)
     }
 }

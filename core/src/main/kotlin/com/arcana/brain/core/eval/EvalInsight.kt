@@ -76,7 +76,7 @@ object EvalInsight {
 
     fun paired(first: EvalRun, second: EvalRun): Paired {
         val b = second.results.filter { counted(it) }.associateBy { it.id }
-        return pairedOf(first.results.filter { counted(it) }.mapNotNull { a -> b[a.id]?.let { rate(a) - rate(it) } })
+        return pairedOf(first.results.filter { counted(it) }.mapNotNull { a -> b[a.id]?.takeIf { it.ask == a.ask }?.let { rate(a) - rate(it) } })
     }
 
     /** The paired comparison of per-case differences ([first] − second, in share of attempts passed): see [Paired]. Used for two runs, and across suites where the screens pool the cases of two models. */

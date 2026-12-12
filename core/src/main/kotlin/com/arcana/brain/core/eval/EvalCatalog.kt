@@ -19,10 +19,10 @@ object EvalCatalog {
     fun store(vaultRoot: Path?): EvalStore? = vaultRoot?.let { sweepOld(it); EvalStore(userFolder(it).resolve("runs")) }
 
     /**
-     * The scoring this Arcana judges by. Raised whenever a change makes the same answer score differently (a fixed rubric, a rewritten case): every run, trace and journal made under another
-     * number is removed, never converted or read with defaults, because a number from the old scoring means something else. Kept in `<vault>/.arcana/evals/scoring`.
+     * Raised only when the **storage format** changes. A change in how an attempt is graded raises [CaseKeys.GRADER_VERSION], and saved runs are graded again ([EvalRegrade]), not deleted.
+     * Every run, trace and journal made under another number is removed, never converted or read with defaults. Kept in `<vault>/.arcana/evals/scoring`.
      */
-    const val SCORING = 2
+    const val SCORING = 3
     private val swept = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val sweepNotes = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -32,7 +32,7 @@ object EvalCatalog {
         val marker = folder.resolve("scoring")
         if (runCatching { Files.readString(marker).trim() }.getOrNull() == SCORING.toString()) return@computeIfAbsent 0
         var removed = 0
-        for (name in listOf("runs", "traces", "journal")) {
+        for (name in listOf("runs", "traces", "journal", "attempts", "replay")) {
             val dir = folder.resolve(name)
             if (!Files.isDirectory(dir)) continue
             removed += Files.walk(dir).use { w -> w.filter { Files.isRegularFile(it) }.count().toInt() }

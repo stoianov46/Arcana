@@ -11,6 +11,8 @@ object EvalTopUp {
     fun missing(results: List<CaseResult>, cases: List<EvalCase>, target: Int): List<Pair<EvalCase, Int>> =
         cases.filter { it.level != EvalLevel.RETRIEVAL }.mapNotNull { case ->
             val r = results.firstOrNull { it.id == case.id } ?: return@mapNotNull null
+            // a case that was edited since (its question differs) is not topped up: the old attempts answered another question, so it is rerun
+            if (r.ask.isNotEmpty() && r.ask != CaseKeys.ask(case)) return@mapNotNull null
             // a guard case that passed every attempt is not asked again: it is the set that passes for everyone, so more attempts would only cost time
             if (r.skipped || r.error || r.runs >= target || (case.tier == EvalTier.GUARD && r.passes == r.runs)) null else case to (target - r.runs)
         }
@@ -32,6 +34,7 @@ object EvalTopUp {
             passed = passes == runs, score = (old.score * old.runs + extra.score * extra.runs) / runs, detail = "$passes/$runs: $shown", runs = runs, passes = passes,
             millis = old.millis + extra.millis, tokens = old.tokens + extra.tokens, genTokens = old.genTokens + extra.genTokens, genMillis = old.genMillis + extra.genMillis,
             judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace }, steps = old.steps + extra.steps, calls = old.calls + extra.calls, thinkChars = old.thinkChars + extra.thinkChars,
+            attempts = old.attempts + extra.attempts, modelMillis = old.modelMillis + extra.modelMillis, requests = old.requests + extra.requests, replayed = old.replayed + extra.replayed,
         )
     }
 
