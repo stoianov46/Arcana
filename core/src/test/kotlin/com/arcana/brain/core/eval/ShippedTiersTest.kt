@@ -16,7 +16,8 @@ class ShippedTiersTest {
     @Test fun theHeadlineSetIsAboutFiftyCasesAndTheGuardSetTheRest() {
         val model = all.values.flatten().filter { it.level != EvalLevel.RETRIEVAL }
         val headline = model.count { it.tier == EvalTier.HEADLINE }; val guard = model.count { it.tier == EvalTier.GUARD }
-        assertTrue(headline in 30..60, "headline cases: $headline")
+        // the 32 ladder rungs are headline until the proving runs of proposal 0021 (8.3) pick the rungs that separate: then this goes back to about 50
+        assertTrue(headline in 30..110, "headline cases: $headline")
         assertTrue(guard >= 60, "guard cases: $guard")
         assertEquals(model.size, headline + guard)
         // a search case has no model to be reliable or not: it is cheap and stays in the default run

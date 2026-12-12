@@ -7,7 +7,6 @@
       "prompt": "(generated)",
       "repeat": 3,
       "tests": "outcome",
-      "tier": "guard",
       "ladder": { "family": "collect-status", "seed": 1, "rungs": [
         { "projects": 6 },
         { "projects": 12, "stale": 2 },
@@ -19,9 +18,8 @@
       "id": "aggregate",
       "level": "tools",
       "prompt": "(generated)",
-      "repeat": 2,
+      "repeat": 3,
       "tests": "outcome",
-      "tier": "guard",
       "ladder": { "family": "aggregate", "seed": 1, "rungs": [
         { "notes": 6, "exclusions": 10 },
         { "notes": 12, "exclusions": 20, "cancelled": 2 },
@@ -33,9 +31,8 @@
       "id": "triage",
       "level": "tools",
       "prompt": "(generated)",
-      "repeat": 2,
+      "repeat": 3,
       "tests": "outcome",
-      "tier": "guard",
       "ladder": { "family": "triage", "seed": 1, "rungs": [
         { "notes": 8, "rules": 3 },
         { "notes": 13, "rules": 5 },
@@ -49,7 +46,6 @@
       "prompt": "(generated)",
       "repeat": 3,
       "tests": "outcome",
-      "tier": "guard",
       "ladder": { "family": "needle-depth", "seed": 1, "rungs": [
         { "tokens": 4000, "decoys": 2 },
         { "tokens": 12000, "decoys": 4 },
