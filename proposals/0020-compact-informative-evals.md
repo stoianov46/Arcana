@@ -68,7 +68,7 @@ Each phase ships alone; phase 1 and 2 first (they add information).
 
 Facts are in `docs/testing.md` ("Compact evals"); this is how it differs from the plan above.
 
-**Follow-up: [0021](0021-eval-foundation.md)** (proposed 2026-12-11) replaces the storage (attempts kept whole, regrade, replay) and fixes statistics built here: `Reliability.k` mixes attempt counts, settling lowers "passed every attempt", and `FLIPS` swallows cases that tell models apart.
+**Follow-up: [0021](0021-eval-foundation.md)** (built 2026-12-13; the headline set of this proposal was re-labelled there from proving runs: 18 cases) replaces the storage (attempts kept whole, regrade, replay) and fixes statistics built here: `Reliability.k` mixes attempt counts, settling lowers "passed every attempt", and `FLIPS` swallows cases that tell models apart.
 
 | Phase | Built | Where it differs from the plan |
 |---|---|---|
