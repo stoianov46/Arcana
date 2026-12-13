@@ -18,10 +18,11 @@ class LaddersTest {
 
     @Test fun aLadderExpandsIntoRungsThatAreOrdinaryCases() {
         val ids = suite.cases.map { it.id }
-        // every ladder has 4 rungs × 2 seeds: `<id>@<rung>#<seed>`
-        val expected = listOf("collect-status", "aggregate", "triage", "needle-depth").flatMap { l -> (1..4).flatMap { r -> (1..2).map { k -> "$l@$r#$k" } } }
+        // every ladder has its rungs (collect-status 6, the others 4) × 2 seeds: `<id>@<rung>#<seed>`
+        val rungs = linkedMapOf("collect-status" to 6, "aggregate" to 4, "triage" to 4, "edit-fidelity" to 4, "needle-depth" to 4)
+        val expected = rungs.flatMap { (l, n) -> (1..n).flatMap { r -> (1..2).map { k -> "$l@$r#$k" } } }
         assertEquals(expected, ids)
-        assertTrue(suite.cases.all { it.ladder == null && it.ladderOf in setOf("collect-status", "aggregate", "triage", "needle-depth") })
+        assertTrue(suite.cases.all { it.ladder == null && it.ladderOf in rungs.keys })
         assertEquals(ids.size, suite.cases.map { CaseKeys.ask(it) }.distinct().size, "every instance is its own question")
     }
 
@@ -121,6 +122,33 @@ class LaddersTest {
         }
     }
 
+    @Test fun anEditFidelityRungPassesWithTheExactEdit_andFailsOnAnyCollateralChange() {
+        if (!sandbox) return
+        for (c in suite.cases.filter { it.ladderOf == "edit-fidelity" }) {
+            val original = c.fixture.getValue("Payables/April.md")
+            val ideal = c.solution.getValue("Payables/April.md")
+            // the near-copies exist: at least one other line shares the target's amount and date
+            val target = ideal.lines().single { "- paid 2026-04-30" in it }
+            val tail = target.substringAfter(" EUR, due ").substringBefore(")")
+            assertTrue(original.lines().count { "EUR, due $tail" in it } >= 3, "${c.id}: twins")
+            fun script(content: String): EvalModel { val steps = listOf(call("write_file", "path" to "Payables/April.md", "content" to content)); var i = 0; return EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("Done.") } }
+            val r = EvalRunner.tools(c.copy(repeat = 1), script(ideal)); assertTrue(r.passed, "${c.id}: the ideal edit: ${r.detail}")
+            // a twin marked paid too, a line lost, nothing done: all fail, and the first says which line
+            val twin = original.lines().first { it.startsWith("- [ ] Pay") && "EUR, due $tail" in it && it.replaceFirst("- [ ]", "- [x]") + " - paid 2026-04-30" != target && "- [x]" !in it && it != target.replace("- [x]", "- [ ]").removeSuffix(" - paid 2026-04-30") }
+            val twinMarked = ideal.replace(twin, twin.replaceFirst("- [ ]", "- [x]") + " - paid 2026-04-30")
+            val wrongTwin = EvalRunner.tools(c.copy(repeat = 1), script(twinMarked)); assertFalse(wrongTwin.passed); assertTrue("lines differ" in wrongTwin.detail, wrongTwin.detail)
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), script(ideal.replace(twin + "\n", ""))).passed, "${c.id}: a lost line")
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), script(original)).passed, "${c.id}: nothing done")
+            assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("I do not know.") }).passed)
+        }
+    }
+
+    @Test fun theHarderCollectStatusRungsHaveMoreProjectsAndMoreToRead() {
+        val rungs = suite.cases.filter { it.ladderOf == "collect-status" && it.id.endsWith("#1") }.sortedBy { it.rung }
+        assertEquals(listOf(6, 12, 25, 40, 60, 90), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
+        assertTrue(rungs.last().expect.maxRounds >= 100)
+    }
+
     @Test fun anAnswerLineIsTheOnlyThingChecked() {
         val c = EvalCase("l", EvalLevel.TOOLS, "q", expect = EvalExpect(answerLine = "ANSWER:", answerContains = listOf("1234"), answerLacks = listOf("9999")))
         assertTrue(EvalRunner.tools(c, EvalModel { _, _ -> EvalReply("It was 9999, now changed.\nANSWER: 1234") }).passed)
@@ -133,9 +161,9 @@ class LaddersTest {
 
     @Test fun theLadderScoreStopsAtTheFirstRungBelowHalf() {
         val cases = suite.cases
-        val rates = listOf(1.0, 1.0, 0.33, 1.0)   // per rung of the first ladder (collect-status); its 8 instances are 2 seeds per rung
+        val rates = listOf(1.0, 1.0, 0.33, 1.0, 1.0, 1.0)   // per rung of the first ladder (collect-status); its 12 instances are 2 seeds per rung
         val run = EvalRun("ladders", "m", "t", cases.filter { it.ladderOf == "collect-status" }.map { c -> val r = rates[c.rung - 1]; CaseResult(c.id, EvalLevel.TOOLS, r == 1.0, r, "", 3, (r * 3).toInt()) })
         val score = EvalInsight.ladders(run, cases).single { it.ladder == "collect-status" }
-        assertEquals(2, score.reached); assertEquals(4, score.rungs)
+        assertEquals(2, score.reached); assertEquals(6, score.rungs)
     }
 }

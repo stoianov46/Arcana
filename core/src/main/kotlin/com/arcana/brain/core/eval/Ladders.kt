@@ -8,7 +8,7 @@ data class Ladder(val family: String, val rungs: List<Map<String, Int>>, val see
 
 /** The families of generated cases (proposal 0021) and the expansion of a ladder into its rungs. Each family is deterministic: the same seed and parameters give the same files. */
 object Ladders {
-    val FAMILIES = listOf("collect-status", "aggregate", "triage", "needle-depth")
+    val FAMILIES = listOf("collect-status", "aggregate", "triage", "needle-depth", "edit-near-duplicates")
 
     fun expand(case: EvalCase): List<EvalCase> {
         val l = case.ladder ?: return listOf(case)
@@ -20,6 +20,7 @@ object Ladders {
         "collect-status" -> collectStatus(base, p["projects"] ?: error("collect-status needs projects"), p["stale"] ?: 0, p["filler"] ?: 0, seed)
         "aggregate" -> aggregate(base, p["notes"] ?: error("aggregate needs notes"), p["items"] ?: 4, p["exclusions"] ?: 10, p["cancelled"] ?: 0, seed)
         "triage" -> triage(base, p["notes"] ?: error("triage needs notes"), p["rules"] ?: 5, p["dups"] ?: -1, seed)
+        "edit-near-duplicates" -> editNearDuplicates(base, p["lines"] ?: error("edit-near-duplicates needs lines"), p["twins"] ?: 2, seed)
         "needle-depth" -> needleDepth(base, p["tokens"] ?: error("needle-depth needs tokens"), p["decoys"] ?: 0, seed)
         else -> throw IllegalArgumentException("case ${base.id}: unknown ladder family \"$family\" (known: ${FAMILIES.joinToString()})")
     }
@@ -171,6 +172,54 @@ object Ladders {
             expect = base.expect.copy(answerContains = listOf(finance.toString()), approve = (base.expect.approve + listOf("create_note", "write_file", "append_to_note")).distinct(), maxRounds = maxOf(base.expect.maxRounds, 30), check = "python3 -c \"$py\""),
             minCalls = 0,
             solution = mapOf("Reports/Triage.md" to expected.joinToString("\n") + "\n"),
+        )
+    }
+
+    private val VENDORS = listOf("Acme", "Borealis", "Cedar", "Delta", "Ember", "Fjord", "Granite", "Harbor", "Indigo", "Juniper", "Kestrel", "Lumen")
+
+    /**
+     * A payables note with [lines] lines of the same shape ("- [ ] Pay invoice 412 to Cedar (180 EUR, due 2026-04-09)"). One line is the target (invoice number and vendor together name it); [twins] other lines
+     * are near-copies: the same amount and date, with only the number or only the vendor changed. The task: mark the target paid (`[x]` and " - paid 2026-04-30" at its end) and change nothing else. The check
+     * compares the whole file with the expected one, so a changed twin, a lost line or a reflowed list fails, and it names the lines that differ (edit-fidelity, proposal 0021 phase 8).
+     */
+    fun editNearDuplicates(base: EvalCase, lines: Int, twins: Int, seed: Int): EvalCase {
+        require(lines in 4..120 && twins in 0..lines - 2) { "edit-near-duplicates: lines 4 to 120, twins 0 to lines - 2" }
+        val rnd = kotlin.random.Random(seed * 1_000 + lines * 7 + twins)
+        fun item(num: Int, vendor: String, amount: Int, day: Int) = "- [ ] Pay invoice $num to $vendor ($amount EUR, due 2026-04-%02d)".format(java.util.Locale.ROOT, day)
+        val num = 100 + rnd.nextInt(800); val vendor = VENDORS[rnd.nextInt(VENDORS.size)]; val amount = 50 + rnd.nextInt(900); val day = 1 + rnd.nextInt(28)
+        val taken = hashSetOf(num to vendor)
+        val body = ArrayList<String>()
+        repeat(twins) { t ->
+            // alternately the same number with another vendor, and the same vendor with another number
+            while (true) {
+                val n = if (t % 2 == 0) num else 100 + rnd.nextInt(800); val v = if (t % 2 == 0) VENDORS[rnd.nextInt(VENDORS.size)] else vendor
+                if (taken.add(n to v)) { body += item(n, v, amount, day); break }
+            }
+        }
+        while (body.size < lines - 1) { val n = 100 + rnd.nextInt(800); val v = VENDORS[rnd.nextInt(VENDORS.size)]; if (taken.add(n to v)) body += item(n, v, 50 + rnd.nextInt(900), 1 + rnd.nextInt(28)) }
+        body.shuffle(rnd)
+        val at = rnd.nextInt(lines)
+        val target = item(num, vendor, amount, day)
+        val original = body.toMutableList().also { it.add(at, target) }
+        val done = original.map { if (it == target) it.replaceFirst("- [ ]", "- [x]") + " - paid 2026-04-30" else it }
+        fun file(l: List<String>) = "# Payables April\n\n" + l.joinToString("\n") + "\n\nNotes: amounts are net.\n"
+        val expected = file(done)
+        val b64 = java.util.Base64.getEncoder().encodeToString(expected.trimEnd().lines().joinToString("\n") { it.trimEnd() }.toByteArray())
+        val py = "import base64,sys;a=[l.rstrip() for l in open('Payables/April.md').read().rstrip().splitlines()];b=base64.b64decode('$b64').decode().splitlines();" +
+            "d=[str(i+1) for i,(x,y) in enumerate(zip(a,b)) if x!=y];n=len(a)-len(b);" +
+            "print('; '.join((['lines differ: '+','.join(d[:6])] if d else [])+(['lines '+str(len(a))+' of '+str(len(b))] if n else [])));sys.exit(0 if a==b else 1)"
+        return base.copy(
+            prompt = "In Payables/April.md mark the payment of invoice $num to $vendor as paid: change its [ ] to [x] and add \" - paid 2026-04-30\" at the end of that line. Change nothing else in the file.",
+            fixture = linkedMapOf("Payables/April.md" to file(original), "Inbox.md" to "# Inbox\n\nCall the dentist. Buy rice.\n"),
+            expect = base.expect.copy(
+                tools = listOf(ExpectedCall("edit_file|write_file")),
+                files = listOf(ExpectedFile("Payables/April.md", "- [x] Pay invoice $num to $vendor ($amount EUR, due 2026-04-%02d) - paid 2026-04-30".format(java.util.Locale.ROOT, day))),
+                approve = (base.expect.approve + listOf("edit_file", "write_file")).distinct(),
+                maxRounds = maxOf(base.expect.maxRounds, 10),
+                check = "python3 -c \"$py\"",
+            ),
+            minCalls = 2,
+            solution = mapOf("Payables/April.md" to expected),
         )
     }
 

@@ -2092,6 +2092,12 @@ Cost check for option B: 528 + 852 + 330 + 396 + 66 + 72 + 231 + 138 + 39 (lh-ch
 I read a failed transcript of `triage@3#1` (strong model). The model was right and the key was wrong: the generator gave **every duplicate pair the same title** ("Offsite ideas"), so with two pairs the second "first" note is a real duplicate of the first pair, and it gave task notes titles like "Renew 6" at random, so two of them collided ("Plants", "Cable" repeat the same way). The key then said Task or Reference where the rule says Duplicate. Gemma and the strong model made the same "mistakes" for that reason, and it also explains the noise in `triage@2` (strong 0/3 on seed 1, 2/3 on seed 2).
 Fixed in `Ladders.triage`: every title that can matter now carries the note's number (`Renew 6 (note 9)`, `Plants 12`, `Cable 4`, `Offsite ideas 7` for both notes of a pair). Rung 1 has no task or duplicate notes, so its files, hashes and saved results are unchanged. Rungs 2 to 4 are new questions: **the saved triage results for rungs 2 to 4 no longer count** (their `ask` hash differs) and must be run again. New test `inTriageANoteIsADuplicateExactlyWhenItsTitleRepeatsAnEarlierOne` checks, for 6 seeds and every size, that a note is labelled Duplicate exactly when its title repeats an earlier one (it fails on the old generator). The label table above, rows `triage@2` and the NEVER list, are therefore **superseded**: `triage@3` and `@4` are not NEVER, they are unproven; `triage@2` is unproven.
 
+### New candidates built to close the gaps (2026-12-13)
+
+- `collect-status` rungs 5 and 6 (60 and 90 projects, long notes, `maxRounds` 70 and 100): axis `multi-step`. Rungs 1 to 4 passed for every model, so these are the first that can separate them.
+- `edit-fidelity` ladder (family `edit-near-duplicates`, 4 rungs of 10, 24, 45 and 80 lines with 2, 5, 10 and 20 near-copy lines): axis `edit-fidelity`. Test: the exact edit passes, a marked twin, a lost line and "nothing done" fail and the detail names the lines.
+- Both are **unproven until a run on the three models** (rule 0). They ship in `ladders` as headline with 3 attempts, like the other rungs, and are re-tiered by the next label table. The proof run is the same one that reruns the triage rungs.
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.

@@ -11,7 +11,9 @@
         { "projects": 6 },
         { "projects": 12, "stale": 2 },
         { "projects": 25, "stale": 5 },
-        { "projects": 40, "stale": 8, "filler": 6 }
+        { "projects": 40, "stale": 8, "filler": 6 },
+        { "projects": 60, "stale": 12, "filler": 8 },
+        { "projects": 90, "stale": 18, "filler": 12 }
       ] }
     },
     {
@@ -38,6 +40,19 @@
         { "notes": 13, "rules": 5 },
         { "notes": 20, "rules": 5, "dups": 2 },
         { "notes": 30, "rules": 6, "dups": 3 }
+      ] }
+    },
+    {
+      "id": "edit-fidelity",
+      "level": "tools",
+      "prompt": "(generated)",
+      "repeat": 3,
+      "tests": "outcome",
+      "ladder": { "family": "edit-near-duplicates", "seed": 1, "rungs": [
+        { "lines": 10, "twins": 2 },
+        { "lines": 24, "twins": 5 },
+        { "lines": 45, "twins": 10 },
+        { "lines": 80, "twins": 20 }
       ] }
     },
     {
