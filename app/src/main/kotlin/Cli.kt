@@ -46,6 +46,7 @@ Usage:
   arcana --eval-topup <suite> --repeat <n>   add attempts to the latest saved run of the suite (by --model, at --thinking): every tools and answer case
                                  with fewer than n attempts is asked again and the new attempts are added to its pass rate (3/5 becomes 5/8).
                                  Only when the model, reasoning and cases are the same as the run's; the run is saved back in place.
+                                 --case <id,id> tops up only these cases of the run (otherwise every case with fewer than n attempts)
   arcana --eval-settle <suite>   like --eval-topup, for the cases whose result luck left open: only a case that passed some attempts and failed
                                  others is asked again, up to --repeat n attempts (5 when left out); passing or failing every attempt is settled already
   arcana --eval-check [--model m] [--suite a,b]  did my change break anything? the headline cases twice with the reference model (kept replies are replayed), the cases that moved settled with more attempts, one verdict
@@ -125,7 +126,10 @@ Usage:
         val saved = runs.runs(suite.name, config.model)
         val run = saved.lastOrNull { r -> com.arcana.brain.core.eval.EvalTopUp.sameConditions(r, config.model, setup, com.arcana.brain.core.eval.EvalSuite.fingerprint(suite.cases.filter { c -> r.results.any { it.id == c.id } }), com.arcana.brain.core.eval.HarnessPrint.current().encode()) }
             ?: run { out(if (saved.isEmpty()) "No saved run of ${suite.name} by ${config.model}. Run it first: arcana --eval ${suite.name}" else "No saved run of ${suite.name} by ${config.model} was made under the same conditions as now (reasoning, sampling, context, prompt, cases): adding attempts across conditions would mix them. Give --thinking as the run had, or run the suite again."); return 1 }
-        val cases = suite.cases.filter { c -> run.results.any { it.id == c.id } }
+        // --case a,b: only these cases of the run (ids as the table shows them), so a top-up of two cases does not ask every case that has fewer attempts
+        val only = option("--case")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        val cases = suite.cases.filter { c -> run.results.any { it.id == c.id } && (only == null || c.id in only) }
+        if (only != null && cases.isEmpty()) { out("None of ${only.joinToString()} is in the run ${run.at} of ${suite.name}."); return 1 }
         val need = if (settle) com.arcana.brain.core.eval.EvalTopUp.settle(run.results, cases, target) else com.arcana.brain.core.eval.EvalTopUp.missing(run.results, cases, target)
         if (need.isEmpty()) { out(if (settle) "No case of that run is left open by luck (none passed only some attempts, or each has $target attempts already)." else "Every case of that run already has $target attempts or more."); return 0 }
         out("Topping up ${need.size} case${if (need.size == 1) "" else "s"} of the run ${run.at} to $target attempts with ${config.model}…")
