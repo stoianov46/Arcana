@@ -98,6 +98,9 @@ class EvalRunHolder {
 private const val ALL_SUITES = "all suites"
 
 
+/** A task waiting for y: what it will do and how long it may take, said before it starts ([make] starts it). */
+private class PendingJob(val text: String, val make: () -> EvalJob)
+
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
     Results("Results", "Every saved run, newest first, a sequence as a tree of its runs: pick one for its setup, its cases and what failed."),
@@ -106,6 +109,7 @@ private enum class EvalsPage(val title: String, val about: String) {
     Custom("Custom", "Your own comparison: tick models and aspects, read a verdict in words, bars per aspect and the speed."),
     Overview("Overview", "Each model over the latest run of every suite, the suite by model matrix, speed and search quality."),
     Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
+    Health("Health", "What to do next, and what the saved runs say about the cases: which tell models apart, which always pass, which carry the ranking."),
     Failures("Why it fails", "What went wrong in the cases that failed, by kind and model."),
     History("History", "How each suite went over time, and the saved runs."),
     Help("Help", "How to run, read and fix evals."),
@@ -831,6 +835,44 @@ fun EvalsScreen(app: AppContext) {
     var confirmDiscard by remember { mutableStateOf(false) }
     // runs not saved yet (Arcana closed, the run cancelled): their journals, to continue them or save them as they are
     val unfinished = remember(tick, vaultRoot, session) { EvalCatalog.journal(vaultRoot)?.all().orEmpty().filter { e -> e.file != session?.journalFile } }
+    // what to do next, worked out from what is saved (a person cannot know the order of run, check and top-up); the urgent ones show on every page
+    val suitesMap = remember(infos) { infos.filter { it.error == null }.associate { it.name to it.cases } }
+    val advice = remember(allRuns, suitesMap, unfinished.size) { com.arcana.brain.core.eval.EvalAdvice.next(allRuns, suitesMap, harnessNow, unfinished = unfinished.size) }
+    /** The task that is running or finished (more attempts, a check, cleaning up) and the keys that ask about it. */
+    var job by remember { mutableStateOf<EvalJob?>(null) }
+    var jobCancelAsk by remember { mutableStateOf(false) }
+    var jobAsk by remember { mutableStateOf<PendingJob?>(null) }
+    fun realModel(r: EvalRun) = r.baseModel.ifBlank { r.model }
+    /** The settings as the run was made (reasoning, sampling, context): the commands add attempts only under the conditions of the saved run; the user's settings are never changed. */
+    fun configOf(r: EvalRun?): com.arcana.brain.core.AppConfig = if (r == null) app.config else com.arcana.brain.core.eval.EvalSetup.restore(app.config, r.setup).copy(model = realModel(r))
+    fun askJob(text: String, make: () -> EvalJob) { jobAsk = PendingJob(text, make) }
+    /** More attempts for a saved run: `settle` asks only the cases that passed some attempts and not others (up to 5), otherwise every case with fewer than 6. */
+    fun askMoreAttempts(r: EvalRun, settle: Boolean) {
+        val cfg = configOf(r)
+        val target = if (settle) 5 else 6
+        val cases = suitesMap[r.suite].orEmpty().filter { c -> c.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }
+        val need = (if (settle) com.arcana.brain.core.eval.EvalTopUp.settle(r.results, cases, target) else com.arcana.brain.core.eval.EvalTopUp.missing(r.results, cases, target))
+        if (need.isEmpty()) { navigator.showToast(if (settle) "No case of this run is left open by luck: none passed only some attempts (or each has $target already)." else "Every case of this run already has $target attempts or more.", false); return }
+        val attempts = need.sumOf { it.second }
+        val per = r.results.filter { x -> need.any { it.first.id == x.id } }.mapNotNull { x -> x.modelMillis.takeIf { it > 0 && x.runs > 0 }?.let { it / x.runs } }.average().takeIf { !it.isNaN() }
+        val minutes = per?.let { (it * attempts / 60_000).toInt().coerceAtLeast(1) }
+        askJob("Ask ${need.size} case${if (need.size == 1) "" else "s"} of ${r.suite} again with ${realModel(r)}: $attempts more attempt${if (attempts == 1) "" else "s"}${minutes?.let { ", about $it min" } ?: ""}. The old attempts stay and the new ones are added.") {
+            EvalJob("More attempts · ${r.suite} · ${r.model}", "Compare and Health now use the new attempts.").start { out ->
+                EvalJob.cli(cfg, listOf(if (settle) "--eval-settle" else "--eval-topup", r.suite, "--model", realModel(r), "--repeat", target.toString()), out)
+            }
+        }
+    }
+    /** The change check: the headline cases twice with the reference model, the ones that moved settled, one verdict. The setup is the one the reference model's latest run was made under. */
+    fun askCheck() {
+        val newest = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
+        val ref = app.config.evalReference.trim().ifEmpty { newest.maxByOrNull { it.at }?.let { realModel(it) } ?: app.config.model }
+        val base = newest.filter { realModel(it) == ref }.maxByOrNull { it.at }
+        askJob("Check that nothing got worse: the headline cases twice with $ref${base?.let { " (reasoning ${com.arcana.brain.core.eval.EvalSetup.parts(it.setup)["reasoning"] ?: "default"})" }.orEmpty()}, then the cases that moved are asked again; replies kept from before are replayed. It can take half an hour on a slow model.") {
+            EvalJob("Check · $ref", "Compare shows the new runs; the verdict is above.").start { out ->
+                EvalJob.cli(configOf(base), listOf("--eval-check", "--model", ref), out)
+            }
+        }
+    }
     var confirmDropJournal by remember { mutableStateOf(false) }
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
@@ -1061,7 +1103,7 @@ fun EvalsScreen(app: AppContext) {
     }
     // a new choice shows its details from the top in the same frame (an effect would run after the frame, so the new text was first drawn at the old scroll position)
     remember(chosenModel, chosenRow?.key, page) { output.showTop(); true }
-    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable, rerunAsk, driftReport, driftFocus, driftAll) {
+    val lines = remember(runs, detailRuns, sizes, page, suite, width, chosenModel, detailWidth, chosenRun, chosenGroup, defaultsKnown, customTable, rerunAsk, driftReport, driftFocus, driftAll, advice) {
         when (current) {
             EvalsPage.Run -> emptyList()
             EvalsPage.Results -> if (rerunAsk != null) rerunLines(rerunAsk!!, detailWidth, rerunRecheck) else if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
@@ -1070,6 +1112,7 @@ fun EvalsScreen(app: AppContext) {
             EvalsPage.Custom -> customLines(customTable, detailWidth)
             EvalsPage.Overview -> compareLines(runs, sizes, width)
             EvalsPage.Cases -> casesLines(runs, suite, width)
+            EvalsPage.Health -> healthLines(allRuns, suitesMap, advice, width)
             EvalsPage.Failures -> failureLines(runs, width)
             EvalsPage.History -> historyLines(runs, width)
             EvalsPage.Help -> helpLines(width)
@@ -1084,6 +1127,7 @@ fun EvalsScreen(app: AppContext) {
     }
     val ses = session
     com.arcana.brain.app.navigation.KeyHelp(when {
+        job != null || jobAsk != null -> null
         form != null && ses == null -> evalSetupHelp()
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> evalReadyHelp()
@@ -1093,6 +1137,7 @@ fun EvalsScreen(app: AppContext) {
             else -> null
         }
         current == EvalsPage.Run -> evalRunPageHelp()
+        current == EvalsPage.Health -> evalHealthHelp()
         current == EvalsPage.Compare && chosenModel != null -> evalCompareHelp()
         current == EvalsPage.Drift -> evalDriftHelp()
         current == EvalsPage.Custom -> evalCustomHelp()
@@ -1100,6 +1145,9 @@ fun EvalsScreen(app: AppContext) {
         else -> evalsScreenHelp()
     })
     when {
+        job != null -> job!!.let { j -> if (jobCancelAsk) Hints("y  stop it", "any other key  keep going") else if (j.state == EvalJob.State.Running) Hints("c  stop it (asks first)") else Hints("Enter / Esc  close") }
+        jobAsk != null -> Hints("y  start it", "any other key  no")
+        current == EvalsPage.Health -> Hints("←→  page", "↑↓  scroll", "k  check a change", "p  delete unused kept attempts", "c  forget kept replies", "g  grade again")
         form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Tab  choose cases", "Enter  start", "Esc  back")
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
@@ -1111,7 +1159,7 @@ fun EvalsScreen(app: AppContext) {
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
         current == EvalsPage.Results && rerunAsk != null -> Hints("Enter  start", "Esc  back, nothing runs", "↑↓ PgUp PgDn  scroll")
         current == EvalsPage.Drift -> Hints("↑↓ PgUp PgDn  scroll", ".  next test", ",  previous test", "a  ${if (driftAll) "only tests that need a look" else "list every test"}", *(if (driftFocus >= 0) arrayOf("Enter  run its whole suite", "Esc  let go") else emptyArray()), "f  check failed and flaky again", "v  verify every case not seen under today's harness", "←→  page", "n  run a suite", "r  reload the runs")
-        current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Space  tick its failed runs", "f  ask failed again", "F  all failed", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "Space  tick", "a  tick all failed", "f  ask failed again", "F  all failed", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
+        current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete this run", "any other key  keep it") else if (chosenGroup != null) Hints("↑↓  choose", "Space  tick its failed runs", "f  ask failed again", "F  all failed", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the sequence", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "Space  tick", "a  tick all failed", "f  ask failed again", "F  all failed", "t  more attempts (close cases)", "T  more attempts (all below 6)", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
         readingNow -> Hints("↑↓  scroll", "PgUp PgDn  a page", "Home End  top / bottom", *(if (current == EvalsPage.Custom) arrayOf("d  discuss in the Chat", "y  copy it") else emptyArray()), "←→  page", "Enter / Esc  back to the lists")
         current == EvalsPage.Custom -> Hints("Enter  read the report full screen", "Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "d  discuss in the Chat", "y  copy", "←→  page")
         current == EvalsPage.Compare && deletingModel != null -> Hints("y  delete all its runs for good", "any other key  keep them")
@@ -1156,6 +1204,16 @@ fun EvalsScreen(app: AppContext) {
         val s = session
         val f = form
         when {
+            job != null -> {
+                val j = job!!
+                when {
+                    jobCancelAsk -> { if (key.char == 'y') j.cancel(); jobCancelAsk = false }
+                    j.state == EvalJob.State.Running -> if (key.char == 'c') jobCancelAsk = true
+                    key == Key.Escape || key == Key.Enter -> { job = null; tick++ }
+                }
+                true
+            }
+            jobAsk != null -> { val a = jobAsk; jobAsk = null; if (key.char == 'y' && a != null) job = a.make(); true }
             deleting != null -> { val r = deleting; if (key.char == 'y' && r != null) { val gone = EvalCatalog.store(vaultRoot)?.delete(r) == true; val freed = if (gone && vaultRoot != null) com.arcana.brain.core.eval.AttemptStore.prune(vaultRoot).second else 0L; tick++; navigator.showToast(if (gone) "Deleted: that run is gone from the vault." + (if (freed > 0) " ${"%.1f".format(java.util.Locale.ROOT, freed / 1_048_576.0)} MB of kept attempts freed." else "") else "Could not delete it.", !gone) }; deleting = null; true }
             deletingModel != null -> {
                 val m = deletingModel
@@ -1231,6 +1289,11 @@ fun EvalsScreen(app: AppContext) {
                 }
                 true
             }
+            // k: the change check; t / T on a saved run: more attempts for a close result; Health: clean up (proposal 0021: everything the commands do is on the screen too)
+            key.char == 'k' && vaultRoot != null && ses == null && f == null -> { askCheck(); true }
+            current == EvalsPage.Results && chosenRun != null && rerunAsk == null && deleting == null && (key.char == 't' || key.char == 'T') -> { askMoreAttempts(chosenRun, settle = key.char == 't'); true }
+            current == EvalsPage.Health && key.char == 'p' && vaultRoot != null -> { askJob("Delete the kept attempts that no saved run refers to (never by age). Runs and results stay.") { EvalJob("Clean up · kept attempts").start { out -> EvalJob.cli(app.config, listOf("--eval-prune"), out) } }; true }
+            current == EvalsPage.Health && key.char == 'c' && vaultRoot != null -> { askJob("Forget the kept model replies. A rerun then asks the model again instead of replaying (slower, new samples). Runs and attempts stay.") { EvalJob("Clean up · kept replies").start { out -> EvalJob.cli(app.config, listOf("--eval-replay-clear"), out) } }; true }
             current == EvalsPage.Drift && (key.char == 'f' || key.char == 'v') -> { askRecheck(key.char == 'v', driftReport.series.getOrNull(driftFocus)); true }
             // the cursor of the Drift page: . and , move over the tests; Esc lets go; Enter sets up a run of the whole suite of the test it is on, as it was run
             current == EvalsPage.Drift && (key.char == '.' || key.char == ',') -> {
@@ -1345,6 +1408,11 @@ fun EvalsScreen(app: AppContext) {
         RunFormView(fm, plan, app.config.model, app.config.evalRepeats, LocalContentWidth.current) { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main) != null }
         return
     }
+    val banner = if (jobAsk != null) null else advice.firstOrNull { it.urgent } ?: if (current == EvalsPage.Run) advice.firstOrNull { it.key.isNotEmpty() } else null
+    /** The rows the banner and the question about a task take above the page: the Run page's lists are sized from what is left. */
+    val topRows = (jobAsk?.let { 3 + it.text.length / LocalContentWidth.current.coerceAtLeast(40) } ?: 0) + (banner?.let { 2 + it.text.length / LocalContentWidth.current.coerceAtLeast(40) } ?: 0)
+    val jb = job
+    if (jb != null) { Stack { EvalJobView(jb, jobCancelAsk, LocalContentHeight.current) }; return }
     if (ses != null) {
         // a screen's top-level children must sit in a Stack, or they are drawn on top of each other (the panels covered the run's header)
         Stack { if (confirmDiscard) {
@@ -1360,6 +1428,9 @@ fun EvalsScreen(app: AppContext) {
         VGap()
         TabBar(pages.map { it.title }, page)
         VGap()
+        jobAsk?.let { Label(it.text, color = Palette.Orange, wrap = true); Label("y  start it · any other key  no", color = Palette.Muted); VGap() }
+        // the most urgent thing to do next is on every page, with its key; on the Run page the first suggestion too; all of them are on the Health page
+        if (banner != null) { Label("▶ " + banner.text, color = if (banner.urgent) Palette.Orange else Palette.Muted, wrap = true); VGap() }
         if (current == EvalsPage.Run) {
             if (unfinished.isNotEmpty()) {
                 Panel("Not saved yet · u continues the first · U saves it as it is · X throws it away") {
@@ -1394,7 +1465,7 @@ fun EvalsScreen(app: AppContext) {
                     ActionItem("/", "filter"),
                     ActionItem("Tab", "next page"),
                 )
-                val fullH = (LocalContentHeight.current - 8 - unfH - actionBarRows(actions)).coerceAtLeast(8)
+                val fullH = (LocalContentHeight.current - 8 - unfH - topRows - actionBarRows(actions)).coerceAtLeast(8)
                 val suitesPanel: @Composable () -> Unit = {
                     Panel(if (ticks == 0) "Suites · → opens, Space ticks, Enter sets up the run" else "Suites · ✓ $ticks case${if (ticks == 1) "" else "s"} ticked · Enter sets them up · Esc unticks", if (split) Modifier.height(fullH) else Modifier) {
                         Picker(

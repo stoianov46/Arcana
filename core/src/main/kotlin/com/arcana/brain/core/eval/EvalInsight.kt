@@ -269,7 +269,7 @@ object EvalInsight {
         add("Case health over the latest run of every model variant (${health.map { it.suite }.distinct().size} suites, ${health.size} cases)")
         Health.entries.forEach { h -> by[h]?.let { add("  ${h.words.padEnd(34)} ${it.size}") } }
         by[Health.NEVER]?.let { add(""); add("Never pass (read a failed transcript before trusting the failure):"); it.forEach { c -> add("  ${c.key}") } }
-        by[Health.FLIPS]?.let { add(""); add("Not told apart yet (add attempts: arcana --eval-settle <suite>, or more seeds):"); it.forEach { c -> add("  ${c.key}  ${c.rates.values.joinToString(" ") { r -> "%.2f".format(java.util.Locale.ROOT, r) }}") } }
+        by[Health.FLIPS]?.let { add(""); add("Not told apart yet (add attempts: Evals → Results → pick the run → t, or arcana --eval-settle <suite>; or more seeds):"); it.forEach { c -> add("  ${c.key}  ${c.rates.values.joinToString(" ") { r -> "%.2f".format(java.util.Locale.ROOT, r) }}") } }
         by[Health.SEPARATES]?.let { add(""); add("Tell models apart (Fisher p over the best and worst pair, on the attempts pooled over seeds):"); it.sortedBy { c -> c.separationP ?: 1.0 }.forEach { c -> add("  ${c.key}  p ${"%.3f".format(java.util.Locale.ROOT, c.separationP ?: 1.0)}  ${c.rates.values.joinToString(" ") { r -> "%.2f".format(java.util.Locale.ROOT, r) }}") } }
         val always = by[Health.ALWAYS].orEmpty()
         if (always.isNotEmpty()) { add(""); add("Always pass (${always.size}): guard tier. Not yet there: ${always.filter { it.tier != EvalTier.GUARD }.joinToString { it.key }.ifEmpty { "none, all are guards" }}") }
@@ -283,6 +283,14 @@ object EvalInsight {
     }
 
     /** One line per axis with its headline cases (dev / holdout), then the headline model cases not labelled yet; printed before the health report. */
+    /** The whole health report as text lines: the coverage per ability, the health of the cases over the saved [runs], the ranking and the score per area (what `arcana --eval-health` prints and the Health page shows). */
+    fun healthLines(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>): List<String> {
+        if (runs.isEmpty()) return listOf("No saved runs yet: run the headline set first (Evals → Run → all suites).")
+        val health = health(runs, suites).filter { h -> runs.any { it.suite == h.suite } }
+        return coverage(suites) + "" + report(health, ranking(runs, health)) + "" +
+            areaLine(areaScores(runs) { suite, id -> suites[suite]?.firstOrNull { it.id == id }?.takeIf { it.tier == EvalTier.HEADLINE }?.axis.orEmpty() })
+    }
+
     fun coverage(suites: Map<String, List<EvalCase>>): List<String> = buildList {
         val headline = suites.values.flatten().filter { it.tier == EvalTier.HEADLINE && it.level != EvalLevel.RETRIEVAL }
         EvalCase.AXES.forEach { axis ->

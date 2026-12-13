@@ -1,0 +1,44 @@
+package com.arcana.brain.core.eval
+
+/** One thing to do next on the Evals screen: [text] says what and why, [key] is the key that does it ("" when it is a page to go to), [urgent] marks what makes the results untrustworthy. */
+data class Advice(val text: String, val key: String = "", val urgent: Boolean = false)
+
+/**
+ * What the user should do next, worked out from what is saved (proposal 0021): a person cannot know the sequence of steps (run the set, check a change, add attempts to a close result), so the screen
+ * says which one is needed now and which key does it. Pure: it reads the saved runs, the suites, the harness of the running Arcana and the models, and asks no model.
+ */
+object EvalAdvice {
+    /** A headline case whose best pair of models has a Fisher p between [ALPHA] and this is close: a few more attempts would decide it. */
+    const val CLOSE_P = 0.25
+
+    fun next(
+        runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, harnessNow: HarnessPrint?, installed: List<String> = emptyList(), unfinished: Int = 0,
+    ): List<Advice> = buildList {
+        if (unfinished > 0) add(Advice("A run was stopped before it ended and is not saved yet: Run page, u continues it, U saves what it has.", "u", urgent = true))
+        val modelRuns = runs.filter { it.model.isNotBlank() && it.model != "none" }
+        if (modelRuns.isEmpty()) {
+            add(Advice("Nothing has been run with a model yet. Run page → all suites → Enter asks the headline set (the cases that tell models apart); set the model and the reasoning in the setup.", "n", urgent = true))
+            return@buildList
+        }
+        // what Arcana put between the model and the task changed since the latest run: its results may not hold
+        val latest = modelRuns.maxByOrNull { it.at }
+        val before = latest?.harness?.let { HarnessPrint.parse(it) }
+        if (before != null && harnessNow != null) {
+            val changed = harnessNow.changed(before).filter { it != "build" }
+            if (changed.isNotEmpty()) add(Advice("Arcana changed since your latest run (${changed.joinToString(", ")}): press k to check that nothing got worse (the headline cases twice with the reference model, only what changed is asked).", "k", urgent = true))
+        }
+        // the headline suites the model of the latest run has no run of
+        val headlineSuites = suites.filter { (_, cases) -> cases.any { it.tier == EvalTier.HEADLINE && it.level != EvalLevel.RETRIEVAL } }.keys
+        latest?.let { l ->
+            val have = modelRuns.filter { it.model == l.model }.map { it.suite }.toSet()
+            val missing = headlineSuites.filter { it !in have }
+            if (missing.isNotEmpty()) add(Advice("${l.model} has no run of ${missing.joinToString(", ")}, which carry headline cases: Run page → all suites (what it has already is replayed from the kept replies).", "n"))
+        }
+        val neverRun = installed.filter { m -> modelRuns.none { it.model == m } }
+        if (neverRun.isNotEmpty()) add(Advice("Installed, never run: ${neverRun.take(3).joinToString(", ")}${if (neverRun.size > 3) " and ${neverRun.size - 3} more" else ""}. Run page → all suites puts a model on the same scale as the others.", "n"))
+        // headline cases that nearly tell models apart
+        val close = EvalInsight.health(modelRuns, suites).filter { h -> h.tier == EvalTier.HEADLINE && (h.separationP ?: 1.0).let { it >= EvalInsight.ALPHA && it < CLOSE_P } }
+        if (close.isNotEmpty()) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): Results → pick the run → t asks more attempts of the cases that passed only some, T of every case that has fewer than 6.", "t"))
+        if (isEmpty()) add(Advice("Nothing to do: the results hold for this Arcana. Compare ranks the models, Health says which cases carry the ranking."))
+    }
+}

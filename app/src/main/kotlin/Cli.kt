@@ -226,11 +226,7 @@ Usage:
         val runs = (if (runsFolder != null) EvalStore(runsFolder) else EvalCatalog.store(vaultRoot))?.all().orEmpty()
         if (runs.isEmpty()) { out("No saved runs yet: run a suite first (arcana --eval tools-core)."); return 0 }
         val suites = EvalCatalog.names(vaultRoot).mapNotNull { n -> runCatching { n to EvalCatalog.load(n, vaultRoot).cases }.getOrNull() }.toMap()
-        com.arcana.brain.core.eval.EvalInsight.coverage(suites).forEach(out); out("")
-        val health = com.arcana.brain.core.eval.EvalInsight.health(runs, suites).filter { runs.any { r -> r.suite == it.suite } }
-        com.arcana.brain.core.eval.EvalInsight.report(health, com.arcana.brain.core.eval.EvalInsight.ranking(runs, health)).forEach(out)
-        // per area: the headline cases that carry an axis (the labels are the owner's, step 8.4)
-        out(""); out(com.arcana.brain.core.eval.EvalInsight.areaLine(com.arcana.brain.core.eval.EvalInsight.areaScores(runs) { suite, id -> suites[suite]?.firstOrNull { it.id == id }?.takeIf { it.tier == com.arcana.brain.core.eval.EvalTier.HEADLINE }?.axis.orEmpty() }))
+        com.arcana.brain.core.eval.EvalInsight.healthLines(runs, suites).forEach(out)
         return 0
     }
 

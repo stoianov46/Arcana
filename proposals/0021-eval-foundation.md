@@ -2167,6 +2167,10 @@ Ladders and `tools-core` on the three models at reasoning default, temperature 0
 
 **Deviations (rule 6):** `needle-depth@4` is split by seed (seed 1 dev, seed 2 holdout) because only one rung of its family separates; `asks-when-missing-v2` is headline without proof; the headline ladders run 2 seeds × `repeat` 2 = 4 attempts per rung (the proofs used 6).
 
+### UI first (owner, 2026-12-13)
+
+The owner works in the app, not with commands: every function is on the Evals screen first, the commands are the same thing for scripts and for extra information. Built: the **Health** page, the check (`k`), more attempts for a close run (Results `t` and `T`), clean-up (Health `p` and `c`), the existing regrade (`g`), and **what to do next** (`EvalAdvice`: a ▶ line on every page for the urgent one, the full list on Health). Tasks run the command on a thread under the settings of the saved run (`EvalJob`). *Cases to run* moved from Settings to the run setup. Not built: a top-up of one named case from the Cases page (the Cases page has no cursor; `--eval-topup --case` stays a command), Compare's rung rows.
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.

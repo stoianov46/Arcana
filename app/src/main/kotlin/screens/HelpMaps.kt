@@ -49,7 +49,7 @@ internal fun evalCustomHelp(): List<KeySection> = listOf(
 /** The Results page of the Evals screen: every saved run. */
 internal fun evalResultsHelp(): List<KeySection> = listOf(
     about("What this is", "Every run saved in the vault, newest first (left);", "a sequence is a node with its runs inside, in the", "order they ran. A sequence picked: its totals, each", "model and every run (right). A run picked: its setup,", "totals, what failed and why, every case that passed."),
-    KeySection("Keys", listOf("↑ ↓" to "choose a sequence or a run", "Enter" to "open or close the sequence", "Space" to "tick a run that has failed cases (a sequence ticks its own); Space again unticks", "a" to "tick the newest run of every model and suite that has failed cases (again: untick)", "f" to "ask the failed cases again: the ticked runs, or the one picked (a plan is shown first; Enter starts, Esc goes back)", "F" to "a and f at once: every model's newest failed runs", "Esc" to "untick all", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
+    KeySection("Keys", listOf("↑ ↓" to "choose a sequence or a run", "Enter" to "open or close the sequence", "t" to "more attempts for the picked run's cases that passed only some (asks first)", "T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)", "Space" to "tick a run that has failed cases (a sequence ticks its own); Space again unticks", "a" to "tick the newest run of every model and suite that has failed cases (again: untick)", "f" to "ask the failed cases again: the ticked runs, or the one picked (a plan is shown first; Enter starts, Esc goes back)", "F" to "a and f at once: every model's newest failed runs", "Esc" to "untick all", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
     about("Marks", "▾ open sequence, ▸ closed; ● every case passed, ◐ some failed.", "[ ] [x] [-] a box = the run has failed cases and can be", "ticked (-: some of a sequence's runs); no box = all passed.", "Runs live in <vault>/.arcana/evals/runs."),
     about("Ask the failed cases again", "Same model, reasoning, sampling and context as the saved", "run; the cases it passed are kept as they were, only the", "rest is asked. Each is saved as a new run (the old one", "stays) and shows as a rerun. Refused, with the reason, when", "the suite or the system prompt changed since."),
 )
@@ -70,10 +70,25 @@ internal fun evalRunPageHelp(): List<KeySection> = listOf(
         "X" to "throw the first unfinished run away (asks first)",
         "← → Tab" to "other pages: Compare, Cases, History…",
         "K" to "keep failed cases as regressions",
+        "k" to "check a change (see Health): the headline cases twice, what moved settled",
         "/" to "filter the list",
     )),
     about("How a run goes", "Enter shows the Ready screen: what will be asked of", "which model, which model judges. Enter there starts.", "You watch every step and tool call, and can pause,", "skip a case, stop after it or cancel."),
     about("The settings", "The judge of the answers and the attempts per case:", "Settings → Evals."),
+)
+
+/** The Health page: what to do next and what the saved runs say about the cases. */
+internal fun evalHealthHelp(): List<KeySection> = listOf(
+    about("What this is", "What to do next, worked out from the saved runs, each", "with its key; below it what the runs say about the cases:", "which always pass, never pass, tell models apart. No", "model is asked here."),
+    KeySection("Keys", listOf(
+        "k" to "check a change: the headline cases twice with the reference model, the moved ones settled, one verdict (asks first)",
+        "Results → t" to "more attempts for the cases of the picked run that passed only some (asks first)",
+        "Results → T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)",
+        "g" to "grade the saved runs again with today's checks (no model for tools cases)",
+        "p" to "delete kept attempts that no saved run refers to (asks first)",
+        "c" to "forget the kept model replies (asks first)",
+        "↑ ↓ PgUp PgDn" to "scroll",
+    )),
 )
 
 /** Settings → Evals: the list of suites. */
