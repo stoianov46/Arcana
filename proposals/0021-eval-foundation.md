@@ -2098,6 +2098,28 @@ Fixed in `Ladders.triage`: every title that can matter now carries the note's nu
 - `edit-fidelity` ladder (family `edit-near-duplicates`, 4 rungs of 10, 24, 45 and 80 lines with 2, 5, 10 and 20 near-copy lines): axis `edit-fidelity`. Test: the exact edit passes, a marked twin, a lost line and "nothing done" fail and the detail names the lines.
 - Both are **unproven until a run on the three models** (rule 0). They ship in `ladders` as headline with 3 attempts, like the other rungs, and are re-tiered by the next label table. The proof run is the same one that reruns the triage rungs.
 
+### Result of the proving run and the top-up (2026-12-13)
+
+Ladders and `tools-core` on the three models at reasoning default, temperature 0.5, then `arcana --eval-settle ladders --repeat 5` on `qwen3.5:9b` and `qwen4:35b-a3b-iq3_xxs`. The settle of `gemma4:26b` could not finish (see below), so gemma still has 6 attempts per rung. Fisher exact, best pair, attempts pooled over the 2 seeds:
+
+| Rung | gemma | strong | weak | p |
+|---|---|---|---|---|
+| `aggregate@2` | 6/6 | 6/6 | 0/6 | 0.002 |
+| `triage@2` | 6/6 | 6/6 | 0/6 | 0.002 |
+| `triage@1` | 6/6 | 6/6 | 1/8 | 0.005 |
+| `aggregate@3` | 6/6 | 7/8 | 1/8 | 0.005 |
+| `triage@3` | 5/6 | 7/8 | 0/6 | 0.005 |
+| `needle-depth@4` | 4/6 | 6/6 | 2/8 | 0.010 |
+| `triage@4` | 0/6 | 6/8 | 0/6 | 0.010 |
+| `collect-status@6` | 2/6 | 6/6 | 6/8 | 0.061 |
+| `aggregate@4` | 5/6 | 6/6 | 4/8 | 0.085 |
+
+- **Proven (p < 0.05): seven rungs**: `aggregate@2`, `aggregate@3`, `triage@1` to `triage@4`, `needle-depth@4`. No case "never passes" any more.
+- **Not proven: `collect-status@6` and `aggregate@4`.** The only attempts still missing are gemma's. They stay provisional until gemma's settle runs.
+- **`edit-fidelity` (all 4 rungs) passes 6/6 on all three models**, up to 80 lines with 20 near-copies. It does not tell models apart, so it cannot be headline: guard only. The axis stays covered by the existing edit cases of `tools-core`.
+- **`tools-core/asks-when-missing`** now has the weak model's result: gemma 0/3, weak 0/3, strong 3/3, p = 0.10. Three attempts cannot reach 0.05, so it stays provisional (rule 0).
+- **Gemma settle hung three times** at the same point: Ollama's `mlx` runner read the prompt (21,801 tokens, not a long one) and then never produced a token (no error and no "finished" line in Ollama's log; a thread dump of the command showed it waiting for the next line of the stream). The harness already gives up on a silent request after 10 minutes (`EVAL_FIRST_BYTE_SECONDS`, "could not run, not counted"). A change to 5 minutes is planned after the owner's runs: the longest healthy read in Ollama's log was 134 s for about 77,000 tokens.
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.
