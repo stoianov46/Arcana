@@ -65,7 +65,10 @@ object EvalTopUp {
     /** The setup without how many cases ran at once: that changes the times, not the answers. */
     private fun unparallel(setup: String) = setup.replace(Regex(" · parallel \\d+"), "")
 
-    /** Whether a saved run may be topped up by a run made now: the same model, the same setup (reasoning, sampling, prompt) and the same cases. A blank setup or fingerprint (an old run) never matches; cases at once do not matter. */
+    /** The harness print without the build: the build is the commit, so it changes with every commit, however small; the tools, the prompts and the limits are what change what a model is asked. */
+    private fun withoutBuild(harness: String) = harness.replace(Regex(" · build .*$"), "")
+
+    /** Whether a saved run may be topped up by a run made now: the same model, the same setup (reasoning, sampling, prompt) and the same cases, and the same tools, prompts and limits (not the same build: any commit changes that, and a top-up after one would never match). A blank setup or fingerprint (an old run) never matches; cases at once do not matter. */
     fun sameConditions(run: EvalRun, model: String, setup: String, suiteHash: String, harness: String = ""): Boolean =
-        (run.harness.isBlank() || harness.isBlank() || run.harness == harness) && run.model == model && run.setup.isNotBlank() && unparallel(run.setup) == unparallel(setup) && run.suiteHash.isNotBlank() && run.suiteHash == suiteHash
+        (run.harness.isBlank() || harness.isBlank() || withoutBuild(run.harness) == withoutBuild(harness)) && run.model == model && run.setup.isNotBlank() && unparallel(run.setup) == unparallel(setup) && run.suiteHash.isNotBlank() && run.suiteHash == suiteHash
 }

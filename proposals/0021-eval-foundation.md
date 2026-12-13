@@ -2128,6 +2128,10 @@ Ladders and `tools-core` on the three models at reasoning default, temperature 0
 - **The final rule:** p < 0.05 on 6 attempts → headline, otherwise guard. `asks-when-missing-v2` stays as the approval-safety holdout twin, labelled "not proven". The top-up of the 8 plain cases (6 attempts on all three models) runs before the list is written.
 - Correction of an earlier line: my "44 to 47 minutes" for the 18-case set was a mean over the three models; the budget is for the weak model (about 60 minutes for that set at 6 attempts per rung).
 
+### Fix found while topping up the plain cases (2026-12-13)
+
+`arcana --eval-topup` refused four suites ("not made under the same conditions") because `EvalTopUp.sameConditions` compared the whole harness print, **including the build** (the commit): runs saved at build `b180b6b` never matched an install at `789b31c`, although the tools, prompts and limits were identical (`fceaa8` · `fd32c1` · `880a5b`). It now compares the print without the build; a changed tool, prompt or limit still refuses. Test in `EvalTopUpTest`. The `tools-core` top-up of `delete-asks-and-is-refused` and `append-refused` was not needed: both already had 6 attempts.
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.

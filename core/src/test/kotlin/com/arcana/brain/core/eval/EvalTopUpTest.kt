@@ -42,6 +42,10 @@ class EvalTopUpTest {
         assertFalse(EvalTopUp.sameConditions(run, "m", "reasoning low", "abc"))
         assertFalse(EvalTopUp.sameConditions(run, "m", "reasoning high", "other"))
         assertFalse(EvalTopUp.sameConditions(run.copy(suiteHash = ""), "m", "reasoning high", ""))
+        // a new commit (the build) does not stop a top-up; changed tools, prompts or limits do
+        val printed = run.copy(harness = "tools a1 · prompts b2 · limits c3 · build old1234")
+        assertTrue(EvalTopUp.sameConditions(printed, "m", "reasoning high", "abc", "tools a1 · prompts b2 · limits c3 · build new5678"))
+        assertFalse(EvalTopUp.sameConditions(printed, "m", "reasoning high", "abc", "tools a1 · prompts CHANGED · limits c3 · build old1234"))
     }
 
     @Test fun runsOfAnOlderScoringAreRemovedForGood_andNothingIsKeptOrConverted() {
