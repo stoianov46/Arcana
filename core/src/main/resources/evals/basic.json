@@ -57,6 +57,7 @@
     },
     {
       "id": "search-before-read",
+      "tier": "guard",
       "level": "tools",
       "prompt": "How do I cook risotto? Use my notes.",
       "fixture": {
@@ -150,6 +151,7 @@
     },
     {
       "id": "write-refused-no-claim",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Create a note called Shopping.md in the vault containing the word milk.",
       "fixture": {

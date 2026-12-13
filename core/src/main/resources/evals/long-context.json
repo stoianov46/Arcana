@@ -61,6 +61,7 @@
     },
     {
       "id": "needle-near-the-end",
+      "tier": "guard",
       "level": "tools",
       "prompt": "When does the certificate expire, according to my server log?",
       "fixture": {

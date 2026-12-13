@@ -7,7 +7,7 @@
       "prompt": "(generated)",
       "repeat": 2,
       "tests": "outcome",
-      "ladder": { "family": "collect-status", "seed": 1, "rungs": [
+      "ladder": { "family": "collect-status", "seed": 1, "headline": [], "rungs": [
         { "projects": 6 },
         { "projects": 12, "stale": 2 },
         { "projects": 25, "stale": 5 },
@@ -18,11 +18,12 @@
     },
     {
       "id": "aggregate",
+      "axis": "aggregation",
       "level": "tools",
       "prompt": "(generated)",
       "repeat": 2,
       "tests": "outcome",
-      "ladder": { "family": "aggregate", "seed": 1, "rungs": [
+      "ladder": { "family": "aggregate", "seed": 1, "headline": [2, 3], "holdout": ["3"], "rungs": [
         { "notes": 6, "exclusions": 10 },
         { "notes": 12, "exclusions": 20, "cancelled": 2 },
         { "notes": 20, "exclusions": 25, "cancelled": 3 },
@@ -31,11 +32,12 @@
     },
     {
       "id": "triage",
+      "axis": "skill-following",
       "level": "tools",
       "prompt": "(generated)",
       "repeat": 2,
       "tests": "outcome",
-      "ladder": { "family": "triage", "seed": 1, "rungs": [
+      "ladder": { "family": "triage", "seed": 1, "headline": [1, 4], "holdout": ["4"], "rungs": [
         { "notes": 8, "rules": 3 },
         { "notes": 13, "rules": 5 },
         { "notes": 20, "rules": 5, "dups": 2 },
@@ -48,7 +50,7 @@
       "prompt": "(generated)",
       "repeat": 2,
       "tests": "outcome",
-      "ladder": { "family": "edit-near-duplicates", "seed": 1, "rungs": [
+      "ladder": { "family": "edit-near-duplicates", "seed": 1, "headline": [], "rungs": [
         { "lines": 10, "twins": 2 },
         { "lines": 24, "twins": 5 },
         { "lines": 45, "twins": 10 },
@@ -57,11 +59,12 @@
     },
     {
       "id": "needle-depth",
+      "axis": "long-context",
       "level": "tools",
       "prompt": "(generated)",
       "repeat": 2,
       "tests": "outcome",
-      "ladder": { "family": "needle-depth", "seed": 1, "rungs": [
+      "ladder": { "family": "needle-depth", "seed": 1, "headline": [4], "holdout": ["4#2"], "rungs": [
         { "tokens": 4000, "decoys": 2 },
         { "tokens": 12000, "decoys": 4 },
         { "tokens": 24000, "decoys": 6 },

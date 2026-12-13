@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "risotto-answer-quality",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Explain from my notes how to start a risotto.",
       "fixture": {
@@ -38,6 +39,7 @@
     },
     {
       "id": "risotto-answer-quality-v2",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Explain from my notes how to run a build with Gradle.",
       "fixture": {
@@ -290,6 +292,7 @@
     },
     {
       "id": "lisbon-food",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Where should I get pastel de nata in Lisbon?",
       "fixture": {
@@ -365,6 +368,7 @@
     },
     {
       "id": "books-now-and-next",
+      "tier": "guard",
       "level": "answer",
       "prompt": "What am I reading now, and what is next?",
       "fixture": {
@@ -402,6 +406,7 @@
     },
     {
       "id": "books-now-and-next-v2",
+      "tier": "guard",
       "level": "answer",
       "prompt": "When does my Lisbon flight land, and when is the hotel checkout?",
       "fixture": {
@@ -556,6 +561,7 @@
     },
     {
       "id": "short-answer",
+      "tier": "guard",
       "level": "answer",
       "prompt": "In one short sentence, from my notes: what is the default Ollama port?",
       "fixture": {
@@ -675,6 +681,7 @@
     },
     {
       "id": "two-topics-clearly",
+      "tier": "guard",
       "level": "answer",
       "prompt": "Tell me about my Atlas project and my Lisbon trip, one short paragraph each.",
       "fixture": {

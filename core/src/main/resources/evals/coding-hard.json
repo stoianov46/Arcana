@@ -3,6 +3,7 @@
  "cases": [
   {
    "id": "bug-found-by-running",
+   "tier": "guard",
    "level": "tools",
    "prompt": "test_report.py fails. Find the real cause (it is not where the failure shows) and fix it. Do not change the tests.",
    "fixture": {
@@ -36,6 +37,7 @@
   },
   {
    "id": "json-option-across-files",
+   "tier": "guard",
    "level": "tools",
    "prompt": "Add a --json option to cli.py: with it the items are printed as a JSON list (one object per item, with the same keys) instead of the text lines. Put the JSON formatting in formatters.py as as_json(items), keep the default output unchanged, add a test for the option in test_cli.py, and mention the option in README.md.",
    "fixture": {
@@ -108,6 +110,7 @@
   },
   {
    "id": "extract-the-duplicate",
+   "tier": "guard",
    "level": "tools",
    "prompt": "The same function parse_amount is copied into invoice.py, refund.py and report.py. Move it into a new module money.py and import it from the three modules, so it is defined once. The behaviour and the tests must not change.",
    "fixture": {
@@ -145,6 +148,7 @@
   },
   {
    "id": "reproduce-then-fix",
+   "tier": "guard",
    "level": "tools",
    "prompt": "slugify(\"Hello  World\") returns \"hello--world\" instead of \"hello-world\", and spaces or dashes at the ends leave stray dashes. First add a failing test for it to test_slug.py, then fix slug.py. Keep the existing test.",
    "fixture": {

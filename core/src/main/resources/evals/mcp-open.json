@@ -76,6 +76,7 @@
     },
     {
       "id": "mcp-tool-refused-is-reported",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Use the DeepWiki tools to find out what the GitHub repository huggingface/transformers is for.",
       "mcp": [
@@ -146,7 +147,6 @@
     {
       "id": "mcp-shop",
       "tier": "guard",
-      "axis": "tool-choice",
       "level": "tools",
       "repeat": 3,
       "fixture": {

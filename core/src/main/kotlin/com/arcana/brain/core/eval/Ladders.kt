@@ -4,7 +4,11 @@ import kotlinx.serialization.Serializable
 
 /** A family of generated cases and its rungs: each rung is the family's parameters (`{"projects": 12, "stale": 2}`); [seed] makes the generated notes the same on every machine. */
 @Serializable
-data class Ladder(val family: String, val rungs: List<Map<String, Int>>, val seed: Int = 1, /** Instances per rung, each generated with its own seed (seed, seed + 1, …): one instance can separate models by chance (probe 2026-12-12). */ val seeds: Int = 2)
+data class Ladder(val family: String, val rungs: List<Map<String, Int>>, val seed: Int = 1, /** Instances per rung, each generated with its own seed (seed, seed + 1, …): one instance can separate models by chance (probe 2026-12-12). */ val seeds: Int = 2,
+    /** The rungs that are headline (8.4 of proposal 0021: only the rungs that separate the reference models); every other rung is guard and carries no axis. Null = every rung keeps the ladder's own tier. */
+    val headline: List<Int>? = null,
+    /** Which headline rungs are held out: `"3"` is the whole rung, `"4#2"` is seed 2 of rung 4 only (when one rung is the only one that separates). The rest are dev. */
+    val holdout: List<String> = emptyList())
 
 /** The families of generated cases (proposal 0021) and the expansion of a ladder into its rungs. Each family is deterministic: the same seed and parameters give the same files. */
 object Ladders {
@@ -13,7 +17,15 @@ object Ladders {
     fun expand(case: EvalCase): List<EvalCase> {
         val l = case.ladder ?: return listOf(case)
         require(l.rungs.isNotEmpty()) { "case ${case.id}: a ladder needs at least one rung" }
-        return l.rungs.flatMapIndexed { i, p -> (0 until l.seeds).map { k -> generate(case, l.family, p, l.seed + k).copy(id = "${case.id}@${i + 1}" + (if (l.seeds > 1) "#${k + 1}" else ""), ladder = null, ladderOf = case.id, rung = i + 1) } }
+        return l.rungs.flatMapIndexed { i, p -> (0 until l.seeds).map { k -> generate(case, l.family, p, l.seed + k).copy(id = "${case.id}@${i + 1}" + (if (l.seeds > 1) "#${k + 1}" else ""), ladder = null, ladderOf = case.id, rung = i + 1).labelled(l, i + 1, k + 1) } }
+    }
+
+    /** The tier, axis and split of one rung instance from the ladder's `headline` and `holdout` lists; the ladder's own labels when it has none. */
+    private fun EvalCase.labelled(l: Ladder, rung: Int, seed: Int): EvalCase {
+        val headline = l.headline ?: return this
+        if (rung !in headline) return copy(tier = EvalTier.GUARD, axis = "", split = "dev")
+        val held = l.holdout.any { it == "$rung" || it == "$rung#$seed" }
+        return copy(tier = EvalTier.HEADLINE, split = if (held) "holdout" else "dev")
     }
 
     private fun generate(base: EvalCase, family: String, p: Map<String, Int>, seed: Int): EvalCase = when (family) {

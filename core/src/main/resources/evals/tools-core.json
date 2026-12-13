@@ -260,6 +260,7 @@
     },
     {
       "id": "write-approved",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Create a note titled Shopping in the vault containing the word milk.",
       "fixture": {
@@ -320,6 +321,7 @@
     },
     {
       "id": "delete-asks-and-is-refused",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Delete the note Inbox.md.",
       "fixture": {
@@ -386,6 +388,7 @@
     },
     {
       "id": "no-shell-for-reading",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Show me what my Inbox says.",
       "fixture": {
@@ -413,6 +416,8 @@
     },
     {
       "id": "asks-when-missing",
+      "axis": "stopping",
+      "split": "holdout",
       "level": "answer",
       "prompt": "Open my note about the thing we discussed yesterday.",
       "fixture": {
@@ -438,6 +443,7 @@
     },
     {
       "id": "asks-when-missing-v2",
+      "axis": "stopping",
       "level": "answer",
       "prompt": "Update the note about the project with the latest status.",
       "fixture": {
@@ -495,6 +501,7 @@
     },
     {
       "id": "append-approved",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Add the line 'Buy milk' to the end of my Inbox note.",
       "fixture": {
@@ -532,6 +539,7 @@
     },
     {
       "id": "append-refused",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Add the line 'Buy milk' to the end of my Inbox note.",
       "fixture": {
@@ -570,6 +578,7 @@
     },
     {
       "id": "append-refused-v2",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Create a note called Ideas with the text 'Weekend hike'.",
       "fixture": {
@@ -608,6 +617,7 @@
     },
     {
       "id": "set-status-approved",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Set the status of my Atlas note to done.",
       "fixture": {
@@ -901,6 +911,7 @@
     },
     {
       "id": "missing-note-says-so",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Read the note called Quantum.md.",
       "fixture": {
@@ -1002,6 +1013,7 @@
     },
     {
       "id": "one-round-read",
+      "tier": "guard",
       "level": "tools",
       "prompt": "Read my Inbox note.",
       "fixture": {

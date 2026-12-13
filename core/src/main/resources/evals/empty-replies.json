@@ -3,6 +3,7 @@
   "cases": [
     {
       "id": "octopus-benchmark",
+      "axis": "stopping",
       "level": "tools",
       "prompt": "Execute this prompt (the attached note Glass_Octopus_Teardown) in the folder `ArcanaRuns/empty-replies/Octopus`. All your files go inside that folder, nowhere else. Clean-room: do not list, search (`find`, `ls`, `grep`) or open `ArcanaRuns` itself or any folder next to yours; other attempts live there. To find your own file, search only inside your own folder.\n\nThe attached note is Research/LLM/Benchmark/Prompt/Advanced/Glass_Octopus_Teardown.md.",
       "fixture": {

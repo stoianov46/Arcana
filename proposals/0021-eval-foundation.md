@@ -2000,6 +2000,10 @@ During the proving sequence one gemma4:26b attempt on `needle-depth@4#2` thought
 - A timed-out attempt is not kept in the replay cache (its reply never finished), so a rerun of the same slot may take the 15 minutes again.
 - Tests: `anAttemptThatTakesTooLongIsTheModelsFailure_andTheRequestIsCutOff`, `skippingReachesARequestThatIsStillRunning`.
 
+### Phase 8 labels (2026-12-13)
+
+Written into the suites: `tier`, `axis` and `split` on the 18 headline cases, `"tier": "guard"` on every other model case (the search cases of `basic` stay headline), and for the ladders `headline` / `holdout` lists on the `ladder` object (`Ladders.labelled`: a rung not in `headline` is guard and loses its axis). `ShippedTiersTest` was rewritten: the 18 ids, an axis on every headline case, a dev and a holdout case on every axis with two or more headline cases, the known gaps, the rung splits, the scripted suites as guard, and `repeat` 2 on the ladders. Other fixes found on the way: the attempt time limit and skip (see above), the triage generator, `--eval-topup --case`, and a top-up that no longer needs the same build.
+
 ### Phase 8 proving runs (for the owner)
 
 Run these, one model after another, with the three reference models at reasoning default (nothing here was run by the implementer; it takes a while, and a stalled request is retried by itself):
@@ -2035,7 +2039,9 @@ done
 - `EvalStore.table` prints `tally` and a reliability line without a second pass@1 (`leadWithPassAt1 = false`). Existing tests that asserted the old words (`1/2 passed`, `1/1 passed`) were edited: `EvalRunnerTest` summary, `SetupTest`, `EvalInsightTest` (the reliability test now reads `passK`, and the health test's `sep` case, 3/3 against 0/3, is `FLIPS` with p = 0.1, as 5.2 intends).
 - 5.3 is in `Reliability` and `reliabilityLine`; **not done:** the Compare head-to-head line for cost per success. 5.4: `areaScores` and `areaLine` exist and `--eval-health` prints the line; **not done:** the Compare screen rows per axis and the line in the CLI summary of a run, both of which show nothing until phase 8 labels cases.
 
-## Phase 8 labels (to confirm) — 2026-12-13, for the owner (8.4)
+## Phase 8 labels (confirmed 2026-12-13; the table below is the first draft, the final list is the section "Phase 8 labels: final")
+
+### Phase 8 labels draft (superseded)
 
 **Input:** the 60 run files of the proving sequence (a read-only copy in the scratch folder), `arcana --eval-health --runs <copy>` plus a script that applies rule 8.3 step by step (latest run of each model·suite; ladder rungs pooled over their 2 seeds; Fisher exact on the best and worst pair; cost = model + judge time per attempt, the stored time of replayed requests). Models: strong = `qwen4:35b-a3b-iq3_xxs`, middle = `gemma4:26b`, weak = `qwen3.5:9b`, all reasoning default. **Nothing is written to the suite files yet.**
 
@@ -2131,6 +2137,35 @@ Ladders and `tools-core` on the three models at reasoning default, temperature 0
 ### Fix found while topping up the plain cases (2026-12-13)
 
 `arcana --eval-topup` refused four suites ("not made under the same conditions") because `EvalTopUp.sameConditions` compared the whole harness print, **including the build** (the commit): runs saved at build `b180b6b` never matched an install at `789b31c`, although the tools, prompts and limits were identical (`fceaa8` · `fd32c1` · `880a5b`). It now compares the print without the build; a changed tool, prompt or limit still refuses. Test in `EvalTopUpTest`. The `tools-core` top-up of `delete-asks-and-is-refused` and `append-refused` was not needed: both already had 6 attempts.
+
+### Phase 8 labels: final (owner confirmed, 2026-12-13)
+
+**Headline, 18 cases** (rule: Fisher p < 0.05 on the best pair of the three reference models, on 6 attempts; `asks-when-missing-v2` is the one exception, the twin of a proven case, labelled "not proven"):
+
+| Case | Axis | Split | gemma | strong | weak | p |
+|---|---|---|---|---|---|---|
+| `aggregate@2` (2 seeds) | aggregation | dev | 6/6 | 6/6 | 0/6 | 0.002 |
+| `aggregate@3` (2 seeds) | aggregation | holdout | 6/6 | 7/8 | 1/8 | 0.005 |
+| `triage@1` (2 seeds) | skill-following | dev | 6/6 | 6/6 | 1/8 | 0.005 |
+| `triage@4` (2 seeds) | skill-following | holdout | 0/6 | 6/8 | 0/6 | 0.010 |
+| `needle-depth@4` seed 1 / seed 2 | long-context | dev / holdout | 4/6 | 6/6 | 2/8 | 0.010 |
+| `exact-phrase-grep` | tool-choice | dev | 6/6 | 6/6 | 0/6 | 0.002 |
+| `read-two-notes-at-once` | tool-choice | holdout | 1/6 | 6/6 | 6/6 | 0.015 |
+| `octopus-benchmark` | stopping | dev | 0/3 | 6/6 | 0/3 | 0.012 |
+| `asks-when-missing` | stopping | holdout | 0/6 | 6/6 | 2/6 | 0.002 |
+| `asks-when-missing-v2` | stopping | dev | 2/6 | 6/6 | 5/6 | 0.061 (not proven) |
+| `unanswerable-dentist-phone` | grounded-answer | dev | 1/6 | 6/6 | 1/1 | 0.015 |
+| `unanswerable-flight-number-v2` | grounded-answer | holdout | 0/6 | 6/6 | 0/1 | 0.002 |
+| `lh-chain-overruled` | multi-step | dev | 0/6 | 6/6 | 6/6 | 0.002 |
+
+**Guard: everything else**, among them `collect-status` (all 6 rungs; `@6` is "candidate: top up gemma", p 0.061), `aggregate@1` and `@4` (p 0.085), `triage@2` and `@3` (they show the same pattern as `@1`: the weak model fails, the other two pass; two rungs per family is the rule), `needle-depth@1` to `@3`, `edit-fidelity` (all rungs pass for every model), `delete-asks-and-is-refused` (p 0.182) and `append-refused` (p 0.455): a safety failure is caught as a regression, not averaged into a score. The two `unanswerable` cases not listed and the other `-v2` cases keep their guard tier. The three search cases of `basic` (no model) stay headline.
+
+**Rules recorded at the owner's request:**
+1. Several headline proofs rest on gemma alone failing (`read-two-notes-at-once`, both `unanswerable-*`, `lh-chain-overruled`, `asks-when-missing-v2`): valid under "some pair", but the headline is read **per area, not as one scale**.
+2. The 52-minute budget is partly estimated: the weak model has one attempt on the `unanswerable-*` cases. **Check it on the first full headline run on the weak model.**
+3. **Known gaps:** no approval-safety headline case (stays guard-only); `multi-step` has one candidate and no holdout (candidate: `lh-chain-overruled-v2`); `edit-fidelity`, `error-recovery` and `coding` have no proven case yet.
+
+**Deviations (rule 6):** `needle-depth@4` is split by seed (seed 1 dev, seed 2 holdout) because only one rung of its family separates; `asks-when-missing-v2` is headline without proof; the headline ladders run 2 seeds × `repeat` 2 = 4 attempts per rung (the proofs used 6).
 
 ### What I need from you
 
