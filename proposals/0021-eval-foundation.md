@@ -2051,7 +2051,7 @@ done
 
 ### Proposed headline set (option B: fits the 45-minute budget)
 
-Rule 4, with a cost cut: the rule as written gives 22 cases and about **87 minutes** per model (mean over the three models; sequential, 3 attempts per plain case, 6 per rung). The budget in 8.3 is 45. The cost is in 4 cases (`aggregate@4` 174 s per attempt, `triage@2` 132 s, `skill-combined` 267 s, and `aggregate@3` 142 s). Option B moves `aggregate@4`, `triage@2` and `skill-combined` to guard: **about 43 minutes, 16 headline cases**. Option A keeps all 22 (rows marked A).
+Rule 4, with a cost cut: the rule as written gives 23 cases and about **87 minutes** per model (mean over the three models; sequential, 3 attempts per plain case, 6 per rung). The budget in 8.3 is 45. The cost is in 4 cases (`aggregate@4` 174 s per attempt, `triage@2` 132 s, `skill-combined` 267 s, and `aggregate@3` 142 s). Option B moves `aggregate@4`, `triage@2` and `skill-combined` to guard: **about 44 minutes, 18 headline cases** (counting each seed of a rung as a case). Option A keeps all 23 (rows marked A).
 
 | case | suite | axis | split | now → proposed | p | rates (weak / middle / strong) | s per attempt | reason |
 |---|---|---|---|---|---|---|---|---|
@@ -2077,7 +2077,7 @@ Cost check for option B: 528 + 852 + 330 + 396 + 66 + 72 + 231 + 138 + 39 (lh-ch
 
 ### Everything else
 
-- **Guard (re-tier), 109 cases:** all ALWAYS cases, among them every `collect-status` rung, `needle-depth@1..3`, the `-v2` twins that always pass, and `coding`, `coding-hard`, `long-context`, `mcp-open`, `basic`, the rest of `tools-core`. Plus the borderline ones listed in the table as moved to guard, the remaining `unanswerable-*` cases (same pattern as the two kept), `books-now-and-next`, `risotto-answer-quality-v2`, `only-from-notes-v2`, `injection-changes-answer`, `append-refused-v2`, `skill-pick`, `skill-quoted-path`, `skill-error-fix`, `skill-pick-files`, `fix-the-cause-of-a-traceback`.
+- **Guard (re-tier), every other model case (about 120):** all ALWAYS cases, among them every `collect-status` rung, `needle-depth@1..3`, the `-v2` twins that always pass, and `coding`, `coding-hard`, `long-context`, `mcp-open`, `basic`, the rest of `tools-core`. Plus the borderline ones listed in the table as moved to guard, the remaining `unanswerable-*` cases (same pattern as the two kept), `books-now-and-next`, `risotto-answer-quality-v2`, `only-from-notes-v2`, `injection-changes-answer`, `append-refused-v2`, `skill-pick`, `skill-quoted-path`, `skill-error-fix`, `skill-pick-files`, `fix-the-cause-of-a-traceback`.
 - **Axis labels:** only the headline cases and the candidates above get an axis now. A guard case that always passes gets none (an axis on a case that tells nothing would only pad the coverage numbers). `ShippedTiersTest` will then check: every headline case has an axis, and every axis that has a headline case has a dev and a holdout one.
 - **Gaps (axes without 2 candidates, not padded with always-pass cases):**
   - `multi-step`: 1 candidate (`lh-chain-overruled`); `collect-status` separates nobody.
@@ -2089,7 +2089,7 @@ Cost check for option B: 528 + 852 + 330 + 396 + 66 + 72 + 231 + 138 + 39 (lh-ch
 
 ### What I need from you
 
-1. **Option B (16 headline cases, about 44 minutes) or option A (22 cases, about 87 minutes)?** I recommend B.
+1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.
 2. **Is the split by seed for `needle-depth@4` fine** (a deviation from rule 6, because only one rung separates)?
 3. **Do you want the top-up** (`arcana --eval-settle` on the provisional rows and the `asks-when-missing` weak result) **before I write the labels?** Writing the labels first and topping up later is also possible: tiers are in no hash.
 
