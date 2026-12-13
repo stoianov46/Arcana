@@ -66,6 +66,8 @@ interface EvalListener {
     fun round(round: Int) {}
     /** The model answered: [calls] tools asked for, or [text] as the answer when it asked for none; [note] says how much it thought and why it stopped. */
     fun reply(text: String, calls: Int, note: String) {}
+    /** The harness sent the model back (a skill that is not finished, an empty reply): the reply just reported is not the end of the attempt. */
+    fun sentBack(why: String) {}
     fun toolCall(call: RecordedCall) {}
     fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) {}
     fun caseFinished(result: CaseResult) {}
@@ -526,7 +528,7 @@ object EvalRunner {
                         skillNudges++
                         if (reply.content.isNotBlank()) messages += ChatMessage.assistant(reply.content)
                         messages += ChatMessage.user(push)
-                        watch?.listener?.reply(reply.content, 0, "the skill is not finished: sent back (${skillRun?.done} of ${skillRun?.total} steps)")
+                        watch?.listener?.sentBack("the skill is not finished (${skillRun?.done} of ${skillRun?.total} steps)")
                         continue
                     }
                     answer = reply.content
