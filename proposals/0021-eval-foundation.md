@@ -2120,6 +2120,14 @@ Ladders and `tools-core` on the three models at reasoning default, temperature 0
 - **`tools-core/asks-when-missing`** now has the weak model's result: gemma 0/3, weak 0/3, strong 3/3, p = 0.10. Three attempts cannot reach 0.05, so it stays provisional (rule 0).
 - **Gemma settle hung three times** at the same point: Ollama's `mlx` runner read the prompt (21,801 tokens, not a long one) and then never produced a token (no error and no "finished" line in Ollama's log; a thread dump of the command showed it waiting for the next line of the stream). The harness already gives up on a silent request after 10 minutes (`EVAL_FIRST_BYTE_SECONDS`, "could not run, not counted"). It stays at 10 minutes: the longest healthy read in Ollama's log was 134 s for about 77,000 tokens, but a model that thinks with tools offered may send nothing for several minutes (a weak-model probe thought for more than 6), and a shorter limit would hide that as "could not run". `arcana --eval-topup` got `--case a,b` so two cases can be topped up without asking every case below n attempts.
 
+### Decisions after the proving run (owner, 2026-12-13)
+
+- **Ladders run seeds 2 × repeat 2 = 4 attempts per rung in the headline** (`repeat` 3 → 2 in `ladders.json`, all five ladders). The proofs were made with 6 attempts (2 seeds × 3). Regression precision comes from `--eval-check` and the top-up of the cases that moved, not from 6 attempts on every rung. Tiers and `repeat` are in no hash, so no saved result is invalidated.
+- **Time budget for the full headline baseline: 55 minutes on the weak model** (was 45). With the five proven rungs (`aggregate@2`, `aggregate@3`, `triage@1`, `triage@4`, `needle-depth@4`) at 4 attempts the ladders cost about 42 minutes on `qwen3.5:9b` and the plain cases about 10: about 52 minutes.
+- **`triage@4` is an exception to the 3-minutes-per-attempt rule**: about 232 s per attempt on the weak model. It is the only reasoning case where `gemma4:26b` fails (0/6) and the strong model passes (6/8).
+- **The final rule:** p < 0.05 on 6 attempts → headline, otherwise guard. `asks-when-missing-v2` stays as the approval-safety holdout twin, labelled "not proven". The top-up of the 8 plain cases (6 attempts on all three models) runs before the list is written.
+- Correction of an earlier line: my "44 to 47 minutes" for the 18-case set was a mean over the three models; the budget is for the weak model (about 60 minutes for that set at 6 attempts per rung).
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.
