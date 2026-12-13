@@ -84,7 +84,7 @@ internal fun evalHealthHelp(): List<KeySection> = listOf(
         "k" to "check a change: the headline cases twice with the reference model, the moved ones settled, one verdict (asks first)",
         "Results → t" to "more attempts for the cases of the picked run that passed only some (asks first)",
         "Results → T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)",
-        "g" to "grade the saved runs again with today's checks (no model for tools cases)",
+        "g" to "grade the saved runs again with today's checks (no model for tools cases; asks first)",
         "p" to "delete kept attempts that no saved run refers to (asks first)",
         "c" to "forget the kept model replies (asks first)",
         "↑ ↓ PgUp PgDn" to "scroll",

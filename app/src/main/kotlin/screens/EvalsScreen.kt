@@ -1384,18 +1384,9 @@ fun EvalsScreen(app: AppContext) {
             key.char == 'K' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             // g: every saved run graded again from its kept attempts with today's checks (proposal 0021); no model is asked for tools cases, answer cases ask the judge
             key.char == 'g' && vaultRoot != null -> {
-                val root = vaultRoot; val cfg = app.config
-                navigator.showToast("Grading the saved runs again…", false)
-                Thread({
-                    val text = runCatching {
-                        val pick = com.arcana.brain.core.eval.EvalJudges.pick(cfg.evalJudge, cfg.evalJudgeBackup, cfg.model)
-                        val judge = com.arcana.brain.core.eval.OllamaEvalModel(com.arcana.brain.core.OllamaClient { com.arcana.brain.core.eval.EvalJudges.config(cfg, pick.model) })
-                        val lines = com.arcana.brain.core.eval.EvalRegrade.all(root, judge).lines()
-                        lines.first() + (if (lines.size > 1) " " + (lines.drop(1).firstOrNull { !it.startsWith(" ") } ?: "") else "")
-                    }.getOrElse { "Could not grade again: ${it.message}" }
-                    tick++
-                    navigator.showToast(text, text.startsWith("Could not"))
-                }, "arcana-regrade").apply { isDaemon = true; start() }
+                askJob("Grade every saved run again with today's checks, from the attempts kept whole (the model's files and answers are not asked again). Cases that run commands or call tools cost no model time; answer cases ask the judge (${app.config.evalJudge.ifBlank { "the tested model" }}) once more. Use it after a check or a grader was fixed. Results change only where the new check disagrees with the old one.") {
+                    EvalJob("Grade again · saved runs", "Compare and Health now use the new grades.").start { out -> EvalJob.cli(app.config, listOf("--eval-regrade"), out) }
+                }
                 true
             }
             else -> false
