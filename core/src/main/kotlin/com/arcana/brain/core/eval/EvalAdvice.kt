@@ -39,6 +39,11 @@ object EvalAdvice {
         // headline cases that nearly tell models apart
         val close = EvalInsight.health(modelRuns, suites).filter { h -> h.tier == EvalTier.HEADLINE && (h.separationP ?: 1.0).let { it >= EvalInsight.ALPHA && it < CLOSE_P } }
         if (close.isNotEmpty()) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): a few more attempts would decide them (Health → More attempts, or Results → t / T).", "t"))
+        // the models outgrew the headline set (or the set narrowed): the owner must see when a new level of model performance is reached
+        val range = EvalRange.report(modelRuns, suites)
+        if (range.level == EvalRange.Level.CEILING) add(0, Advice("NEW LEVEL. " + range.say + " See Health → Range.", "", urgent = true))
+        else if (range.level == EvalRange.Level.LITTLE_ROOM) add(Advice("The headline set has little room above your strongest model. " + range.say + " See Health → Range."))
+        else if (range.level == EvalRange.Level.NARROWING) add(Advice("The headline set is narrowing. " + range.say + " See Health → Range."))
         if (isEmpty()) add(Advice("Nothing to do: the results hold for this Arcana. Compare ranks the models, Health says which cases carry the ranking."))
     }
 }

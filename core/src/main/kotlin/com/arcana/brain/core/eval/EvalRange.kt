@@ -1,0 +1,75 @@
+package com.arcana.brain.core.eval
+
+/**
+ * Does the headline set still measure the models in use? The headline cases were chosen because the reference models disagree on them (proposal 0021, rule 0); the cases are fixed, so a model much
+ * stronger than those passes them all and the set stops ranking it, and a much weaker one fails them all. The ladders do not grow by themselves: a harder rung or case has to be written. This says,
+ * from the saved runs alone (no model), when that is the case, so the owner sees when the models have outgrown the set.
+ */
+object EvalRange {
+    /** A model that passes this share of the headline attempts is at the ceiling: the set can no longer tell it from a stronger one. */
+    const val CEILING = 0.90
+    /** From this share a model is close to the ceiling. */
+    const val NEAR = 0.80
+    /** A model that passes at most this share is at the floor: the set cannot tell it from a weaker one. */
+    const val FLOOR = 0.10
+    /** When this share of the headline cases is passed by every model (or by none), the set has narrowed. */
+    const val NARROW_SHARE = 0.25
+
+    enum class Level(val words: String) {
+        NO_DATA("not enough runs to say"),
+        IN_RANGE("in range: the set still ranks your models"),
+        LITTLE_ROOM("little room above your strongest model"),
+        NARROWING("narrowing: the set separates your models less than it did"),
+        CEILING("new level: a model has reached the top of the set"),
+    }
+
+    /** The models the headline cases were chosen with (proposal 0021, rule 0). They sit at the top by construction, so one of them at the top is not a new level. */
+    val REFERENCE = setOf("qwen4:35b-a3b-iq3_xxs", "gemma4:26b", "qwen3.5:9b")
+
+    /** One model variant: [rate] is its mean pass rate over the headline cases (each case counts once, an area with more cases does not weigh more). */
+    data class ModelRow(val model: String, val rate: Double) {
+        val reference: Boolean get() = model.substringBefore(" · ") in REFERENCE
+        val atCeiling: Boolean get() = rate >= CEILING
+        val nearCeiling: Boolean get() = rate >= NEAR && !atCeiling
+        val atFloor: Boolean get() = rate <= FLOOR
+    }
+
+    data class Report(val level: Level, val models: List<ModelRow>, val headline: Int, val tooEasy: List<EvalInsight.CaseHealth>, val tooHard: List<EvalInsight.CaseHealth>) {
+        val outOfRange: Int get() = tooEasy.size + tooHard.size
+        /** One sentence that says what the level means and what to do. */
+        val say: String get() = when (level) {
+            Level.NO_DATA -> "Needs the headline set run with at least ${EvalStats.SUSPECT_MIN} models before it can say whether the set still fits them."
+            Level.IN_RANGE -> "No model is at the top or the bottom of the headline set, and most of its cases still tell your models apart. Nothing to do."
+            Level.LITTLE_ROOM -> "${models.filter { it.atCeiling }.joinToString { it.model.substringBefore(" · ") + " " + (it.rate * 100).toInt() + "%" }} already passes nearly all of the headline set; the set was built around it, so there is little room above. A model that matches it cannot be ranked above it. When one does, this turns into NEW LEVEL."
+            Level.NARROWING -> "${outOfRange} of $headline headline cases are now passed by every model or by none (${tooEasy.size} too easy, ${tooHard.size} too hard)" +
+                (models.filter { it.nearCeiling }.takeIf { it.isNotEmpty() }?.let { "; ${it.joinToString { m -> m.model }} is close to the top" } ?: "") + ". The set still works but has less room: new, harder cases are worth preparing."
+            Level.CEILING -> "${models.filter { it.atCeiling && !it.reference }.joinToString { it.model }} passes at least ${(CEILING * 100).toInt()}% of the headline set: the set cannot rank it against a stronger model. Harder rungs or cases are needed to measure the next level; rankings at the top are not reliable until then."
+        }
+    }
+
+    /** The report over the latest run of every model variant. Needs [EvalStats.SUSPECT_MIN] variants with headline results. */
+    fun report(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>): Report {
+        val modelRuns = runs.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
+        val head = EvalInsight.health(modelRuns, suites).filter { it.tier == EvalTier.HEADLINE && it.rates.isNotEmpty() }
+        val models = head.flatMap { it.rates.keys }.distinct().map { m -> ModelRow(m, head.mapNotNull { it.rates[m] }.average()) }.sortedByDescending { it.rate }
+        if (models.size < EvalStats.SUSPECT_MIN || head.isEmpty()) return Report(Level.NO_DATA, models, head.size, emptyList(), emptyList())
+        val easy = head.filter { it.health == EvalInsight.Health.ALWAYS }
+        val hard = head.filter { it.health == EvalInsight.Health.NEVER }
+        val level = when {
+            models.any { it.atCeiling && !it.reference } -> Level.CEILING
+            models.any { it.atCeiling } -> Level.LITTLE_ROOM
+            models.any { it.nearCeiling } || (easy.size + hard.size).toDouble() / head.size >= NARROW_SHARE -> Level.NARROWING
+            else -> Level.IN_RANGE
+        }
+        return Report(level, models, head.size, easy, hard)
+    }
+
+    /** The text lines of the report (the Health page's full text and `--eval-health`). */
+    fun lines(r: Report): List<String> = buildList {
+        add("Range: does the headline set still measure your models? ${r.level.words}")
+        add("  ${r.say}")
+        r.models.forEach { m -> add("  ${"%3d".format((m.rate * 100).toInt())}%  ${m.model}" + if (m.atCeiling) "  ← at the top" else if (m.nearCeiling) "  ← close to the top" else if (m.atFloor) "  ← at the bottom" else "") }
+        if (r.tooEasy.isNotEmpty()) add("  Too easy now (every model passes): ${r.tooEasy.joinToString { it.key }}")
+        if (r.tooHard.isNotEmpty()) add("  Too hard now (no model passes): ${r.tooHard.joinToString { it.key }}")
+    }
+}

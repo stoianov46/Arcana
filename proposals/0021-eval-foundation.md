@@ -2171,6 +2171,10 @@ Ladders and `tools-core` on the three models at reasoning default, temperature 0
 
 The owner works in the app, not with commands: every function is on the Evals screen first, the commands are the same thing for scripts and for extra information. Built: the **Health** page, the check (`k`), more attempts for a close run (Results `t` and `T`), clean-up (Health `p` and `c`), the existing regrade (`g`), and **what to do next** (`EvalAdvice`: a ▶ line on every page for the urgent one, the full list on Health). Tasks run the command on a thread under the settings of the saved run (`EvalJob`). *Cases to run* moved from Settings to the run setup. Not built: a top-up of one named case from the Cases page (the Cases page has no cursor; `--eval-topup --case` stays a command), Compare's rung rows.
 
+### Range: when the models outgrow the set (owner, 2026-12-14)
+
+Built: `EvalRange` and the Health page Range panel, plus an urgent "NEW LEVEL" line when a non-reference model passes 90% or more of the headline attempts. Open on the real runs: the strongest reference model (`qwen4`) already scores 97%, so the set has little room above it (state LITTLE_ROOM). Not built: new harder rungs and cases (they are written by hand in `ladders.json`; a new level is the signal to write them), and a stored baseline per model.
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.

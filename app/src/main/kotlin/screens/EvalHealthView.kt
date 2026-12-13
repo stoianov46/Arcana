@@ -3,6 +3,7 @@ package com.arcana.brain.app.screens
 import com.arcana.brain.core.eval.Advice
 import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalInsight
+import com.arcana.brain.core.eval.EvalRange
 import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.app.design.*
 import com.idea.ink.theme.*
@@ -65,7 +66,7 @@ internal fun healthActions(advice: List<Advice>, reference: String, moreFor: Str
 
 /** The Health page: what to do (a list with a cursor, Enter does it), what the highlighted one means, and the evidence as bars. Nothing here asks a model. */
 @androidx.compose.runtime.Composable
-internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, width: Int) {
+internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, range: EvalRange.Report, width: Int) {
     val sel = actions[at.coerceIn(0, actions.size - 1)]
     val wide = width >= 100
     val listBox: @androidx.compose.runtime.Composable () -> Unit = {
@@ -83,6 +84,20 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             Label("Why now", color = Palette.Accent); Label(sel.why, color = if (sel.state == "needed") Palette.Orange else Palette.Text, wrap = true)
             Label("How long", color = Palette.Accent); Label(sel.takes, color = Palette.Text, wrap = true)
             Label("Afterwards", color = Palette.Accent); Label(sel.after, color = Palette.Text, wrap = true)
+        }
+    }
+    val rangeBox: @androidx.compose.runtime.Composable () -> Unit = {
+        val lc = when (range.level) { EvalRange.Level.CEILING -> Palette.Orange; EvalRange.Level.NARROWING, EvalRange.Level.LITTLE_ROOM -> Palette.Blue; EvalRange.Level.IN_RANGE -> Palette.Green; EvalRange.Level.NO_DATA -> Palette.Muted }
+        Panel("Range · does the headline set still fit your models?", accent = lc) {
+            Row { Label(when (range.level) { EvalRange.Level.CEILING -> "▲ NEW LEVEL  "; EvalRange.Level.NARROWING -> "◆ NARROWING  "; EvalRange.Level.LITTLE_ROOM -> "◆ LITTLE ROOM  "; EvalRange.Level.IN_RANGE -> "● IN RANGE  "; EvalRange.Level.NO_DATA -> "○ NO DATA  " }, color = lc); Label(range.level.words.substringAfter(": ", range.level.words), color = Palette.Muted) }
+            Label(range.say, color = Palette.Text, wrap = true)
+            val nameW = (range.models.maxOfOrNull { it.model.length } ?: 0).coerceIn(10, 30)
+            val barW = (width / (if (wide) 2 else 1) - nameW - 16).coerceIn(10, 40)
+            range.models.forEach { m ->
+                val c = if (m.atCeiling && !m.reference) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
+                Row { Label(m.model.take(nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ${"%3d".format((m.rate * 100).toInt())}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c) }
+            }
+            if (range.models.isNotEmpty()) Label("Top of the set: ${(EvalRange.CEILING * 100).toInt()}% of the headline attempts passed. The cases are fixed; harder ones are not added by themselves.", color = Palette.Dim, wrap = true)
         }
     }
     val evidenceBox: @androidx.compose.runtime.Composable () -> Unit = {
@@ -109,8 +124,8 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             Row(Modifier.fillMaxWidth()) {
                 Box(Modifier.weight(46f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 46 / 100 - 1)) { listBox() } }
                 HGap()
-                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { aboutBox(); evidenceBox() } } }
+                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { aboutBox(); rangeBox(); evidenceBox() } } }
             }
-        } else { listBox(); aboutBox(); evidenceBox() }
+        } else { listBox(); aboutBox(); rangeBox(); evidenceBox() }
     }
 }

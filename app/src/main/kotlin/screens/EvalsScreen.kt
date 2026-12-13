@@ -18,6 +18,7 @@ import com.arcana.brain.app.design.*
 import com.arcana.brain.app.navigation.Hints
 import com.arcana.brain.core.UsageStats
 import com.arcana.brain.core.eval.CustomCompare
+import com.arcana.brain.core.eval.EvalRange
 import com.arcana.brain.core.eval.EvalCatalog
 import com.arcana.brain.core.eval.EvalRerun
 import com.arcana.brain.core.eval.EvalRun
@@ -837,7 +838,8 @@ fun EvalsScreen(app: AppContext) {
     val unfinished = remember(tick, vaultRoot, session) { EvalCatalog.journal(vaultRoot)?.all().orEmpty().filter { e -> e.file != session?.journalFile } }
     // what to do next, worked out from what is saved (a person cannot know the order of run, check and top-up); the urgent ones show on every page
     val suitesMap = remember(infos) { infos.filter { it.error == null }.associate { it.name to it.cases } }
-    val advice = remember(allRuns, suitesMap, unfinished.size) { com.arcana.brain.core.eval.EvalAdvice.next(allRuns, suitesMap, harnessNow, unfinished = unfinished.size) }
+    val rawRuns = remember(tick, vaultRoot) { EvalCatalog.store(vaultRoot)?.all().orEmpty() }
+    val advice = remember(allRuns, suitesMap, unfinished.size) { com.arcana.brain.core.eval.EvalAdvice.next(rawRuns, suitesMap, harnessNow, unfinished = unfinished.size) }
     /** The task that is running or finished (more attempts, a check, cleaning up) and the keys that ask about it. */
     var job by remember { mutableStateOf<EvalJob?>(null) }
     var jobCancelAsk by remember { mutableStateOf(false) }
@@ -878,6 +880,7 @@ fun EvalsScreen(app: AppContext) {
         healthActions(advice, ref, settleRun()?.let { "${it.suite} · ${it.model}" }, app.config.evalJudge)
     }
     val healthRows = remember(allRuns, suitesMap) { EvalInsight.health(allRuns, suitesMap).filter { h -> allRuns.any { it.suite == h.suite } } }
+    val healthRange = remember(rawRuns, suitesMap) { EvalRange.report(rawRuns, suitesMap) }
     val healthCoverage = remember(suitesMap) { EvalInsight.coverageRows(suitesMap) }
     /** The change check: the headline cases twice with the reference model, the ones that moved settled, one verdict. The setup is the one the reference model's latest run was made under. */
     fun askCheck() {
@@ -1673,7 +1676,7 @@ fun EvalsScreen(app: AppContext) {
                 }
             } else { pickPanels(); comparePanel() }
         } else if (current == EvalsPage.Health && !healthDetails && allRuns.isNotEmpty()) {
-            HealthView(healthActs, healthAt, healthRows, healthCoverage, LocalContentWidth.current)
+            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, LocalContentWidth.current)
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }

@@ -287,7 +287,7 @@ object EvalInsight {
     fun healthLines(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>): List<String> {
         if (runs.isEmpty()) return listOf("No saved runs yet: run the headline set first (Evals → Run → all suites).")
         val health = health(runs, suites).filter { h -> runs.any { it.suite == h.suite } }
-        return coverage(suites) + "" + report(health, ranking(runs, health)) + "" +
+        return EvalRange.lines(EvalRange.report(runs, suites)) + "" + coverage(suites) + "" + report(health, ranking(runs, health)) + "" +
             areaLine(areaScores(runs) { suite, id -> suites[suite]?.firstOrNull { it.id == id }?.takeIf { it.tier == EvalTier.HEADLINE }?.axis.orEmpty() })
     }
 
