@@ -25,6 +25,25 @@ class LaddersTest {
         assertEquals(ids.size, suite.cases.map { CaseKeys.ask(it) }.distinct().size, "every instance is its own question")
     }
 
+    /** 2026-12-13: the first proving runs showed rungs 3 and 4 of triage that no model could pass: titles repeated by accident (every dup pair "Offsite ideas", "Renew 6" twice), so the models were right and the key was wrong. */
+    @Test fun inTriageANoteIsADuplicateExactlyWhenItsTitleRepeatsAnEarlierOne() {
+        val base = EvalCase("x", EvalLevel.TOOLS, "(generated)")
+        for (seed in 1..6) for (notes in listOf(8, 14, 22, 30, 45)) for (rules in 3..6) for (dups in listOf(-1, 0, 1, 2, 3)) {
+            val c = Ladders.triage(base, notes, rules, dups, seed)
+            val expected = String(java.util.Base64.getDecoder().decode(Regex("b64decode\\('([^']+)'\\)").find(c.expect.check)!!.groupValues[1])).lines()
+            val label = expected.associate { it.substringBefore(": ") to it.substringAfter(": ") }
+            val titles = c.fixture.filterKeys { it.startsWith("Inbox/") }.toSortedMap().map { (path, text) -> path.removePrefix("Inbox/").removeSuffix(".md").lowercase() to text.lineSequence().first().removePrefix("# ").trim().lowercase() }
+            val seen = HashSet<String>()
+            for ((name, title) in titles) {
+                val repeated = !seen.add(title)
+                val l = label.getValue(name)
+                // finance and meeting come before the duplicate rule, and a note that links takes its target's label
+                if (l == "finance" || l == "meeting" || title == "see also") continue
+                assertEquals(l == "duplicate", repeated, "seed $seed, $notes notes, $rules rules, $dups dups: $name \"$title\" is labelled $l")
+            }
+        }
+    }
+
     @Test fun theSameSeedGivesTheSameFiles_anotherSeedOthers() {
         val base = EvalCase("x", EvalLevel.TOOLS, "(generated)")
         assertEquals(Ladders.collectStatus(base, 12, 2, 0, seed = 1).fixture, Ladders.collectStatus(base, 12, 2, 0, seed = 1).fixture)

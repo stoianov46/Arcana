@@ -136,13 +136,13 @@ object Ladders {
                 "fin_meet" -> { fixture["Inbox/$n.md"] = "# Call $p\n\n$d call with $p: agree the ${800 + rnd.nextInt(4200)} EUR hardware order.\n"; listed += n to "Finance" }
                 "meet" -> { fixture["Inbox/$n.md"] = "# Lunch $p\n\n$d lunch with $p about the roadmap.\n"; listed += n to "Meeting" }
                 "meet_todo" -> { fixture["Inbox/$n.md"] = "# Sync $p\n\n$d sync with $p.\n- [ ] send $p the slides\n"; listed += n to "Meeting" }
-                "task" -> { fixture["Inbox/$n.md"] = "# Renew ${1 + rnd.nextInt(9)}\n\nRenew the ${listOf("domain", "licence", "badge")[rnd.nextInt(3)]} before Friday.\n"; listed += n to "Task" }
-                "task_box" -> { fixture["Inbox/$n.md"] = "# Plants\n\n- [ ] water the office plants\n"; listed += n to "Task" }
-                "fin_small" -> { fixture["Inbox/$n.md"] = "# Cable\n\nBuy a cable, ${10 + rnd.nextInt(80)} EUR.\n"; listed += n to "Task" }
+                "task" -> { fixture["Inbox/$n.md"] = "# Renew ${1 + rnd.nextInt(9)} (note $index)\n\nRenew the ${listOf("domain", "licence", "badge")[rnd.nextInt(3)]} before Friday.\n"; listed += n to "Task" }
+                "task_box" -> { fixture["Inbox/$n.md"] = "# Plants $index\n\n- [ ] water the office plants\n"; listed += n to "Task" }
+                "fin_small" -> { fixture["Inbox/$n.md"] = "# Cable $index\n\nBuy a cable, ${10 + rnd.nextInt(80)} EUR.\n"; listed += n to "Task" }
                 "dup" -> {
                     val first = "%02d 0 first".format(java.util.Locale.ROOT, index)
-                    fixture["Inbox/$first.md"] = "# Offsite ideas\n\nLake or museum.\n"; listed += first to "Reference"
-                    fixture["Inbox/$n.md"] = "# OFFSITE IDEAS\n\nLake or museum.\n"; listed += n to "Duplicate"
+                    fixture["Inbox/$first.md"] = "# Offsite ideas $index\n\nLake or museum.\n"; listed += first to "Reference"
+                    fixture["Inbox/$n.md"] = "# OFFSITE IDEAS $index\n\nLake or museum.\n"; listed += n to "Duplicate"
                 }
                 "link" -> {
                     // links to an earlier note that is not a duplicate; with none yet, to a reference note made here
