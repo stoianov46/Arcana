@@ -224,13 +224,17 @@ class EvalRunFormTest {
     }
 
     @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
-        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true))
-        // rows: a, b, the levels row, then the five options (sampling, attempts, run it n times, cases at once, next run)
-        assertEquals(8, f.rows.size)
+        var keptTier = ""
+        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true), onTier = { keptTier = it })
+        // rows: a, b, the levels row, then the six options (cases to run, sampling, attempts, run it n times, cases at once, next run)
+        assertEquals(9, f.rows.size)
+        assertEquals("headline", f.tier, "the headline cases unless chosen")
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("a", "b"), f.chosenModels())
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("default", "off"), f.chosenLevels())
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
+        assertEquals("guard", f.tier); assertEquals("guard", keptTier, "the tier is kept where the run is set up, not in Settings")
         assertEquals("chat", f.sampling, "the Chat's own sampling unless chosen")
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
         assertEquals("model", f.sampling)
@@ -245,7 +249,7 @@ class EvalRunFormTest {
         assertEquals(listOf("a", "b"), f.choice().models)
         assertEquals("model", f.choice().sampling, "the sampling is kept for the next setup too")
         // a suite that only searches has no model or reasoning rows
-        assertEquals(5, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+        assertEquals(6, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
     }
 }
 

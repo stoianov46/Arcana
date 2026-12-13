@@ -47,7 +47,7 @@ internal sealed interface FormRow {
     data class Model(val name: String) : FormRow
     /** The reasoning levels: one row of chips, `←→` move along it and `Space` ticks the one under the cursor. */
     data object Levels : FormRow
-    enum class Option : FormRow { Sampling, Repeat, Rounds, Parallel, Auto }
+    enum class Option : FormRow { Tier, Sampling, Repeat, Rounds, Parallel, Auto }
 }
 
 /** The setup of one run (or sequence): [suites] (or one [caseIds], or one [level] of cases), [what] to call it, the installed [models]. */
@@ -57,7 +57,10 @@ internal class RunForm(
     val usesModel: Boolean, choice: RunChoice,
     /** The `think` values each model lists (null: not asked yet), so the levels offered are what the models really take. */
     val valuesOf: (String) -> List<String>? = { null },
+    /** Which cases a run of a whole suite asks ([com.arcana.brain.core.eval.EvalTier.CHOICES]): the setting lives here, on the page where the run is set up, and [onTier] keeps it. */
+    initialTier: String = com.arcana.brain.core.eval.EvalTier.HEADLINE, private val onTier: (String) -> Unit = {},
 ) {
+    var tier by mutableStateOf(initialTier.takeIf { it in com.arcana.brain.core.eval.EvalTier.CHOICES } ?: com.arcana.brain.core.eval.EvalTier.HEADLINE)
     val ticked = mutableStateListOf<String>().apply { addAll(choice.models.filter { it in models }) }
     /** Models that do not fit the memory and that the user has been told about once: the second Enter starts them anyway. */
     val acknowledged = mutableSetOf<String>()
@@ -134,6 +137,7 @@ internal class RunForm(
     }
 
     private fun change(o: FormRow.Option, by: Int) = when (o) {
+        FormRow.Option.Tier -> com.arcana.brain.core.eval.EvalTier.CHOICES.let { c -> tier = c[(c.indexOf(tier) + by).mod(c.size)]; onTier(tier) }
         FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.CHOICES.let { c -> sampling = c[(c.indexOf(sampling) + by).mod(c.size)] }
         FormRow.Option.Repeat -> repeat = (repeat + by).mod(11)
         FormRow.Option.Rounds -> rounds = ROUND_CHOICES[(ROUND_CHOICES.indexOf(rounds) + by).mod(ROUND_CHOICES.size)]
@@ -223,13 +227,14 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
     }
     Panel("Options · ←→ change") {
         fun value(o: FormRow.Option) = when (o) {
+            FormRow.Option.Tier -> when (form.tier) { "guard" -> "guard: the regression check"; "all" -> "all: headline and guard"; else -> "headline: tells models apart" }
             FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.label(form.sampling)
             FormRow.Option.Repeat -> if (form.repeat == 0) "as in Settings (${configRepeats.coerceAtLeast(1)})" else "at least ${form.repeat}"
             FormRow.Option.Rounds -> if (form.rounds == 1) "once" else "${form.rounds} times, each saved as it ends"
             FormRow.Option.Parallel -> if (form.parallel == 1) "one at a time" else "${form.parallel} at once"
             FormRow.Option.Auto -> if (form.auto) "start by themselves" else "wait for Enter"
         }
-        val names = mapOf(FormRow.Option.Sampling to "Sampling", FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Rounds to "Run it", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
+        val names = mapOf(FormRow.Option.Tier to "Cases to run", FormRow.Option.Sampling to "Sampling", FormRow.Option.Repeat to "Attempts per case", FormRow.Option.Rounds to "Run it", FormRow.Option.Parallel to "Cases at once", FormRow.Option.Auto to "Next run")
         FormRow.Option.entries.forEach { o -> line(o, "", Palette.Dim, names.getValue(o).padEnd(18) + "‹ " + value(o) + " ›") }
     }
     // a line about the row under the cursor, instead of paragraphs about every row (left out when the window has no room for it)
@@ -239,6 +244,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
         val text = when (val r = focused) {
             is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
             FormRow.Levels -> form.chips[form.levelAt.coerceIn(0, form.chips.size - 1)].let { l -> "$l: ${LEVEL_NOTES[l] ?: "a level this model lists"}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
+            FormRow.Option.Tier -> "Which cases of a suite are asked. Headline: the cases that told the reference models apart in proving runs (the shortest run, the default). Guard: the cases every model passes, asked once each as a regression check. All: both. Cases you tick by hand are always run. It is kept for the next run, and `arcana --eval --tier` uses it when left out."
             FormRow.Option.Sampling -> "${com.arcana.brain.core.eval.EvalSampling.note(form.sampling)}. Sampling changes the score as much as reasoning does, so a run with chosen values is its own row on Compare (`· T1.0 P0.95 K20`), never mixed with another."
             FormRow.Option.Rounds -> "How many times the whole setup is run: every model, level and suite, then all of it again (round 2 of 3…). Each round is a separate run, saved by itself the moment it ends, so a long series never loses what it has finished. Use it to see how much a model varies from run to run."
             FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."

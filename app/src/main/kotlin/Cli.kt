@@ -37,7 +37,7 @@ Usage:
                                  .arcana/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
                                  model when left out).
       --level retrieval|tools|answer   run one level only
-      --tier headline|guard|all  which cases of the suite (Settings → Evals → Cases to run; headline when left out): headline = the cases that
+      --tier headline|guard|all  which cases of the suite (the Cases to run option of the Evals run setup; headline when left out): headline = the cases that
                                  tell models apart, guard = the ones every model passes (a regression check, asked once each), all = both
       --judge <name>             the model that judges the answer level (else Settings → Evals, else the --model one; the result says so)
       --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else as set for the chat; the run keeps it)

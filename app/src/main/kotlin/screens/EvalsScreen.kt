@@ -956,7 +956,7 @@ fun EvalsScreen(app: AppContext) {
         if (usesModel && installed.isEmpty()) { navigator.showToast("Ollama lists no models: is it running? (Settings → Ollama)", true); return }
         val choice = holder.lastChoice ?: RunChoice(listOf(app.config.model), listOf("default"), 0, 1, true)
         form = RunForm(suites, caseIds, level, what + (if (caseIds.isEmpty()) "" else if (caseIds.size <= 2) " › ${caseIds.joinToString(", ")}" else " › ${caseIds.size} cases") + (level?.let { " · $it cases" } ?: ""), installed.sorted(), usesModel,
-            if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto, choice.sampling, choice.rounds) else choice, { m -> ModelDefaults.values[m] })
+            if (choice.models.none { it in installed }) RunChoice(listOf(app.config.model), choice.levels, choice.repeat, choice.parallel, choice.auto, choice.sampling, choice.rounds) else choice, { m -> ModelDefaults.values[m] }, app.config.evalTier, { t -> app.update(app.config.copy(evalTier = t)) })
     }
     /** What the setup would run: the runs in order (as the sequence will name them), the case runs, the time the same runs took before, the judge and warnings. */
     fun formPlan(f: RunForm): FormPlan {
@@ -992,7 +992,7 @@ fun EvalsScreen(app: AppContext) {
             if (steps.size > 20 && f.auto) add("${steps.size} runs one after another: start with a small model to see it work.")
         }
         val everyCase = steps.map { it.suite }.distinct().sumOf { su -> infos.firstOrNull { it.name == su }?.cases.orEmpty().count { f.level == null || it.level == f.level } }
-        val tierNote = if (f.caseIds.isNotEmpty()) "" else "Cases: the ${app.config.evalTier} tier, ${listed.size} of $everyCase (Settings → Evals → Cases to run: headline tells models apart, guard is the regression check, all is both)"
+        val tierNote = if (f.caseIds.isNotEmpty()) "" else "Cases: the ${app.config.evalTier} tier, ${listed.size} of $everyCase (change it with Cases to run in the setup: headline tells models apart, guard is the regression check, all is both)"
         return FormPlan(steps.map { it.label() }, caseRuns, known, unknown, judge, warnings, listed, tierNote)
     }
     /** Starts what the setup says: the first run at once, the rest after it as the setup chose. */
