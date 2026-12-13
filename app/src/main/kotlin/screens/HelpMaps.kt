@@ -81,6 +81,8 @@ internal fun evalRunPageHelp(): List<KeySection> = listOf(
 internal fun evalHealthHelp(): List<KeySection> = listOf(
     about("What this is", "What to do next, worked out from the saved runs, each", "with its key; below it what the runs say about the cases:", "which always pass, never pass, tell models apart. No", "model is asked here."),
     KeySection("Keys", listOf(
+        "↑ ↓  Enter" to "choose an action and do it: each says what it does, why now, how long and what changes; every one asks first",
+        "d" to "every case: the full text behind the bars (d again to come back)",
         "k" to "check a change: the headline cases twice with the reference model, the moved ones settled, one verdict (asks first)",
         "Results → t" to "more attempts for the cases of the picked run that passed only some (asks first)",
         "Results → T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)",

@@ -51,3 +51,14 @@ class EvalJobTest {
         assertTrue("No saved runs yet" in healthLines(emptyList(), emptyMap(), emptyList(), 100).joinToString("\n") { l -> l.joinToString("") { it.text } })
     }
 }
+
+class HealthActionsTest {
+    @Test fun theActionsThatAreNeededComeFirst_andEachExplainsItself() {
+        val acts = com.arcana.brain.app.screens.healthActions(listOf(Advice("Arcana changed.", "k", urgent = true), Advice("Close.", "t")), "ref:7b", "ladders · m", "judge:9b")
+        assertEquals(listOf("check", "more"), acts.take(2).map { it.id })
+        assertEquals("needed", acts[0].state); assertEquals("suggested", acts[1].state)
+        assertTrue(acts.all { it.does.isNotBlank() && it.why.isNotBlank() && it.takes.isNotBlank() && it.after.isNotBlank() })
+        assertTrue("ref:7b" in acts[0].does && "ladders · m" in acts[1].does && "judge:9b" in acts.first { it.id == "regrade" }.does)
+        assertEquals(listOf("", "", ""), acts.takeLast(3).map { it.state })
+    }
+}

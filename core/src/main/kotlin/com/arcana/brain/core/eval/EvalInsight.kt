@@ -291,14 +291,19 @@ object EvalInsight {
             areaLine(areaScores(runs) { suite, id -> suites[suite]?.firstOrNull { it.id == id }?.takeIf { it.tier == EvalTier.HEADLINE }?.axis.orEmpty() })
     }
 
-    fun coverage(suites: Map<String, List<EvalCase>>): List<String> = buildList {
+    /** One ability and its headline cases: [dev] and [holdout] counts; fewer than two in all is a gap (the dev and holdout halves are the owner's rule). */
+    data class CoverageRow(val axis: String, val dev: Int, val holdout: Int) { val gap: Boolean get() = dev + holdout < 2 }
+
+    /** The coverage per ability as data (the Health page draws it) and the number of headline cases that have no axis yet. */
+    fun coverageRows(suites: Map<String, List<EvalCase>>): Pair<List<CoverageRow>, Int> {
         val headline = suites.values.flatten().filter { it.tier == EvalTier.HEADLINE && it.level != EvalLevel.RETRIEVAL }
-        EvalCase.AXES.forEach { axis ->
-            val mine = headline.filter { it.axis == axis }
-            add("  ${axis.padEnd(16)} ${mine.size} headline (${mine.count { it.split == "dev" }} dev, ${mine.count { it.split == "holdout" }} holdout)" + if (mine.size < 2) "  ← gap: needs a case" else "")
-        }
-        val open = headline.filter { it.axis.isEmpty() }
-        add(if (open.isEmpty()) "  every headline case has an axis" else "  Unlabelled headline cases: ${open.size}")
+        return EvalCase.AXES.map { axis -> headline.filter { it.axis == axis }.let { CoverageRow(axis, it.count { c -> c.split == "dev" }, it.count { c -> c.split == "holdout" }) } } to headline.count { it.axis.isEmpty() }
+    }
+
+    fun coverage(suites: Map<String, List<EvalCase>>): List<String> = buildList {
+        val (rows, open) = coverageRows(suites)
+        rows.forEach { r -> add("  ${r.axis.padEnd(16)} ${r.dev + r.holdout} headline (${r.dev} dev, ${r.holdout} holdout)" + if (r.gap) "  ← gap: needs a case" else "") }
+        add(if (open == 0) "  every headline case has an axis" else "  Unlabelled headline cases: $open")
     }
 
     /** pass@1 per axis over the headline cases of one model's runs, and the mean over the axes that have a case (never over cases: an area with more cases must not weigh more). */

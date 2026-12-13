@@ -842,6 +842,8 @@ fun EvalsScreen(app: AppContext) {
     var job by remember { mutableStateOf<EvalJob?>(null) }
     var jobCancelAsk by remember { mutableStateOf(false) }
     var jobAsk by remember { mutableStateOf<PendingJob?>(null) }
+    var healthAt by remember { mutableIntStateOf(0) }
+    var healthDetails by remember { mutableStateOf(false) }
     fun realModel(r: EvalRun) = r.baseModel.ifBlank { r.model }
     /** The settings as the run was made (reasoning, sampling, context): the commands add attempts only under the conditions of the saved run; the user's settings are never changed. */
     fun configOf(r: EvalRun?): com.arcana.brain.core.AppConfig = if (r == null) app.config else com.arcana.brain.core.eval.EvalSetup.restore(app.config, r.setup).copy(model = realModel(r))
@@ -862,6 +864,21 @@ fun EvalsScreen(app: AppContext) {
             }
         }
     }
+    fun askRegrade() = askJob("Grade every saved run again with today's checks, from the attempts kept whole (the model's files and answers are not asked again). Cases that run commands or call tools cost no model time; answer cases ask the judge (${app.config.evalJudge.ifBlank { "the tested model" }}) once more. Use it after a check or a grader was fixed. Results change only where the new check disagrees with the old one.") {
+        EvalJob("Grade again · saved runs", "Compare and Health now use the new grades.").start { out -> EvalJob.cli(app.config, listOf("--eval-regrade"), out) }
+    }
+    fun askPrune() = askJob("Delete the kept attempts that no saved run refers to (never by age). Runs and results stay.") { EvalJob("Clean up · kept attempts").start { out -> EvalJob.cli(app.config, listOf("--eval-prune"), out) } }
+    fun askForgetReplies() = askJob("Forget the kept model replies. A rerun then asks the model again instead of replaying (slower, new samples). Runs and attempts stay.") { EvalJob("Clean up · kept replies").start { out -> EvalJob.cli(app.config, listOf("--eval-replay-clear"), out) } }
+    /** The latest saved run that has cases left open by luck (passed some attempts, not all): what "more attempts" on the Health page takes. */
+    fun settleRun(): EvalRun? = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }.sortedByDescending { it.at }.firstOrNull { r ->
+        com.arcana.brain.core.eval.EvalTopUp.settle(r.results, suitesMap[r.suite].orEmpty().filter { it.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }, 5).isNotEmpty() }
+    val healthActs = remember(advice, allRuns, suitesMap, app.config.evalReference, app.config.evalJudge) {
+        val newest = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
+        val ref = app.config.evalReference.trim().ifEmpty { newest.maxByOrNull { it.at }?.let { it.baseModel.ifBlank { it.model } } ?: app.config.model }
+        healthActions(advice, ref, settleRun()?.let { "${it.suite} · ${it.model}" }, app.config.evalJudge)
+    }
+    val healthRows = remember(allRuns, suitesMap) { EvalInsight.health(allRuns, suitesMap).filter { h -> allRuns.any { it.suite == h.suite } } }
+    val healthCoverage = remember(suitesMap) { EvalInsight.coverageRows(suitesMap) }
     /** The change check: the headline cases twice with the reference model, the ones that moved settled, one verdict. The setup is the one the reference model's latest run was made under. */
     fun askCheck() {
         val newest = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
@@ -1147,7 +1164,8 @@ fun EvalsScreen(app: AppContext) {
     when {
         job != null -> job!!.let { j -> if (jobCancelAsk) Hints("y  stop it", "any other key  keep going") else if (j.state == EvalJob.State.Running) Hints("c  stop it (asks first)") else Hints("Enter / Esc  close") }
         jobAsk != null -> Hints("y  start it", "any other key  no")
-        current == EvalsPage.Health -> Hints("←→  page", "↑↓  scroll", "k  check a change", "p  delete unused kept attempts", "c  forget kept replies", "g  grade again")
+        current == EvalsPage.Health && !healthDetails -> Hints("↑↓  choose", "Enter  do it (asks first)", "d  every case", "←→  page")
+        current == EvalsPage.Health -> Hints("↑↓ PgUp PgDn  scroll", "d  back to the overview", "←→  page")
         form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Tab  choose cases", "Enter  start", "Esc  back")
         ses != null -> when (ses.phase) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
@@ -1292,8 +1310,23 @@ fun EvalsScreen(app: AppContext) {
             // k: the change check; t / T on a saved run: more attempts for a close result; Health: clean up (proposal 0021: everything the commands do is on the screen too)
             key.char == 'k' && vaultRoot != null && ses == null && f == null -> { askCheck(); true }
             current == EvalsPage.Results && chosenRun != null && rerunAsk == null && deleting == null && (key.char == 't' || key.char == 'T') -> { askMoreAttempts(chosenRun, settle = key.char == 't'); true }
-            current == EvalsPage.Health && key.char == 'p' && vaultRoot != null -> { askJob("Delete the kept attempts that no saved run refers to (never by age). Runs and results stay.") { EvalJob("Clean up · kept attempts").start { out -> EvalJob.cli(app.config, listOf("--eval-prune"), out) } }; true }
-            current == EvalsPage.Health && key.char == 'c' && vaultRoot != null -> { askJob("Forget the kept model replies. A rerun then asks the model again instead of replaying (slower, new samples). Runs and attempts stay.") { EvalJob("Clean up · kept replies").start { out -> EvalJob.cli(app.config, listOf("--eval-replay-clear"), out) } }; true }
+            current == EvalsPage.Health && key.char == 'p' && vaultRoot != null -> { askPrune(); true }
+            current == EvalsPage.Health && key.char == 'c' && vaultRoot != null -> { askForgetReplies(); true }
+            current == EvalsPage.Health && key.char == 'd' -> { healthDetails = !healthDetails; true }
+            current == EvalsPage.Health && !healthDetails && key == Key.Up -> { healthAt = (healthAt - 1).coerceAtLeast(0); true }
+            current == EvalsPage.Health && !healthDetails && key == Key.Down -> { healthAt = (healthAt + 1).coerceAtMost(healthActs.size - 1); true }
+            current == EvalsPage.Health && !healthDetails && key == Key.Enter && vaultRoot != null -> {
+                when (healthActs.getOrNull(healthAt)?.id) {
+                    "run" -> page = EvalsPage.Run.ordinal
+                    "check" -> askCheck()
+                    "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: navigator.showToast("No case of any saved run is left open by luck.", false)
+                    "regrade" -> askRegrade()
+                    "prune" -> askPrune()
+                    "replies" -> askForgetReplies()
+                    "details" -> healthDetails = true
+                }
+                true
+            }
             current == EvalsPage.Drift && (key.char == 'f' || key.char == 'v') -> { askRecheck(key.char == 'v', driftReport.series.getOrNull(driftFocus)); true }
             // the cursor of the Drift page: . and , move over the tests; Esc lets go; Enter sets up a run of the whole suite of the test it is on, as it was run
             current == EvalsPage.Drift && (key.char == '.' || key.char == ',') -> {
@@ -1383,12 +1416,7 @@ fun EvalsScreen(app: AppContext) {
             key.char == 'n' -> { page = 0; true }
             key.char == 'K' -> { val (text, bad) = EvalCatalog.keepFailuresMessage(vaultRoot); navigator.showToast(text, bad); true }
             // g: every saved run graded again from its kept attempts with today's checks (proposal 0021); no model is asked for tools cases, answer cases ask the judge
-            key.char == 'g' && vaultRoot != null -> {
-                askJob("Grade every saved run again with today's checks, from the attempts kept whole (the model's files and answers are not asked again). Cases that run commands or call tools cost no model time; answer cases ask the judge (${app.config.evalJudge.ifBlank { "the tested model" }}) once more. Use it after a check or a grader was fixed. Results change only where the new check disagrees with the old one.") {
-                    EvalJob("Grade again · saved runs", "Compare and Health now use the new grades.").start { out -> EvalJob.cli(app.config, listOf("--eval-regrade"), out) }
-                }
-                true
-            }
+            key.char == 'g' && vaultRoot != null -> { askRegrade(); true }
             else -> false
         }
     }
@@ -1644,6 +1672,8 @@ fun EvalsScreen(app: AppContext) {
                     Box(Modifier.weight((100 - listPercent).toFloat())) { CompositionLocalProvider(LocalContentWidth provides (total * (100 - listPercent) / 100 - 1).coerceAtLeast(20)) { comparePanel() } }
                 }
             } else { pickPanels(); comparePanel() }
+        } else if (current == EvalsPage.Health && !healthDetails && allRuns.isNotEmpty()) {
+            HealthView(healthActs, healthAt, healthRows, healthCoverage, LocalContentWidth.current)
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }

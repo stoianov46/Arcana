@@ -38,7 +38,7 @@ object EvalAdvice {
         if (neverRun.isNotEmpty()) add(Advice("Installed, never run: ${neverRun.take(3).joinToString(", ")}${if (neverRun.size > 3) " and ${neverRun.size - 3} more" else ""}. Run page → all suites puts a model on the same scale as the others.", "n"))
         // headline cases that nearly tell models apart
         val close = EvalInsight.health(modelRuns, suites).filter { h -> h.tier == EvalTier.HEADLINE && (h.separationP ?: 1.0).let { it >= EvalInsight.ALPHA && it < CLOSE_P } }
-        if (close.isNotEmpty()) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): Results → pick the run → t asks more attempts of the cases that passed only some, T of every case that has fewer than 6.", "t"))
+        if (close.isNotEmpty()) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): a few more attempts would decide them (Health → More attempts, or Results → t / T).", "t"))
         if (isEmpty()) add(Advice("Nothing to do: the results hold for this Arcana. Compare ranks the models, Health says which cases carry the ranking."))
     }
 }

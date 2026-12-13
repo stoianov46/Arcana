@@ -7,6 +7,10 @@ import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.app.design.*
 import com.idea.ink.theme.*
 import com.idea.ink.ui.*
+import com.jakewharton.mosaic.layout.fillMaxWidth
+import com.jakewharton.mosaic.modifier.Modifier
+import com.jakewharton.mosaic.ui.Box
+import com.jakewharton.mosaic.ui.Row
 
 /** The Health page: what to do next (each with its key), then what the saved runs say about the cases (the same text as `arcana --eval-health`). Nothing is run and no model is asked. */
 internal fun healthLines(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, advice: List<Advice>, width: Int): List<List<Run>> {
@@ -32,4 +36,81 @@ private fun wrapped(text: String, width: Int): List<String> {
     }
     if (line.isNotEmpty()) out += line.toString()
     return out
+}
+
+/** One thing the Health page lets the user do: [state] is "needed" or "suggested" when [EvalAdvice] says so, blank otherwise; the four texts say what it does, why now, how long and what changes. */
+internal class HealthAction(val id: String, val title: String, val key: String, val state: String, val does: String, val why: String, val takes: String, val after: String)
+
+/** The actions of the Health page, in the order a person needs them: the ones advised now are marked. [moreFor] says which run "more attempts" would take (null: no open case). */
+internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String): List<HealthAction> {
+    fun stateOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.let { if (it.urgent) "needed" else "suggested" }.orEmpty()
+    fun whyOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.text
+    return listOf(
+        HealthAction("run", "Run what is missing", "n", stateOf("n", "u"), "Opens the Run page: pick all suites for the headline set, or one suite, then choose the model and reasoning in the setup.",
+            whyOf("n", "u") ?: "Nothing is missing now.", "The headline set is about an hour on a slow model; what was asked before is replayed.", "New runs appear in Compare, Cases and here."),
+        HealthAction("check", "Check a change", "k", stateOf("k"), "Asks the headline cases twice with $reference, compares with its last run before the change and asks again only the cases that moved.",
+            whyOf("k") ?: "Use it after you change a prompt, a tool or a limit; nothing changed now.", "Up to half an hour on a slow model. Replies kept from before are replayed, so unchanged parts cost seconds.", "A verdict (better, worse or no change) and the cases that moved."),
+        HealthAction("more", "More attempts for close cases", "t", stateOf("t"), "Asks again only the cases that passed some attempts and failed others, up to 5 attempts each${moreFor?.let { ", for $it" } ?: ""}.",
+            whyOf("t") ?: if (moreFor == null) "No case is left open by luck now." else "A result with few attempts can be luck; more attempts decide if a case tells models apart.", "Asks first, with the number of attempts and the time.", "Health and Compare use the new attempts; the old ones stay."),
+        HealthAction("regrade", "Grade again", "g", "", "Grades every saved run again with today's checks from the kept attempts. Tools cases cost no model time; answer cases ask the judge (${judge.ifBlank { "the tested model" }}).",
+            "Use it after a check or a grader was fixed.", "Seconds for tools cases; minutes if answer cases need the judge.", "Results change only where the new check disagrees with the old one."),
+        HealthAction("prune", "Delete unused kept attempts", "p", "", "Deletes kept attempts that no saved run refers to. Never by age; runs and results stay.",
+            "Frees disk space after you delete runs.", "Seconds.", "Nothing you can see; the files are gone."),
+        HealthAction("replies", "Forget kept replies", "c", "", "Forgets the model replies kept for replay. The next run asks the model again instead of replaying them.",
+            "Use it when you want fresh samples or suspect a kept reply is stale.", "Seconds now; later runs are slower.", "Runs and attempts stay."),
+        HealthAction("details", "Show every case", "d", "", "Switches to the full text: which cases always pass, never pass or tell models apart.",
+            "When you want the list behind the bars.", "Nothing is asked.", "Press d again to come back."),
+    ).sortedBy { when (it.state) { "needed" -> 0; "suggested" -> 1; else -> 2 } }
+}
+
+/** The Health page: what to do (a list with a cursor, Enter does it), what the highlighted one means, and the evidence as bars. Nothing here asks a model. */
+@androidx.compose.runtime.Composable
+internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, width: Int) {
+    val sel = actions[at.coerceIn(0, actions.size - 1)]
+    val wide = width >= 100
+    val listBox: @androidx.compose.runtime.Composable () -> Unit = {
+        Panel("What to do · ↑↓ choose · Enter does it") {
+            actions.forEachIndexed { i, a ->
+                val on = i == at.coerceIn(0, actions.size - 1)
+                val color = when (a.state) { "needed" -> Palette.Orange; "suggested" -> Palette.Accent; else -> if (on) Palette.Text else Palette.Muted }
+                Row { Label(if (on) "▌ " else "  ", color = Palette.Accent); Label((if (a.state == "needed") "▶ " else if (a.state == "suggested") "• " else "  "), color = color); Label(a.key.padEnd(3), color = Palette.Dim); Label(a.title.padEnd(32), color = if (on) Palette.Text else color); if (a.state.isNotEmpty()) Label(a.state, color = color) }
+            }
+        }
+    }
+    val aboutBox: @androidx.compose.runtime.Composable () -> Unit = {
+        Panel(sel.title + if (sel.state.isNotEmpty()) " · ${sel.state}" else "") {
+            Label("What it does", color = Palette.Accent); Label(sel.does, color = Palette.Text, wrap = true)
+            Label("Why now", color = Palette.Accent); Label(sel.why, color = if (sel.state == "needed") Palette.Orange else Palette.Text, wrap = true)
+            Label("How long", color = Palette.Accent); Label(sel.takes, color = Palette.Text, wrap = true)
+            Label("Afterwards", color = Palette.Accent); Label(sel.after, color = Palette.Text, wrap = true)
+        }
+    }
+    val evidenceBox: @androidx.compose.runtime.Composable () -> Unit = {
+        Panel("Evidence · what the saved runs show") {
+            val total = health.size.coerceAtLeast(1)
+            val counts = listOf(
+                Triple("always pass", health.count { it.health == EvalInsight.Health.ALWAYS }, Palette.Dim), Triple("not told apart yet", health.count { it.health == EvalInsight.Health.FLIPS }, Palette.Orange),
+                Triple("tell models apart", health.count { it.health == EvalInsight.Health.SEPARATES }, Palette.Green), Triple("never pass", health.count { it.health == EvalInsight.Health.NEVER }, Palette.Red),
+            )
+            val barW = (width / (if (wide) 2 else 1) - 8).coerceIn(20, 56)
+            Label("Cases (${health.size})", color = Palette.Accent)
+            Row { counts.forEach { (_, n, c) -> val w = Math.round(barW.toDouble() * n / total).toInt().let { if (n > 0) it.coerceAtLeast(1) else 0 }; Label("█".repeat(w), color = c) } }
+            Row { counts.forEach { (name, n, c) -> Label("■ ", color = c); Label("$n $name  ", color = Palette.Muted) } }
+            Label("", color = Palette.Dim)
+            Label("Abilities · ● dev  ○ holdout (two or more cases each)", color = Palette.Accent)
+            coverage.first.forEach { r ->
+                Row { Label("  " + r.axis.padEnd(17), color = Palette.Text); Label("●".repeat(r.dev) + "○".repeat(r.holdout), color = if (r.gap) Palette.Orange else Palette.Green); if (r.gap) Label("  ${if (r.dev + r.holdout == 0) "no" else "one"} headline case: a gap", color = Palette.Orange) }
+            }
+            if (coverage.second > 0) Label("  ${coverage.second} headline case${if (coverage.second == 1) "" else "s"} without an ability", color = Palette.Orange)
+        }
+    }
+    Stack {
+        if (wide) {
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(46f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 46 / 100 - 1)) { listBox() } }
+                HGap()
+                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { aboutBox(); evidenceBox() } } }
+            }
+        } else { listBox(); aboutBox(); evidenceBox() }
+    }
 }
