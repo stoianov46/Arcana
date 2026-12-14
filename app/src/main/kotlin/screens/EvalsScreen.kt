@@ -847,6 +847,10 @@ fun EvalsScreen(app: AppContext) {
     var jobAsk by remember { mutableStateOf<PendingJob?>(null) }
     var healthAt by remember { mutableIntStateOf(0) }
     var healthDetails by remember { mutableStateOf(false) }
+    var healthFocus by remember { mutableStateOf(false) }
+    var healthScroll by remember { mutableIntStateOf(0) }
+    /** How far the evidence can scroll; written when the page is drawn, read by the keys (not state: it must not cause a redraw). */
+    val healthMax = remember { IntArray(1) }
     fun realModel(r: EvalRun) = r.baseModel.ifBlank { r.model }
     /** The settings as the run was made (reasoning, sampling, context): the commands add attempts only under the conditions of the saved run; the user's settings are never changed. */
     fun configOf(r: EvalRun?): com.arcana.brain.core.AppConfig = if (r == null) app.config else com.arcana.brain.core.eval.EvalSetup.restore(app.config, r.setup).copy(model = realModel(r))
@@ -1199,7 +1203,7 @@ fun EvalsScreen(app: AppContext) {
     when {
         job != null -> job!!.let { j -> if (jobCancelAsk) Hints("y  stop it", "any other key  keep going") else if (j.state == EvalJob.State.Running) Hints("c  stop it (asks first)") else Hints("Enter / Esc  close") }
         jobAsk != null -> Hints("y  start it", "any other key  no")
-        current == EvalsPage.Health && !healthDetails -> Hints("↑↓  choose", "Enter  do it (asks first)", "d  every case", "←→  page")
+        current == EvalsPage.Health && !healthDetails -> if (healthFocus) Hints("↑↓ PgUp PgDn  scroll the evidence", "Tab / Esc  back to the actions", "←→  page") else Hints("↑↓  choose", "Enter  do it (asks first)", "Tab  scroll the evidence", "d  the whole report as text", "←→  page")
         current == EvalsPage.Health -> Hints("↑↓ PgUp PgDn  scroll", "d  back to the overview", "←→  page")
         form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Tab  choose cases", "Enter  start", "Esc  back")
         ses != null -> when (ses.phase) {
@@ -1351,6 +1355,12 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Health && key.char == 'l' && vaultRoot != null -> { askRecalibrate(); true }
             current == EvalsPage.Health && key.char == 'x' && vaultRoot != null -> { askShippedLabels(); true }
             current == EvalsPage.Health && key.char == 'd' -> { healthDetails = !healthDetails; true }
+            current == EvalsPage.Health && !healthDetails && key == Key.Tab -> { healthFocus = !healthFocus; true }
+            current == EvalsPage.Health && healthFocus && key == Key.Escape -> { healthFocus = false; true }
+            current == EvalsPage.Health && healthFocus && !healthDetails && (key == Key.Up || key == Key.Down || key == Key.PageUp || key == Key.PageDown) -> {
+                val step = if (key == Key.Up || key == Key.Down) 1 else 8
+                healthScroll = (healthScroll + if (key == Key.Up || key == Key.PageUp) -step else step).coerceIn(0, healthMax[0]); true
+            }
             current == EvalsPage.Health && !healthDetails && key == Key.Up -> { healthAt = (healthAt - 1).coerceAtLeast(0); true }
             current == EvalsPage.Health && !healthDetails && key == Key.Down -> { healthAt = (healthAt + 1).coerceAtMost(healthActs.size - 1); true }
             current == EvalsPage.Health && !healthDetails && key == Key.Enter && vaultRoot != null -> {
@@ -1714,7 +1724,13 @@ fun EvalsScreen(app: AppContext) {
                 }
             } else { pickPanels(); comparePanel() }
         } else if (current == EvalsPage.Health && !healthDetails && allRuns.isNotEmpty()) {
-            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, healthRange.models.associate { it.model to EvalStats.summary(allRuns, it.model).rate }, LocalContentWidth.current, (LocalContentHeight.current - 4 - topRows).coerceAtLeast(20))
+            run {
+                val h = (LocalContentHeight.current - 4 - topRows).coerceAtLeast(20)
+                val lay = healthLayout(h, LocalContentWidth.current, healthActs.size, healthRange)
+                val n = evidenceRows(healthRows, healthCoverage, LocalContentWidth.current / 2).size
+                healthMax[0] = (n - (lay.bottomH - 3)).coerceAtLeast(0)
+            }
+            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, healthRange.models.associate { it.model to EvalStats.summary(allRuns, it.model).rate }, LocalContentWidth.current, (LocalContentHeight.current - 4 - topRows).coerceAtLeast(20), healthFocus, healthScroll)
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }

@@ -82,6 +82,7 @@ internal fun evalHealthHelp(): List<KeySection> = listOf(
     about("What this is", "What to do next, worked out from the saved runs, each", "with its key; below it what the runs say about the cases:", "which always pass, never pass, tell models apart. No", "model is asked here."),
     KeySection("Keys", listOf(
         "↑ ↓  Enter" to "choose an action and do it: each says what it does, why now, how long and what changes; every one asks first",
+        "Tab" to "scroll the Evidence panel when it has more rows than fit (↑↓ PgUp PgDn; Tab or Esc go back)",
         "d" to "every case: the full text behind the bars (d again to come back)",
         "l" to "recalibrate the labels: which cases should be headline or guard for your baseline models (asks first, shows them)",
         "x" to "back to the shipped labels (deletes your own; asks first)",
