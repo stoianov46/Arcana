@@ -1,6 +1,7 @@
 package com.arcana.brain.app
 
 import com.arcana.brain.app.screens.EvalJob
+import com.arcana.brain.app.screens.jobClock
 import com.arcana.brain.app.screens.healthLines
 import com.arcana.brain.app.screens.defaultLevel
 import com.arcana.brain.app.screens.spellDefault
@@ -73,5 +74,19 @@ class SpellDefaultTest {
         kotlin.test.assertEquals("m · default (high) · T0.5", spellDefaultWith("m · default · T0.5", w))
         kotlin.test.assertEquals("m · off · T0.5", spellDefault("m · off · T0.5"))
         kotlin.test.assertEquals("m", spellDefault("m"))
+    }
+}
+
+class JobProgressTest {
+    @kotlin.test.Test fun theStepLinesOfACommandBecomeProgress() {
+        val job = EvalJob("t").start { out ->
+            out("Topping up 2 cases…"); out("  [1/2] a: asking 3 more attempts…"); out("  ✓ a: 4/5 passed (before: 2/3)"); out("  [2/2] b: asking 2 more attempts…"); 0
+        }
+        job.join()
+        kotlin.test.assertEquals(2, job.steps)
+        kotlin.test.assertEquals(2, job.step)
+        kotlin.test.assertEquals(1, job.finished)
+        kotlin.test.assertEquals("b: asking 2 more attempts…", job.stepText)
+        kotlin.test.assertEquals("1m 05s", com.arcana.brain.app.screens.jobClock(65_000))
     }
 }

@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Evals: the task screen shows progress (14 December 2026):** more attempts and the other tasks now show a spinner with a live clock, a bar of cases done, the case running now, about how long is left, and a ✓ / ✗ line for each finished case with its result before the top-up, instead of a plain text dump.
 - **Evals: questions look like questions (14 December 2026):** when an Evals task asks before it starts (more attempts, recalibrate, stop, throw away, delete), the answer is two buttons: the action in a filled green (start) or red (destroy) button and "any other key" in a grey one, instead of a dim hint line.
 - **Evals: the two percentages have icons (14 December 2026):** ✪ is the headline score (the hard cases that tell models apart), ⛨ is all cases (guards included, so it looks high for everyone). Compare and Range say so in their titles and legend. A model's default reasoning is now spelled the same (`default (high)`) whether or not custom sampling is set.
 - **Evals: a suite for the abilities that had no headline case (14 December 2026):** `abilities`, nine cases for approval-safety, error-recovery, edit-fidelity, coding and a chain of notes. They are guards until you run them on your models; Health → Recalibrate then promotes the ones that tell your models apart.

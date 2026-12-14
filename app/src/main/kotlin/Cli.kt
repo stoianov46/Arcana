@@ -145,7 +145,7 @@ Usage:
         val variant = com.arcana.brain.core.eval.EvalVariant.key(config.model, digest, setup, run.think)
         val recorder = if (variant != null) com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(vaultRoot), variant, com.arcana.brain.core.eval.AttemptStore.harnessKey(harnessText), suite.name) else null
         val replay = if (variant != null) com.arcana.brain.core.eval.ReplayModel(model, com.arcana.brain.core.eval.ReplayModel.folder(vaultRoot, variant)) else null
-        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, replay ?: model, judge, config.systemPrompt, onlyFlaky = settle, recorder = recorder) { out("  ${it.id}: ${it.passes}/${it.runs}") } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
+        val results = runCatching { com.arcana.brain.core.eval.EvalTopUp.apply(run.results, cases, target, replay ?: model, judge, config.systemPrompt, onlyFlaky = settle, recorder = recorder, onStart = { case, extra, n, total -> out("  [$n/$total] ${case.id}: asking $extra more attempt${if (extra == 1) "" else "s"}…") }) { val was = run.results.firstOrNull { r -> r.id == it.id }; out("  ${if (it.passes * 2 >= it.runs) "✓" else "✗"} ${it.id}: ${it.passes}/${it.runs} passed" + (was?.let { w -> " (before: ${w.passes}/${w.runs})" } ?: "")) } }.getOrElse { out("The top-up failed: ${it.message}"); return 1 }
         val topped = run.copy(results = results)
         EvalStore.table(topped).forEach(out)
         out("Saved: " + runs.save(topped))

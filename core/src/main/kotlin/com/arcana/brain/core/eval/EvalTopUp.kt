@@ -44,14 +44,16 @@ object EvalTopUp {
      */
     fun apply(
         results: List<CaseResult>, cases: List<EvalCase>, target: Int, model: EvalModel, judge: EvalModel? = model, systemPrompt: String? = null, watch: EvalWatch? = null,
-        onlyFlaky: Boolean = false, recorder: EvalRecorder? = null, onCase: (CaseResult) -> Unit = {},
+        onlyFlaky: Boolean = false, recorder: EvalRecorder? = null, onStart: (EvalCase, Int, Int, Int) -> Unit = { _, _, _, _ -> }, onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
         val more = (if (onlyFlaky) settle(results, cases, target) else missing(results, cases, target)).associateBy { it.first.id }
         if (more.isEmpty()) return results
         val out = results.toMutableList()
-        for ((id, pair) in more) {
+        for ((n, entry) in more.entries.withIndex()) {
+            val (id, pair) = entry
             watch?.control?.checkpoint()
             val (case, extra) = pair
+            onStart(case, extra, n + 1, more.size)
             // the extra attempts of a guard case that failed are asked as a headline case would be: its single attempt is not what is being repeated
             val firstSlot = (results.firstOrNull { it.id == id }?.runs ?: 0) + 1
             val added = EvalRunner.tools(case.copy(repeat = extra, tier = EvalTier.HEADLINE), model, judge, watch, 0, systemPrompt, recorder, firstSlot)
