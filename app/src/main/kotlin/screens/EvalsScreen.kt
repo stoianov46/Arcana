@@ -1656,20 +1656,20 @@ fun EvalsScreen(app: AppContext) {
             val modelsH = (if (matrix.isNotEmpty()) fullH - matrixH else fullH).coerceAtLeast(5)
             val modelPanel: @Composable () -> Unit = {
                 if (split && matrix.isNotEmpty()) Stack {
-                    Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✦ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
+                    Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✪ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
                         Picker(
                             models, modelPicker, label = { pickLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
                             icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                            meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ✦ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
+                            meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
                             metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
                     Panel("Suite by model", Modifier.height(matrixH)) { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
-                } else Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✦ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
+                } else Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✪ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
                     Picker(
                         models, modelPicker, label = { pickLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                        meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ✦ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
+                        meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
                         metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                     )
                 }
@@ -1709,7 +1709,7 @@ fun EvalsScreen(app: AppContext) {
                         Picker(
                             models, customModelPicker, label = { pickLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
                             icon = { m -> if (m in customModels) "✓" else "·" }, iconColor = { m -> if (m in customModels) Palette.Accent else Palette.Muted },
-                            meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ✦ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
+                            meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
                     Panel((if (customOnAspects) "▸ " else "") + (if (customAspects.isEmpty()) "Aspects · all · Space ticks" else "Aspects · ✓ ${customAspects.size} · Esc all"), if (split) Modifier.height(aspectsH) else Modifier) {
