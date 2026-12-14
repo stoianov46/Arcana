@@ -227,7 +227,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
     }
     Panel("Options · ←→ change") {
         fun value(o: FormRow.Option) = when (o) {
-            FormRow.Option.Tier -> when (form.tier) { "guard" -> "guard: the regression check"; "all" -> "all: headline and guard"; else -> "headline: tells models apart" }
+            FormRow.Option.Tier -> when (form.tier) { "guard" -> "guard: the regression check"; "all" -> "all: headline and guard"; "missing" -> "missing: what each model has not run"; else -> "headline: tells models apart" }
             FormRow.Option.Sampling -> com.arcana.brain.core.eval.EvalSampling.label(form.sampling)
             FormRow.Option.Repeat -> if (form.repeat == 0) "as in Settings (${configRepeats.coerceAtLeast(1)})" else "at least ${form.repeat}"
             FormRow.Option.Rounds -> if (form.rounds == 1) "once" else "${form.rounds} times, each saved as it ends"
@@ -244,7 +244,7 @@ private fun FormColumn(form: RunForm, chatModel: String, configRepeats: Int, res
         val text = when (val r = focused) {
             is FormRow.Model -> "${r.name}: ${if (r.name in form.ticked) "ticked, it runs every suite in turn" else "Space ticks it"}. Each model is loaded alone before its run, so the times are fair."
             FormRow.Levels -> form.chips[form.levelAt.coerceIn(0, form.chips.size - 1)].let { l -> "$l: ${LEVEL_NOTES[l] ?: "a level this model lists"}${if (l == "default") defaultsNote(form.ticked) else ""}. Reasoning changes the score and the time, so Compare shows each model and level as its own entry." }
-            FormRow.Option.Tier -> "Which cases of a suite are asked. Headline: the cases that told the reference models apart in proving runs (the shortest run, the default). Guard: the cases every model passes, asked once each as a regression check. All: both. Cases you tick by hand are always run. It is kept for the next run, and `arcana --eval --tier` uses it when left out."
+            FormRow.Option.Tier -> "Which cases of a suite are asked. Missing: for each model only the cases it has no result for in its saved run of the suite, added to that run (a run made under another setup is not mixed: every case is asked fresh, and the plan says why); a model whose set is complete is skipped. Headline: the cases that told the reference models apart in proving runs (the shortest run, the default). Guard: the cases every model passes, asked once each as a regression check. All: both. Cases you tick by hand are always run. It is kept for the next run, and `arcana --eval --tier` uses it when left out."
             FormRow.Option.Sampling -> "${com.arcana.brain.core.eval.EvalSampling.note(form.sampling)}. Sampling changes the score as much as reasoning does, so a run with chosen values is its own row on Compare (`· T1.0 P0.95 K20`), never mixed with another."
             FormRow.Option.Rounds -> "How many times the whole setup is run: every model, level and suite, then all of it again (round 2 of 3…). Each round is a separate run, saved by itself the moment it ends, so a long series never loses what it has finished. Use it to see how much a model varies from run to run."
             FormRow.Option.Repeat -> "How many times each tools and answer case is asked: more runs give a steadier score (a model varies) but take that many times as long. A case that asks for more keeps its own."

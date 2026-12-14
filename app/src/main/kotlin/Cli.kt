@@ -274,6 +274,7 @@ Usage:
         val only = option("--case")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
         // a run of a whole suite asks one tier (headline unless --tier or Settings says otherwise); cases named with --case are always run
         val tier = option("--tier")?.also { if (it !in com.arcana.brain.core.eval.EvalTier.CHOICES) { out("--tier knows ${com.arcana.brain.core.eval.EvalTier.CHOICES.joinToString()}, not \"$it\"."); return 2 } } ?: config0.evalTier
+        if (tier == com.arcana.brain.core.eval.EvalTier.MISSING) out("Tier missing is worked out on the Run page (each model asks only what it has no result for); here it asks every case.")
         val suite = if (only == null) suite0.copy(cases = com.arcana.brain.core.eval.EvalTier.select(suite0.cases, tier)).also { if (it.cases.isEmpty()) { out("${suite0.name} has no $tier cases (try --tier all)."); return 0 } }
             else suite0.copy(cases = suite0.cases.filter { it.id in only }).also { if (it.cases.isEmpty()) { out("No case of ${suite0.name} is called ${only.joinToString()}."); return 1 } }
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }

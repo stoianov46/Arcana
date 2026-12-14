@@ -1,0 +1,61 @@
+package com.arcana.brain.core.eval
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class EvalFillTest {
+    private val setup = "reasoning default · sampling model defaults · context 8192 tokens · prompt aaaaaa"
+    private val now = "tools 07cf01 · prompts fd32c1 · limits 880a5b · build 1"
+    private val cases = listOf(EvalCase("a", EvalLevel.TOOLS, "p", tier = EvalTier.HEADLINE), EvalCase("b", EvalLevel.TOOLS, "p", tier = EvalTier.GUARD), EvalCase("c", EvalLevel.TOOLS, "p", tier = EvalTier.GUARD))
+    private fun res(id: String) = CaseResult(id, EvalLevel.TOOLS, true, 1.0, "ok", 10)
+    private fun run(at: String, ids: List<String>, model: String = "m", harness: String = now, setup: String = this.setup) =
+        EvalRun("s", model, at, ids.map(::res), setup = setup, suiteHash = EvalSuite.fingerprint(cases.filter { it.id in ids }), harness = harness)
+
+    @Test fun aNewModelAsksEveryCase() {
+        val p = EvalFill.plan(emptyList(), "s", cases, "m", setup, now)
+        assertNull(p.from); assertEquals(3, p.missing.size); assertEquals("", p.why)
+    }
+
+    @Test fun aSavedRunUnderTheSameConditionsAsksOnlyWhatItLacks() {
+        val p = EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a"))), "s", cases, "m", setup, now)
+        assertEquals("2026-12-13T10-00-00", p.from?.at); assertEquals(listOf("b", "c"), p.missing.map { it.id })
+    }
+
+    @Test fun aCompleteRunAsksNothing() {
+        assertTrue(EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a", "b", "c"))), "s", cases, "m", setup, now).complete)
+    }
+
+    @Test fun aRunMadeUnderOtherToolsIsNotCompleted_afreshRunWithTheReason() {
+        val p = EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a"), harness = "tools fceaa8 · prompts fd32c1 · limits 880a5b · build 1")), "s", cases, "m", setup, now)
+        assertNull(p.from); assertEquals(3, p.missing.size); assertTrue("tools" in p.why && "2026-12-13" in p.why, p.why)
+    }
+
+    @Test fun anotherSamplingOrModelIsNotTheSameVariant() {
+        val other = run("2026-12-13T10-00-00", listOf("a"), setup = setup.replace("model defaults", "T0.5"))
+        assertTrue("setup" in EvalFill.plan(listOf(other), "s", cases, "m", setup, now).why)
+        assertEquals("", EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a"), model = "x")), "s", cases, "m", setup, now).why)
+    }
+
+    @Test fun theLatestRunThatMayBeCompletedWins() {
+        val ok = run("2026-12-12T10-00-00", listOf("a", "b"))
+        val bad = run("2026-12-13T10-00-00", listOf("a"), harness = "tools fceaa8 · prompts fd32c1 · limits 880a5b · build 1")
+        assertEquals("2026-12-12T10-00-00", EvalFill.plan(listOf(ok, bad), "s", cases, "m", setup, now).from?.at)
+    }
+
+    @Test fun theMergedRunIsLikeARunOfAllItsCases_soMoreAttemptsWorkOnIt() {
+        val from = run("2026-12-13T10-00-00", listOf("a"))
+        val extra = EvalRun("s", "m", "2026-12-14T09-00-00", listOf(res("b"), res("c")), setup = setup, judge = "j", harness = now)
+        val merged = EvalFill.merge(from, extra, cases)
+        assertEquals(listOf("a", "b", "c"), merged.results.map { it.id }); assertEquals("2026-12-13T10-00-00", merged.at)
+        assertNull(EvalTopUp.mismatch(merged, "m", setup, EvalSuite.fingerprint(cases), now))
+        assertTrue(EvalFill.plan(listOf(merged), "s", cases, "m", setup, now).complete)
+    }
+
+    @Test fun aSuiteWithoutAModelIsCompleteWhenItsCasesAreThere() {
+        val r = EvalRun("s", "none", "2026-12-13T10-00-00", cases.map { res(it.id) }, suiteHash = EvalSuite.fingerprint(cases))
+        assertTrue(EvalFill.plan(listOf(r), "s", cases, "none", "", "").complete)
+        assertTrue("cases" in EvalFill.plan(listOf(r.copy(suiteHash = "zz")), "s", cases, "none", "", "").why)
+    }
+}

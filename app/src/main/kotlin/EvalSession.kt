@@ -60,14 +60,31 @@ class EvalSession(
     val setupFrom: String? = null, val rerunOf: String = "",
     /** More attempts for a saved run (not a new run): the run, the attempts every case should end with, whether only the cases that passed some attempts and failed others are asked, and which cases (empty: all of the run). The run is saved again, as it was, with the new attempts added. */
     val topUp: EvalRun? = null, val topUpTarget: Int = 0, val topUpSettle: Boolean = false, val topUpOnly: Set<String> = emptySet(),
+    /** Completing the set of cases ([com.arcana.brain.core.eval.EvalFill]): [suite] holds every case; only those this model has no result for in its saved run are asked, and they are added to that run. */
+    val fillMissing: Boolean = false,
 ) {
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
 
-    val cases: List<EvalCase> = suite.cases.filter { level == null || it.level == level }.let { c -> if (topUp != null && topUpOnly.isNotEmpty()) c.filter { it.id in topUpOnly } else c }
+    companion object {
+        /** The setup text a run of [model] at [thinking] with [sampling] would be saved with (null = as the Chat has it): the Run page uses it to see which saved runs a plan may complete. */
+        fun setupOf(config: com.arcana.brain.core.AppConfig, model: String?, thinking: String?, sampling: String?): String =
+            EvalSetup.describe(com.arcana.brain.core.eval.EvalSampling.apply(config.copy(model = model ?: config.model, thinking = thinking ?: config.thinking), sampling ?: com.arcana.brain.core.eval.EvalSampling.CHAT))
+    }
+
+    /** What Arcana is now ([com.arcana.brain.core.eval.HarnessPrint]); a run keeps it, so a later comparison knows which runs were made under which harness. */
+    private val harnessNow: String by lazy { com.arcana.brain.core.eval.HarnessPrint.current().encode() }
     /** The settings of this run: the chat's, with the model and reasoning of the run when they were chosen. */
     private val runConfig = app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking).let { base -> if (setupFrom != null) com.arcana.brain.core.eval.EvalSetup.restore(base, setupFrom) else com.arcana.brain.core.eval.EvalSampling.apply(base, samplingOverride ?: com.arcana.brain.core.eval.EvalSampling.CHAT) }
     val model: String = runConfig.model
     val setup: String = EvalSetup.describe(runConfig) + (if (parallel > 1) " · parallel $parallel" else "")
+    /** The cases of [suite] this run is about, whatever the model has (the level of the run applies). */
+    private val wanted: List<EvalCase> = suite.cases.filter { level == null || it.level == level }
+    /** With [fillMissing]: the saved run this one completes and the cases it asks (see [com.arcana.brain.core.eval.EvalFill]). */
+    val fillPlan: com.arcana.brain.core.eval.EvalFill.Plan? = if (!fillMissing) null else {
+        val noModel = wanted.none { it.level != EvalLevel.RETRIEVAL }
+        com.arcana.brain.core.eval.EvalFill.plan(EvalCatalog.store(vaultRoot)?.runs(suite.name).orEmpty(), suite.name, wanted, if (noModel) "none" else model, if (noModel) "" else setup, harnessNow)
+    }
+    val cases: List<EvalCase> = fillPlan?.missing ?: wanted.let { c -> if (topUp != null && topUpOnly.isNotEmpty()) c.filter { it.id in topUpOnly } else c }
     val setupChosen: Boolean = setupFrom != null || modelOverride != null || thinkingOverride != null || (samplingOverride != null && samplingOverride != com.arcana.brain.core.eval.EvalSampling.CHAT)
     val modelChosen: Boolean = modelOverride != null
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
@@ -91,7 +108,7 @@ class EvalSession(
         note("attempts per case: at least $next. The missing attempts are asked when the run ends, before it is saved.")
     }
     val embeddingModel: String = app.config.embedModel.trim()
-    val needsModel: Boolean = cases.any { it.level != EvalLevel.RETRIEVAL }
+    val needsModel: Boolean = (if (fillMissing) wanted else cases).any { it.level != EvalLevel.RETRIEVAL }
     val runCount: Int = cases.sumOf { c -> if (c.level == EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
     /** The saved runs of [suite] by [model] at this run's reasoning, oldest first: a run is only compared with these (reasoning changes the score and the time). */
     private fun likeThis(suite: String, model: String): List<EvalRun> =
@@ -184,8 +201,6 @@ class EvalSession(
     private val journal = EvalCatalog.journal(vaultRoot)
     /** Where the cases of this run are written as they finish (only for a run that is saved: a whole suite, and a vault); null otherwise. */
     var journalFile: java.nio.file.Path? = resumeFile; private set
-    /** What Arcana is now ([com.arcana.brain.core.eval.HarnessPrint]); a run keeps it, so a later comparison knows which runs were made under which harness. */
-    private val harnessNow: String by lazy { com.arcana.brain.core.eval.HarnessPrint.current().encode() }
     /** The harness the run is saved under: now, unless it was continued after Arcana changed (then [com.arcana.brain.core.eval.HarnessPrint.MIXED]). A rerun asks only some cases again and says so with [rerunOf], so it is the harness of now. */
     private fun harnessOfRun(): String {
         if (resumeFile == null || rerunOf.isNotEmpty()) return harnessNow
@@ -237,6 +252,7 @@ class EvalSession(
         if (journalFile == null && save && journal != null && topUp == null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel, harnessOfRun())) }.getOrNull()
         // a rerun writes the cases it carries over into its own journal first, so a run that is killed can be continued with them
         if (rerunOf.isNotEmpty() && resumeFile == null) journalFile?.let { f -> resume.forEach { journal?.append(f, it) } }
+        fillPlan?.let { f -> val base = f.from; note(if (base != null) "➕ completing the run of ${base.at.take(10)} ${base.at.drop(11).take(5).replace('-', ':')}: ${cases.size} case${if (cases.size == 1) "" else "s"} it has no result for. The cases it has stay as they are; the new results are added to that run." else "▶ a fresh run of every case (${cases.size})" + (if (f.why.isNotEmpty()) ": ${f.why}, so adding to it would mix two setups" else ": this model has no saved run of ${suite.name} yet")) }
         if (topUp != null) note("↻ more attempts for the run of ${topUp.at.take(10)} ${topUp.at.drop(11).take(5).replace('-', ':')}: ${cases.size} case${if (cases.size == 1) "" else "s"}, to $topUpTarget attempts each. The old attempts stay and the new ones are added.")
         else if (rerunOf.isNotEmpty()) note("↻ rerun of the run from ${rerunOf.take(10)} ${rerunOf.drop(11).take(5).replace('-', ':')}: ${resume.size} case${if (resume.size == 1) " is" else "s are"} kept as ${if (resume.size == 1) "it was" else "they were"}, the others are asked again with Arcana as it is now")
         else if (resume.isNotEmpty()) note("↻ continuing: ${resume.size} case${if (resume.size == 1) "" else "s"} finished before are kept, the rest is asked now")
@@ -293,7 +309,8 @@ class EvalSession(
                     EvalTopUp.apply(done, cases, topUpTarget, askModel!!, judgeModel, cfg.systemPrompt, EvalWatch(listener, control), onlyFlaky = topUpSettle, recorder = recorder) { note("  ${if (it.passes * 2 >= it.runs) "✓" else "✕"} ${it.id}: ${it.passes}/${it.runs} passed") }
                 } else if (chat != null && targetRepeat > minRepeat) { note("↻ topping up: every case to at least $targetRepeat attempts"); EvalTopUp.apply(done, cases, targetRepeat, askModel!!, judgeModel, cfg.systemPrompt, EvalWatch(listener, control), recorder = recorder) { note("  ${it.id}: ${it.passes}/${it.runs}") } } else done
                 runResult = if (topUp != null) topUp.copy(results = final) else EvalRun(suite.name, if (needsModel) model else "none", EvalStore.now(), final, setup = if (needsModel) setup else "", think = if (needsModel) thinkSent else "", applied = if (needsModel) applied else "", judge = if (final.any { it.level == EvalLevel.ANSWER }) judgeLabel + (judgeCheck?.summary(checkName.orEmpty())?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") else "", suiteHash = EvalSuite.fingerprint(cases), cpuPercent = if (needsModel) cpuPercent else -1, sequence = sequenceId, rerunOf = rerunOf, harness = harnessOfRun(), carried = if (rerunOf.isNotEmpty()) resume.map { it.id } else emptyList())
-                if (topUp == null) runResult = runResult?.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(cases), replayed = replay?.takeIf { it.asked.get() + it.replayed.get() > 0 }?.hitRate().orEmpty())
+                fillPlan?.from?.let { from -> runResult = runResult?.let { r -> com.arcana.brain.core.eval.EvalFill.merge(from, r.copy(harness = harnessOfRun()), wanted).copy(replayed = r.replayed.ifBlank { from.replayed }) } }
+                if (topUp == null && fillPlan?.from == null) runResult = runResult?.copy(isolation = com.arcana.brain.core.eval.EvalIsolation.kindOf(cases), replayed = replay?.takeIf { it.asked.get() + it.replayed.get() > 0 }?.hitRate().orEmpty())
                 // more attempts are saved as soon as they are in: the question was asked before it started, and there is nothing to compare or discard
                 if (topUp != null) saveRun()
                 phase = Phase.Done

@@ -982,6 +982,15 @@ fun EvalsScreen(app: AppContext) {
     }
     /** The cases a run of a whole suite asks: the tier chosen in Settings → Evals (headline by default); cases ticked by hand ([caseIds]) are always run, whatever their tier. */
     fun tierCases(cases: List<com.arcana.brain.core.eval.EvalCase>, caseIds: List<String>) = if (caseIds.isNotEmpty()) cases else com.arcana.brain.core.eval.EvalTier.select(cases, app.config.evalTier)
+    /** Whether the plan completes each model's set instead of asking a tier: the Run page's choice *missing*; cases ticked by hand are always asked as they are. */
+    fun fillOn(caseIds: List<String>) = caseIds.isEmpty() && app.config.evalTier == com.arcana.brain.core.eval.EvalTier.MISSING
+    /** For a step of a plan in *missing* mode: what that model still lacks in its saved run of the suite ([com.arcana.brain.core.eval.EvalFill]). Null for a step that needs no model's own cases. */
+    fun fillFor(st: Step, level: String?, sampling: String): com.arcana.brain.core.eval.EvalFill.Plan {
+        val all = infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().filter { level == null || it.level == level }
+        val noModel = !st.needsModel
+        val setup = if (noModel) "" else EvalSession.setupOf(app.config, st.model, st.thinking, sampling)
+        return com.arcana.brain.core.eval.EvalFill.plan(EvalCatalog.store(vaultRoot)?.runs(st.suite).orEmpty(), st.suite, all, if (noModel) "none" else (st.model ?: app.config.model), setup, harnessNow.encode())
+    }
     /** Gets step [at] of a plan ready (not started). */
     fun prepare(suites: List<String>, caseIds: List<String>, level: String?, models: List<String> = emptyList(), thinkings: List<String?> = listOf("default"), auto: Boolean = false, at: Int = 0, tallies: List<StepTally> = emptyList(), repeat: Int = 0, parallel: Int = 1, sequenceId: String = "", sampling: String = "chat", omit: Set<String> = emptySet(), rounds: Int = 1, reruns: List<RerunItem> = emptyList()) {
         val p0 = RunPlan(suites, caseIds, level, models, thinkings, auto, at, tallies, repeat, parallel, sequenceId, sampling, omit, rounds, reruns)
@@ -989,9 +998,14 @@ fun EvalsScreen(app: AppContext) {
         val steps = stepsOf(p)
         val step = steps.getOrNull(at) ?: return
         // the cases of a step that will really be asked (the ones left out are not part of the progress)
-        fun sizeOf(st: Step) = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(steps.indexOf(st))?.failed?.size ?: 0 else tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), caseIds).count { "${st.suite}/${it.id}" !in omit }
+        fun sizeOf(st: Step) = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(steps.indexOf(st))?.failed?.size ?: 0 else if (fillOn(caseIds)) fillFor(st, level, sampling).missing.count { "${st.suite}/${it.id}" !in omit } else tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), caseIds).count { "${st.suite}/${it.id}" !in omit }
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
         val chosen = loaded.copy(cases = tierCases(loaded.cases, caseIds).filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
+        // missing mode: a model whose saved run already has every case of the suite is passed over (its set is complete)
+        if (fillOn(caseIds) && p.reruns.isEmpty() && fillFor(step, level, sampling).complete) {
+            if (steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies, repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
+            navigator.showToast("Nothing is missing: ${step.shownModel} already has a result for every case of ${step.suite}. Pick another model or suite, or change Cases to run to ask them again.", false); return
+        }
         // a suite with no case in the chosen tier (conversation is all guard, so a headline sequence has nothing to ask there) is passed over, not the end of the sequence
         if (chosen.cases.none { level == null || it.level == level } && steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies, repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
@@ -1006,6 +1020,7 @@ fun EvalsScreen(app: AppContext) {
             sequence = if (steps.size > 1) "run ${at + 1} of ${steps.size} · ${step.label()}" else null, sequenceAuto = auto && steps.size > 1,
             repeatOverride = repeat.takeIf { it > 0 }, parallel = parallel, sequenceId = p.sequenceId,
             resume = again?.kept.orEmpty(), setupFrom = again?.run?.setup, rerunOf = again?.run?.at.orEmpty(),
+            fillMissing = fillOn(caseIds) && p.reruns.isEmpty(),
         )
     }
     fun runOne(name: String, caseIds: List<String> = emptyList(), level: String? = null) = prepare(listOf(name), caseIds, level)
@@ -1106,12 +1121,17 @@ fun EvalsScreen(app: AppContext) {
         var known = 0L; var unknown = 0; var caseRuns = 0
         // every case of the suites that will run, once, as the cases panel lists them
         val listed = steps.map { it.suite }.distinct().flatMap { su -> tierCases(infos.firstOrNull { it.name == su }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }.map { c -> PlanCase(su, c.id, c.level, if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1), c.tests, c.tier) } }
+        val fills = HashMap<Step, com.arcana.brain.core.eval.EvalFill.Plan>()
         steps.forEach { st ->
-            val cases = tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
+            val fill = if (fillOn(f.caseIds)) fillFor(st, f.level, f.sampling).also { fills[st] = it } else null
+            val base = fill?.from
+            val cases = (fill?.missing ?: tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), f.caseIds)).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
             caseRuns += cases.sumOf { c -> if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
             val model = if (st.needsModel) st.shownModel else EvalStats.SEARCH_ONLY
-            val ms = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null && f.omit.isEmpty() }?.millis ?: 0L
-            if (ms > 0) known += ms else unknown++
+            val last = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null && f.omit.isEmpty() }
+            // completing a set: the time per case of the last run times the cases still to ask (nothing for a complete one)
+            val ms = if (fill == null) last?.millis ?: 0L else if (fill.complete) -1L else if (base != null || last != null) (last ?: base)?.let { r -> r.millis * cases.size / r.results.size.coerceAtLeast(1) } ?: 0L else 0L
+            if (ms < 0) Unit else if (ms > 0) known += ms else unknown++
         }
         val answers = steps.any { st -> st.needsModel && infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER } }
         val judge = if (!answers) null else {
@@ -1128,8 +1148,9 @@ fun EvalsScreen(app: AppContext) {
             if (steps.size > 20 && f.auto) add("${steps.size} runs one after another: start with a small model to see it work.")
         }
         val everyCase = steps.map { it.suite }.distinct().sumOf { su -> infos.firstOrNull { it.name == su }?.cases.orEmpty().count { f.level == null || it.level == f.level } }
-        val tierNote = if (f.caseIds.isNotEmpty()) "" else "Cases: the ${app.config.evalTier} tier, ${listed.size} of $everyCase (change it with Cases to run in the setup: headline tells models apart, guard is the regression check, all is both)"
-        return FormPlan(steps.map { it.label() }, caseRuns, known, unknown, judge, warnings, listed, tierNote)
+        val tierNote = if (f.caseIds.isNotEmpty()) "" else if (fillOn(f.caseIds)) "Cases: only what each model has no result for yet (${fills.values.count { it.complete }} of ${steps.size} runs have nothing missing and are skipped). The new results are added to the model's saved run when it was made under today's setup; otherwise every case is asked again as a fresh run, and the run line says why." else "Cases: the ${app.config.evalTier} tier, ${listed.size} of $everyCase (change it with Cases to run in the setup: headline tells models apart, guard is the regression check, all is both)"
+        fun suffix(st: Step): String = fills[st]?.let { fl -> when { fl.complete -> "  · complete, skipped"; fl.from != null -> "  · ${fl.missing.size} missing, added to the run of ${fl.from?.at?.take(10)}"; fl.why.isNotEmpty() -> "  · fresh run of all ${fl.missing.size} (${fl.why})"; else -> "  · no run yet: all ${fl.missing.size} cases" } }.orEmpty()
+        return FormPlan(steps.map { it.label() + suffix(it) }, caseRuns, known, unknown, judge, warnings, listed, tierNote)
     }
     /** Starts what the setup says: the first run at once, the rest after it as the setup chose. */
     fun startForm(f: RunForm) {

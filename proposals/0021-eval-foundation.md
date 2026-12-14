@@ -2208,3 +2208,7 @@ Built: the suite `abilities` (9 cases, `core/src/main/resources/evals/abilities.
 3. **Do you want the top-up** (`arcana --eval-settle` on the provisional rows and the `asks-when-missing` weak result) **before I write the labels?** Writing the labels first and topping up later is also possible: tiers are in no hash.
 
 After your answer I write `axis`, `split` and `tier` into the suite files, extend `ShippedTiersTest` (headline bound back to about 20 to 40, the axis and split rules above), update the counts in `EvalOverviewTest`, and run the whole build.
+
+### Completing a model's set (owner request, 2026-12-14; built)
+
+The Run page marks every case ✪ headline or ⛨ guard, and *Cases to run* has a fourth choice, **missing**: for each ticked model and suite only the cases the model has no result for in its latest saved run, added to that run (`EvalFill.plan` / `merge`, in `core/.../eval/EvalFill.kt`). It is done only when `EvalTopUp.mismatch` accepts the saved run (same model, setup including sampling, cases, tools, prompts and limits); otherwise every case is asked as a fresh run and the run line says why (no dead end). A complete model is skipped. The command line treats `--tier missing` as `all`.

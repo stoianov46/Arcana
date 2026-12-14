@@ -22,8 +22,10 @@ object EvalTier {
     const val GUARD = "guard"
     /** Every case, both tiers: only for choosing what to run, never the tier of a case. */
     const val ALL = "all"
+    /** Only the cases a model has no result for yet, each model its own ([EvalFill]): the Run page works it out per model; to [select] it is every case (the command line treats it as `all`). */
+    const val MISSING = "missing"
     val CASE_TIERS = listOf(HEADLINE, GUARD)
-    val CHOICES = listOf(HEADLINE, GUARD, ALL)
+    val CHOICES = listOf(HEADLINE, GUARD, ALL, MISSING)
 
     /** The cases of [tier] (`all` or anything unknown = every case). */
     fun select(cases: List<EvalCase>, tier: String): List<EvalCase> = if (tier == HEADLINE || tier == GUARD) cases.filter { it.tier == tier } else cases
