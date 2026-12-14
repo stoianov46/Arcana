@@ -132,6 +132,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** The file changes the tools made in this chat, for `/undo` (kept by the chat across messages). */ val journal: ChangeJournal = ChangeJournal(),
     /** The background commands of this chat (kept by the chat across messages). */ val jobs: Jobs = Jobs(),
     /** Every command (and the syntax check after an edit) starts inside this jail: the fake home, the allow-listed environment and the OS sandbox of an eval run ([ProcessJail]); null = the user's own shell, as in the chat. */ internal val jail: ProcessJail? = null,
+    /** An eval run: the tools are the ones a case is about. The chat-only tools (the ones that read the user's own eval results) are left out, so a change to them never changes what a saved run was asked with (see [com.arcana.brain.core.eval.HarnessPrint]). */ internal val evalRun: Boolean = false,
     /** An eval run: nothing of the user's own is used (their global skills are neither found nor readable), only what the case's vault holds. */ internal val isolated: Boolean = jail != null) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal(), jobs: Jobs = Jobs()) : this(
@@ -149,7 +150,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         if (vault != null) addAll(vaultTools(vault))
         if (vault != null && notesSearch) add(searchVaultTool(vault))
         if (vault != null) add(semanticTool(semantic))
-        if (vault != null) add(evalResultsTool(vault))
+        if (vault != null && !evalRun) add(evalResultsTool(vault))
         if (projectSearch != null) add(searchProjectTool(projectSearch))
         addAll(fileTools())
         add(findSymbolTool())

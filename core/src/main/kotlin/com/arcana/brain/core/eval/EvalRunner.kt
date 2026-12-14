@@ -454,9 +454,9 @@ object EvalRunner {
         val attemptModel = model.forAttempt(RequestNormaliser(volatileFolders(dir, jailHome, backups)))
         watch?.listener?.where("files: a throw-away copy in $dir (not your vault)" + (jail?.let { " · commands: ${it.kind}" }.orEmpty()))
         try {
-            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside, jail = jail).also { it.fence = dir } // a coding case runs unattended: fenced to its own throw-away folder
-                else if (EvalIsolation.hasSkills(case)) ToolBox(vault, emptyList(), backups, shell = true, skillsFolder = SKILLS_FOLDER, outside = outside, jail = jail).also { it.fence = dir } // a skill case runs the skill's scripts, in the same jail
-                else ToolBox(vault, emptyList(), backups, outside = outside)
+            val box = if (case.code) ToolBox(vault, emptyList(), backups, shell = true, project = dir, outside = outside, jail = jail, evalRun = true).also { it.fence = dir } // a coding case runs unattended: fenced to its own throw-away folder
+                else if (EvalIsolation.hasSkills(case)) ToolBox(vault, emptyList(), backups, shell = true, skillsFolder = SKILLS_FOLDER, outside = outside, jail = jail, evalRun = true).also { it.fence = dir } // a skill case runs the skill's scripts, in the same jail
+                else ToolBox(vault, emptyList(), backups, outside = outside, evalRun = true)
             val approval = ApprovalSettings(mode = "ask", autoRead = true, outsideAllowed = case.mcp.flatMap { s -> s.allow.map { McpTools.specName(s.name, it) } }.toSet())
             // a skill case: the skill is attached to the message as the chat does it, and the completion gate watches its required steps
             val skillEntry = if (case.skill.isNotBlank()) "$SKILLS_FOLDER/${case.skill}/${case.skill}${Skills.ENTRY_SUFFIX}" else ""

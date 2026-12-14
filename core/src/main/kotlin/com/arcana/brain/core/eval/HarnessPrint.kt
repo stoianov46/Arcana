@@ -45,7 +45,7 @@ data class HarnessPrint(val tools: String, val prompts: String, val limits: Stri
             try {
                 val vault = Vault(dir.resolve("vault").also { Files.createDirectories(it) })
                 val backups = dir.resolve("backups")
-                val boxes = listOf(ToolBox(vault, emptyList(), backups), ToolBox(vault, emptyList(), backups, shell = true, project = dir))
+                val boxes = listOf(ToolBox(vault, emptyList(), backups, evalRun = true), ToolBox(vault, emptyList(), backups, shell = true, project = dir, evalRun = true))
                 val tools = boxes.joinToString("\n") { b -> b.specs.sortedBy { it.name }.joinToString("\n") { "${it.name}|${it.description}|${it.parameters}" } }
                 val prompts = PromptCatalog.entries.joinToString("\n") { "${it.id}|${PromptCatalog.overrides[it.id] ?: it.default}" }
                 val limits = "steps $DEFAULT_TOOL_STEPS/$CODING_TOOL_STEPS output ${ShellPolicy.OUTPUT_LIMIT} explorer ${Explorer.MAX_STEPS}"

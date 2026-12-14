@@ -100,7 +100,7 @@ private const val ALL_SUITES = "all suites"
 
 
 /** A task waiting for y: what it will do and how long it may take, said before it starts ([make] starts it). */
-private class PendingJob(val text: String, val make: () -> EvalJob?)
+private class PendingJob(val text: String, val yes: String = "START it", val make: () -> EvalJob?)
 
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
@@ -872,9 +872,28 @@ fun EvalsScreen(app: AppContext) {
     fun realModel(r: EvalRun) = r.baseModel.ifBlank { r.model }
     /** The settings as the run was made (reasoning, sampling, context): the commands add attempts only under the conditions of the saved run; the user's settings are never changed. */
     fun configOf(r: EvalRun?): com.arcana.brain.core.AppConfig = if (r == null) app.config else com.arcana.brain.core.eval.EvalSetup.restore(app.config, r.setup).copy(model = realModel(r))
-    fun askJob(text: String, make: () -> EvalJob?) { jobAsk = PendingJob(text, make) }
+    fun askJob(text: String, yes: String = "START it", make: () -> EvalJob?) { jobAsk = PendingJob(text, yes, make) }
+    fun hasOpenCases(r: EvalRun) = com.arcana.brain.core.eval.EvalTopUp.settle(r.results, suitesMap[r.suite].orEmpty().filter { it.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }, 5).isNotEmpty()
+    /** Why a run cannot be topped up now (null: it can): made under another setup, tools or prompts, or with other cases. */
+    fun topUpBlock(r: EvalRun): String? = com.arcana.brain.core.eval.EvalTopUp.mismatch(r.copy(model = realModel(r), baseModel = ""), realModel(r), com.arcana.brain.core.eval.EvalSetup.describe(configOf(r)), com.arcana.brain.core.eval.EvalSuite.fingerprint(suitesMap[r.suite].orEmpty().filter { c -> r.results.any { it.id == c.id } }), harnessNow.encode())
+    fun settleCandidates() = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }.sortedByDescending { it.at }.filter { hasOpenCases(it) }
+    /** The latest saved run that has cases left open by luck and may still be topped up (made under today's tools, prompts and setup): what "more attempts" on the Health page takes. */
+    fun settleRun(): EvalRun? = settleCandidates().firstOrNull { topUpBlock(it) == null }
+    /** A run that cannot take more attempts: what happened, why, and the way on (a fresh run of the same suite, model and setup, at the Ready screen: Enter starts it, Esc leaves). */
+    fun askRerun(r: EvalRun, why: String) {
+        val minutes = (r.millis / 60_000).toInt().coerceAtLeast(1)
+        askJob("More attempts cannot be added to ${r.suite} · ${realModel(r)} (the run of ${r.at.take(10)}): $why. Adding them would mix two setups and the numbers would mean nothing. What works: run ${r.suite} again for ${realModel(r)} with today's setup (about $minutes min, the same reasoning and sampling as that run). Its attempts then replace that run in Compare, and more attempts work on it again.", yes = "OPEN a fresh run") {
+            val loaded = runCatching { EvalCatalog.load(r.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return@askJob null }
+            plan = RunPlan(listOf(r.suite), emptyList(), null, listOf(realModel(r)), listOf(configOf(r).thinking), false)
+            session = EvalSession(app, loaded, null, vaultRoot, save = true, modelOverride = realModel(r), setupFrom = r.setup)
+            navigator.showToast("Ready. Enter starts the run, Esc leaves it.", false)
+            null
+        }
+    }
     /** More attempts for a saved run: `settle` asks only the cases that passed some attempts and not others (up to 5), otherwise every case with fewer than 6. */
     fun askMoreAttempts(r: EvalRun, settle: Boolean) {
+        // a run made under other tools, prompts or setup cannot take more attempts (they would mix two setups): say why and offer what does work, a fresh run
+        topUpBlock(r)?.let { why -> askRerun(r, why); return }
         val cfg = configOf(r)
         val target = if (settle) 5 else 6
         val cases = suitesMap[r.suite].orEmpty().filter { c -> c.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }
@@ -929,12 +948,6 @@ fun EvalsScreen(app: AppContext) {
     fun askPrune() = askJob("Delete the kept attempts that no saved run refers to (never by age). Runs and results stay.") { EvalJob("Clean up · kept attempts").start { out -> EvalJob.cli(app.config, listOf("--eval-prune"), out) } }
     fun askForgetReplies() = askJob("Forget the kept model replies. A rerun then asks the model again instead of replaying (slower, new samples). Runs and attempts stay.") { EvalJob("Clean up · kept replies").start { out -> EvalJob.cli(app.config, listOf("--eval-replay-clear"), out) } }
     /** The latest saved run that has cases left open by luck (passed some attempts, not all): what "more attempts" on the Health page takes. */
-    fun hasOpenCases(r: EvalRun) = com.arcana.brain.core.eval.EvalTopUp.settle(r.results, suitesMap[r.suite].orEmpty().filter { it.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }, 5).isNotEmpty()
-    /** Why a run cannot be topped up now (null: it can): made under another setup, tools or prompts, or with other cases. */
-    fun topUpBlock(r: EvalRun): String? = com.arcana.brain.core.eval.EvalTopUp.mismatch(r.copy(model = realModel(r), baseModel = ""), realModel(r), com.arcana.brain.core.eval.EvalSetup.describe(configOf(r)), com.arcana.brain.core.eval.EvalSuite.fingerprint(suitesMap[r.suite].orEmpty().filter { c -> r.results.any { it.id == c.id } }), harnessNow.encode())
-    fun settleCandidates() = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }.sortedByDescending { it.at }.filter { hasOpenCases(it) }
-    /** The latest saved run that has cases left open by luck and may still be topped up (made under today's tools, prompts and setup): what "more attempts" on the Health page takes. */
-    fun settleRun(): EvalRun? = settleCandidates().firstOrNull { topUpBlock(it) == null }
     val healthActs = remember(advice, allRuns, suitesMap, app.config.evalReference, app.config.evalJudge) {
         val newest = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
         val ref = app.config.evalReference.trim().ifEmpty { newest.maxByOrNull { it.at }?.let { it.baseModel.ifBlank { it.model } } ?: app.config.model }
@@ -1227,7 +1240,7 @@ fun EvalsScreen(app: AppContext) {
     })
     when {
         job != null -> job!!.let { j -> if (jobCancelAsk) Hints("y  stop it", "any other key  keep going") else if (j.state == EvalJob.State.Running) Hints("c  stop it (asks first)") else Hints("Enter / Esc  close") }
-        jobAsk != null -> Hints("y  start it", "any other key  no")
+        jobAsk != null -> Hints("y  ${jobAsk!!.yes.lowercase()}", "any other key  no")
         current == EvalsPage.Health && !healthDetails -> if (healthFocus) Hints("↑↓ PgUp PgDn  scroll the evidence", "Tab / Esc  back to the actions", "←→  page") else Hints("↑↓  choose", "Enter  do it (asks first)", "Tab  scroll the evidence", "d  the whole report as text", "←→  page")
         current == EvalsPage.Health -> Hints("↑↓ PgUp PgDn  scroll", "d  back to the overview", "←→  page")
         form != null && ses == null -> Hints("↑↓  move", "Space  tick", "←→  change an option", "Tab  choose cases", "Enter  start", "Esc  back")
@@ -1392,7 +1405,7 @@ fun EvalsScreen(app: AppContext) {
                 when (healthActs.getOrNull(healthAt)?.id) {
                     "run" -> page = EvalsPage.Run.ordinal
                     "check" -> askCheck()
-                    "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: navigator.showToast(settleCandidates().firstOrNull()?.let { "Cases are open in ${it.suite} · ${it.model}, but more attempts would not be like for like: ${topUpBlock(it)}. Run that suite again for the model (Run page)." } ?: "No case of any saved run is left open by luck.", false)
+                    "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: settleCandidates().firstOrNull()?.let { askRerun(it, topUpBlock(it).orEmpty()) } ?: navigator.showToast("No case of any saved run is left open by luck: every case that passed some attempts and failed others has its 5 attempts. Health → Cases lists what is still not told apart.", false)
                     "regrade" -> askRegrade()
                     "prune" -> askPrune()
                     "baseline" -> askBaseline()
@@ -1523,7 +1536,7 @@ fun EvalsScreen(app: AppContext) {
         VGap()
         TabBar(pages.map { it.title }, page)
         VGap()
-        jobAsk?.let { Label(it.text, color = Palette.Orange, wrap = true); ConfirmButtons("y", "START it", Palette.Green, "any other key", "no, leave it"); VGap() }
+        jobAsk?.let { Label(it.text, color = Palette.Orange, wrap = true); ConfirmButtons("y", it.yes, Palette.Green, "any other key", "no, leave it"); VGap() }
         // the most urgent thing to do next is on every page, with its key; on the Run page the first suggestion too; all of them are on the Health page
         if (banner != null) { Label("▶ " + banner.text, color = if (banner.urgent) Palette.Orange else Palette.Muted, wrap = true); VGap() }
         if (current == EvalsPage.Run) {
