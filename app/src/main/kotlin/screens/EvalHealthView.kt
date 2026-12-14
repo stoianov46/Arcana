@@ -6,10 +6,12 @@ import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalInsight
 import com.arcana.brain.core.eval.EvalRange
 import com.arcana.brain.core.eval.EvalRun
+import com.arcana.brain.core.eval.EvalTier
 import com.arcana.brain.app.design.*
 import com.idea.ink.theme.*
 import com.idea.ink.ui.*
 import com.jakewharton.mosaic.layout.fillMaxWidth
+import com.jakewharton.mosaic.layout.height
 import com.jakewharton.mosaic.modifier.Modifier
 import com.jakewharton.mosaic.ui.Box
 import com.jakewharton.mosaic.ui.Row
@@ -72,7 +74,7 @@ internal fun healthActions(advice: List<Advice>, reference: String, moreFor: Str
 
 /** The Health page: what to do (a list with a cursor, Enter does it), what the highlighted one means, and the evidence as bars. Nothing here asks a model. */
 @androidx.compose.runtime.Composable
-internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, range: EvalRange.Report, allRates: Map<String, Double>, width: Int) {
+internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, range: EvalRange.Report, allRates: Map<String, Double>, width: Int, height: Int = 0) {
     val sel = actions[at.coerceIn(0, actions.size - 1)]
     val wide = width >= 100
     val listBox: @androidx.compose.runtime.Composable () -> Unit = {
@@ -84,17 +86,17 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             }
         }
     }
-    val aboutBox: @androidx.compose.runtime.Composable () -> Unit = {
-        Panel(sel.title + if (sel.state.isNotEmpty()) " · ${sel.state}" else "") {
+    val aboutBox: @androidx.compose.runtime.Composable (Modifier) -> Unit = { mod ->
+        Panel(sel.title + if (sel.state.isNotEmpty()) " · ${sel.state}" else "", mod) {
             Label("What it does", color = Palette.Accent); Label(sel.does, color = Palette.Text, wrap = true)
             Label("Why now", color = Palette.Accent); Label(sel.why, color = if (sel.state == "needed") Palette.Orange else Palette.Text, wrap = true)
             Label("How long", color = Palette.Accent); Label(sel.takes, color = Palette.Text, wrap = true)
             Label("Afterwards", color = Palette.Accent); Label(sel.after, color = Palette.Text, wrap = true)
         }
     }
-    val rangeBox: @androidx.compose.runtime.Composable () -> Unit = {
+    val rangeBox: @androidx.compose.runtime.Composable (Modifier) -> Unit = { mod ->
         val lc = when (range.level) { EvalRange.Level.CEILING -> Palette.Orange; EvalRange.Level.NARROWING, EvalRange.Level.LITTLE_ROOM -> Palette.Blue; EvalRange.Level.IN_RANGE -> Palette.Green; EvalRange.Level.NO_DATA -> Palette.Muted }
-        Panel("Range · does the headline set still fit your models?", accent = lc) {
+        Panel("Range · does the headline set still fit your models?", mod, accent = lc) {
             Row { Label(when (range.level) { EvalRange.Level.CEILING -> "▲ NEW LEVEL  "; EvalRange.Level.NARROWING -> "◆ NARROWING  "; EvalRange.Level.LITTLE_ROOM -> "◆ LITTLE ROOM  "; EvalRange.Level.IN_RANGE -> "● IN RANGE  "; EvalRange.Level.NO_DATA -> "○ NO DATA  " }, color = lc); Label(range.level.words.substringAfter(": ", range.level.words), color = Palette.Muted) }
             Label(range.say, color = Palette.Text, wrap = true)
             val nameW = (range.models.maxOfOrNull { variantLabel(it.model).length } ?: 0).coerceIn(10, 30)
@@ -106,8 +108,8 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             if (range.models.isNotEmpty()) Label("Bars: headline attempts passed (top = ${(EvalRange.CEILING * 100).toInt()}%). \"all cases\" is Compare's number: the guard cases everyone passes make models look closer.", color = Palette.Dim, wrap = true)
         }
     }
-    val evidenceBox: @androidx.compose.runtime.Composable () -> Unit = {
-        Panel("Evidence · what the saved runs show") {
+    val evidenceBox: @androidx.compose.runtime.Composable (Modifier, Int) -> Unit = { mod, spare ->
+        Panel("Evidence · what the saved runs show", mod) {
             val total = health.size.coerceAtLeast(1)
             val counts = listOf(
                 Triple("always pass", health.count { it.health == EvalInsight.Health.ALWAYS }, Palette.Dim), Triple("not told apart yet", health.count { it.health == EvalInsight.Health.FLIPS }, Palette.Orange),
@@ -130,16 +132,32 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             }
             val rows = coverage.first.let { l -> if (cols == 1) l.map { listOf(it) } else (0 until (l.size + 1) / 2).map { k -> listOf(l[k], l.getOrNull(k + (l.size + 1) / 2)) } }
             rows.forEach { r -> Row { r.forEach { cell(it) } } }
+            // what is left of the panel's height lists the cases that are not told apart yet (those a few more attempts would decide), the closest first
+            val open = health.filter { it.health == EvalInsight.Health.FLIPS }.sortedBy { it.separationP ?: 1.0 }
+            if (spare >= 4 && open.isNotEmpty()) {
+                Label("", color = Palette.Dim)
+                Label("Not told apart yet · closest first · p = chance they differ by luck", color = Palette.Accent)
+                open.take(spare - 3).forEach { h -> Row { Label("  " + h.key.take(46).padEnd(47), color = Palette.Text); Label("p ${"%.2f".format(java.util.Locale.ROOT, h.separationP ?: 1.0)}", color = Palette.Orange); Label("  " + (if (h.tier == EvalTier.HEADLINE) "headline" else "guard"), color = Palette.Dim) } }
+                if (open.size > spare - 3) Label("  and ${open.size - (spare - 3)} more (d shows all)", color = Palette.Dim)
+            }
             if (coverage.second > 0) Label("  ${coverage.second} headline case${if (coverage.second == 1) "" else "s"} without an ability", color = Palette.Orange)
         }
     }
     Stack {
         if (wide) {
+            // both columns end on the same line: the list and the range take what they need, the explanation and the evidence the rest
+            val listH = actions.size + 2
+            val colW = width * 54 / 100 - 4
+            val rangeH = 2 + 1 + (range.say.length / colW.coerceAtLeast(20) + 1) + range.models.size + 2 + 1
+            val rest = (height - 1).coerceAtLeast(listH + 8)
+            val aboutH = (rest - listH).coerceAtLeast(10)
+            val evidenceH = (rest - rangeH).coerceAtLeast(12)
+            val used = 2 + 3 + 1 + 1 + (coverage.first.size + 1) / 2 + (if (coverage.second > 0) 1 else 0) + 1
             Row(Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(46f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 46 / 100 - 1)) { Stack { listBox(); aboutBox() } } }
+                Box(Modifier.weight(46f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 46 / 100 - 1)) { Stack { listBox(); aboutBox(if (height > 0) Modifier.height(aboutH) else Modifier) } } }
                 HGap()
-                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { rangeBox(); evidenceBox() } } }
+                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { rangeBox(if (height > 0) Modifier.height(rangeH) else Modifier); evidenceBox(if (height > 0) Modifier.height(evidenceH) else Modifier, if (height > 0) evidenceH - 2 - used + 3 else 0) } } }
             }
-        } else { listBox(); aboutBox(); rangeBox(); evidenceBox() }
+        } else { listBox(); aboutBox(Modifier); rangeBox(Modifier); evidenceBox(Modifier, 0) }
     }
 }

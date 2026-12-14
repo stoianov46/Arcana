@@ -1714,7 +1714,7 @@ fun EvalsScreen(app: AppContext) {
                 }
             } else { pickPanels(); comparePanel() }
         } else if (current == EvalsPage.Health && !healthDetails && allRuns.isNotEmpty()) {
-            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, healthRange.models.associate { it.model to EvalStats.summary(allRuns, it.model).rate }, LocalContentWidth.current)
+            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, healthRange.models.associate { it.model to EvalStats.summary(allRuns, it.model).rate }, LocalContentWidth.current, (LocalContentHeight.current - 4 - topRows).coerceAtLeast(20))
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }
