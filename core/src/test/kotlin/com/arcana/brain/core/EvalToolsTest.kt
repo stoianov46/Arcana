@@ -66,4 +66,43 @@ class EvalToolsTest {
         // one variant named exactly: no note
         assertTrue(!ask(many(), "action" to "failures", "model" to "qwen4:a · off").contains("ask_user"))
     }
+
+    /** A vault with three models' runs of one built-in case, one of them with a kept attempt, as the Evals screen would have saved them. */
+    private fun octopus(): ToolBox {
+        val v = Vault(Files.createTempDirectory("vault"))
+        val store = EvalCatalog.store(v.root)!!
+        val id = "exact-phrase-grep"
+        val kept = com.arcana.brain.core.eval.AttemptStore(com.arcana.brain.core.eval.AttemptStore.folder(v.root), "weak", "h", "tool-choice").record(
+            com.arcana.brain.core.eval.AttemptRecord(caseId = id, ask = "a", slot = 0, at = "2026-12-03T10-00-00", messages = emptyList(), calls = listOf(com.arcana.brain.core.eval.RecordedCall("read_note", "{}", "x")), answer = "I could not find it.", rounds = 2))
+        fun r(model: String, passes: Int, vararg attempts: String) = EvalRun("tool-choice", model, "2026-12-03T10-00-00", listOf(CaseResult(id, EvalLevel.TOOLS, passes == 6, passes / 6.0, if (passes == 6) "" else "answered without searching", 6, passes, attempts = attempts.toList())), setup = "reasoning default · sampling model defaults", suiteHash = "h")
+        store.save(r("strong", 6)); store.save(r("mid", 3)); store.save(r("weak", 0, kept))
+        return ToolBox(v, emptyList(), Files.createTempDirectory("bk"))
+    }
+
+    @Test fun aCaseShowsItsLabelAndHowEveryModelDidOnIt() {
+        val out = ask(octopus(), "action" to "case", "suite" to "tool-choice", "case_id" to "exact-phrase-grep")
+        assertTrue("label: headline" in out && "ability tool-choice" in out && "dev" in out, out)
+        assertTrue("strong: 6/6 attempts passed" in out && "mid: 3/6 attempts passed" in out && "weak: 0/6 attempts passed, 2026-12-03 · answered without searching" in out, out)
+        assertTrue("tells models apart" in out || "not told apart" in out, out)
+        assertTrue(ask(octopus(), "action" to "case", "suite" to "tool-choice", "case_id" to "exact-phrase-grep", "model" to "strong").let { "strong: 6/6" in it && "mid:" !in it }, "models narrows the table")
+    }
+
+    @Test fun theAttemptsOfACaseAreReadOneByOne() {
+        val out = ask(octopus(), "action" to "attempts", "suite" to "tool-choice", "case_id" to "exact-phrase-grep", "model" to "weak")
+        assertTrue("0/6 attempts passed" in out && "attempt 1: 2 rounds, tools: read_note" in out && "answer: I could not find it." in out, out)
+        assertTrue("Give a case_id" in ask(octopus(), "action" to "attempts", "suite" to "tool-choice"))
+    }
+
+    @Test fun healthRangeAdviceAndLabelsAreReadOnlyViewsOfWhatTheScreenShows() {
+        val b = octopus()
+        assertTrue("Case health" in ask(b, "action" to "health"))
+        val range = ask(b, "action" to "range")
+        assertTrue("Range" in range && "No baseline is set" in range, range)
+        assertTrue(ask(b, "action" to "advice").isNotBlank())
+        assertTrue("No baseline is set" in ask(b, "action" to "labels"))
+        com.arcana.brain.core.eval.EvalBaseline.write(b.vault!!.root, setOf("strong", "mid", "weak"), "2026-12-14T10-00-00")
+        assertTrue(ask(b, "action" to "range").contains("Baseline (set 2026-12-14): mid, strong, weak"))
+        assertTrue(ask(b, "action" to "labels").startsWith("Proposal only; nothing is changed"))
+        assertEquals(ToolRisk.Read, b.find("eval_results")!!.risk)
+    }
 }

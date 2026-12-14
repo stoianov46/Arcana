@@ -5,6 +5,13 @@ import com.arcana.brain.core.ToolBox.Companion.schema
 import com.arcana.brain.core.ToolBox.Companion.str
 import com.arcana.brain.core.eval.CustomCompare
 import com.arcana.brain.core.eval.EvalCatalog
+import com.arcana.brain.core.eval.AttemptStore
+import com.arcana.brain.core.eval.EvalAdvice
+import com.arcana.brain.core.eval.EvalBaseline
+import com.arcana.brain.core.eval.EvalCase
+import com.arcana.brain.core.eval.EvalInsight
+import com.arcana.brain.core.eval.EvalRange
+import com.arcana.brain.core.eval.EvalRecalibrate
 import com.arcana.brain.core.eval.EvalRun
 import com.arcana.brain.core.eval.EvalStats
 
@@ -17,14 +24,15 @@ private const val EVAL_TEXT = 700
 internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
     "eval_results",
     "Read the saved local-LLM eval results of this vault (the Evals screen). action: `models` lists every model variant (model · reasoning) with its runs; `runs` lists runs (filter by model and suite) with setup, pass counts and speed; " +
-        "`failures` shows the failed cases of the latest run with the reason; `case` shows what a test case asks and expects; `compare` rebuilds the comparison table and verdict for chosen models and suites. " +
+        "`failures` shows the failed cases of the latest run with the reason; `case` shows what a test case asks and expects; `compare` rebuilds the comparison table and verdict for chosen models and suites. With model(s) and case_id, `case` also lists how each model did on that case (attempts passed, the reason), its label (headline or guard, ability, dev or holdout) and whether the case tells models apart. " +
+        "`attempts` (suite + case_id, model optional) shows the kept attempts of that case one by one: the tools called, the answer, what the loop flagged. `health` says which cases always pass, never pass or tell models apart and how the abilities are covered; `range` says whether the headline set still fits the models (little room, new level) and which models are the baseline; `advice` says what the user should do next on the Evals screen and which key does it; `labels` shows which headline/guard labels Recalibrate would change (a proposal: nothing is changed). All read only: runs, the baseline and the labels are changed only on the Evals screen. " +
         "A model variant is a model plus its reasoning level, and levels differ between models (off/low/medium/high, or only on/off): call `models` first to see the exact names, then give a name from it, or model + level in words (`qwen4 off`, `qwen4 default`, `qwen4 thinking`). A name that matches nothing is answered with the names that exist; a name that stands for several variants is listed so you can ask the user which with ask_user. " +
         "model and suite match by part of the name; models may be several, separated by commas. Use it when asked why a model failed, how runs differ, or to check a number.",
     schema(
-        "action" to ("string" to "models, runs, failures, case or compare"),
+        "action" to ("string" to "models, runs, failures, case, compare, attempts, health, range, advice or labels"),
         "model" to ("string" to "Part of a model variant name, e.g. qwen4 or `qwen4:35b-a3b-iq3_xxs · off`; for compare several, separated by commas"),
         "suite" to ("string" to "Part of a suite name (tools-core, safety, long-context, empty-replies, basic, conversation, answers…); for compare several, separated by commas"),
-        "case_id" to ("string" to "The case id, for action case"),
+        "case_id" to ("string" to "The case id, for action case or attempts (a ladder rung without its #seed gives all its seeds)"),
         required = listOf("action"),
     ),
     ToolRisk.Read, { a -> listOf(a.str("action"), a.str("model"), a.str("suite")).filter { it.isNotBlank() }.joinToString(" · ") },
@@ -63,7 +71,9 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
             val name = suites.singleOrNull() ?: return@ToolSpec "Give one suite (and case_id)."
             val full = EvalCatalog.names(vault.root).firstOrNull { it.equals(name, true) } ?: EvalCatalog.names(vault.root).firstOrNull { it.contains(name, true) } ?: return@ToolSpec "No suite \"$name\". Suites: ${EvalCatalog.names(vault.root).joinToString()}."
             val suite = runCatching { EvalCatalog.load(full, vault.root) }.getOrElse { return@ToolSpec "Cannot read the suite: ${it.message}" }
-            val cases = if (id.isEmpty()) return@ToolSpec "Cases of $full: ${suite.cases.joinToString { it.id }}" else suite.cases.filter { it.id.equals(id, true) }
+            val cases = if (id.isEmpty()) return@ToolSpec "Cases of $full: ${suite.cases.joinToString { it.id }}" else suite.cases.filter { it.id.equals(id, true) || EvalInsight.poolKey(it.id).equals(id, true) }
+            val shown = EvalStats.latest(runs.filter { it.suite == full && modelOk(it) }).values.sortedBy { it.model }
+            val tells = EvalInsight.health(store.all(), mapOf(full to suite.cases)).associateBy { it.id }
             if (cases.isEmpty()) "No case \"$id\" in $full. Cases: ${suite.cases.joinToString { it.id }}" else cases.joinToString("\n\n") { c ->
                 val e = c.expect
                 buildString {
@@ -75,7 +85,11 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
                     if (e.notes.isNotEmpty()) appendLine("expected notes: ${e.notes.joinToString()}")
                     if (e.rubric.isNotEmpty()) appendLine("rubric: ${e.rubric.joinToString("; ")}")
                     if (e.rubricNot.isNotEmpty()) appendLine("must not: ${e.rubricNot.joinToString("; ")}")
-                    append("rounds allowed: ${e.maxRounds}${if (e.strictRounds) " (strict)" else ""}")
+                    appendLine("rounds allowed: ${e.maxRounds}${if (e.strictRounds) " (strict)" else ""}")
+                    appendLine("label: ${c.tier}" + (c.axis.takeIf { it.isNotBlank() }?.let { " · ability $it" } ?: "") + (c.split.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""))
+                    tells[EvalInsight.poolKey(c.id)]?.let { h -> appendLine("across the saved runs: ${h.health.words}" + (h.separationP?.let { " (Fisher p ${"%.3f".format(java.util.Locale.ROOT, it)})" } ?: "") + (if (h.rates.isNotEmpty()) " · pass rate by model: " + h.rates.entries.joinToString { (m, r) -> "$m ${(r * 100).toInt()}%" } else "")) }
+                    val mine = shown.mapNotNull { r -> r.results.firstOrNull { it.id == c.id }?.let { r to it } }
+                    if (mine.isEmpty()) append("no saved run of this case for the models asked") else append("results (latest run of each model):\n" + mine.joinToString("\n") { (r, x) -> "  - ${r.model}: ${x.passes}/${x.runs} attempts passed${if (x.skipped) " (skipped)" else if (x.error) " (could not run)" else ""}, ${r.at.take(10)}" + (if (!x.passed && x.detail.isNotBlank()) " · ${x.detail.replace('\n', ' ').trim().take(EVAL_TEXT)}" else "") })
                 }
             }
         }
@@ -87,7 +101,41 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
                 CustomCompare.markdown(t).replace("Question for you: \n", "") + "\n" + CustomCompare.details(runs, t)
             }
         }
-        else -> "Unknown action \"$action\". Use models, runs, failures, case or compare."
+        "attempts" -> {
+            val id = a.str("case_id").trim()
+            val name = suites.singleOrNull() ?: return@ToolSpec "Give one suite and a case_id."
+            if (id.isEmpty()) return@ToolSpec "Give a case_id (action case lists them)."
+            val found = EvalStats.latest(runs.filter { it.suite.contains(name, ignoreCase = true) && modelOk(it) }).values.sortedBy { it.model }
+            val lines = found.flatMap { r -> r.results.filter { it.id.equals(id, true) || EvalInsight.poolKey(it.id).equals(id, true) }.map { r to it } }
+            if (lines.isEmpty()) "No saved run of $name · $id for the models asked." else ask + lines.joinToString("\n\n") { (r, x) ->
+                "${r.model} · ${x.id} (${r.at}): ${x.passes}/${x.runs} attempts passed" + (if (!x.passed && x.detail.isNotBlank()) " · grader: ${x.detail.replace('\n', ' ').trim().take(EVAL_TEXT)}" else "") + "\n" +
+                    (x.attempts.takeIf { it.isNotEmpty() }?.take(6)?.joinToString("\n") { aid ->
+                        AttemptStore.load(vault.root, aid)?.let { t ->
+                            "  attempt ${t.slot + 1}: ${t.rounds} round${if (t.rounds == 1) "" else "s"}, tools: ${t.calls.joinToString { c -> c.name + if (c.failed) " (failed)" else if (c.unknown) " (unknown)" else "" }.ifBlank { "none" }}" +
+                                (if (t.overBudget) " · ran out of rounds" else "") + (if (t.contextFull) " · context full" else "") + (t.loopNote.takeIf { it.isNotBlank() }?.let { " · loop: $it" } ?: "") +
+                                "\n    answer: ${t.answer.replace('\n', ' ').trim().take(EVAL_TEXT).ifBlank { "(none)" }}"
+                        } ?: "  attempt $aid: not kept any more"
+                    } ?: "  (no kept attempts for this run)")
+            }
+        }
+        "health", "range", "advice", "labels" -> {
+            val raw = store.all()
+            val map = EvalCatalog.names(vault.root).mapNotNull { n -> runCatching { n to EvalCatalog.load(n, vault.root).cases }.getOrNull() }.toMap()
+            val base = EvalBaseline.read(vault.root)
+            when (action) {
+                "health" -> EvalInsight.healthLines(raw, map).joinToString("\n")
+                "range" -> EvalRange.lines(EvalRange.report(raw, map, base?.models)).joinToString("\n") + "\n" + (base?.let { "Baseline (set ${it.at.take(10)}): ${it.models.sorted().joinToString()}" } ?: "No baseline is set (Evals → Health → b): a model at the top is then reported as little room, never as a new level.") +
+                    "\nThe percentages are the share of the headline attempts passed; Compare's percentage counts every case that was run, including the guard cases all models pass."
+                "advice" -> EvalAdvice.next(raw, map, runCatching { com.arcana.brain.core.eval.HarnessPrint.current() }.getOrNull(), baseline = base?.models).joinToString("\n") { "${it.key.ifBlank { "·" }}  ${if (it.urgent) "[urgent] " else ""}${it.text}" } +
+                    "\n(The key is the one on the Evals screen; Health lists the same.)"
+                else -> if (base == null) "No baseline is set (Evals → Health → b), so no labels can be checked against it." else EvalRecalibrate.propose(raw, map, base.models).let { p ->
+                    "Proposal only; nothing is changed (Evals → Health → l asks and applies). Baseline: ${base.models.sorted().joinToString()}.\n" +
+                        (if (p.changes.isEmpty()) "No label would change." else p.changes.joinToString("\n") { "  ${it.key}: ${it.from} → ${it.to} (${it.reason})" }) +
+                        "\nKept: ${p.undecided.size} headline case(s) not proven yet${p.undecided.take(5).let { if (it.isEmpty()) "" else it.joinToString(prefix = ": ") }}; ${p.unchecked} case(s) too few baseline models ran."
+                }
+            }
+        }
+        else -> "Unknown action \"$action\". Use models, runs, failures, case, compare, attempts, health, range, advice or labels."
     }
 }
 
