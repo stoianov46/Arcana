@@ -171,15 +171,21 @@ internal fun levelLabel(model: String, level: String): String = if (level.isBlan
 /** One saved run's model and reasoning, as every list names it: `qwen3:8b · default (medium)`, `qwen3:8b · off`; `search only` when no chat model was used. */
 internal fun runVariant(r: EvalRun): String = when {
     r.model == EvalStats.SEARCH_ONLY -> "search only"
-    " · " in r.model -> r.model
+    " · " in r.model -> spellDefault(r.model)
     else -> "${r.model} · ${EvalSetup.reasoning(r.setup).let { if (it.isBlank()) EvalStats.NOT_RECORDED else levelLabel(r.model, it) }}" + (EvalSetup.samplingTag(r.setup)?.let { " · $it" } ?: "")
 }
 
 /** A compared entry always names its reasoning (`qwen3:8b · off`, `qwen3:8b · default (medium)`), so two entries of one model never look the same. */
 internal fun variantLabel(model: String) = when {
     model == EvalStats.SEARCH_ONLY -> "search only"
-    " · " in model -> model
+    " · " in model -> spellDefault(model)
     else -> "$model · ${defaultLevel(model)}"
+}
+
+/** A variant name that already has a part after the model (`m · default · T0.5`) names the model's default the same way a plain one does (`m · default (high) · T0.5`). */
+internal fun spellDefault(variant: String): String {
+    val parts = variant.split(" · ")
+    return if (parts.size >= 2 && parts[1] == "default") (listOf(parts[0], defaultLevel(parts[0])) + parts.drop(2)).joinToString(" · ") else variant
 }
 /** The model of a compared entry and its reasoning, apart (for a table whose columns are too narrow for both). */
 internal fun variantParts(model: String): Pair<String, String> = variantLabel(model).let { if (" · " in it) it.substringBefore(" · ") to it.substringAfter(" · ") else it to "" }

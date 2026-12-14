@@ -62,3 +62,12 @@ class HealthActionsTest {
         assertEquals(listOf("", "", ""), acts.takeLast(3).map { it.state })
     }
 }
+
+class SpellDefaultTest {
+    @kotlin.test.Test fun aVariantWithSamplingSpellsTheDefaultLikeAPlainOne() {
+        val w = mapOf("m" to "high")
+        kotlin.test.assertEquals("m · default (high)", defaultLevel("m", w).let { "m · $it" })
+        kotlin.test.assertEquals("m · off · T0.5", spellDefault("m · off · T0.5"))
+        kotlin.test.assertEquals("m", spellDefault("m"))
+    }
+}
