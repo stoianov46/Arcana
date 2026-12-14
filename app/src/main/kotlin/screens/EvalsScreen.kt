@@ -761,6 +761,16 @@ internal fun helpLines(width: Int): List<List<Run>> {
     return out
 }
 
+/** A question that needs an answer: the action in a filled button (green to start, red to destroy) and the way out in a grey one, so it cannot be taken for a hint. */
+@Composable
+internal fun ConfirmButtons(yesKey: String, yes: String, yesColor: com.jakewharton.mosaic.ui.Color, noKey: String, no: String) {
+    Row {
+        Label(" $yesKey ", color = Palette.Ink, background = yesColor, textStyle = TextStyle.Bold); Label(" $yes", color = yesColor, textStyle = TextStyle.Bold)
+        Label("      ", color = Palette.Text)
+        Label(" $noKey ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" $no", color = Palette.Dim)
+    }
+}
+
 @Composable
 fun EvalsScreen(app: AppContext) {
     val navigator = com.arcana.brain.app.navigation.LocalNavigator.current
@@ -1506,7 +1516,7 @@ fun EvalsScreen(app: AppContext) {
         VGap()
         TabBar(pages.map { it.title }, page)
         VGap()
-        jobAsk?.let { Label(it.text, color = Palette.Orange, wrap = true); Label("y  start it · any other key  no", color = Palette.Muted); VGap() }
+        jobAsk?.let { Label(it.text, color = Palette.Orange, wrap = true); ConfirmButtons("y", "START it", Palette.Green, "any other key", "no, leave it"); VGap() }
         // the most urgent thing to do next is on every page, with its key; on the Run page the first suggestion too; all of them are on the Health page
         if (banner != null) { Label("▶ " + banner.text, color = if (banner.urgent) Palette.Orange else Palette.Muted, wrap = true); VGap() }
         if (current == EvalsPage.Run) {
@@ -1518,7 +1528,7 @@ fun EvalsScreen(app: AppContext) {
                         Label("${if (i == 0) "▶" else " "} ${e.head.suite} · ${modelLabel(e.head.model)}${e.head.thinking?.let { " · " + levelLabel(e.head.model, it) } ?: ""} · started ${e.head.at.replace('T', ' ')} · $ok of $total cases finished" + (e.results.count { it.error }.let { if (it > 0) " · $it could not run (asked again)" else "" }), color = if (i == 0) Palette.Cta else Palette.Muted)
                     }
                     if (unfinished.size > 3) Label("  and ${unfinished.size - 3} more (the keys act on the first)", color = Palette.Dim)
-                    if (confirmDropJournal) Label("Throw the first one away for good?  y yes · any other key no", color = Palette.Orange)
+                    if (confirmDropJournal) { Label("Throw the first one away for good?", color = Palette.Orange, textStyle = TextStyle.Bold); ConfirmButtons("y", "THROW it away", Palette.Red, "any other key", "keep it") }
                 }
             }
             run {
@@ -1681,11 +1691,7 @@ fun EvalsScreen(app: AppContext) {
             deletingModel?.let { dm ->
                 Panel("⚠ DELETE: every saved run of ${variantLabel(dm)}", accent = Palette.Red) {
                     Label("${allRuns.count { it.model == dm }} saved runs disappear from every page and from the vault; there is no undo.".take(panelWidth()), color = Palette.Text)
-                    Row {
-                        Label(" y ", color = Palette.Ink, background = Palette.Red, textStyle = TextStyle.Bold); Label(" DELETE them for good", color = Palette.Red, textStyle = TextStyle.Bold)
-                        Label("      ", color = Palette.Text)
-                        Label(" any other key ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" keep them", color = Palette.Dim)
-                    }
+                    ConfirmButtons("y", "DELETE them for good", Palette.Red, "any other key", "keep them")
                 }
             }
             if (readingNow) detailPanel()

@@ -77,7 +77,7 @@ internal fun EvalJobView(job: EvalJob, confirmCancel: Boolean, height: Int) {
             if (shown.isEmpty()) Label("Starting…", color = Palette.Dim)
             shown.forEach { Label(it, color = if (it.startsWith("Failed") || it.contains("could not run")) Palette.Orange else Palette.Text) }
         }
-        if (confirmCancel) Label("Stop it? What finished is kept.  y yes · any other key no", color = Palette.Orange)
+        if (confirmCancel) { Label("Stop it? What finished is kept.", color = Palette.Orange, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold); ConfirmButtons("y", "STOP it", Palette.Orange, "any other key", "keep going") }
         else if (job.state != EvalJob.State.Running && job.after.isNotEmpty()) Label(job.after, color = Palette.Muted, wrap = true)
     }
 }
