@@ -100,7 +100,7 @@ private const val ALL_SUITES = "all suites"
 
 
 /** A task waiting for y: what it will do and how long it may take, said before it starts ([make] starts it). */
-private class PendingJob(val text: String, val make: () -> EvalJob)
+private class PendingJob(val text: String, val make: () -> EvalJob?)
 
 private enum class EvalsPage(val title: String, val about: String) {
     Run("Run", "Pick a suite and run it here: you watch it, and pause, skip, stop or cancel it."),
@@ -872,7 +872,7 @@ fun EvalsScreen(app: AppContext) {
     fun realModel(r: EvalRun) = r.baseModel.ifBlank { r.model }
     /** The settings as the run was made (reasoning, sampling, context): the commands add attempts only under the conditions of the saved run; the user's settings are never changed. */
     fun configOf(r: EvalRun?): com.arcana.brain.core.AppConfig = if (r == null) app.config else com.arcana.brain.core.eval.EvalSetup.restore(app.config, r.setup).copy(model = realModel(r))
-    fun askJob(text: String, make: () -> EvalJob) { jobAsk = PendingJob(text, make) }
+    fun askJob(text: String, make: () -> EvalJob?) { jobAsk = PendingJob(text, make) }
     /** More attempts for a saved run: `settle` asks only the cases that passed some attempts and not others (up to 5), otherwise every case with fewer than 6. */
     fun askMoreAttempts(r: EvalRun, settle: Boolean) {
         val cfg = configOf(r)
@@ -884,9 +884,12 @@ fun EvalsScreen(app: AppContext) {
         val per = r.results.filter { x -> need.any { it.first.id == x.id } }.mapNotNull { x -> x.modelMillis.takeIf { it > 0 && x.runs > 0 }?.let { it / x.runs } }.average().takeIf { !it.isNaN() }
         val minutes = per?.let { (it * attempts / 60_000).toInt().coerceAtLeast(1) }
         askJob("Ask ${need.size} case${if (need.size == 1) "" else "s"} of ${r.suite} again with ${realModel(r)}: $attempts more attempt${if (attempts == 1) "" else "s"}${minutes?.let { ", about $it min" } ?: ""}. The old attempts stay and the new ones are added.") {
-            EvalJob("More attempts · ${r.suite} · ${r.model}", "Compare and Health now use the new attempts.").start { out ->
-                EvalJob.cli(cfg, listOf(if (settle) "--eval-settle" else "--eval-topup", r.suite, "--model", realModel(r), "--repeat", target.toString()), out)
-            }
+            // the same run screen as any run (attempt by attempt, pause, skip, the model's live work); the question above was the go-ahead, so it starts at once and saves itself
+            val loaded = runCatching { EvalCatalog.load(r.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return@askJob null }
+            val inRun = loaded.copy(cases = loaded.cases.filter { c -> r.results.any { it.id == c.id } })
+            plan = RunPlan(listOf(r.suite), emptyList(), null, listOf(realModel(r)), listOf(cfg.thinking), false)
+            session = EvalSession(app, inRun, null, vaultRoot, save = true, modelOverride = realModel(r), setupFrom = r.setup, topUp = r, topUpTarget = target, topUpSettle = settle, topUpOnly = need.map { it.first.id }.toSet()).also { it.start() }
+            null
         }
     }
     fun askRegrade() = askJob("Grade every saved run again with today's checks, from the attempts kept whole (the model's files and answers are not asked again). Cases that run commands or call tools cost no model time; answer cases ask the judge (${app.config.evalJudge.ifBlank { "the tested model" }}) once more. Use it after a check or a grader was fixed. Results change only where the new check disagrees with the old one.") {

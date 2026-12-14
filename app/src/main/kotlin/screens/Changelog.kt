@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Evals: more attempts run on the normal run screen (14 December 2026):** after you confirm, "More attempts for close cases" (Health, or `t` / `T` on Results) opens the same screen as any run: the case and attempt now, what the model is doing, pause, skip, the time left. It checks that the run was made under the same conditions and weights, adds the new attempts to the old ones and saves by itself when it is done. The command line (`--eval-topup`, `--eval-settle`) is unchanged.
 - **Evals: the task screen shows progress (14 December 2026):** more attempts and the other tasks now show a spinner with a live clock, a bar of cases done, the case running now, about how long is left, and a ✓ / ✗ line for each finished case with its result before the top-up, instead of a plain text dump.
 - **Evals: questions look like questions (14 December 2026):** when an Evals task asks before it starts (more attempts, recalibrate, stop, throw away, delete), the answer is two buttons: the action in a filled green (start) or red (destroy) button and "any other key" in a grey one, instead of a dim hint line.
 - **Evals: the two percentages have icons (14 December 2026):** ✪ is the headline score (the hard cases that tell models apart), ⛨ is all cases (guards included, so it looks high for everyone). Compare and Range say so in their titles and legend. A model's default reasoning is now spelled the same (`default (high)`) whether or not custom sampling is set.
