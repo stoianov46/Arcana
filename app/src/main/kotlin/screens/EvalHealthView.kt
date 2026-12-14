@@ -103,7 +103,7 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
                 val c = if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
                 Row { Label(variantShort(m.model, nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ${"%3d".format((m.rate * 100).toInt())}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c); allRates[m.model]?.let { Label("  all cases ${"%3d".format((it * 100).toInt())}%", color = Palette.Dim) } }
             }
-            if (range.models.isNotEmpty()) Label("Bars: the share of the headline attempts passed; \"all cases\" is what Compare ranks by (it includes the guard cases every model passes, so models look closer). Top of the set: ${(EvalRange.CEILING * 100).toInt()}% of the headline attempts passed. The cases are fixed; harder ones are not added by themselves.", color = Palette.Dim, wrap = true)
+            if (range.models.isNotEmpty()) Label("Bars: headline attempts passed (top = ${(EvalRange.CEILING * 100).toInt()}%). \"all cases\" is Compare's number: the guard cases everyone passes make models look closer.", color = Palette.Dim, wrap = true)
         }
     }
     val evidenceBox: @androidx.compose.runtime.Composable () -> Unit = {
@@ -118,19 +118,27 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             Row { counts.forEach { (_, n, c) -> val w = Math.round(barW.toDouble() * n / total).toInt().let { if (n > 0) it.coerceAtLeast(1) else 0 }; Label("█".repeat(w), color = c) } }
             Row { counts.forEach { (name, n, c) -> Label("■ ", color = c); Label("$n $name  ", color = Palette.Muted) } }
             Label("", color = Palette.Dim)
-            Label("Abilities · ● dev  ○ holdout (two or more cases each)", color = Palette.Accent)
-            coverage.first.forEach { r ->
-                Row { Label("  " + r.axis.padEnd(17), color = Palette.Text); Label("●".repeat(r.dev) + "○".repeat(r.holdout), color = if (r.gap) Palette.Orange else Palette.Green); if (r.gap) Label("  ${if (r.dev + r.holdout == 0) "no" else "one"} headline case: a gap", color = Palette.Orange) }
+            Label("Abilities · ● dev  ○ holdout · gap = fewer than two headline cases", color = Palette.Accent)
+            // two columns when the panel is wide: the right side must fit the screen whatever is chosen on the left
+            val cols = if (width / (if (wide) 2 else 1) >= 60) 2 else 1
+            val cell: @androidx.compose.runtime.Composable (EvalInsight.CoverageRow?) -> Unit = { r ->
+                if (r == null) Label("", color = Palette.Dim) else {
+                    Label("  " + r.axis.padEnd(17), color = Palette.Text)
+                    Label(("●".repeat(r.dev) + "○".repeat(r.holdout)).padEnd(6), color = if (r.gap) Palette.Orange else Palette.Green)
+                    Label(if (r.gap) "gap " else "    ", color = Palette.Orange)
+                }
             }
+            val rows = coverage.first.let { l -> if (cols == 1) l.map { listOf(it) } else (0 until (l.size + 1) / 2).map { k -> listOf(l[k], l.getOrNull(k + (l.size + 1) / 2)) } }
+            rows.forEach { r -> Row { r.forEach { cell(it) } } }
             if (coverage.second > 0) Label("  ${coverage.second} headline case${if (coverage.second == 1) "" else "s"} without an ability", color = Palette.Orange)
         }
     }
     Stack {
         if (wide) {
             Row(Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(46f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 46 / 100 - 1)) { listBox() } }
+                Box(Modifier.weight(46f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 46 / 100 - 1)) { Stack { listBox(); aboutBox() } } }
                 HGap()
-                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { aboutBox(); rangeBox(); evidenceBox() } } }
+                Box(Modifier.weight(54f)) { androidx.compose.runtime.CompositionLocalProvider(LocalContentWidth provides (width * 54 / 100 - 1)) { Stack { rangeBox(); evidenceBox() } } }
             }
         } else { listBox(); aboutBox(); rangeBox(); evidenceBox() }
     }
