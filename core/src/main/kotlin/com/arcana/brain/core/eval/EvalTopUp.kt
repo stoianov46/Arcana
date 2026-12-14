@@ -70,7 +70,19 @@ object EvalTopUp {
     /** The harness print without the build: the build is the commit, so it changes with every commit, however small; the tools, the prompts and the limits are what change what a model is asked. */
     private fun withoutBuild(harness: String) = harness.replace(Regex(" · build .*$"), "")
 
-    /** Whether a saved run may be topped up by a run made now: the same model, the same setup (reasoning, sampling, prompt) and the same cases, and the same tools, prompts and limits (not the same build: any commit changes that, and a top-up after one would never match). A blank setup or fingerprint (an old run) never matches; cases at once do not matter. */
-    fun sameConditions(run: EvalRun, model: String, setup: String, suiteHash: String, harness: String = ""): Boolean =
-        (run.harness.isBlank() || harness.isBlank() || withoutBuild(run.harness) == withoutBuild(harness)) && run.model == model && run.setup.isNotBlank() && unparallel(run.setup) == unparallel(setup) && run.suiteHash.isNotBlank() && run.suiteHash == suiteHash
+    /** Why a saved run may not be topped up by a run made now (the first thing that differs, in words), or null when it may: the same model, the same setup (reasoning, sampling, prompt), the same cases, and the same tools, prompts and limits (not the same build: any commit changes that, and a top-up after one would never be possible). */
+    fun mismatch(run: EvalRun, model: String, setup: String, suiteHash: String, harness: String = ""): String? {
+        if (run.model != model) return "it was made by another model"
+        if (run.setup.isBlank() || unparallel(run.setup) != unparallel(setup)) return "its setup (reasoning, sampling, context or prompt) is not the one now"
+        if (run.suiteHash.isBlank() || run.suiteHash != suiteHash) return "the cases of the suite changed since"
+        if (run.harness.isNotBlank() && harness.isNotBlank() && withoutBuild(run.harness) != withoutBuild(harness)) {
+            val was = HarnessPrint.parse(run.harness); val now = HarnessPrint.parse(harness)
+            val what = if (was != null && now != null) was.changed(now).filter { it != "build" }.joinToString(" and ") else "tools, prompts or limits"
+            return "the $what Arcana gives the model changed since (that is what the saved run was asked with)"
+        }
+        return null
+    }
+
+    /** Whether a saved run may be topped up by a run made now: see [mismatch]. */
+    fun sameConditions(run: EvalRun, model: String, setup: String, suiteHash: String, harness: String = ""): Boolean = mismatch(run, model, setup, suiteHash, harness) == null
 }
