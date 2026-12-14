@@ -2,6 +2,9 @@ package com.arcana.brain.app
 
 import com.arcana.brain.app.screens.EvalJob
 import com.arcana.brain.app.screens.healthLines
+import com.arcana.brain.app.screens.defaultLevel
+import com.arcana.brain.app.screens.spellDefault
+import com.arcana.brain.app.screens.spellDefaultWith
 import com.arcana.brain.core.AppConfig
 import com.arcana.brain.core.eval.Advice
 import com.arcana.brain.core.eval.CaseResult
@@ -66,7 +69,8 @@ class HealthActionsTest {
 class SpellDefaultTest {
     @kotlin.test.Test fun aVariantWithSamplingSpellsTheDefaultLikeAPlainOne() {
         val w = mapOf("m" to "high")
-        kotlin.test.assertEquals("m · default (high)", defaultLevel("m", w).let { "m · $it" })
+        kotlin.test.assertEquals("default (high)", defaultLevel("m", w))
+        kotlin.test.assertEquals("m · default (high) · T0.5", spellDefaultWith("m · default · T0.5", w))
         kotlin.test.assertEquals("m · off · T0.5", spellDefault("m · off · T0.5"))
         kotlin.test.assertEquals("m", spellDefault("m"))
     }
