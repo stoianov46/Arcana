@@ -69,7 +69,7 @@ internal fun healthActions(advice: List<Advice>, reference: String, moreFor: Str
 
 /** The Health page: what to do (a list with a cursor, Enter does it), what the highlighted one means, and the evidence as bars. Nothing here asks a model. */
 @androidx.compose.runtime.Composable
-internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, range: EvalRange.Report, width: Int) {
+internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalInsight.CaseHealth>, coverage: Pair<List<EvalInsight.CoverageRow>, Int>, range: EvalRange.Report, allRates: Map<String, Double>, width: Int) {
     val sel = actions[at.coerceIn(0, actions.size - 1)]
     val wide = width >= 100
     val listBox: @androidx.compose.runtime.Composable () -> Unit = {
@@ -94,13 +94,13 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
         Panel("Range · does the headline set still fit your models?", accent = lc) {
             Row { Label(when (range.level) { EvalRange.Level.CEILING -> "▲ NEW LEVEL  "; EvalRange.Level.NARROWING -> "◆ NARROWING  "; EvalRange.Level.LITTLE_ROOM -> "◆ LITTLE ROOM  "; EvalRange.Level.IN_RANGE -> "● IN RANGE  "; EvalRange.Level.NO_DATA -> "○ NO DATA  " }, color = lc); Label(range.level.words.substringAfter(": ", range.level.words), color = Palette.Muted) }
             Label(range.say, color = Palette.Text, wrap = true)
-            val nameW = (range.models.maxOfOrNull { it.model.length } ?: 0).coerceIn(10, 30)
-            val barW = (width / (if (wide) 2 else 1) - nameW - 16).coerceIn(10, 40)
+            val nameW = (range.models.maxOfOrNull { variantLabel(it.model).length } ?: 0).coerceIn(10, 30)
+            val barW = (width / (if (wide) 2 else 1) - nameW - 32).coerceIn(8, 40)
             range.models.forEach { m ->
                 val c = if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
-                Row { Label(m.model.take(nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ${"%3d".format((m.rate * 100).toInt())}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c) }
+                Row { Label(variantShort(m.model, nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ${"%3d".format((m.rate * 100).toInt())}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c); allRates[m.model]?.let { Label("  all cases ${"%3d".format((it * 100).toInt())}%", color = Palette.Dim) } }
             }
-            if (range.models.isNotEmpty()) Label("Top of the set: ${(EvalRange.CEILING * 100).toInt()}% of the headline attempts passed. The cases are fixed; harder ones are not added by themselves.", color = Palette.Dim, wrap = true)
+            if (range.models.isNotEmpty()) Label("Bars: the share of the headline attempts passed; \"all cases\" is what Compare ranks by (it includes the guard cases every model passes, so models look closer). Top of the set: ${(EvalRange.CEILING * 100).toInt()}% of the headline attempts passed. The cases are fixed; harder ones are not added by themselves.", color = Palette.Dim, wrap = true)
         }
     }
     val evidenceBox: @androidx.compose.runtime.Composable () -> Unit = {

@@ -252,18 +252,18 @@ internal fun categoryLines(runs: List<EvalRun>, sizes: Map<String, Int>, models:
 }
 
 /** The Compare page: a row per model (pass rate bar, cases, mean score, time), the split by level, speed, and the suite by model matrix. */
-internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: Int): List<List<Run>> {
+internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: Int, headline: Map<String, Double> = emptyMap()): List<List<Run>> {
     val models = EvalStats.models(runs)
     val out = ArrayList<List<Run>>()
     if (models.isEmpty() && runs.isEmpty()) return emptyEvalsLines()
     val nameW = (models.map { variantLabel(it).length } + (if (runs.any { it.model == EvalStats.SEARCH_ONLY }) listOf(modelLabel(EvalStats.SEARCH_ONLY).length) else emptyList()) + 10).max().coerceIn(10, (width - 70).coerceAtLeast(40))
     val barW = (width - nameW - 66).coerceIn(8, 30)
     val summaries = models.map { EvalStats.summary(runs, it) }
-    out += heading("Models: the latest run of each suite, summed")
-    out += listOf(run("   ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 7)}${"95% range".padEnd(11)}${"cases".padEnd(9)}${"mean".padStart(4)}${"time".padStart(9)}${"per case".padStart(10)}", Palette.Dim))
+    out += heading("Models: the latest run of each suite, summed (every case that was run; the headline cases alone are in the last column)")
+    out += listOf(run("   ${"model".padEnd(nameW)} ${"passed".padEnd(barW + 7)}${"95% range".padEnd(11)}${"cases".padEnd(9)}${"mean".padStart(4)}${"time".padStart(9)}${"per case".padStart(10)}${if (headline.isEmpty()) "" else "  headline"}", Palette.Dim))
     summaries.forEachIndexed { i, s ->
         out += listOf(run("${(i + 1).toString().padStart(2)} ${variantShort(s.model, nameW).padEnd(nameW)} ", if (i == 0) Palette.Text else Palette.Muted)) + rateBar(s.rate, barW) +
-            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(11), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(9), Palette.Text), run("%.2f".format(java.util.Locale.ROOT, s.score).padStart(4), Palette.Muted), run(clock(s.millis).padStart(9), Palette.Muted), run("${s.perCaseMillis / 1000}s".padStart(10), Palette.Dim))
+            listOf(run(" ${pct(s.rate)}  ", passColor(s.rate)), run(rangeText(s).padEnd(11), Palette.Dim), run("${s.passed}/${s.cases}".padEnd(9), Palette.Text), run("%.2f".format(java.util.Locale.ROOT, s.score).padStart(4), Palette.Muted), run(clock(s.millis).padStart(9), Palette.Muted), run("${s.perCaseMillis / 1000}s".padStart(10), Palette.Dim)) + (headline[s.model]?.let { listOf(run("  ${pct(it)}".padEnd(10), passColor(it))) } ?: emptyList())
     }
     if (summaries.isEmpty()) out += note("  Only search-only runs so far: run a suite that needs a chat model to compare models.")
     EvalStats.changedSuites(runs).takeIf { it.isNotEmpty() }?.let { out += listOf(run("  ⚠ not like for like: the cases of ${it.sorted().joinToString()} changed between the models' latest runs; run them again to compare fairly.", Palette.Orange)) }
@@ -1138,10 +1138,10 @@ fun EvalsScreen(app: AppContext) {
         when (current) {
             EvalsPage.Run -> emptyList()
             EvalsPage.Results -> if (rerunAsk != null) rerunLines(rerunAsk!!, detailWidth, rerunRecheck) else if (chosenGroup != null) sequenceDetailLines(chosenGroup, detailWidth) else if (chosenRun == null) emptyEvalsLines() else runDetailLines(allRuns, chosenRun, detailWidth)
-            EvalsPage.Compare -> if (chosenModel == null) compareLines(runs, sizes, width) else modelDetailLines(detailRuns, sizes, chosenModel, detailWidth)
+            EvalsPage.Compare -> if (chosenModel == null) compareLines(runs, sizes, width, healthRange.models.associate { it.model to it.rate }) else modelDetailLines(detailRuns, sizes, chosenModel, detailWidth)
             EvalsPage.Drift -> driftLines(driftReport, width, driftFocus, driftAll)
             EvalsPage.Custom -> customLines(customTable, detailWidth)
-            EvalsPage.Overview -> compareLines(runs, sizes, width)
+            EvalsPage.Overview -> compareLines(runs, sizes, width, healthRange.models.associate { it.model to it.rate })
             EvalsPage.Cases -> casesLines(runs, suite, width)
             EvalsPage.Health -> healthLines(allRuns, suitesMap, advice, width)
             EvalsPage.Failures -> failureLines(runs, width)
@@ -1613,20 +1613,20 @@ fun EvalsScreen(app: AppContext) {
             val modelsH = (if (matrix.isNotEmpty()) fullH - matrixH else fullH).coerceAtLeast(5)
             val modelPanel: @Composable () -> Unit = {
                 if (split && matrix.isNotEmpty()) Stack {
-                    Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
+                    Panel(if (ticked.isEmpty()) "Models · best first · % all cases · % headline · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
                         Picker(
                             models, modelPicker, label = { pickLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
                             icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                            meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" },
+                            meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
                             metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
                     Panel("Suite by model", Modifier.height(matrixH)) { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
-                } else Panel(if (ticked.isEmpty()) "Models · best first · Space ticks to compare" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
+                } else Panel(if (ticked.isEmpty()) "Models · best first · % all cases · % headline · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
                     Picker(
                         models, modelPicker, label = { pickLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                        meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" },
+                        meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
                         metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                     )
                 }
@@ -1666,7 +1666,7 @@ fun EvalsScreen(app: AppContext) {
                         Picker(
                             models, customModelPicker, label = { pickLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
                             icon = { m -> if (m in customModels) "✓" else "·" }, iconColor = { m -> if (m in customModels) Palette.Accent else Palette.Muted },
-                            meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
+                            meta = { m -> "${Math.round(EvalStats.summary(allRuns, m).rate * 100)}% · ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" }, metaColor = { m -> passColor(EvalStats.summary(allRuns, m).rate) },
                         )
                     }
                     Panel((if (customOnAspects) "▸ " else "") + (if (customAspects.isEmpty()) "Aspects · all · Space ticks" else "Aspects · ✓ ${customAspects.size} · Esc all"), if (split) Modifier.height(aspectsH) else Modifier) {
@@ -1689,7 +1689,7 @@ fun EvalsScreen(app: AppContext) {
                 }
             } else { pickPanels(); comparePanel() }
         } else if (current == EvalsPage.Health && !healthDetails && allRuns.isNotEmpty()) {
-            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, LocalContentWidth.current)
+            HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, healthRange.models.associate { it.model to EvalStats.summary(allRuns, it.model).rate }, LocalContentWidth.current)
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }
