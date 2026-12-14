@@ -2179,6 +2179,20 @@ Built: `EvalRange` and the Health page Range panel, plus an urgent "NEW LEVEL" l
 
 Built: Health → Recalibrate (`l`) and back to shipped (`x`); `EvalRecalibrate`. The shipped files are not edited: the owner's labels sit in the vault and win. Compare and Health show the all-cases and the headline percentages side by side.
 
+### Fixed set, not dynamic: the design choice, and the plan for the top (owner, 2026-12-14)
+
+**Choice.** The eval is a fixed, versioned set with a calibration step around it (rule 0, baseline, recalibrate), not a dynamic one. That is the field's norm: versioned cases, graders written as programs, a model judge only where no program can grade, repeated attempts (pass@k, pass^k) and a held-out half. A fully dynamic set (LiveBench style) is wrong for one person working offline: scores from different dates cannot be compared and every new case needs checking.
+**Item selection.** The field's standard for choosing cases is item response theory (IRT): model how hard each case is and how well it tells models apart, then keep the cases that carry the most information. IRT needs many models; with three it cannot be fitted. Rule 0 (Fisher p < 0.05 on the best pair) is the small-scale stand-in for it, and it is a deliberate choice.
+**Risk.** Contamination (a case in a model's training data) is not the real risk here. Overfitting is: tuning Arcana's prompts until they pass these exact fixtures. The dev/holdout split covers part of it; fresh seeds cover the rest.
+**Saturation.** The ladders are already generated (seeded families, ids `<family>@<rung>#<seed>`), so they are the answer to a model at the top of the set (the Range panel's NEW LEVEL): a harder rung is a new parameter value in `ladders.json` plus a proving run (6 attempts, the same rule), not a new generator. The case families without a ladder (the plain cases) need hand-written harder twins.
+
+**Plan (not built; do it when Range says NEW LEVEL, or earlier on request).**
+1. *Harder rung.* For each headline family add one rung above the top one (parameter values chosen so the weakest baseline model fails and the strongest does not pass every attempt), run the proving run on the baseline models, label it headline only if rule 0 holds, `split` holdout. Rungs that do not separate stay guard. Nothing shipped is renamed or re-tiered; the new rung is a new id.
+2. *Seed rotation.* Now and then run a headline rung on a seed that was never used (the next after the shipped ones; ids `#9`). If a model's pass rate on the new seed is clearly lower than on the shipped seeds (Fisher p < 0.05 against the pooled shipped seeds), its score is tied to the fixture, not the skill: Health says so. Needs one thing: a way to run a rung with a chosen seed without changing the shipped ids (a seed offset in the run, shown in the run's setup so it is its own variant); no new generator.
+3. *Where it shows.* Health: a "Fresh seeds" action (asks first, says the time), a line per rung with the shipped and fresh rates, and an advice line when a rung is flagged.
+
+Open: the exact parameter of each new rung (needs the proving run on your models); whether the fresh-seed check runs automatically after a Range NEW LEVEL or only on request (I would say on request, it costs a headline run).
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.
