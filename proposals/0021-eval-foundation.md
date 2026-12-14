@@ -2191,7 +2191,11 @@ Built: Health → Recalibrate (`l`) and back to shipped (`x`); `EvalRecalibrate`
 2. *Seed rotation.* Now and then run a headline rung on a seed that was never used (the next after the shipped ones; ids `#9`). If a model's pass rate on the new seed is clearly lower than on the shipped seeds (Fisher p < 0.05 against the pooled shipped seeds), its score is tied to the fixture, not the skill: Health says so. Needs one thing: a way to run a rung with a chosen seed without changing the shipped ids (a seed offset in the run, shown in the run's setup so it is its own variant); no new generator.
 3. *Where it shows.* Health: a "Fresh seeds" action (asks first, says the time), a line per rung with the shipped and fresh rates, and an advice line when a rung is flagged.
 
-Open: the exact parameter of each new rung (needs the proving run on your models); whether the fresh-seed check runs automatically after a Range NEW LEVEL or only on request (I would say on request, it costs a headline run).
+**Decided (owner, 2026-12-14).** The fresh-seed check runs on request only, never by itself. After a NEW LEVEL the advice list gets a line suggesting "Fresh seeds" with the time it takes.
+**"Drops clearly", exactly.** A fresh seed is run with 6 attempts per rung. For each model, its fresh-seed attempts are compared by Fisher's exact test with the same model's pooled attempts on the shipped seeds of that rung; the rung is flagged for that model at p < 0.05 and a lower fresh rate (a higher one is not flagged).
+**Storage.** Fresh-seed cases get their own ids (for example `aggregate@3#9`), their results are stored separately from the shipped slots, never count in the headline score, the Compare percentages or the health report, and never overwrite a shipped slot or a kept attempt.
+
+Open: the exact parameter of each new rung (needs the proving run on your models).
 
 ### What I need from you
 
