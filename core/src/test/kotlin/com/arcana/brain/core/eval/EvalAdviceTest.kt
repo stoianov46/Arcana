@@ -51,4 +51,14 @@ class EvalAdviceTest {
         val a = EvalAdvice.next(runs, suites, now)
         assertTrue(a.any { it.key == "t" && "close" in it.text }, a.toString())
     }
+
+    @Test fun noMoreAttemptsAreAdvisedOnceEveryRunHasItsFive_evenIfTheCaseIsStillClose() {
+        val h = now.encode()
+        // the same close case, but every run has its 5 attempts and the cases that passed only some are already at 5: a top-up would ask nothing
+        val runs = listOf(
+            run("big", "s", "2026-12-01T10-00-00", h, res("a", 5, 5), res("b", 5, 5)), run("mid", "s", "2026-12-01T10-10-00", h, res("a", 3, 5), res("b", 5, 5)), run("small", "s", "2026-12-01T10-20-00", h, res("a", 2, 5), res("b", 5, 5)),
+            run("big", "t", "2026-12-01T11-00-00", h, res("c", 5, 5)), run("mid", "t", "2026-12-01T11-10-00", h, res("c", 5, 5)), run("small", "t", "2026-12-01T11-20-00", h, res("c", 5, 5)),
+        )
+        assertTrue(EvalAdvice.next(runs, suites, now).none { it.key == "t" })
+    }
 }

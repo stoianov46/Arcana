@@ -11,6 +11,9 @@ object EvalAdvice {
     /** A headline case whose best pair of models has a Fisher p between [ALPHA] and this is close: a few more attempts would decide it. */
     const val CLOSE_P = 0.25
 
+    /** The attempts "more attempts for close cases" asks up to (the same number the Health action uses). */
+    const val SETTLE_TO = 5
+
     fun next(
         runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, harnessNow: HarnessPrint?, installed: List<String> = emptyList(), unfinished: Int = 0, baseline: Set<String>? = null,
     ): List<Advice> = buildList {
@@ -38,7 +41,9 @@ object EvalAdvice {
         if (neverRun.isNotEmpty()) add(Advice("Installed, never run: ${neverRun.take(3).joinToString(", ")}${if (neverRun.size > 3) " and ${neverRun.size - 3} more" else ""}. Run page → all suites puts a model on the same scale as the others.", "n"))
         // headline cases that nearly tell models apart
         val close = EvalInsight.health(modelRuns, suites).filter { h -> h.tier == EvalTier.HEADLINE && (h.separationP ?: 1.0).let { it >= EvalInsight.ALPHA && it < CLOSE_P } }
-        if (close.isNotEmpty()) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): a few more attempts would decide them (Health → More attempts, or Results → t / T).", "t"))
+        // only while "more attempts" has something to ask: a case can stay close after every run has its 5 attempts, and then another top-up would change nothing
+        val canAsk = modelRuns.any { r -> r.model != EvalStats.SEARCH_ONLY && r.model != "none" && EvalTopUp.settle(r.results, suites[r.suite].orEmpty().filter { it.level != EvalLevel.RETRIEVAL }, SETTLE_TO).isNotEmpty() }
+        if (close.isNotEmpty() && canAsk) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): a few more attempts would decide them (Health → More attempts, or Results → t / T).", "t"))
         // the models outgrew the headline set (or the set narrowed): the owner must see when a new level of model performance is reached
         val range = EvalRange.report(modelRuns, suites, baseline)
         if (range.level == EvalRange.Level.CEILING) add(0, Advice("NEW LEVEL. " + range.say + " See Health → Range.", "", urgent = true))
