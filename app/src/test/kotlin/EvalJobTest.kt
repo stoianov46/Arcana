@@ -1,5 +1,6 @@
 package com.arcana.brain.app
 
+import com.arcana.brain.app.Cli
 import com.arcana.brain.app.screens.EvalJob
 import com.arcana.brain.app.screens.jobClock
 import com.arcana.brain.app.screens.healthLines
@@ -88,5 +89,16 @@ class JobProgressTest {
         kotlin.test.assertEquals(1, job.finished)
         kotlin.test.assertEquals("b: asking 2 more attempts…", job.stepText)
         kotlin.test.assertEquals("1m 05s", com.arcana.brain.app.screens.jobClock(65_000))
+    }
+}
+
+class CheckProgressTest {
+    @Test fun innerStepsAreDetail_notStepsOfTheCheck() {
+        assertEquals("    more attempts, case 2 of 5: x: asking 3 more attempts…", Cli.asDetail("  [2/5] x: asking 3 more attempts…"))
+        assertEquals("    ok x: 4/5 passed", Cli.asDetail("  ✓ x: 4/5 passed"))
+        val job = EvalJob("Check")
+        job.start { out -> out("  [1/3] tool-choice: the headline cases twice with m…"); out(Cli.asDetail("  [2/5] x: asking…")); out("  ✓ tool-choice: done"); 0 }
+        job.join()
+        assertEquals(3, job.steps); assertEquals(1, job.step); assertEquals(1, job.finished)
     }
 }

@@ -173,20 +173,27 @@ Usage:
         if (before.isEmpty()) out("No run before a change to compare with: this run is the baseline.")
         val passThrough = listOf("--judge", "--thinking").flatMap { f -> option(f)?.let { listOf(f, it) } ?: emptyList() }
         val newest = HashMap<String, String>()
-        for (n in names) {
+        for ((i, n) in names.withIndex()) {
+            // one step per suite, for the job screen (a bar, the step now, the time left); the steps the settling prints inside are shown as detail, not as steps of the check
+            out("  [${i + 1}/${names.size}] $n: the headline cases twice with $model…")
             val code = eval(arrayOf("--eval", n, "--model", model, "--tier", "headline", "--repeat", "2") + passThrough, store, out)
             if (code == 2) return 2
             newest[n] = runs.runs(n, model).lastOrNull()?.at.orEmpty()
             if (com.arcana.brain.core.eval.EvalStats.sameVariant(runs.runs(n), n, model, setup).any { it.at == newest[n] }) {
                 // the cases that passed only some attempts are asked up to 5 (a replayed attempt costs nothing)
-                topUp(arrayOf("--eval-settle", n, "--model", model, "--repeat", "5") + passThrough, store, out, settle = true)
+                topUp(arrayOf("--eval-settle", n, "--model", model, "--repeat", "5") + passThrough, store, { out(asDetail(it)) }, settle = true)
             }
+            out(if (code == 0) "  ✓ $n: done" else "  ✗ $n: done, some cases failed (details above)")
         }
         val now = names.mapNotNull { n -> runs.runs(n, model).lastOrNull { it.at >= started } }
         val report = com.arcana.brain.core.eval.EvalCheck.compare(before, now)
         out(""); com.arcana.brain.core.eval.EvalCheck.lines(report).forEach(out)
         return if (report.moved.any { !it.better } || report.all.call == com.arcana.brain.core.eval.EvalInsight.Call.SECOND) 1 else 0
     }
+
+    /** A line of an inner command as detail of a bigger one: its `[n/total]` step and `✓`/`✗` markers would be read as steps of the outer command by the job screen. */
+    internal fun asDetail(line: String): String =
+        line.replace(Regex("""^(\s*)\[(\d+)/(\d+)] """), "$1  more attempts, case $2 of $3: ").replace(Regex("""^(\s*)✓ """), "$1  ok ").replace(Regex("""^(\s*)✗ """), "$1  no ")
 
     /** `--eval-replay-clear`: deletes the kept replies ([com.arcana.brain.core.eval.ReplayModel]); the attempts and runs stay. */
     private fun replayClear(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
