@@ -25,19 +25,32 @@ class EvalRangeTest {
 
     @Test fun aModelAtTheTopOfTheSetIsANewLevel_andTheAdviceIsUrgentAndFirst() {
         val runs = listOf(model("new:big", 10), model("strong", 7), model("weak", 3))
-        val r = EvalRange.report(runs, suites)
+        val r = EvalRange.report(runs, suites, setOf("strong", "weak"))
         assertEquals(EvalRange.Level.CEILING, r.level); assertTrue(r.models.first().atCeiling && r.models.first().model == "new:big")
-        val a = EvalAdvice.next(runs, suites, null)
+        val a = EvalAdvice.next(runs, suites, null, baseline = setOf("strong", "weak"))
         assertTrue(a.first().urgent && a.first().text.startsWith("NEW LEVEL") && "new:big" in a.first().text, a.toString())
         assertTrue(EvalRange.lines(r).any { "at the top" in it })
     }
 
-    @Test fun aReferenceModelAtTheTopIsLittleRoomNotANewLevel_andAnotherModelThere_isANewLevel() {
-        val runs = listOf(model("qwen4:35b-a3b-iq3_xxs", 10), model("gemma4:26b", 5), model("qwen3.5:9b", 3))
-        val r = EvalRange.report(runs, suites)
-        assertEquals(EvalRange.Level.LITTLE_ROOM, r.level, r.say)
-        assertTrue(EvalAdvice.next(runs, suites, null).any { !it.urgent && "little room" in it.text })
-        assertEquals(EvalRange.Level.CEILING, EvalRange.report(runs + model("new:big", 10), suites).level)
+    @Test fun aModelInTheBaselineAtTheTopIsLittleRoomNotANewLevel_aModelOutsideItIs_andWithoutABaselineNoNewLevelIsEverClaimed() {
+        val runs = listOf(model("old:big", 10), model("mid", 5), model("weak", 3))
+        val base = setOf("old:big", "mid", "weak")
+        assertEquals(EvalRange.Level.LITTLE_ROOM, EvalRange.report(runs, suites, base).level)
+        assertEquals(EvalRange.Level.LITTLE_ROOM, EvalRange.report(runs, suites, null).level)
+        assertEquals(EvalRange.Level.CEILING, EvalRange.report(runs + model("new:big", 10), suites, base).level)
+        assertEquals(EvalRange.Level.LITTLE_ROOM, EvalRange.report(runs + model("new:big", 10), suites, null).level)
+        val none = EvalAdvice.next(runs, suites, null)
+        assertTrue(none.any { it.key == "b" && !it.urgent }, none.toString())
+        assertTrue(EvalAdvice.next(runs, suites, null, baseline = base).none { it.key == "b" })
+    }
+
+    @Test fun theBaselineIsKeptInTheVaultAsPlainTextAndNamesNoModelInCode() {
+        val dir = java.nio.file.Files.createTempDirectory("arcana-baseline")
+        assertEquals(null, EvalBaseline.read(dir))
+        EvalBaseline.write(dir, setOf("b:2", "a:1"), "2026-12-14T10-00-00")
+        assertEquals(EvalBaseline.Baseline(setOf("a:1", "b:2"), "2026-12-14T10-00-00"), EvalBaseline.read(dir))
+        assertEquals(setOf("m1"), EvalBaseline.modelsOf(listOf(model("m1", 3).copy(model = "m1 · high", baseModel = "m1"), model("none", 0))))
+        dir.toFile().deleteRecursively()
     }
 
     @Test fun whenMostCasesAreEasyForEveryModelTheSetIsNarrowing() {

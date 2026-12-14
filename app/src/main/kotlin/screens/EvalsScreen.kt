@@ -839,7 +839,8 @@ fun EvalsScreen(app: AppContext) {
     // what to do next, worked out from what is saved (a person cannot know the order of run, check and top-up); the urgent ones show on every page
     val suitesMap = remember(infos) { infos.filter { it.error == null }.associate { it.name to it.cases } }
     val rawRuns = remember(tick, vaultRoot) { EvalCatalog.store(vaultRoot)?.all().orEmpty() }
-    val advice = remember(allRuns, suitesMap, unfinished.size) { com.arcana.brain.core.eval.EvalAdvice.next(rawRuns, suitesMap, harnessNow, unfinished = unfinished.size) }
+    val baseline = remember(tick, vaultRoot) { com.arcana.brain.core.eval.EvalBaseline.read(vaultRoot) }
+    val advice = remember(rawRuns, suitesMap, unfinished.size, baseline) { com.arcana.brain.core.eval.EvalAdvice.next(rawRuns, suitesMap, harnessNow, unfinished = unfinished.size, baseline = baseline?.models) }
     /** The task that is running or finished (more attempts, a check, cleaning up) and the keys that ask about it. */
     var job by remember { mutableStateOf<EvalJob?>(null) }
     var jobCancelAsk by remember { mutableStateOf(false) }
@@ -869,6 +870,16 @@ fun EvalsScreen(app: AppContext) {
     fun askRegrade() = askJob("Grade every saved run again with today's checks, from the attempts kept whole (the model's files and answers are not asked again). Cases that run commands or call tools cost no model time; answer cases ask the judge (${app.config.evalJudge.ifBlank { "the tested model" }}) once more. Use it after a check or a grader was fixed. Results change only where the new check disagrees with the old one.") {
         EvalJob("Grade again · saved runs", "Compare and Health now use the new grades.").start { out -> EvalJob.cli(app.config, listOf("--eval-regrade"), out) }
     }
+    fun askBaseline() {
+        val names = com.arcana.brain.core.eval.EvalBaseline.modelsOf(rawRuns)
+        if (names.isEmpty()) { navigator.showToast("No saved run has a model yet.", false); return }
+        askJob("Remember ${names.size} model${if (names.size == 1) "" else "s"} (${names.sorted().joinToString()}) as what the headline set is calibrated for. A model outside this list that passes 90% or more of the headline set is then reported as a new level. It replaces the earlier baseline; no model is run, runs and results stay.") {
+            EvalJob("Set the baseline").start { out ->
+                com.arcana.brain.core.eval.EvalBaseline.write(vaultRoot!!, names, java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss")))
+                out("Baseline set: ${names.sorted().joinToString()}"); 0
+            }
+        }
+    }
     fun askPrune() = askJob("Delete the kept attempts that no saved run refers to (never by age). Runs and results stay.") { EvalJob("Clean up · kept attempts").start { out -> EvalJob.cli(app.config, listOf("--eval-prune"), out) } }
     fun askForgetReplies() = askJob("Forget the kept model replies. A rerun then asks the model again instead of replaying (slower, new samples). Runs and attempts stay.") { EvalJob("Clean up · kept replies").start { out -> EvalJob.cli(app.config, listOf("--eval-replay-clear"), out) } }
     /** The latest saved run that has cases left open by luck (passed some attempts, not all): what "more attempts" on the Health page takes. */
@@ -877,10 +888,10 @@ fun EvalsScreen(app: AppContext) {
     val healthActs = remember(advice, allRuns, suitesMap, app.config.evalReference, app.config.evalJudge) {
         val newest = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
         val ref = app.config.evalReference.trim().ifEmpty { newest.maxByOrNull { it.at }?.let { it.baseModel.ifBlank { it.model } } ?: app.config.model }
-        healthActions(advice, ref, settleRun()?.let { "${it.suite} · ${it.model}" }, app.config.evalJudge)
+        healthActions(advice, ref, settleRun()?.let { "${it.suite} · ${it.model}" }, app.config.evalJudge, baseline, com.arcana.brain.core.eval.EvalBaseline.modelsOf(rawRuns))
     }
     val healthRows = remember(allRuns, suitesMap) { EvalInsight.health(allRuns, suitesMap).filter { h -> allRuns.any { it.suite == h.suite } } }
-    val healthRange = remember(rawRuns, suitesMap) { EvalRange.report(rawRuns, suitesMap) }
+    val healthRange = remember(rawRuns, suitesMap, baseline) { EvalRange.report(rawRuns, suitesMap, baseline?.models) }
     val healthCoverage = remember(suitesMap) { EvalInsight.coverageRows(suitesMap) }
     /** The change check: the headline cases twice with the reference model, the ones that moved settled, one verdict. The setup is the one the reference model's latest run was made under. */
     fun askCheck() {
@@ -1315,6 +1326,7 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Results && chosenRun != null && rerunAsk == null && deleting == null && (key.char == 't' || key.char == 'T') -> { askMoreAttempts(chosenRun, settle = key.char == 't'); true }
             current == EvalsPage.Health && key.char == 'p' && vaultRoot != null -> { askPrune(); true }
             current == EvalsPage.Health && key.char == 'c' && vaultRoot != null -> { askForgetReplies(); true }
+            current == EvalsPage.Health && key.char == 'b' && vaultRoot != null -> { askBaseline(); true }
             current == EvalsPage.Health && key.char == 'd' -> { healthDetails = !healthDetails; true }
             current == EvalsPage.Health && !healthDetails && key == Key.Up -> { healthAt = (healthAt - 1).coerceAtLeast(0); true }
             current == EvalsPage.Health && !healthDetails && key == Key.Down -> { healthAt = (healthAt + 1).coerceAtMost(healthActs.size - 1); true }
@@ -1325,6 +1337,7 @@ fun EvalsScreen(app: AppContext) {
                     "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: navigator.showToast("No case of any saved run is left open by luck.", false)
                     "regrade" -> askRegrade()
                     "prune" -> askPrune()
+                    "baseline" -> askBaseline()
                     "replies" -> askForgetReplies()
                     "details" -> healthDetails = true
                 }

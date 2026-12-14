@@ -83,6 +83,7 @@ internal fun evalHealthHelp(): List<KeySection> = listOf(
     KeySection("Keys", listOf(
         "↑ ↓  Enter" to "choose an action and do it: each says what it does, why now, how long and what changes; every one asks first",
         "d" to "every case: the full text behind the bars (d again to come back)",
+        "b" to "set the baseline: the models of the saved runs, what a new level is measured against (asks first)",
         "k" to "check a change: the headline cases twice with the reference model, the moved ones settled, one verdict (asks first)",
         "Results → t" to "more attempts for the cases of the picked run that passed only some (asks first)",
         "Results → T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)",

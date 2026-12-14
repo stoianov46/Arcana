@@ -2173,7 +2173,7 @@ The owner works in the app, not with commands: every function is on the Evals sc
 
 ### Range: when the models outgrow the set (owner, 2026-12-14)
 
-Built: `EvalRange` and the Health page Range panel, plus an urgent "NEW LEVEL" line when a non-reference model passes 90% or more of the headline attempts. Open on the real runs: the strongest reference model (`qwen4`) already scores 97%, so the set has little room above it (state LITTLE_ROOM). Not built: new harder rungs and cases (they are written by hand in `ladders.json`; a new level is the signal to write them), and a stored baseline per model.
+Built: `EvalRange` and the Health page Range panel, plus an urgent "NEW LEVEL" line when a model outside the owner's baseline passes 90% or more of the headline attempts. The baseline is data (`EvalBaseline`, set with `b`), never model names in code. Open on the real runs: the strongest model (`qwen4`) already scores 97%, so the set has little room above it (state LITTLE_ROOM). Not built: new harder rungs and cases (they are written by hand in `ladders.json`; a new level is the signal to write them), and a stored baseline per model.
 
 ### What I need from you
 

@@ -12,7 +12,7 @@ object EvalAdvice {
     const val CLOSE_P = 0.25
 
     fun next(
-        runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, harnessNow: HarnessPrint?, installed: List<String> = emptyList(), unfinished: Int = 0,
+        runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, harnessNow: HarnessPrint?, installed: List<String> = emptyList(), unfinished: Int = 0, baseline: Set<String>? = null,
     ): List<Advice> = buildList {
         if (unfinished > 0) add(Advice("A run was stopped before it ended and is not saved yet: Run page, u continues it, U saves what it has.", "u", urgent = true))
         val modelRuns = runs.filter { it.model.isNotBlank() && it.model != "none" }
@@ -40,10 +40,11 @@ object EvalAdvice {
         val close = EvalInsight.health(modelRuns, suites).filter { h -> h.tier == EvalTier.HEADLINE && (h.separationP ?: 1.0).let { it >= EvalInsight.ALPHA && it < CLOSE_P } }
         if (close.isNotEmpty()) add(Advice("${close.size} headline case${if (close.size == 1) " is" else "s are"} close to telling models apart (${close.take(3).joinToString(", ") { it.id }}${if (close.size > 3) "…" else ""}): a few more attempts would decide them (Health → More attempts, or Results → t / T).", "t"))
         // the models outgrew the headline set (or the set narrowed): the owner must see when a new level of model performance is reached
-        val range = EvalRange.report(modelRuns, suites)
+        val range = EvalRange.report(modelRuns, suites, baseline)
         if (range.level == EvalRange.Level.CEILING) add(0, Advice("NEW LEVEL. " + range.say + " See Health → Range.", "", urgent = true))
         else if (range.level == EvalRange.Level.LITTLE_ROOM) add(Advice("The headline set has little room above your strongest model. " + range.say + " See Health → Range."))
         else if (range.level == EvalRange.Level.NARROWING) add(Advice("The headline set is narrowing. " + range.say + " See Health → Range."))
+        if (baseline == null && range.level != EvalRange.Level.NO_DATA) add(Advice("Say which models the headline set is calibrated for (Health → Set the baseline, key b). Until you do, a model at the top is reported as little room, never as a new level.", "b"))
         if (isEmpty()) add(Advice("Nothing to do: the results hold for this Arcana. Compare ranks the models, Health says which cases carry the ranking."))
     }
 }

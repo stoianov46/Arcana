@@ -23,12 +23,8 @@ object EvalRange {
         CEILING("new level: a model has reached the top of the set"),
     }
 
-    /** The models the headline cases were chosen with (proposal 0021, rule 0). They sit at the top by construction, so one of them at the top is not a new level. */
-    val REFERENCE = setOf("qwen4:35b-a3b-iq3_xxs", "gemma4:26b", "qwen3.5:9b")
-
     /** One model variant: [rate] is its mean pass rate over the headline cases (each case counts once, an area with more cases does not weigh more). */
-    data class ModelRow(val model: String, val rate: Double) {
-        val reference: Boolean get() = model.substringBefore(" · ") in REFERENCE
+    data class ModelRow(val model: String, val rate: Double, /** In the owner's baseline (the models the set is calibrated for), or no baseline is set: then every model counts as known. */ val known: Boolean = true) {
         val atCeiling: Boolean get() = rate >= CEILING
         val nearCeiling: Boolean get() = rate >= NEAR && !atCeiling
         val atFloor: Boolean get() = rate <= FLOOR
@@ -40,23 +36,23 @@ object EvalRange {
         val say: String get() = when (level) {
             Level.NO_DATA -> "Needs the headline set run with at least ${EvalStats.SUSPECT_MIN} models before it can say whether the set still fits them."
             Level.IN_RANGE -> "No model is at the top or the bottom of the headline set, and most of its cases still tell your models apart. Nothing to do."
-            Level.LITTLE_ROOM -> "${models.filter { it.atCeiling }.joinToString { it.model.substringBefore(" · ") + " " + (it.rate * 100).toInt() + "%" }} already passes nearly all of the headline set; the set was built around it, so there is little room above. A model that matches it cannot be ranked above it. When one does, this turns into NEW LEVEL."
+            Level.LITTLE_ROOM -> "${models.filter { it.atCeiling }.joinToString { it.model.substringBefore(" · ") + " " + (it.rate * 100).toInt() + "%" }} already passes nearly all of the headline set; the set was built around it (it is in your baseline, or none is set), so there is little room above. A model that matches it cannot be ranked above it. When one does, this turns into NEW LEVEL."
             Level.NARROWING -> "${outOfRange} of $headline headline cases are now passed by every model or by none (${tooEasy.size} too easy, ${tooHard.size} too hard)" +
                 (models.filter { it.nearCeiling }.takeIf { it.isNotEmpty() }?.let { "; ${it.joinToString { m -> m.model }} is close to the top" } ?: "") + ". The set still works but has less room: new, harder cases are worth preparing."
-            Level.CEILING -> "${models.filter { it.atCeiling && !it.reference }.joinToString { it.model }} passes at least ${(CEILING * 100).toInt()}% of the headline set: the set cannot rank it against a stronger model. Harder rungs or cases are needed to measure the next level; rankings at the top are not reliable until then."
+            Level.CEILING -> "${models.filter { it.atCeiling && !it.known }.joinToString { it.model }} passes at least ${(CEILING * 100).toInt()}% of the headline set: the set cannot rank it against a stronger model. Harder rungs or cases are needed to measure the next level; rankings at the top are not reliable until then."
         }
     }
 
-    /** The report over the latest run of every model variant. Needs [EvalStats.SUSPECT_MIN] variants with headline results. */
-    fun report(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>): Report {
+    /** The report over the latest run of every model variant; [baseline] is the model names the set is calibrated for ([EvalBaseline]; null: none set, every model counts as known, so no new level is reported). Needs [EvalStats.SUSPECT_MIN] variants with headline results. */
+    fun report(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, baseline: Set<String>? = null): Report {
         val modelRuns = runs.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
         val head = EvalInsight.health(modelRuns, suites).filter { it.tier == EvalTier.HEADLINE && it.rates.isNotEmpty() }
-        val models = head.flatMap { it.rates.keys }.distinct().map { m -> ModelRow(m, head.mapNotNull { it.rates[m] }.average()) }.sortedByDescending { it.rate }
+        val models = head.flatMap { it.rates.keys }.distinct().map { m -> ModelRow(m, head.mapNotNull { it.rates[m] }.average(), baseline == null || m.substringBefore(" · ") in baseline) }.sortedByDescending { it.rate }
         if (models.size < EvalStats.SUSPECT_MIN || head.isEmpty()) return Report(Level.NO_DATA, models, head.size, emptyList(), emptyList())
         val easy = head.filter { it.health == EvalInsight.Health.ALWAYS }
         val hard = head.filter { it.health == EvalInsight.Health.NEVER }
         val level = when {
-            models.any { it.atCeiling && !it.reference } -> Level.CEILING
+            models.any { it.atCeiling && !it.known } -> Level.CEILING
             models.any { it.atCeiling } -> Level.LITTLE_ROOM
             models.any { it.nearCeiling } || (easy.size + hard.size).toDouble() / head.size >= NARROW_SHARE -> Level.NARROWING
             else -> Level.IN_RANGE

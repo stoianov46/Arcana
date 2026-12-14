@@ -1,6 +1,7 @@
 package com.arcana.brain.app.screens
 
 import com.arcana.brain.core.eval.Advice
+import com.arcana.brain.core.eval.EvalBaseline
 import com.arcana.brain.core.eval.EvalCase
 import com.arcana.brain.core.eval.EvalInsight
 import com.arcana.brain.core.eval.EvalRange
@@ -43,7 +44,7 @@ private fun wrapped(text: String, width: Int): List<String> {
 internal class HealthAction(val id: String, val title: String, val key: String, val state: String, val does: String, val why: String, val takes: String, val after: String)
 
 /** The actions of the Health page, in the order a person needs them: the ones advised now are marked. [moreFor] says which run "more attempts" would take (null: no open case). */
-internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String): List<HealthAction> {
+internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String, baseline: EvalBaseline.Baseline? = null, models: Set<String> = emptySet()): List<HealthAction> {
     fun stateOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.let { if (it.urgent) "needed" else "suggested" }.orEmpty()
     fun whyOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.text
     return listOf(
@@ -59,6 +60,8 @@ internal fun healthActions(advice: List<Advice>, reference: String, moreFor: Str
             "Frees disk space after you delete runs.", "Seconds.", "Nothing you can see; the files are gone."),
         HealthAction("replies", "Forget kept replies", "c", "", "Forgets the model replies kept for replay. The next run asks the model again instead of replaying them.",
             "Use it when you want fresh samples or suspect a kept reply is stale.", "Seconds now; later runs are slower.", "Runs and attempts stay."),
+        HealthAction("baseline", "Set the baseline", "b", stateOf("b"), "Remembers the ${models.size} model${if (models.size == 1) "" else "s"} of your saved runs (${models.sorted().take(4).joinToString()}${if (models.size > 4) "…" else ""}) as what the headline set is calibrated for. A model outside this list that passes 90% or more of the headline set is then reported as a new level.",
+            whyOf("b") ?: if (baseline == null) "No baseline is set." else "Baseline set ${baseline.at.take(10)} for ${baseline.models.size} model${if (baseline.models.size == 1) "" else "s"}: ${baseline.models.sorted().take(4).joinToString()}. Set it again after you replace your models.", "Seconds; no model is run.", "Replaces the earlier baseline. Runs and results stay."),
         HealthAction("details", "Show every case", "d", "", "Switches to the full text: which cases always pass, never pass or tell models apart.",
             "When you want the list behind the bars.", "Nothing is asked.", "Press d again to come back."),
     ).sortedBy { when (it.state) { "needed" -> 0; "suggested" -> 1; else -> 2 } }
@@ -94,7 +97,7 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             val nameW = (range.models.maxOfOrNull { it.model.length } ?: 0).coerceIn(10, 30)
             val barW = (width / (if (wide) 2 else 1) - nameW - 16).coerceIn(10, 40)
             range.models.forEach { m ->
-                val c = if (m.atCeiling && !m.reference) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
+                val c = if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
                 Row { Label(m.model.take(nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ${"%3d".format((m.rate * 100).toInt())}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c) }
             }
             if (range.models.isNotEmpty()) Label("Top of the set: ${(EvalRange.CEILING * 100).toInt()}% of the headline attempts passed. The cases are fixed; harder ones are not added by themselves.", color = Palette.Dim, wrap = true)
