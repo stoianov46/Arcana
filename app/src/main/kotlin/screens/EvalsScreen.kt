@@ -1105,7 +1105,7 @@ fun EvalsScreen(app: AppContext) {
         val saved = EvalCatalog.store(vaultRoot)?.all().orEmpty()
         var known = 0L; var unknown = 0; var caseRuns = 0
         // every case of the suites that will run, once, as the cases panel lists them
-        val listed = steps.map { it.suite }.distinct().flatMap { su -> tierCases(infos.firstOrNull { it.name == su }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }.map { c -> PlanCase(su, c.id, c.level, if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1), c.tests) } }
+        val listed = steps.map { it.suite }.distinct().flatMap { su -> tierCases(infos.firstOrNull { it.name == su }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) }.map { c -> PlanCase(su, c.id, c.level, if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1), c.tests, c.tier) } }
         steps.forEach { st ->
             val cases = tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), f.caseIds).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
             caseRuns += cases.sumOf { c -> if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }

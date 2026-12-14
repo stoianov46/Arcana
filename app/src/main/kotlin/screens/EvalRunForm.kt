@@ -156,7 +156,7 @@ internal class FormPlan(
 )
 
 /** One case on the list of what will run: [attempts] is how many times it is asked, [tests] what it measures (`outcome`, `behaviour`, `tool-choice`). */
-internal class PlanCase(val suite: String, val id: String, val level: String, val attempts: Int, val tests: String) { val key: String get() = "$suite/$id" }
+internal class PlanCase(val suite: String, val id: String, val level: String, val attempts: Int, val tests: String, /** headline or guard: the icons of the Range panel (✪ / ⛨). */ val tier: String = com.arcana.brain.core.eval.EvalTier.HEADLINE) { val key: String get() = "$suite/$id" }
 
 @Composable
 /** [tooBig]: whether a model does not fit this machine's memory (it is marked in the list, and starting it asks twice). */
@@ -304,7 +304,7 @@ private fun formClock(millis: Long): String { val s = millis / 1000; return if (
 @Composable
 private fun CasesPanel(form: RunForm, plan: FormPlan, summaryRows: Int) {
     val left = plan.cases.count { it.key in form.omit }
-    val title = "Cases · ${plan.cases.size - left} of ${plan.cases.size} will run" + (if (form.inCases) " · ↑↓ Space unticks · a all · n none · Tab back" else " · Tab to choose")
+    val title = "Cases · ${plan.cases.size - left} of ${plan.cases.size} will run" + (if (form.inCases) " · ↑↓ Space unticks · a all · n none · Tab back" else " · Tab to choose") + " · ✪ headline · ⛨ guard"
     Panel(title, accent = if (form.inCases) Palette.Accent else Palette.Muted) {
         // header + the Enter line + the panel's own border rows are what the rest of the column takes
         val room = (LocalContentHeight.current - 3 - summaryRows - 7).coerceAtLeast(4)
@@ -323,6 +323,7 @@ private fun CasesPanel(form: RunForm, plan: FormPlan, summaryRows: Int) {
                 Row {
                     Label(if (here) "▌" else " ", color = Palette.Accent)
                     Label(" ${if (on) "☑" else "☐"} ", color = if (on) Palette.Green else Palette.Dim)
+                    Label(if (c.tier == com.arcana.brain.core.eval.EvalTier.GUARD) "⛨ " else "✪ ", color = if (c.tier == com.arcana.brain.core.eval.EvalTier.GUARD) Palette.Muted else Palette.Accent)
                     Label(c.id, color = if (here) Palette.Text else if (on) Palette.Muted else Palette.Dim, textStyle = if (here) TextStyle.Bold else TextStyle.Unspecified)
                     Label("   ${c.level}${if (c.attempts > 1) " ×${c.attempts}" else ""}${if (c.tests != "outcome") " · ${c.tests}" else ""}", color = Palette.Dim)
                 }
