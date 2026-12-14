@@ -968,6 +968,8 @@ fun EvalsScreen(app: AppContext) {
         }
     }
     var confirmDropJournal by remember { mutableStateOf(false) }
+    /** The number of cases of each run of a sequence, worked out once when the sequence starts (by its id): a run that was saved counts as complete in *missing* mode, so working it out again for each run would shrink the total and restart the bar. */
+    val frozenSizes = remember { HashMap<String, List<Int>>() }
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan): List<Step> {
@@ -999,6 +1001,7 @@ fun EvalsScreen(app: AppContext) {
         val step = steps.getOrNull(at) ?: return
         // the cases of a step that will really be asked (the ones left out are not part of the progress)
         fun sizeOf(st: Step) = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(steps.indexOf(st))?.failed?.size ?: 0 else if (fillOn(caseIds)) fillFor(st, level, sampling).missing.count { "${st.suite}/${it.id}" !in omit } else tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), caseIds).count { "${st.suite}/${it.id}" !in omit }
+        val sizes: List<Int> = if (p.sequenceId.isEmpty()) steps.map { sizeOf(it) } else frozenSizes.getOrPut(p.sequenceId) { steps.map { sizeOf(it) } }
         val loaded = runCatching { EvalCatalog.load(step.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return }
         val chosen = loaded.copy(cases = tierCases(loaded.cases, caseIds).filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
         // missing mode: a model whose saved run already has every case of the suite is passed over (its set is complete)
@@ -1014,9 +1017,9 @@ fun EvalsScreen(app: AppContext) {
         session = EvalSession(
             app, chosen, level, vaultRoot, save = caseIds.isEmpty() && level == null && omit.isEmpty(), modelOverride = step.model, thinkingOverride = step.thinking, samplingOverride = sampling, upNext = steps.drop(at + 1).map { it.label() },
             upNextRuns = steps.drop(at + 1).map { com.arcana.brain.app.NextRun(it.suite, it.model, it.thinking, it.needsModel) },
-            stepPlan = if (steps.size > 1) steps.map { st -> StepTally(st.label(), sizeOf(st)) } else emptyList(), finished = tallies,
-            casesBefore = if (steps.size > 1) steps.take(at).sumOf { st -> sizeOf(st) } else 0,
-            casesAll = if (steps.size > 1) steps.sumOf { st -> sizeOf(st) } else 0,
+            stepPlan = if (steps.size > 1) steps.mapIndexed { i, st -> StepTally(st.label(), sizes[i]) } else emptyList(), finished = tallies,
+            casesBefore = if (steps.size > 1) sizes.take(at).sum() else 0,
+            casesAll = if (steps.size > 1) sizes.sum() else 0,
             sequence = if (steps.size > 1) "run ${at + 1} of ${steps.size} · ${step.label()}" else null, sequenceAuto = auto && steps.size > 1,
             repeatOverride = repeat.takeIf { it > 0 }, parallel = parallel, sequenceId = p.sequenceId,
             resume = again?.kept.orEmpty(), setupFrom = again?.run?.setup, rerunOf = again?.run?.at.orEmpty(),
