@@ -888,7 +888,7 @@ fun EvalsScreen(app: AppContext) {
             val loaded = runCatching { EvalCatalog.load(r.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return@askJob null }
             val inRun = loaded.copy(cases = loaded.cases.filter { c -> r.results.any { it.id == c.id } })
             plan = RunPlan(listOf(r.suite), emptyList(), null, listOf(realModel(r)), listOf(cfg.thinking), false)
-            session = EvalSession(app, inRun, null, vaultRoot, save = true, modelOverride = realModel(r), setupFrom = r.setup, topUp = r, topUpTarget = target, topUpSettle = settle, topUpOnly = need.map { it.first.id }.toSet()).also { it.start() }
+            session = EvalSession(app, inRun, null, vaultRoot, save = true, modelOverride = realModel(r), setupFrom = r.setup, topUp = r.copy(model = realModel(r), baseModel = ""), topUpTarget = target, topUpSettle = settle, topUpOnly = need.map { it.first.id }.toSet()).also { it.start() }
             null
         }
     }
@@ -931,7 +931,7 @@ fun EvalsScreen(app: AppContext) {
     /** The latest saved run that has cases left open by luck (passed some attempts, not all): what "more attempts" on the Health page takes. */
     fun hasOpenCases(r: EvalRun) = com.arcana.brain.core.eval.EvalTopUp.settle(r.results, suitesMap[r.suite].orEmpty().filter { it.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }, 5).isNotEmpty()
     /** Why a run cannot be topped up now (null: it can): made under another setup, tools or prompts, or with other cases. */
-    fun topUpBlock(r: EvalRun): String? = com.arcana.brain.core.eval.EvalTopUp.mismatch(r, realModel(r), com.arcana.brain.core.eval.EvalSetup.describe(configOf(r)), com.arcana.brain.core.eval.EvalSuite.fingerprint(suitesMap[r.suite].orEmpty().filter { c -> r.results.any { it.id == c.id } }), harnessNow.encode())
+    fun topUpBlock(r: EvalRun): String? = com.arcana.brain.core.eval.EvalTopUp.mismatch(r.copy(model = realModel(r), baseModel = ""), realModel(r), com.arcana.brain.core.eval.EvalSetup.describe(configOf(r)), com.arcana.brain.core.eval.EvalSuite.fingerprint(suitesMap[r.suite].orEmpty().filter { c -> r.results.any { it.id == c.id } }), harnessNow.encode())
     fun settleCandidates() = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }.sortedByDescending { it.at }.filter { hasOpenCases(it) }
     /** The latest saved run that has cases left open by luck and may still be topped up (made under today's tools, prompts and setup): what "more attempts" on the Health page takes. */
     fun settleRun(): EvalRun? = settleCandidates().firstOrNull { topUpBlock(it) == null }
