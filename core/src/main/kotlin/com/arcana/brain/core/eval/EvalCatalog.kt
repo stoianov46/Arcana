@@ -50,7 +50,9 @@ object EvalCatalog {
     fun journal(vaultRoot: Path?): EvalJournal? = vaultRoot?.let { sweepOld(it); EvalJournal(userFolder(it).resolve("journal")) }
 
     /** The suite named [ref]: an existing file, then the user's own, then a built-in one. Throws [IllegalArgumentException] naming what exists. */
-    fun load(ref: String, vaultRoot: Path?): EvalSuite {
+    fun load(ref: String, vaultRoot: Path?): EvalSuite = loadShipped(ref, vaultRoot).let { EvalRecalibrate.overlay(it, EvalRecalibrate.read(vaultRoot)) }
+
+    private fun loadShipped(ref: String, vaultRoot: Path?): EvalSuite {
         val file = runCatching { Path.of(ref.replaceFirst(Regex("^~(?=/|$)"), System.getProperty("user.home"))) }.getOrNull()
         if (file != null && Files.isRegularFile(file)) return parse(file.toString(), Files.readString(file))
         val name = ref.removeSuffix(".json")

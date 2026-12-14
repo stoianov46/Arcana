@@ -880,6 +880,27 @@ fun EvalsScreen(app: AppContext) {
             }
         }
     }
+    fun askRecalibrate() {
+        val base = baseline?.models ?: run { navigator.showToast("Set the baseline first (b): the rule needs to know which models it is for.", false); return }
+        val p = com.arcana.brain.core.eval.EvalRecalibrate.propose(rawRuns, suitesMap, base)
+        fun names(l: List<com.arcana.brain.core.eval.EvalRecalibrate.Change>) = l.take(6).joinToString { it.key } + if (l.size > 6) " and ${l.size - 6} more" else ""
+        if (p.changes.isEmpty()) { navigator.showToast("The labels already match your ${base.size} baseline model${if (base.size == 1) "" else "s"}." + (if (p.undecided.isNotEmpty()) " ${p.undecided.size} headline case${if (p.undecided.size == 1) " is" else "s are"} not proven yet." else ""), false); return }
+        askJob("Change ${p.changes.size} label${if (p.changes.size == 1) "" else "s"} for your baseline models (${base.sorted().joinToString()}). " +
+            (if (p.promote.isNotEmpty()) "Make headline (your models disagree on them): ${names(p.promote)}. " else "") + (if (p.demote.isNotEmpty()) "Make guard (every model passes them): ${names(p.demote)}. " else "") +
+            "Kept as they are: ${p.undecided.size} headline case${if (p.undecided.size == 1) "" else "s"} not proven yet, ${p.unchecked} case${if (p.unchecked == 1) "" else "s"} too few of your models ran. Saved in your vault over the shipped labels; runs and results stay; no model is run.") {
+            EvalJob("Recalibrate the labels").start { out ->
+                com.arcana.brain.core.eval.EvalRecalibrate.apply(vaultRoot!!, p.changes)
+                p.changes.forEach { out("${it.key}: ${it.from} → ${it.to} (${it.reason})") }; out("Saved ${p.changes.size} label${if (p.changes.size == 1) "" else "s"}."); 0
+            }
+        }
+    }
+    fun askShippedLabels() {
+        val n = com.arcana.brain.core.eval.EvalRecalibrate.read(vaultRoot).size
+        if (n == 0) { navigator.showToast("You have no labels of your own: the shipped ones apply.", false); return }
+        askJob("Delete your $n own label${if (n == 1) "" else "s"} so the labels that come with Arcana apply again. Runs and results stay; no model is run.") {
+            EvalJob("Back to the shipped labels").start { out -> com.arcana.brain.core.eval.EvalRecalibrate.write(vaultRoot!!, emptyMap()); out("Your labels are deleted."); 0 }
+        }
+    }
     fun askPrune() = askJob("Delete the kept attempts that no saved run refers to (never by age). Runs and results stay.") { EvalJob("Clean up · kept attempts").start { out -> EvalJob.cli(app.config, listOf("--eval-prune"), out) } }
     fun askForgetReplies() = askJob("Forget the kept model replies. A rerun then asks the model again instead of replaying (slower, new samples). Runs and attempts stay.") { EvalJob("Clean up · kept replies").start { out -> EvalJob.cli(app.config, listOf("--eval-replay-clear"), out) } }
     /** The latest saved run that has cases left open by luck (passed some attempts, not all): what "more attempts" on the Health page takes. */
@@ -888,7 +909,7 @@ fun EvalsScreen(app: AppContext) {
     val healthActs = remember(advice, allRuns, suitesMap, app.config.evalReference, app.config.evalJudge) {
         val newest = allRuns.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
         val ref = app.config.evalReference.trim().ifEmpty { newest.maxByOrNull { it.at }?.let { it.baseModel.ifBlank { it.model } } ?: app.config.model }
-        healthActions(advice, ref, settleRun()?.let { "${it.suite} · ${it.model}" }, app.config.evalJudge, baseline, com.arcana.brain.core.eval.EvalBaseline.modelsOf(rawRuns))
+        healthActions(advice, ref, settleRun()?.let { "${it.suite} · ${it.model}" }, app.config.evalJudge, baseline, com.arcana.brain.core.eval.EvalBaseline.modelsOf(rawRuns), com.arcana.brain.core.eval.EvalRecalibrate.read(vaultRoot).size)
     }
     val healthRows = remember(allRuns, suitesMap) { EvalInsight.health(allRuns, suitesMap).filter { h -> allRuns.any { it.suite == h.suite } } }
     val healthRange = remember(rawRuns, suitesMap, baseline) { EvalRange.report(rawRuns, suitesMap, baseline?.models) }
@@ -1327,6 +1348,8 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Health && key.char == 'p' && vaultRoot != null -> { askPrune(); true }
             current == EvalsPage.Health && key.char == 'c' && vaultRoot != null -> { askForgetReplies(); true }
             current == EvalsPage.Health && key.char == 'b' && vaultRoot != null -> { askBaseline(); true }
+            current == EvalsPage.Health && key.char == 'l' && vaultRoot != null -> { askRecalibrate(); true }
+            current == EvalsPage.Health && key.char == 'x' && vaultRoot != null -> { askShippedLabels(); true }
             current == EvalsPage.Health && key.char == 'd' -> { healthDetails = !healthDetails; true }
             current == EvalsPage.Health && !healthDetails && key == Key.Up -> { healthAt = (healthAt - 1).coerceAtLeast(0); true }
             current == EvalsPage.Health && !healthDetails && key == Key.Down -> { healthAt = (healthAt + 1).coerceAtMost(healthActs.size - 1); true }
@@ -1338,6 +1361,8 @@ fun EvalsScreen(app: AppContext) {
                     "regrade" -> askRegrade()
                     "prune" -> askPrune()
                     "baseline" -> askBaseline()
+                    "recalibrate" -> askRecalibrate()
+                    "shipped" -> askShippedLabels()
                     "replies" -> askForgetReplies()
                     "details" -> healthDetails = true
                 }

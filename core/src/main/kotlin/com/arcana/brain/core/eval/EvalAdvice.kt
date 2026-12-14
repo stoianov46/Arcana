@@ -44,6 +44,9 @@ object EvalAdvice {
         if (range.level == EvalRange.Level.CEILING) add(0, Advice("NEW LEVEL. " + range.say + " See Health → Range.", "", urgent = true))
         else if (range.level == EvalRange.Level.LITTLE_ROOM) add(Advice("The headline set has little room above your strongest model. " + range.say + " See Health → Range."))
         else if (range.level == EvalRange.Level.NARROWING) add(Advice("The headline set is narrowing. " + range.say + " See Health → Range."))
+        if (baseline != null) EvalRecalibrate.propose(modelRuns, suites, baseline).takeIf { it.changes.isNotEmpty() }?.let { p ->
+            add(Advice("${p.changes.size} case label${if (p.changes.size == 1) "" else "s"} no longer match your baseline models (${p.promote.size} should tell models apart, ${p.demote.size} are passed by all of them): Health → Recalibrate (key l) shows which and asks before changing anything.", "l"))
+        }
         if (baseline == null && range.level != EvalRange.Level.NO_DATA) add(Advice("Say which models the headline set is calibrated for (Health → Set the baseline, key b). Until you do, a model at the top is reported as little room, never as a new level.", "b"))
         if (isEmpty()) add(Advice("Nothing to do: the results hold for this Arcana. Compare ranks the models, Health says which cases carry the ranking."))
     }

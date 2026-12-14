@@ -44,7 +44,7 @@ private fun wrapped(text: String, width: Int): List<String> {
 internal class HealthAction(val id: String, val title: String, val key: String, val state: String, val does: String, val why: String, val takes: String, val after: String)
 
 /** The actions of the Health page, in the order a person needs them: the ones advised now are marked. [moreFor] says which run "more attempts" would take (null: no open case). */
-internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String, baseline: EvalBaseline.Baseline? = null, models: Set<String> = emptySet()): List<HealthAction> {
+internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String, baseline: EvalBaseline.Baseline? = null, models: Set<String> = emptySet(), ownLabels: Int = 0): List<HealthAction> {
     fun stateOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.let { if (it.urgent) "needed" else "suggested" }.orEmpty()
     fun whyOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.text
     return listOf(
@@ -62,6 +62,9 @@ internal fun healthActions(advice: List<Advice>, reference: String, moreFor: Str
             "Use it when you want fresh samples or suspect a kept reply is stale.", "Seconds now; later runs are slower.", "Runs and attempts stay."),
         HealthAction("baseline", "Set the baseline", "b", stateOf("b"), "Remembers the ${models.size} model${if (models.size == 1) "" else "s"} of your saved runs (${models.sorted().take(4).joinToString()}${if (models.size > 4) "…" else ""}) as what the headline set is calibrated for. A model outside this list that passes 90% or more of the headline set is then reported as a new level.",
             whyOf("b") ?: if (baseline == null) "No baseline is set." else "Baseline set ${baseline.at.take(10)} for ${baseline.models.size} model${if (baseline.models.size == 1) "" else "s"}: ${baseline.models.sorted().take(4).joinToString()}. Set it again after you replace your models.", "Seconds; no model is run.", "Replaces the earlier baseline. Runs and results stay."),
+        HealthAction("recalibrate", "Recalibrate the labels", "l", stateOf("l"), "Applies the headline rule (the best pair of your baseline models differs by more than luck, Fisher p < 0.05) to every case and shows which labels should change: cases to make headline, cases every model passes to make guard. Nothing changes until you confirm; then the labels are saved in your vault, over the shipped ones.",
+            whyOf("l") ?: if (baseline == null) "Set the baseline first (b): the rule needs to know which models it is for." else "The labels match your baseline models now." + if (ownLabels > 0) " $ownLabels label${if (ownLabels == 1) " is" else "s are"} your own." else "", "Seconds; no model is run.", "Compare, Health and the headline run use the new labels. Runs and results stay."),
+        HealthAction("shipped", "Back to the shipped labels", "x", "", "Deletes your own labels ($ownLabels now) so the labels that come with Arcana apply again.", "Use it if you replaced your models by mistake, or want the original headline set.", "Seconds.", "Runs and results stay."),
         HealthAction("details", "Show every case", "d", "", "Switches to the full text: which cases always pass, never pass or tell models apart.",
             "When you want the list behind the bars.", "Nothing is asked.", "Press d again to come back."),
     ).sortedBy { when (it.state) { "needed" -> 0; "suggested" -> 1; else -> 2 } }

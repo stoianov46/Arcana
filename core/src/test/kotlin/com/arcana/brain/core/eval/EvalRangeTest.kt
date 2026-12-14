@@ -61,3 +61,39 @@ class EvalRangeTest {
         assertTrue(EvalAdvice.next(runs, suites, null).any { "narrowing" in it.text && !it.urgent })
     }
 }
+
+class EvalRecalibrateTest {
+    private val ids = (1..4).map { "c$it" }
+    private fun res(id: String, passes: Int, runs: Int = 6) = CaseResult(id, EvalLevel.TOOLS, passes == runs, passes.toDouble() / runs, "$passes/$runs", runs, passes, millis = 1000)
+    private fun run(model: String, vararg passes: Int) = EvalRun("s", model, "2026-12-01T10-00-00", ids.mapIndexed { i, id -> res(id, passes[i]) }, setup = "reasoning default · sampling model defaults · context 8192 tokens · prompt aaaaaa", harness = "")
+    // c1: strong 6/6, mid 3/6, weak 0/6 (tells apart); c2: everybody 6/6; c3: 4/6, 3/6, 3/6 (not proven); c4: nobody
+    private val runs = listOf(run("a", 6, 6, 4, 0), run("b", 3, 6, 3, 0), run("c", 0, 6, 3, 0), run("outside", 6, 0, 0, 6))
+    private val suites = mapOf("s" to listOf(
+        EvalCase("c1", EvalLevel.TOOLS, "p", tier = EvalTier.GUARD), EvalCase("c2", EvalLevel.TOOLS, "p", tier = EvalTier.HEADLINE),
+        EvalCase("c3", EvalLevel.TOOLS, "p", tier = EvalTier.HEADLINE), EvalCase("c4", EvalLevel.TOOLS, "p", tier = EvalTier.GUARD)))
+
+    @Test fun theRuleIsAppliedToTheBaselineModelsOnly_andNothingIsDemotedForLackOfAttempts() {
+        val p = EvalRecalibrate.propose(runs, suites, setOf("a", "b", "c"))
+        assertEquals(listOf("s/c1"), p.promote.map { it.key }); assertEquals(listOf("s/c2"), p.demote.map { it.key })
+        assertEquals(1, p.undecided.size); assertTrue("s/c3" in p.undecided.single())
+        // the model outside the baseline would have changed the answer for c2 and c4: it is not asked
+        assertTrue(EvalRecalibrate.propose(runs, suites, setOf("a", "b", "c", "outside")).demote.isEmpty())
+    }
+
+    @Test fun theOwnersLabelsAreKeptInTheVaultAndLaidOverTheShippedOnes() {
+        val dir = java.nio.file.Files.createTempDirectory("arcana-tiers")
+        assertEquals(emptyMap(), EvalRecalibrate.read(dir))
+        EvalRecalibrate.apply(dir, EvalRecalibrate.propose(runs, suites, setOf("a", "b", "c")).changes)
+        assertEquals(mapOf("s/c1" to EvalTier.HEADLINE, "s/c2" to EvalTier.GUARD), EvalRecalibrate.read(dir))
+        val over = EvalRecalibrate.overlay(EvalSuite("s", suites.getValue("s")), EvalRecalibrate.read(dir)).cases.associate { it.id to it.tier }
+        assertEquals(EvalTier.HEADLINE, over["c1"]); assertEquals(EvalTier.GUARD, over["c2"]); assertEquals(EvalTier.HEADLINE, over["c3"])
+        EvalRecalibrate.write(dir, emptyMap()); assertEquals(emptyMap(), EvalRecalibrate.read(dir))
+        dir.toFile().deleteRecursively()
+    }
+
+    @Test fun theScreenAdvisesRecalibratingOnlyWhenABaselineIsSetAndSomethingWouldChange() {
+        val advice = EvalAdvice.next(runs, suites, null, baseline = setOf("a", "b", "c"))
+        assertTrue(advice.any { it.key == "l" && !it.urgent }, advice.toString())
+        assertTrue(EvalAdvice.next(runs, suites, null).none { it.key == "l" })
+    }
+}
