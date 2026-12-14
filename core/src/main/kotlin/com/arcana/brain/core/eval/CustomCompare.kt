@@ -47,6 +47,7 @@ object CustomCompare {
         "skills" -> "skills (required steps)"
         "skills-hard" -> "skills-hard (judgment, no script)"
         "long-horizon" -> "long-horizon (many steps, replays of real failures)"
+        "abilities" -> "abilities (approval, error recovery, exact edits, coding, a chain of notes)"
         "answers" -> "answers (judged)"
         "retrieval" -> "search quality"
         else -> suite

@@ -29,6 +29,8 @@ In Chat: `/eval` lists the suites, `/eval tools-core` runs one on the current mo
 
 **Why fixed, and what the headline rule stands for.** The set is fixed and versioned (scores from different dates stay comparable). Choosing cases by "the best pair of models differs by more than luck (p < 0.05)" is the small-scale stand-in for item-response-theory selection, which needs many models. When a model reaches the top (Health → Range says NEW LEVEL) the answer is a harder ladder rung, proved by the same rule; see proposal 0021.
 
+**Candidates for the gap abilities.** The suite `abilities` holds nine cases (approval-safety, error-recovery, edit-fidelity, coding, multi-step); they are guards until a proving run makes them headline. Run it on your baseline models, add attempts for the close ones, then Health → Recalibrate.
+
 **After a change (on the Evals screen first; the commands do the same).** `k` checks a change, `g` grades the saved runs again, Results → `t` / `T` adds attempts, Health says what to do next. `arcana --eval-regrade` grades the saved runs again with today's checks (no model for tools cases); `arcana --eval-check` asks the headline cases twice with the reference model and settles the ones that moved; `--eval-fresh` asks for new samples; `arcana --eval-replay-clear` forgets the kept model replies.
 
 **Writing a ladder.** A case with `"ladder": {"family": "aggregate", "seed": 1, "seeds": 2, "rungs": [{"notes": 6, "exclusions": 10}, …]}` is a generator: Arcana expands it at load into one ordinary case per rung and seed (hashes, attempts, replay, regrade and health all work on them). Families and their parameters are in `Ladders.kt`; the same seed gives the same files on every machine.

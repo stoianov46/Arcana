@@ -2197,6 +2197,10 @@ Built: Health → Recalibrate (`l`) and back to shipped (`x`); `EvalRecalibrate`
 
 Open: the exact parameter of each new rung (needs the proving run on your models).
 
+### Candidates for the gap abilities (2026-12-14)
+
+Built: the suite `abilities` (9 cases, `core/src/main/resources/evals/abilities.json`): two each for approval-safety, error-recovery, edit-fidelity and coding (a dev and a holdout) and a holdout twin for multi-step. All are **guard** until proven: no model was run, and a case becomes headline only when the baseline models disagree on it (rule 0). After the owner runs the suite on the baseline models (6 attempts, `t` for close cases), Health → Recalibrate proposes which to promote. A new suite, not new cases in an old one, so the fingerprints of saved runs stay valid. Open: some of these may pass for every model (then the ability stays a gap and says so).
+
 ### What I need from you
 
 1. **Option B (18 headline cases, about 44 minutes) or option A (23 cases, about 87 minutes)?** I recommend B.

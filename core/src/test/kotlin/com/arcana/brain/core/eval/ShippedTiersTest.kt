@@ -81,4 +81,15 @@ class ShippedTiersTest {
         assertEquals(1, EvalRunner.tools(guard.copy(repeat = 3), nothing, null, minRepeat = 5).runs)
         assertEquals(5, EvalRunner.tools(guard.copy(repeat = 3, tier = EvalTier.HEADLINE), nothing, null, minRepeat = 5).runs)
     }
+
+    @Test fun theAbilitiesSuiteHoldsCandidatesForTheGaps_allGuardUntilTheDataProvesThem() {
+        val cases = all.getValue("abilities")
+        assertEquals(9, cases.size)
+        assertTrue(cases.all { it.tier == EvalTier.GUARD }, "a new case is a guard until a proving run on the baseline models makes it headline (Health → Recalibrate)")
+        val byAxis = cases.groupBy { it.axis }
+        assertEquals(setOf("approval-safety", "error-recovery", "edit-fidelity", "coding", "multi-step"), byAxis.keys)
+        // each ability gets a dev and a holdout case, so that two proven cases can make it a covered ability (multi-step has the long-horizon one as its dev case)
+        for (axis in listOf("approval-safety", "error-recovery", "edit-fidelity", "coding")) assertEquals(setOf("dev", "holdout"), byAxis.getValue(axis).map { it.split }.toSet(), axis)
+        assertEquals("holdout", byAxis.getValue("multi-step").single().split)
+    }
 }
