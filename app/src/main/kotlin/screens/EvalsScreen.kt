@@ -1007,7 +1007,7 @@ fun EvalsScreen(app: AppContext) {
         // missing mode: a model whose saved run already has every case of the suite is passed over (its set is complete)
         if (fillOn(caseIds) && p.reruns.isEmpty() && fillFor(step, level, sampling).complete) {
             if (steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies + StepTally(step.label(), 0), repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
-            navigator.showToast("Nothing is missing: ${step.shownModel} already has a result for every case of ${step.suite}. Pick another model or suite, or change Cases to run to ask them again.", false); return
+            navigator.showToast(if (steps.size > 1) "Nothing is missing: every model and suite you ticked already has a result for every case (the last one checked: ${step.shownModel} · ${step.suite}). Nothing was started. To ask cases again, set Cases to run to all, or tick another model or suite." else "Nothing is missing: ${step.shownModel} already has a result for every case of ${step.suite}. Nothing was started. Pick another model or suite, or set Cases to run to all to ask them again.", false); return
         }
         // a suite with no case in the chosen tier (conversation is all guard, so a headline sequence has nothing to ask there) is passed over, not the end of the sequence
         if (chosen.cases.none { level == null || it.level == level } && steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies + StepTally(step.label(), 0), repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
