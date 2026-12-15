@@ -130,14 +130,17 @@ class EvalSession(
     }
 
     /** The time of each case in the last saved run of this suite by this model at this reasoning, to say how long the rest should take. */
-    private val expected: Map<String, Long> = if (!needsModel) emptyMap() else likeThis(suite.name, model).lastOrNull()?.results?.filter { !it.skipped && it.millis > 0 }?.associate { it.id to it.millis }.orEmpty()
+    private val expected: Map<String, Long> = if (!needsModel) emptyMap() else likeThis(suite.name, model).lastOrNull()?.results?.filter { !it.skipped && it.millis > 0 }?.associate { r -> r.id to r.millis * (suite.cases.firstOrNull { it.id == r.id }?.attemptsFor(minRepeat) ?: r.runs).coerceAtLeast(1) / r.runs.coerceAtLeast(1) }.orEmpty()
     /** The time the runs after this one in a sequence took last time (`model › suite` from the store); the second is how many of them have no earlier run. */
     val upNextEstimate: Pair<Long, Int> by lazy {
         var total = 0L; var unknown = 0
         upNextRuns.forEach { n ->
             val cfg = app.config.copy(model = n.model ?: app.config.model, thinking = n.thinking ?: app.config.thinking)
             val (model, setup) = if (n.needsModel) cfg.model to EvalSetup.describe(cfg) else EvalStats.SEARCH_ONLY to ""
-            val ms = EvalStats.sameVariant(EvalCatalog.store(vaultRoot)?.runs(n.suite).orEmpty(), n.suite, model, setup).lastOrNull()?.millis ?: 0L
+            val lastRun = EvalStats.sameVariant(EvalCatalog.store(vaultRoot)?.runs(n.suite).orEmpty(), n.suite, model, setup).lastOrNull()
+            // the last run's time was for the attempts it had; a plan set to more attempts takes that many times as long
+            val had = lastRun?.results?.takeIf { it.isNotEmpty() }?.let { r -> r.sumOf { x -> x.runs.coerceAtLeast(1) }.toDouble() / r.size } ?: 1.0
+            val ms = ((lastRun?.millis ?: 0L) * maxOf(1.0, minRepeat / had)).toLong()
             if (ms > 0) total += ms else unknown++
         }
         total to unknown
