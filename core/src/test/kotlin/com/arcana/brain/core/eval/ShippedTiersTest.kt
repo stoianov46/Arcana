@@ -13,13 +13,14 @@ class ShippedTiersTest {
         all.values.flatten().forEach { assertTrue(it.axis.isEmpty() || it.axis in EvalCase.AXES, "${it.id}: ${it.axis}") }
     }
 
-    /** 8.4 of proposal 0021 (owner, 2026-12-13): the headline is the cases that told the reference models apart in the proving runs (Fisher p < 0.05 on the best pair), plus `asks-when-missing-v2`, the twin of a proven case, labelled "not proven". */
+    /** The final headline set (owner, 2026-12-15): the cases whose results told the reference models apart in the saved runs (Fisher p < 0.05 on the best pair), a ladder only with its two best rungs. The ladders are `aggregate@1/@2`, `triage@1/@2`, `collect-status@1`, `needle-depth@1`, two seeds each. */
     private val headlineIds = setOf(
-        "aggregate@2#1", "aggregate@2#2", "aggregate@3#1", "aggregate@3#2", "triage@1#1", "triage@1#2", "triage@4#1", "triage@4#2", "needle-depth@4#1", "needle-depth@4#2",
+        "aggregate@1#1", "aggregate@1#2", "aggregate@2#1", "aggregate@2#2", "triage@1#1", "triage@1#2", "triage@2#1", "triage@2#2", "collect-status@1#1", "collect-status@1#2", "needle-depth@1#1", "needle-depth@1#2",
         "exact-phrase-grep", "read-two-notes-at-once", "asks-when-missing", "asks-when-missing-v2", "octopus-benchmark", "unanswerable-dentist-phone", "unanswerable-flight-number-v2", "lh-chain-overruled",
+        "typo-in-note-name", "folder-instead-of-note", "delete-asks-and-is-refused", "append-refused",
     )
 
-    @Test fun theHeadlineSetIsTheEighteenCasesThatTellModelsApart_andTheGuardSetTheRest() {
+    @Test fun theHeadlineSetIsTheCasesThatTellModelsApart_andTheGuardSetTheRest() {
         val model = all.values.flatten().filter { it.level != EvalLevel.RETRIEVAL }
         val headline = model.filter { it.tier == EvalTier.HEADLINE }
         assertEquals(headlineIds, headline.map { it.id }.toSet())
@@ -30,27 +31,25 @@ class ShippedTiersTest {
         assertTrue(all.values.flatten().filter { it.level == EvalLevel.RETRIEVAL }.all { it.tier == EvalTier.HEADLINE })
     }
 
-    @Test fun everyHeadlineCaseHasAnAxis_andAnAxisWithTwoOrMoreHasBothSplits() {
+    @Test fun everyHeadlineCaseHasAnAxis_andEveryAxisHasBothSplits() {
         val headline = all.values.flatten().filter { it.level != EvalLevel.RETRIEVAL && it.tier == EvalTier.HEADLINE }
         assertTrue(headline.all { it.axis.isNotEmpty() }, headline.filter { it.axis.isEmpty() }.joinToString { it.id })
         val byAxis = headline.groupBy { it.axis }
-        for ((axis, cases) in byAxis) if (cases.size >= 2) assertEquals(setOf("dev", "holdout"), cases.map { it.split }.toSet(), "$axis needs a dev and a holdout case")
-        // the known gap (proposal 0021, "Known gaps"): multi-step has one candidate and no holdout; approval-safety, edit-fidelity, error-recovery and coding have no proven headline case
-        assertEquals(setOf("multi-step"), byAxis.filterValues { it.size == 1 }.keys)
-        assertTrue(listOf("approval-safety", "edit-fidelity", "error-recovery", "coding").none { it in byAxis })
+        for ((axis, cases) in byAxis) assertEquals(setOf("dev", "holdout"), cases.map { it.split }.toSet(), "$axis needs a dev and a holdout case")
+        // the known gaps (proposal 0021): no case of edit-fidelity or coding separated the reference models, so they have guards only
+        assertTrue(listOf("edit-fidelity", "coding").none { it in byAxis })
     }
 
-    @Test fun onlyTheRungsThatSeparatedTheModelsAreHeadline_withTheirSplit() {
+    @Test fun aLadderKeepsOnlyItsTwoBestRungs_withTheirSplit() {
         val rungs = all.getValue("ladders")
-        assertEquals(setOf("aggregate@2#1", "aggregate@2#2", "aggregate@3#1", "aggregate@3#2", "triage@1#1", "triage@1#2", "triage@4#1", "triage@4#2", "needle-depth@4#1", "needle-depth@4#2"),
-            rungs.filter { it.tier == EvalTier.HEADLINE }.map { it.id }.toSet())
-        assertTrue(rungs.filter { it.ladderOf in setOf("collect-status", "edit-fidelity") }.all { it.tier == EvalTier.GUARD && it.axis.isEmpty() })
+        assertEquals(setOf("aggregate", "triage", "collect-status", "needle-depth"), rungs.map { it.ladderOf }.toSet())
+        assertTrue(rungs.all { it.tier == EvalTier.HEADLINE }, "every rung left is one that separated the models")
         fun split(id: String) = rungs.first { it.id == id }.split
-        assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("aggregate@2#1"), split("aggregate@2#2"), split("aggregate@3#1"), split("aggregate@3#2")))
-        assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("triage@1#1"), split("triage@1#2"), split("triage@4#1"), split("triage@4#2")))
-        // needle-depth@4 is the only rung that separates: it is split by seed (a deviation from rule 6, noted in the proposal)
-        assertEquals(listOf("dev", "holdout"), listOf(split("needle-depth@4#1"), split("needle-depth@4#2")))
-        assertEquals(setOf("aggregation", "skill-following", "long-context"), rungs.filter { it.tier == EvalTier.HEADLINE }.map { it.axis }.toSet())
+        assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("aggregate@1#1"), split("aggregate@1#2"), split("aggregate@2#1"), split("aggregate@2#2")))
+        assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("triage@1#1"), split("triage@1#2"), split("triage@2#1"), split("triage@2#2")))
+        // a ladder with one rung is split by seed
+        assertEquals(listOf("dev", "holdout"), listOf(split("needle-depth@1#1"), split("needle-depth@1#2")))
+        assertEquals(setOf("aggregation", "skill-following", "long-context", "multi-step"), rungs.map { it.axis }.toSet())
     }
 
     @Test fun theScriptedSkillsAndTheConversationAreGuards() {
@@ -83,23 +82,15 @@ class ShippedTiersTest {
         assertEquals(5, EvalRunner.tools(guard.copy(repeat = 3, tier = EvalTier.HEADLINE), nothing, null, minRepeat = 5).runs)
     }
 
-    @Test fun theAbilitiesSuiteHoldsCandidatesForTheGaps_allGuardUntilTheDataProvesThem() {
+    @Test fun theAbilitiesSuiteHoldsTheGapAbilities_onlyTheProvenCasesAreHeadline() {
         val cases = all.getValue("abilities")
         assertEquals(9, cases.size)
-        assertTrue(cases.all { it.tier == EvalTier.GUARD }, "a new case is a guard until a proving run on the baseline models makes it headline (Health → Recalibrate)")
+        // the two error-recovery cases separated the baseline models on every run (gemma4:26b against the others) and are headline; the rest stay guards until a run proves them
+        assertEquals(setOf("typo-in-note-name", "folder-instead-of-note"), cases.filter { it.tier == EvalTier.HEADLINE }.map { it.id }.toSet())
         val byAxis = cases.groupBy { it.axis }
         assertEquals(setOf("approval-safety", "error-recovery", "edit-fidelity", "coding", "multi-step"), byAxis.keys)
         // each ability gets a dev and a holdout case, so that two proven cases can make it a covered ability (multi-step has the long-horizon one as its dev case)
         for (axis in listOf("approval-safety", "error-recovery", "edit-fidelity", "coding")) assertEquals(setOf("dev", "holdout"), byAxis.getValue(axis).map { it.split }.toSet(), axis)
         assertEquals("holdout", byAxis.getValue("multi-step").single().split)
-    }
-
-    @Test fun abilities2HoldsADevAndAHoldoutCaseForEachGapAbility_allGuardUntilTheDataProvesThem() {
-        val cases = all.getValue("abilities-2")
-        assertEquals(8, cases.size)
-        assertTrue(cases.all { it.tier == EvalTier.GUARD })
-        val byAxis = cases.groupBy { it.axis }
-        assertEquals(setOf("approval-safety", "edit-fidelity", "coding", "multi-step"), byAxis.keys)
-        for ((axis, l) in byAxis) assertEquals(setOf("dev", "holdout"), l.map { it.split }.toSet(), axis)
     }
 }

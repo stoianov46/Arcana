@@ -2221,3 +2221,20 @@ The six-attempt runs of `abilities` on the three baseline models settled error-r
 `abilities-2` (new file, so `abilities` keeps its fingerprint) holds eight guard cases, a dev and a holdout for each of approval-safety, edit-fidelity, coding and multi-step. Code cases are proved by `Abilities2ProofTest`. Promotion is by data only: the owner runs the suite on the baseline models at six attempts, then Health → Recalibrate.
 
 `abilities-2` was then run on the three baseline models at six attempts: six of its eight cases were passed 6/6 by every model and the other two differed by one attempt, so nothing was promoted; they stay as guards. The old ladders showed edit-fidelity (all rungs), needle-depth (rung 4) and collect-status (rung 6) saturated, so `ladders-2` extends them within the generators' limits (built; to be run by the owner).
+
+## The final set and a clean state (owner request, 2026-12-15; built)
+
+After `abilities-2` and `ladders-2` the owner asked for a clean state: delete the saved runs and everything not used, and settle the cases once. The saved runs of the four baseline models were read first (pass rate per model, pooled over all runs):
+
+| Ability | Result | Cases that separated the models |
+|---|---|---|
+| aggregation, skill-following | covered | `aggregate` and `triage` rungs |
+| long-context, multi-step | covered | `needle-depth@4`, `collect-status@6`, `lh-chain-overruled` |
+| error-recovery | covered | `typo-in-note-name`, `folder-instead-of-note` |
+| tool-choice, stopping, grounded-answer | covered | already headline |
+| approval-safety | **not a gap**: found in `tools-core` | `delete-asks-and-is-refused` (qwen3.5:9b 46%), `append-refused` (gemma4:26b 62%) |
+| coding | thin: `fix-the-cause-of-a-traceback` failed for one model on two attempts | guards only |
+| edit-fidelity | **the one real gap**: every case and rung written for it was passed by every model | guards only |
+
+What changed: `abilities-2` and `ladders-2` are removed (nothing in them separated the models); `ladders` keeps four families and only their best rungs (`aggregate@1/@2`, `triage@1/@2`, `collect-status@1`, `needle-depth@1`, two seeds each; the near-duplicate edit generator stays, unused, and is tested on its own); the two error-recovery cases and the two approval-safety cases are headline in the shipped files, so the vault needs no labels file. The headline set is 24 cases. Everything else is guard. The saved runs, kept attempts, replies, traces, baseline and labels of the owner's vault were deleted, with no archive; the next run starts from nothing, and the first complete run of the four baseline models proves the set again (Health: set the baseline, then Recalibrate).
+

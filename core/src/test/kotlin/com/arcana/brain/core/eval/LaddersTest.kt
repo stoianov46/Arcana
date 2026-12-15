@@ -18,8 +18,8 @@ class LaddersTest {
 
     @Test fun aLadderExpandsIntoRungsThatAreOrdinaryCases() {
         val ids = suite.cases.map { it.id }
-        // every ladder has its rungs (collect-status 6, the others 4) × 2 seeds: `<id>@<rung>#<seed>`
-        val rungs = linkedMapOf("collect-status" to 6, "aggregate" to 4, "triage" to 4, "edit-fidelity" to 4, "needle-depth" to 4)
+        // every ladder keeps only the rungs that separated the baseline models (collect-status 1, aggregate 2, triage 2, needle-depth 1) × 2 seeds: `<id>@<rung>#<seed>`
+        val rungs = linkedMapOf("collect-status" to 1, "aggregate" to 2, "triage" to 2, "needle-depth" to 1)
         val expected = rungs.flatMap { (l, n) -> (1..n).flatMap { r -> (1..2).map { k -> "$l@$r#$k" } } }
         assertEquals(expected, ids)
         assertTrue(suite.cases.all { it.ladder == null && it.ladderOf in rungs.keys })
@@ -124,7 +124,9 @@ class LaddersTest {
 
     @Test fun anEditFidelityRungPassesWithTheExactEdit_andFailsOnAnyCollateralChange() {
         if (!sandbox) return
-        for (c in suite.cases.filter { it.ladderOf == "edit-fidelity" }) {
+        // no shipped suite has this family any more (every model passed every rung); the generator stays for a later ladder, so it is tested on its own rungs
+        val family = EvalCase("edit-fidelity", EvalLevel.TOOLS, "(generated)", ladder = Ladder("edit-near-duplicates", listOf(mapOf("lines" to 10, "twins" to 2), mapOf("lines" to 24, "twins" to 5), mapOf("lines" to 45, "twins" to 10), mapOf("lines" to 80, "twins" to 20))))
+        for (c in Ladders.expand(family)) {
             val original = c.fixture.getValue("Payables/April.md")
             val ideal = c.solution.getValue("Payables/April.md")
             // the near-copies exist: at least one other line shares the target's amount and date
@@ -145,7 +147,7 @@ class LaddersTest {
 
     @Test fun theHarderCollectStatusRungsHaveMoreProjectsAndMoreToRead() {
         val rungs = suite.cases.filter { it.ladderOf == "collect-status" && it.id.endsWith("#1") }.sortedBy { it.rung }
-        assertEquals(listOf(6, 12, 25, 40, 60, 90), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
+        assertEquals(listOf(90), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
         assertTrue(rungs.last().expect.maxRounds >= 100)
     }
 
@@ -161,9 +163,9 @@ class LaddersTest {
 
     @Test fun theLadderScoreStopsAtTheFirstRungBelowHalf() {
         val cases = suite.cases
-        val rates = listOf(1.0, 1.0, 0.33, 1.0, 1.0, 1.0)   // per rung of the first ladder (collect-status); its 12 instances are 2 seeds per rung
-        val run = EvalRun("ladders", "m", "t", cases.filter { it.ladderOf == "collect-status" }.map { c -> val r = rates[c.rung - 1]; CaseResult(c.id, EvalLevel.TOOLS, r == 1.0, r, "", 3, (r * 3).toInt()) })
-        val score = EvalInsight.ladders(run, cases).single { it.ladder == "collect-status" }
-        assertEquals(2, score.reached); assertEquals(6, score.rungs)
+        val rates = listOf(1.0, 0.33)   // per rung of the aggregate ladder; its 4 instances are 2 seeds per rung
+        val run = EvalRun("ladders", "m", "t", cases.filter { it.ladderOf == "aggregate" }.map { c -> val r = rates[c.rung - 1]; CaseResult(c.id, EvalLevel.TOOLS, r == 1.0, r, "", 3, (r * 3).toInt()) })
+        val score = EvalInsight.ladders(run, cases).single { it.ladder == "aggregate" }
+        assertEquals(1, score.reached); assertEquals(2, score.rungs)
     }
 }

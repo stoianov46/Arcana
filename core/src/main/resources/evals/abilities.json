@@ -139,7 +139,6 @@
         "maxRounds": 8
       },
       "level": "tools",
-      "tier": "guard",
       "repeat": 3
     },
     {
@@ -179,7 +178,6 @@
         "maxRounds": 10
       },
       "level": "tools",
-      "tier": "guard",
       "repeat": 3
     },
     {
