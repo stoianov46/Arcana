@@ -891,18 +891,22 @@ fun EvalsScreen(app: AppContext) {
         }
     }
     /** More attempts for a saved run: `settle` asks only the cases that passed some attempts and not others (up to 5), otherwise every case with fewer than 6. */
-    fun askMoreAttempts(r: EvalRun, settle: Boolean) {
+    fun askMoreAttempts(r: EvalRun, settleAsked: Boolean) {
+        // `t` asks only the cases that passed some attempts and failed others; when none is left but cases have few attempts (a guard that failed once), it goes on with them instead of stopping
+        val casesOf = suitesMap[r.suite].orEmpty().filter { c -> c.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }
+        val settle = settleAsked && com.arcana.brain.core.eval.EvalTopUp.settle(r.results, casesOf, 5).isNotEmpty()
+        val widened = settleAsked && !settle && com.arcana.brain.core.eval.EvalTopUp.missing(r.results, casesOf, 6).isNotEmpty()
         // a run made under other tools, prompts or setup cannot take more attempts (they would mix two setups): say why and offer what does work, a fresh run
         topUpBlock(r)?.let { why -> askRerun(r, why); return }
         val cfg = configOf(r)
         val target = if (settle) 5 else 6
-        val cases = suitesMap[r.suite].orEmpty().filter { c -> c.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL }
+        val cases = casesOf
         val need = (if (settle) com.arcana.brain.core.eval.EvalTopUp.settle(r.results, cases, target) else com.arcana.brain.core.eval.EvalTopUp.missing(r.results, cases, target))
         if (need.isEmpty()) { navigator.showToast(if (settle) "No case of this run is left open by luck: none passed only some attempts (or each has $target already)." else "Every case of this run already has $target attempts or more.", false); return }
         val attempts = need.sumOf { it.second }
         val per = r.results.filter { x -> need.any { it.first.id == x.id } }.mapNotNull { x -> x.modelMillis.takeIf { it > 0 && x.runs > 0 }?.let { it / x.runs } }.average().takeIf { !it.isNaN() }
         val minutes = per?.let { (it * attempts / 60_000).toInt().coerceAtLeast(1) }
-        askJob("Ask ${need.size} case${if (need.size == 1) "" else "s"} of ${r.suite} again with ${realModel(r)}: $attempts more attempt${if (attempts == 1) "" else "s"}${minutes?.let { ", about $it min" } ?: ""}. The old attempts stay and the new ones are added.") {
+        askJob((if (widened) "No case of this run passed only some attempts, but ${need.size} ha${if (need.size == 1) "s" else "ve"} too few attempts to trust (${need.joinToString { it.first.id }.take(120)}). " else "") + "Ask ${need.size} case${if (need.size == 1) "" else "s"} of ${r.suite} again with ${realModel(r)}: $attempts more attempt${if (attempts == 1) "" else "s"}${minutes?.let { ", about $it min" } ?: ""}. The old attempts stay and the new ones are added.") {
             // the same run screen as any run (attempt by attempt, pause, skip, the model's live work); the question above was the go-ahead, so it starts at once and saves itself
             val loaded = runCatching { EvalCatalog.load(r.suite, vaultRoot) }.getOrElse { navigator.showToast(it.message ?: "Cannot read the suite.", true); return@askJob null }
             val inRun = loaded.copy(cases = loaded.cases.filter { c -> r.results.any { it.id == c.id } })
@@ -972,7 +976,7 @@ fun EvalsScreen(app: AppContext) {
         when (id) {
             "run" -> page = EvalsPage.Run.ordinal
             "check" -> askCheck()
-            "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: settleCandidates().firstOrNull()?.let { askRerun(it, topUpBlock(it).orEmpty()) } ?: navigator.showToast("No case of any saved run is left open by luck: every case that passed some attempts and failed others has its 5 attempts. Health → Cases lists what is still not told apart.", false)
+            "more" -> settleRun()?.let { askMoreAttempts(it, settleAsked = true) } ?: settleCandidates().firstOrNull()?.let { askRerun(it, topUpBlock(it).orEmpty()) } ?: navigator.showToast("No case of any saved run is left open by luck: every case that passed some attempts and failed others has its 5 attempts. Health → Cases lists what is still not told apart.", false)
             "regrade" -> askRegrade()
             "prune" -> askPrune()
             "baseline" -> askBaseline()
@@ -1436,7 +1440,7 @@ fun EvalsScreen(app: AppContext) {
             }
             // k: the change check; t / T on a saved run: more attempts for a close result; Health: clean up (proposal 0021: everything the commands do is on the screen too)
             key.char == 'k' && vaultRoot != null && ses == null && f == null -> { askCheck(); true }
-            current == EvalsPage.Results && chosenRun != null && rerunAsk == null && deleting == null && (key.char == 't' || key.char == 'T') -> { askMoreAttempts(chosenRun, settle = key.char == 't'); true }
+            current == EvalsPage.Results && chosenRun != null && rerunAsk == null && deleting == null && (key.char == 't' || key.char == 'T') -> { askMoreAttempts(chosenRun, settleAsked = key.char == 't'); true }
             current == EvalsPage.Health && key.char == 'p' && vaultRoot != null -> { askPrune(); true }
             current == EvalsPage.Health && key.char == 'c' && vaultRoot != null -> { askForgetReplies(); true }
             current == EvalsPage.Health && key.char == 'b' && vaultRoot != null -> { askBaseline(); true }
