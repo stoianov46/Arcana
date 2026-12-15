@@ -967,6 +967,21 @@ fun EvalsScreen(app: AppContext) {
             }
         }
     }
+    /** What a Health action does (Enter on it, or its letter): the letters on the list are keys, not only labels. */
+    fun healthDo(id: String?) {
+        when (id) {
+            "run" -> page = EvalsPage.Run.ordinal
+            "check" -> askCheck()
+            "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: settleCandidates().firstOrNull()?.let { askRerun(it, topUpBlock(it).orEmpty()) } ?: navigator.showToast("No case of any saved run is left open by luck: every case that passed some attempts and failed others has its 5 attempts. Health → Cases lists what is still not told apart.", false)
+            "regrade" -> askRegrade()
+            "prune" -> askPrune()
+            "baseline" -> askBaseline()
+            "recalibrate" -> askRecalibrate()
+            "shipped" -> askShippedLabels()
+            "replies" -> askForgetReplies()
+            "details" -> healthDetails = true
+        }
+    }
     var confirmDropJournal by remember { mutableStateOf(false) }
     /** The number of cases of each run of a sequence, worked out once when the sequence starts (by its id): a run that was saved counts as complete in *missing* mode, so working it out again for each run would shrink the total and restart the bar. */
     val frozenSizes = remember { HashMap<String, List<Int>>() }
@@ -1437,20 +1452,11 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Health && !healthDetails && key == Key.Up -> { healthAt = (healthAt - 1).coerceAtLeast(0); true }
             current == EvalsPage.Health && !healthDetails && key == Key.Down -> { healthAt = (healthAt + 1).coerceAtMost(healthActs.size - 1); true }
             current == EvalsPage.Health && !healthDetails && key == Key.Enter && vaultRoot != null -> {
-                when (healthActs.getOrNull(healthAt)?.id) {
-                    "run" -> page = EvalsPage.Run.ordinal
-                    "check" -> askCheck()
-                    "more" -> settleRun()?.let { askMoreAttempts(it, settle = true) } ?: settleCandidates().firstOrNull()?.let { askRerun(it, topUpBlock(it).orEmpty()) } ?: navigator.showToast("No case of any saved run is left open by luck: every case that passed some attempts and failed others has its 5 attempts. Health → Cases lists what is still not told apart.", false)
-                    "regrade" -> askRegrade()
-                    "prune" -> askPrune()
-                    "baseline" -> askBaseline()
-                    "recalibrate" -> askRecalibrate()
-                    "shipped" -> askShippedLabels()
-                    "replies" -> askForgetReplies()
-                    "details" -> healthDetails = true
-                }
+                healthDo(healthActs.getOrNull(healthAt)?.id)
                 true
             }
+            // the letter of an action on the Health list does it (t, n, g…): the list shows them as keys
+            current == EvalsPage.Health && !healthDetails && vaultRoot != null && key.char != null && healthActs.indexOfFirst { it.key == key.char.toString() }.let { it >= 0 && (key.char == 't' || key.char == 'n' || key.char == 'g') } -> { val i = healthActs.indexOfFirst { it.key == key.char.toString() }; healthAt = i; healthDo(healthActs[i].id); true }
             current == EvalsPage.Drift && (key.char == 'f' || key.char == 'v') -> { askRecheck(key.char == 'v', driftReport.series.getOrNull(driftFocus)); true }
             // the cursor of the Drift page: . and , move over the tests; Esc lets go; Enter sets up a run of the whole suite of the test it is on, as it was run
             current == EvalsPage.Drift && (key.char == '.' || key.char == ',') -> {
