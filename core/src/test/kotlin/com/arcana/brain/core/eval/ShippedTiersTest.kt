@@ -93,4 +93,13 @@ class ShippedTiersTest {
         for (axis in listOf("approval-safety", "error-recovery", "edit-fidelity", "coding")) assertEquals(setOf("dev", "holdout"), byAxis.getValue(axis).map { it.split }.toSet(), axis)
         assertEquals("holdout", byAxis.getValue("multi-step").single().split)
     }
+
+    @Test fun abilities2HoldsADevAndAHoldoutCaseForEachGapAbility_allGuardUntilTheDataProvesThem() {
+        val cases = all.getValue("abilities-2")
+        assertEquals(8, cases.size)
+        assertTrue(cases.all { it.tier == EvalTier.GUARD })
+        val byAxis = cases.groupBy { it.axis }
+        assertEquals(setOf("approval-safety", "edit-fidelity", "coding", "multi-step"), byAxis.keys)
+        for ((axis, l) in byAxis) assertEquals(setOf("dev", "holdout"), l.map { it.split }.toSet(), axis)
+    }
 }

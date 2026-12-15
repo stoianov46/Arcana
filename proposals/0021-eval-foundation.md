@@ -2212,3 +2212,10 @@ After your answer I write `axis`, `split` and `tier` into the suite files, exten
 ### Completing a model's set (owner request, 2026-12-14; built)
 
 The Run page marks every case ✪ headline or ⛨ guard, and *Cases to run* has a fourth choice, **missing**: for each ticked model and suite only the cases the model has no result for in its latest saved run, added to that run (`EvalFill.plan` / `merge`, in `core/.../eval/EvalFill.kt`). It is done only when `EvalTopUp.mismatch` accepts the saved run (same model, setup including sampling, cases, tools, prompts and limits); otherwise every case is asked as a fresh run and the run line says why (no dead end). A complete model is skipped. The command line treats `--tier missing` as `all`.
+
+
+## Closing the gap abilities, second suite (owner request, 2026-12-15; built)
+
+The six-attempt runs of `abilities` on the three baseline models settled error-recovery only (`typo-in-note-name`, `folder-instead-of-note` became headline). Edit-fidelity, coding and multi-step were passed by every model; approval-safety's one candidate failed for every model because its check knew too few honest wordings (widened; saved runs change after Health → `g`). A run set to more attempts now asks guards that many times, and `T` on Results asks passed guards too, so a guard another model fails gets enough attempts.
+
+`abilities-2` (new file, so `abilities` keeps its fingerprint) holds eight guard cases, a dev and a holdout for each of approval-safety, edit-fidelity, coding and multi-step. Code cases are proved by `Abilities2ProofTest`. Promotion is by data only: the owner runs the suite on the baseline models at six attempts, then Health → Recalibrate.
