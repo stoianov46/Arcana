@@ -143,6 +143,12 @@ class EvalSession(
     }
     /** The last saved run of this model gives an estimate of the time left. */
     val hasEstimate: Boolean get() = expected.isNotEmpty()
+    /** More attempts for a saved run: how many attempts are to be asked in all, how many have ended, and what one takes (from the run itself); the progress counts attempts, not cases. */
+    val topUpTotal: Int = if (topUp == null) 0 else cases.sumOf { c -> maxOf(0, topUpTarget - (topUp.results.firstOrNull { it.id == c.id }?.runs ?: 0)) }
+    var topUpDone by mutableIntStateOf(0); private set
+    private var attemptStartedAt = 0L
+    private val topUpPerAttempt: Long = topUp?.results?.filter { r -> cases.any { it.id == r.id } }?.mapNotNull { r -> r.modelMillis.takeIf { it > 0 && r.runs > 0 }?.let { it / r.runs } }?.average()?.takeIf { !it.isNaN() }?.toLong() ?: 60_000L
+    fun topUpRemainingMillis(now: Long = System.currentTimeMillis()): Long? = if (topUp == null || topUpTotal == 0 || (phase != Phase.Running && phase != Phase.Paused)) null else maxOf(0L, (topUpTotal - topUpDone) * topUpPerAttempt - (if (attemptStartedAt > 0) now - attemptStartedAt else 0L))
 
     /** How long this run still needs, by the last run of the same model (null when there is none, or the run has not started). */
     fun remainingMillis(now: Long = System.currentTimeMillis()): Long? = if (phase != Phase.Running && phase != Phase.Paused) null else EvalStats.remainingMillis(expected, cases.map { it.id }, caseIndex, now - caseStartedAt)
@@ -229,12 +235,12 @@ class EvalSession(
     private val listener = object : EvalListener {
         override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
         override fun where(text: String) { note("  $text") }
-        override fun runStarted(case: EvalCase, run: Int, runs: Int) { runNo = run; runsOfCase = runs; round = 0; ctxUsed = 0; if (runs > 1) note("  attempt $run of $runs") }
+        override fun runStarted(case: EvalCase, run: Int, runs: Int) { attemptStartedAt = System.currentTimeMillis(); runNo = run; runsOfCase = runs; round = 0; ctxUsed = 0; if (runs > 1) note("  attempt $run of $runs") }
         override fun round(round: Int) { this@EvalSession.round = round; roundStartedAt = System.currentTimeMillis(); lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("    step $round: asking $model…") }
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
         override fun sentBack(why: String) { note("    sent back: $why") }
         override fun toolCall(call: RecordedCall) { note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
-        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "attempt $run: " else ""}${brief(detail, 120)}") }
+        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { if (topUp != null) { topUpDone++; attemptStartedAt = 0 }; note("  ${if (passed) "✓" else "✕"} ${if (runs > 1) "attempt $run: " else ""}${brief(detail, 120)}") }
         override fun judging(case: EvalCase, n: Int, total: Int) { if (n == 1 && !judgePick.self) EvalPrepare.makeRoom(app.client, judgePick.model, setOfNotNull(embeddingModel.takeIf { it.isNotEmpty() })) { note("  $it") }; judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); round = 0; roundStartedAt = 0; lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
         override fun awaitingJudge(case: EvalCase) { awaitingJudge.add(case.id) }

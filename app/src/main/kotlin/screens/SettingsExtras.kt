@@ -405,7 +405,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     val done = session.results.size
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
-    fun etaText(t: Long): String? = session.remainingMillis(t)?.let { left ->
+    fun etaText(t: Long): String? = if (session.topUpTotal > 0) session.topUpRemainingMillis(t)?.let { "Time left: about ${clock(it)} for the ${session.topUpTotal - session.topUpDone} attempt${if (session.topUpTotal - session.topUpDone == 1) "" else "s"} to go, from how long this run took per attempt" } else session.remainingMillis(t)?.let { left ->
         val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
         "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
     }
@@ -417,7 +417,8 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         val beside = LocalContentWidth.current >= 70
         val blockH = if (beside) h ?: (2 + maxOf(barRows(), uses.size)) else h
         @Composable fun bars() {
-            Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
+            if (session.topUpTotal > 0) Label("${shareBar(session.topUpDone, session.topUpTotal, 30)}  ${session.topUpDone} of ${session.topUpTotal} attempts finished (${session.cases.size} case${if (session.cases.size == 1) "" else "s"})" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
+            else Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
             if (session.casesAll > 0) {
                 val all = session.casesBefore + done
                 Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
