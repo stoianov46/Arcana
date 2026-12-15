@@ -8,13 +8,13 @@ package com.arcana.brain.core.eval
  */
 object EvalTopUp {
     /** The cases of [results] that have fewer than [target] attempts and can be asked again, with how many more each needs. Retrieval cases never vary, and a skipped case or one that could not run is not topped up. */
-    fun missing(results: List<CaseResult>, cases: List<EvalCase>, target: Int): List<Pair<EvalCase, Int>> =
+    fun missing(results: List<CaseResult>, cases: List<EvalCase>, target: Int, passedGuards: Boolean = false): List<Pair<EvalCase, Int>> =
         cases.filter { it.level != EvalLevel.RETRIEVAL }.mapNotNull { case ->
             val r = results.firstOrNull { it.id == case.id } ?: return@mapNotNull null
             // a case that was edited since (its question differs) is not topped up: the old attempts answered another question, so it is rerun
             if (r.ask.isNotEmpty() && r.ask != CaseKeys.ask(case)) return@mapNotNull null
-            // a guard case that passed every attempt is not asked again: it is the set that passes for everyone, so more attempts would only cost time
-            if (r.skipped || r.error || r.runs >= target || (case.tier == EvalTier.GUARD && r.passes == r.runs)) null else case to (target - r.runs)
+            // a guard case that passed every attempt is not asked again (unless [passedGuards]: the owner asked for every case, which is how a guard that another model fails gets a fair number of attempts to be told apart): it is the set that passes for everyone, so more attempts would only cost time
+            if (r.skipped || r.error || r.runs >= target || (!passedGuards && case.tier == EvalTier.GUARD && r.passes == r.runs)) null else case to (target - r.runs)
         }
 
     /**
@@ -44,9 +44,9 @@ object EvalTopUp {
      */
     fun apply(
         results: List<CaseResult>, cases: List<EvalCase>, target: Int, model: EvalModel, judge: EvalModel? = model, systemPrompt: String? = null, watch: EvalWatch? = null,
-        onlyFlaky: Boolean = false, recorder: EvalRecorder? = null, onStart: (EvalCase, Int, Int, Int) -> Unit = { _, _, _, _ -> }, onCase: (CaseResult) -> Unit = {},
+        onlyFlaky: Boolean = false, passedGuards: Boolean = false, recorder: EvalRecorder? = null, onStart: (EvalCase, Int, Int, Int) -> Unit = { _, _, _, _ -> }, onCase: (CaseResult) -> Unit = {},
     ): List<CaseResult> {
-        val more = (if (onlyFlaky) settle(results, cases, target) else missing(results, cases, target)).associateBy { it.first.id }
+        val more = (if (onlyFlaky) settle(results, cases, target) else missing(results, cases, target, passedGuards)).associateBy { it.first.id }
         if (more.isEmpty()) return results
         val out = results.toMutableList()
         for ((n, entry) in more.entries.withIndex()) {

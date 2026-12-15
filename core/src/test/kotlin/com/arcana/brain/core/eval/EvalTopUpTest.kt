@@ -80,4 +80,11 @@ class EvalTopUpTest {
         assertEquals(1.0, EvalJudge.score(listOf("a", "b"), "yes it is. also yes sure", "", broken).score)
         assertEquals(0, broken.itemsCompared)
     }
+
+    @Test fun `a guard that passed every attempt is asked again only when passed guards are asked for`() {
+        val g = case("g").copy(tier = EvalTier.GUARD)
+        val r = result("g", 1, 1)
+        assertTrue(EvalTopUp.missing(listOf(r), listOf(g), 6).isEmpty())
+        assertEquals(listOf("g" to 5), EvalTopUp.missing(listOf(r), listOf(g), 6, passedGuards = true).map { it.first.id to it.second })
+    }
 }

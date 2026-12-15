@@ -193,9 +193,11 @@ internal fun spellDefaultWith(variant: String, words: Map<String, String>): Stri
 internal fun variantParts(model: String): Pair<String, String> = variantLabel(model).let { if (" · " in it) it.substringBefore(" · ") to it.substringAfter(" · ") else it to "" }
 /** A reasoning level in [w] columns: `default (medium)` becomes `dflt medium` (and `dflt auto` when the model decides) rather than losing what the default is. */
 internal fun levelShort(level: String, w: Int): String {
-    if (level.length <= w || !level.startsWith("default (")) return level.take(w)
-    val word = level.removePrefix("default (").removeSuffix(")").let { if (it == "model decides") "auto" else it }
-    return "dflt $word".take(w)
+    if (level.length <= w) return level
+    // `default (high) · T0.5`: the default is spelled short and what follows it (the sampling) stays, so the bracket is never cut off
+    val m = Regex("^default \\(([^)]*)\\)(.*)$").find(level) ?: return level.take(w)
+    val word = m.groupValues[1].let { if (it == "model decides") "auto" else it }
+    return "dflt $word${m.groupValues[2]}".take(w)
 }
 /** [variantLabel] cut to [w] columns, cutting the model's name and keeping the reasoning whole. */
 internal fun variantShort(model: String, w: Int): String {
@@ -901,7 +903,7 @@ fun EvalsScreen(app: AppContext) {
         val cfg = configOf(r)
         val target = if (settle) 5 else 6
         val cases = casesOf
-        val need = (if (settle) com.arcana.brain.core.eval.EvalTopUp.settle(r.results, cases, target) else com.arcana.brain.core.eval.EvalTopUp.missing(r.results, cases, target))
+        val need = (if (settle) com.arcana.brain.core.eval.EvalTopUp.settle(r.results, cases, target) else com.arcana.brain.core.eval.EvalTopUp.missing(r.results, cases, target, passedGuards = !widened))
         if (need.isEmpty()) { navigator.showToast(if (settle) "No case of this run is left open by luck: none passed only some attempts (or each has $target already)." else "Every case of this run already has $target attempts or more.", false); return }
         val attempts = need.sumOf { it.second }
         val per = r.results.filter { x -> need.any { it.first.id == x.id } }.mapNotNull { x -> x.modelMillis.takeIf { it > 0 && x.runs > 0 }?.let { it / x.runs } }.average().takeIf { !it.isNaN() }

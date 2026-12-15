@@ -99,7 +99,7 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
         Panel("Range · does the headline set still fit your models?", mod, accent = lc) {
             Row { Label(when (range.level) { EvalRange.Level.CEILING -> "▲ NEW LEVEL  "; EvalRange.Level.NARROWING -> "◆ NARROWING  "; EvalRange.Level.LITTLE_ROOM -> "◆ LITTLE ROOM  "; EvalRange.Level.IN_RANGE -> "● IN RANGE  "; EvalRange.Level.NO_DATA -> "○ NO DATA  " }, color = lc); Label(range.level.words.substringAfter(": ", range.level.words), color = Palette.Muted) }
             Label(range.say, color = Palette.Text, wrap = true)
-            val nameW = (range.models.maxOfOrNull { variantLabel(it.model).length } ?: 0).coerceIn(10, 30)
+            val nameW = (range.models.maxOfOrNull { variantLabel(it.model).length } ?: 0).coerceIn(10, 56)
             val barW = (width / (if (wide) 2 else 1) - nameW - 32).coerceIn(8, 40)
             range.models.forEach { m ->
                 val c = if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
