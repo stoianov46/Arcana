@@ -1417,8 +1417,9 @@ fun EvalsScreen(app: AppContext) {
                 } else false
             }
             current == EvalsPage.Run && confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
-            current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'u' -> { continueRun(unfinished.first()); true }
-            current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'U' -> {
+            // u and U are on every page (the banner offering them is): not while a list is being filtered, where they are letters of the filter
+            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'u' -> { continueRun(unfinished.first()); true }
+            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'U' -> {
                 val e = unfinished.first(); val j = EvalCatalog.journal(vaultRoot)
                 if (e.results.isEmpty()) navigator.showToast("Nothing finished in that run: there is nothing to save.", true)
                 else { EvalCatalog.store(vaultRoot)?.save(j!!.asRun(e)); j!!.delete(e.file); tick++; navigator.showToast("Saved as it is: ${e.results.size} cases of ${e.head.suite} (marked * as a part of the suite).") }

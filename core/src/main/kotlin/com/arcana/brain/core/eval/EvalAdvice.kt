@@ -17,7 +17,7 @@ object EvalAdvice {
     fun next(
         runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, harnessNow: HarnessPrint?, installed: List<String> = emptyList(), unfinished: Int = 0, baseline: Set<String>? = null,
     ): List<Advice> = buildList {
-        if (unfinished > 0) add(Advice("A run was stopped before it ended and is not saved yet: Run page, u continues it, U saves what it has.", "u", urgent = true))
+        if (unfinished > 0) add(Advice("A run was stopped before it ended and is not saved yet: press u to continue it or U to save what it has.", "u", urgent = true))
         val modelRuns = runs.filter { it.model.isNotBlank() && it.model != "none" }
         if (modelRuns.isEmpty()) {
             add(Advice("Nothing has been run with a model yet. Run page → all suites → Enter asks the headline set (the cases that tell models apart); set the model and the reasoning in the setup.", "n", urgent = true))
