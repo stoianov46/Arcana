@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import com.jakewharton.mosaic.ui.TextStyle
+import com.idea.ink.ui.ActionItem
+import com.idea.ink.ui.AlertDialog
+import com.idea.ink.ui.DialogStyle
 import androidx.compose.runtime.setValue
 import com.arcana.brain.app.EvalSession
 import kotlinx.coroutines.delay
@@ -348,25 +351,28 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     }
     header()
     VGap()
+    // a question or a notice that needs an answer stands at the top as a dialog with its buttons, never as a hint at the bottom
+    if (session.confirmCancel) AlertDialog("Cancel this run?", listOf(ActionItem("y", "Cancel the run", accent = Palette.Orange), ActionItem("any other key", "Keep going")), style = DialogStyle.Warning, message = "The model request is interrupted and the run is not saved. Cases that already finished stay kept where the run keeps a journal: Evals → Run continues it later.")
+    if (session.confirmDiscard) AlertDialog("Throw this finished run away for good?", listOf(ActionItem("y", "Throw it away"), ActionItem("any other key", "Keep it")), style = DialogStyle.Danger, message = "It is not saved, and running it again takes as long.")
+    if (phase == EvalSession.Phase.Cancelled) AlertDialog("The run was cancelled", listOf(ActionItem("Esc", "Back")), style = DialogStyle.Info, message = "It is not saved." + session.results.count { !it.error }.let { n -> if (n > 0 && session.journalFile != null) " The $n finished case${if (n == 1) "" else "s"} are kept: Evals → Run continues the run (u) or saves it as it is (U)." else "" })
+    if (phase == EvalSession.Phase.Failed) AlertDialog("The run failed", listOf(ActionItem("Esc", "Back")), style = DialogStyle.Danger, message = session.error ?: "")
     if (session.autoNext) Panel("Next: ${session.upNext.first()}") {
         Label("This run is saved by itself and the next one starts in about 2 seconds.", color = Palette.Dim, wrap = true)
     }
-    else if (phase == EvalSession.Phase.Done && session.save) Panel(if (session.stoppedEarly != null) "⚠ STOPPED EARLY · NOT SAVED: you decide" else "⚠ NOT SAVED: press Enter to save this run", accent = Palette.Red) {
-        // the one step that must not be missed: a run takes a long time to make again, so this is red, bold and first
-        Row {
-            Label(" ⏎ Enter ", color = Palette.Ink, background = Palette.Red, textStyle = TextStyle.Bold); Label(" SAVE this run in the vault", color = Palette.Red, textStyle = TextStyle.Bold)
-            Label("      ", color = Palette.Text)
-            Label(" d ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" throw it away (asks first)", color = Palette.Dim)
-            if (crumb == "Evals" && session.upNext.isNotEmpty()) { Label("      ", color = Palette.Text); Label(" n ", color = Palette.Ink, background = Palette.Orange, textStyle = TextStyle.Bold); Label(" NEXT run (saves what finished first)", color = Palette.Orange, textStyle = TextStyle.Bold) }
-        }
-        Label(
+    else if (phase == EvalSession.Phase.Done && session.save) AlertDialog(
+        if (session.stoppedEarly != null) "STOPPED EARLY · NOT SAVED: you decide" else "NOT SAVED: press Enter to save this run",
+        listOfNotNull(
+            ActionItem("Enter", "Save this run in the vault"),
+            ActionItem("d", "Throw it away (asks first)"),
+            if (crumb == "Evals" && session.upNext.isNotEmpty()) ActionItem("n", "NEXT run (saves what finished first)", accent = Palette.Orange) else null,
+        ),
+        style = DialogStyle.Warning,
+        message =
             (if (session.stoppedEarly != null) "This run stopped early (${session.stoppedEarly}), so it is not saved by itself and the rest of the sequence (${session.upNext.size} run${if (session.upNext.size == 1) "" else "s"}) waits: Enter saves what finished (${session.results.count { !it.skipped && !it.error }} case${if (session.results.count { !it.skipped && !it.error } == 1) "" else "s"} counted) and waits, n saves it and starts the next run, d throws it away. " +
                 (if (session.results.any { it.detail.contains("requires", true) && it.detail.contains("GiB") || it.detail.contains("HTTP 500") }) "The cases could not run because Ollama had no room for the model: unload other models (ollama ps, then ollama stop <model>) or pick a smaller one, then run it again. " else "")
             else if (session.sequenceAuto && session.upNext.isNotEmpty()) "This sequence saves each run by itself after 2 seconds and starts the next one. " else "") +
-                (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ● NOT SAVED in red), but closing Arcana loses it (Ctrl+C warns first)." else "Until it is saved the result exists only in memory: Esc asks to throw it away, and closing Arcana loses it (Ctrl+C warns first)."),
-            color = Palette.Text, wrap = true,
-        )
-    }
+                (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ● NOT SAVED in red), but closing Arcana loses it (Ctrl+C warns first)." else "Until it is saved the result exists only in memory: Esc asks to throw it away, and closing Arcana loses it (Ctrl+C warns first).")
+    )
     if (phase == EvalSession.Phase.Ready) {
         if (whole.isNotEmpty()) Panel("The whole sequence · ${whole.size} runs · ${session.casesAll} cases · one after another") {
             val room = (LocalContentHeight.current - 30).coerceIn(3, 16)
@@ -519,8 +525,6 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         if (showCases) { if (session.stepPlan.isEmpty()) casesPart(caseRows) else treePart(avail - 8) }
         logPart(rows)
     }
-    if (session.confirmDiscard) Warning("Throw this finished run away for good? It is not saved, and running it again takes as long.   y throw away · any other key keep it")
-    if (session.confirmCancel) Warning("Cancel the run? The model request is interrupted and nothing is saved.   y cancel · any other key keep going")
     if (phase == EvalSession.Phase.Done) {
         val run = session.runResult
         Panel("Result") {

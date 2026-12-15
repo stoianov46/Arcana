@@ -105,6 +105,7 @@ internal fun EvalJobView(job: EvalJob, confirmCancel: Boolean, height: Int) {
             EvalJob.State.Cancelled -> "Stopped. What finished is saved."
         })
         VGap()
+        if (confirmCancel) AlertDialog("Stop this job?", listOf(ActionItem("y", "Stop it", accent = Palette.Orange), ActionItem("any other key", "Keep going")), style = DialogStyle.Warning, message = "What finished is kept.")
         val spin = "◐◓◑◒"[((now / 1000) % 4).toInt()]
         val took = jobClock((if (running) now else System.currentTimeMillis()) - job.startedAt)
         Panel(job.title + when (job.state) { EvalJob.State.Running -> " · running"; EvalJob.State.Done -> " · done"; EvalJob.State.Failed -> " · failed"; EvalJob.State.Cancelled -> " · stopped" }) {
@@ -130,7 +131,6 @@ internal fun EvalJobView(job: EvalJob, confirmCancel: Boolean, height: Int) {
                 else -> Palette.Text
             }) }
         }
-        if (confirmCancel) { Label("Stop it? What finished is kept.", color = Palette.Orange, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold); ConfirmButtons("y", "STOP it", Palette.Orange, "any other key", "keep going") }
-        else if (job.state != EvalJob.State.Running && job.after.isNotEmpty()) Label(job.after, color = Palette.Muted, wrap = true)
+        if (!confirmCancel && job.state != EvalJob.State.Running && job.after.isNotEmpty()) Label(job.after, color = Palette.Muted, wrap = true)
     }
 }

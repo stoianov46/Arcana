@@ -764,14 +764,12 @@ internal fun helpLines(width: Int): List<List<Run>> {
     return out
 }
 
-/** A question that needs an answer: the action in a filled button (green to start, red to destroy) and the way out in a grey one, so it cannot be taken for a hint. */
+/** A job's question as a dialog: its first sentence is the title, the rest the message. */
 @Composable
-internal fun ConfirmButtons(yesKey: String, yes: String, yesColor: com.jakewharton.mosaic.ui.Color, noKey: String, no: String) {
-    Row {
-        Label(" $yesKey ", color = Palette.Ink, background = yesColor, textStyle = TextStyle.Bold); Label(" $yes", color = yesColor, textStyle = TextStyle.Bold)
-        Label("      ", color = Palette.Text)
-        Label(" $noKey ", color = Palette.Text, background = Palette.SurfaceHigh); Label(" $no", color = Palette.Dim)
-    }
+internal fun JobQuestion(text: String, yes: String) {
+    val i = text.indexOf(". ")
+    val (title, message) = if (i in 12..160) text.substring(0, i + 1) to text.substring(i + 2) else if (text.length <= 140) text to null else text.take(110).trimEnd() + "…" to text
+    AlertDialog(title, listOf(ActionItem("y", yes.lowercase().replaceFirstChar { it.uppercase() }), ActionItem("any other key", "No, leave it")), style = DialogStyle.Confirm, message = message)
 }
 
 @Composable
@@ -1585,10 +1583,11 @@ fun EvalsScreen(app: AppContext) {
         VGap()
         TabBar(pages.map { it.title }, page)
         VGap()
-        jobAsk?.let { Label(it.text, color = Palette.Orange, wrap = true); ConfirmButtons("y", it.yes, Palette.Green, "any other key", "no, leave it"); VGap() }
+        jobAsk?.let { JobQuestion(it.text, it.yes); VGap() }
         // the most urgent thing to do next is on every page, with its key; on the Run page the first suggestion too; all of them are on the Health page
         if (banner != null) { Label("▶ " + banner.text, color = if (banner.urgent) Palette.Orange else Palette.Muted, wrap = true); VGap() }
         if (current == EvalsPage.Run) {
+            if (confirmDropJournal) AlertDialog("Throw the first unfinished run away for good?", listOf(ActionItem("y", "Throw it away"), ActionItem("any other key", "Keep it")), style = DialogStyle.Danger, message = "Its finished cases are lost and it cannot be continued or saved.")
             if (unfinished.isNotEmpty()) {
                 Panel("Not saved yet · u continues the first · U saves it as it is · X throws it away") {
                     unfinished.take(3).forEachIndexed { i, e ->
@@ -1597,12 +1596,11 @@ fun EvalsScreen(app: AppContext) {
                         Label("${if (i == 0) "▶" else " "} ${e.head.suite} · ${modelLabel(e.head.model)}${e.head.thinking?.let { " · " + levelLabel(e.head.model, it) } ?: ""} · started ${e.head.at.replace('T', ' ')} · $ok of $total cases finished" + (e.results.count { it.error }.let { if (it > 0) " · $it could not run (asked again)" else "" }), color = if (i == 0) Palette.Cta else Palette.Muted)
                     }
                     if (unfinished.size > 3) Label("  and ${unfinished.size - 3} more (the keys act on the first)", color = Palette.Dim)
-                    if (confirmDropJournal) { Label("Throw the first one away for good?", color = Palette.Orange, textStyle = TextStyle.Bold); ConfirmButtons("y", "THROW it away", Palette.Red, "any other key", "keep it") }
                 }
             }
             run {
                 // a tree: the suites, an opened one followed by its cases; the highlighted row is explained on the right, both panels end on the same line
-                val unfH = if (unfinished.isEmpty()) 0 else unfinished.take(3).size + (if (unfinished.size > 3) 1 else 0) + (if (confirmDropJournal) 1 else 0) + 2
+                val unfH = if (unfinished.isEmpty()) 0 else unfinished.take(3).size + (if (unfinished.size > 3) 1 else 0) + 2
                 val picked = picker.selected(treeRows) { rowLabel(it) }
                 val ticks = caseTicks.size
                 // the keys, said in words under the panels and following the row: what Enter will do now, and how to open and tick
@@ -1758,10 +1756,7 @@ fun EvalsScreen(app: AppContext) {
             } }
             // the question stands across the top, in red like "NOT SAVED": it is final, so it cannot be missed or mistaken for a scroll
             deletingModel?.let { dm ->
-                Panel("⚠ DELETE: every saved run of ${variantLabel(dm)}", accent = Palette.Red) {
-                    Label("${allRuns.count { it.model == dm }} saved runs disappear from every page and from the vault; there is no undo.".take(panelWidth()), color = Palette.Text)
-                    ConfirmButtons("y", "DELETE them for good", Palette.Red, "any other key", "keep them")
-                }
+                AlertDialog("Delete every saved run of ${variantLabel(dm)}?", listOf(ActionItem("y", "Delete them for good"), ActionItem("any other key", "Keep them")), style = DialogStyle.Danger, message = "${allRuns.count { it.model == dm }} saved runs disappear from every page and from the vault; there is no undo.")
             }
             if (readingNow) detailPanel()
             else if (split) {
