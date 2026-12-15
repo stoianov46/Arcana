@@ -929,11 +929,17 @@ fun EvalsScreen(app: AppContext) {
             }
         }
     }
+    var labelsNote by remember { mutableStateOf<String?>(null) }
     fun askRecalibrate() {
         val base = baseline?.models ?: run { navigator.showToast("Set the baseline first (b): the rule needs to know which models it is for.", false); return }
         val p = com.arcana.brain.core.eval.EvalRecalibrate.propose(rawRuns, suitesMap, base)
         fun names(l: List<com.arcana.brain.core.eval.EvalRecalibrate.Change>) = l.take(6).joinToString { it.key } + if (l.size > 6) " and ${l.size - 6} more" else ""
-        if (p.changes.isEmpty()) { navigator.showToast("The labels already match your ${base.size} baseline model${if (base.size == 1) "" else "s"}." + (if (p.undecided.isNotEmpty()) " ${p.undecided.size} headline case${if (p.undecided.size == 1) " is" else "s are"} not proven yet." else ""), false); return }
+        if (p.changes.isEmpty()) {
+            labelsNote = "Your ${base.size} baseline model${if (base.size == 1) "" else "s"} do not give a reason to change any label." +
+                (if (p.undecided.isNotEmpty()) " Not proven yet (kept as headline): ${p.undecided.take(4).joinToString()}. More attempts (t) or a harder case settle them." else "") +
+                " Nothing was changed; no model was run."
+            return
+        }
         askJob("Change ${p.changes.size} label${if (p.changes.size == 1) "" else "s"} for your baseline models (${base.sorted().joinToString()}). " +
             (if (p.promote.isNotEmpty()) "Make headline (your models disagree on them): ${names(p.promote)}. " else "") + (if (p.demote.isNotEmpty()) "Make guard (every model passes them): ${names(p.demote)}. " else "") +
             "Kept as they are: ${p.undecided.size} headline case${if (p.undecided.size == 1) "" else "s"} not proven yet, ${p.unchecked} case${if (p.unchecked == 1) "" else "s"} too few of your models ran. Saved in your vault over the shipped labels; runs and results stay; no model is run.") {
@@ -1416,6 +1422,7 @@ fun EvalsScreen(app: AppContext) {
                     tick++; session = null; plan = null; true
                 } else false
             }
+            labelsNote != null -> { labelsNote = null; true }
             current == EvalsPage.Run && confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
             // u and U are on every page (the banner offering them is): not while a list is being filtered, where they are letters of the filter
             unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'u' -> { continueRun(unfinished.first()); true }
@@ -1588,6 +1595,7 @@ fun EvalsScreen(app: AppContext) {
         // the most urgent thing to do next is on every page, with its key; on the Run page the first suggestion too; all of them are on the Health page
         if (banner != null) { Label("▶ " + banner.text, color = if (banner.urgent) Palette.Orange else Palette.Muted, wrap = true); VGap() }
         if (current == EvalsPage.Run) {
+            labelsNote?.let { AlertDialog("The labels already fit your baseline models", listOf(ActionItem("any key", "Close")), style = DialogStyle.Info, message = it) }
             if (confirmDropJournal) AlertDialog("Throw the first unfinished run away for good?", listOf(ActionItem("y", "Throw it away"), ActionItem("any other key", "Keep it")), style = DialogStyle.Danger, message = "Its finished cases are lost and it cannot be continued or saved.")
             if (unfinished.isNotEmpty()) {
                 Panel("Not saved yet · u continues the first · U saves it as it is · X throws it away") {
