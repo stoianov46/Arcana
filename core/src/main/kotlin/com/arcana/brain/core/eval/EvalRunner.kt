@@ -380,7 +380,7 @@ object EvalRunner {
     /** The case, and (with [deferJudge]) what still waits for the judge; its MCP servers come from the run's [shared] registry when there is one. */
     private fun toolsCase(case: EvalCase, model: EvalModel, judge: EvalModel?, watch: EvalWatch?, minRepeat: Int, shared: Shared?, deferJudge: Boolean, traceDir: Path?, prompt: String, recorder: EvalRecorder? = null, firstSlot: Int = 1): Pair<CaseResult, Later?> {
         // a guard case passes for every model: once is enough (a failing one is asked again by a top-up); the attempts setting is for the cases that tell models apart
-        val runs = if (case.tier == EvalTier.GUARD) 1 else maxOf(case.repeat, minRepeat, 1)
+        val runs = case.attemptsFor(minRepeat)
         // the case's MCP servers: the run's, started once for all its cases; or, for a case run alone, started for it and stopped when it ends
         val own = if (case.mcp.isEmpty() || shared != null) null else McpRegistry(startMillis = 30_000)
         val registry = if (case.mcp.isEmpty()) null else own ?: shared!!.registry.also { shared.registryUsed = true }

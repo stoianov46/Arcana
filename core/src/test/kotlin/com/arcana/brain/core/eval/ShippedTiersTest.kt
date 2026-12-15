@@ -75,10 +75,11 @@ class ShippedTiersTest {
         assertEquals(suite.cases.filter { it.tier == EvalTier.HEADLINE }.map { it.id }, EvalTier.select(suite.cases, EvalTier.HEADLINE).map { it.id })
         assertEquals(suite.cases.size, EvalTier.select(suite.cases, EvalTier.ALL).size)
         assertEquals(suite.cases.size, EvalTier.select(suite.cases, EvalTier.HEADLINE).size + EvalTier.select(suite.cases, EvalTier.GUARD).size)
-        // a guard case is asked once, whatever the attempts setting
+        // a guard case is asked once at the default, and as many times as the run was set to when it is set to more (its own `repeat` never counts)
         val guard = suite.cases.first { it.tier == EvalTier.GUARD && it.level == EvalLevel.TOOLS }
         val nothing = EvalModel { _, _ -> EvalReply("no") }
-        assertEquals(1, EvalRunner.tools(guard.copy(repeat = 3), nothing, null, minRepeat = 5).runs)
+        assertEquals(1, EvalRunner.tools(guard.copy(repeat = 3), nothing, null, minRepeat = 1).runs)
+        assertEquals(5, EvalRunner.tools(guard.copy(repeat = 3), nothing, null, minRepeat = 5).runs)
         assertEquals(5, EvalRunner.tools(guard.copy(repeat = 3, tier = EvalTier.HEADLINE), nothing, null, minRepeat = 5).runs)
     }
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.arcana.brain.core.Embedder
 import com.arcana.brain.core.OllamaClient
+import com.arcana.brain.core.eval.attemptsFor
 import com.arcana.brain.core.eval.CaseResult
 import com.arcana.brain.core.eval.EvalCancelled
 import com.arcana.brain.core.eval.EvalCase
@@ -109,7 +110,7 @@ class EvalSession(
     }
     val embeddingModel: String = app.config.embedModel.trim()
     val needsModel: Boolean = (if (fillMissing) wanted else cases).any { it.level != EvalLevel.RETRIEVAL }
-    val runCount: Int = cases.sumOf { c -> if (c.level == EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
+    val runCount: Int = cases.sumOf { c -> c.attemptsFor(minRepeat) }
     /** The saved runs of [suite] by [model] at this run's reasoning, oldest first: a run is only compared with these (reasoning changes the score and the time). */
     private fun likeThis(suite: String, model: String): List<EvalRun> =
         EvalCatalog.store(vaultRoot)?.runs(suite).orEmpty().let { EvalStats.sameVariant(it, suite, model, if (needsModel) setup else "") }

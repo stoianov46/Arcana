@@ -173,3 +173,13 @@ data class EvalSuite(val name: String, val cases: List<EvalCase>) {
         fun fingerprint(cases: List<EvalCase>): String = CaseKeys.suite(cases)
     }
 }
+
+/**
+ * How many attempts a run asks of this case when the run is set to [minRepeat] attempts per case. A guard is asked once, unless the run was set to more: then it is asked that many times
+ * (the owner who raises the attempts of a run means every case, and a guard another model fails needs them to be told apart). A retrieval case never varies.
+ */
+fun EvalCase.attemptsFor(minRepeat: Int): Int = when {
+    level == EvalLevel.RETRIEVAL -> 1
+    tier == EvalTier.GUARD -> maxOf(minRepeat, 1)
+    else -> maxOf(repeat, minRepeat, 1)
+}

@@ -1,5 +1,6 @@
 package com.arcana.brain.app.screens
 
+import com.arcana.brain.core.eval.attemptsFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -1151,7 +1152,7 @@ fun EvalsScreen(app: AppContext) {
             val fill = if (fillOn(f.caseIds)) fillFor(st, f.level, f.sampling).also { fills[st] = it } else null
             val base = fill?.from
             val cases = (fill?.missing ?: tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), f.caseIds)).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
-            caseRuns += cases.sumOf { c -> if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL) 1 else maxOf(c.repeat, minRepeat, 1) }
+            caseRuns += cases.sumOf { c -> c.attemptsFor(minRepeat) }
             val model = if (st.needsModel) st.shownModel else EvalStats.SEARCH_ONLY
             val last = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null && f.omit.isEmpty() }
             // completing a set: the time per case of the last run times the cases still to ask (nothing for a complete one)
