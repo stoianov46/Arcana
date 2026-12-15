@@ -13,6 +13,14 @@ class EvalRangeTest {
     private fun model(name: String, n: Int) = model(name, (0 until n).toSet())
     private fun model(name: String, passed: Set<Int>) = EvalRun("s", name, "2026-12-01T10-00-00", ids.mapIndexed { i, id -> res(id, if (i in passed) 3 else 0) }, setup = "reasoning default · sampling model defaults · context 8192 tokens · prompt aaaaaa", harness = "")
 
+    @Test fun aModelRunAtAChosenTemperatureCountsOnceWithItsOwnSamplingTwin() {
+        val runs = listOf(model("a · default (high)", 10), model("a · default (high) · T0.5", 10), model("b", 5), model("c", 2))
+        val r = EvalRange.report(runs, suites)
+        assertEquals(listOf("a · default (high)", "b", "c"), r.models.map { it.model })
+        // with no twin the sampled variant stands for the model
+        assertEquals(listOf("a · default (high) · T0.5", "b", "c"), EvalRange.report(listOf(model("a · default (high) · T0.5", 10), model("b", 5), model("c", 2)), suites).models.map { it.model })
+    }
+
     @Test fun withFewerThanThreeModelsItSaysItCannotTellYet() {
         val r = EvalRange.report(listOf(model("a", 9), model("b", 2)), suites)
         assertEquals(EvalRange.Level.NO_DATA, r.level)

@@ -14,6 +14,7 @@ object EvalRange {
     const val FLOOR = 0.10
     /** When this share of the headline cases is passed by every model (or by none), the set has narrowed. */
     const val NARROW_SHARE = 0.25
+    private val SAMPLED = Regex(" · T\\d[^·]*$")
 
     enum class Level(val words: String) {
         NO_DATA("not enough runs to say"),
@@ -45,7 +46,10 @@ object EvalRange {
 
     /** The report over the latest run of every model variant; [baseline] is the model names the set is calibrated for ([EvalBaseline]; null: none set, every model counts as known, so no new level is reported). Needs [EvalStats.SUSPECT_MIN] variants with headline results. */
     fun report(runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, baseline: Set<String>? = null): Report {
-        val modelRuns = runs.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
+        val named = runs.filter { it.model != EvalStats.SEARCH_ONLY && it.model != "none" }
+        // a model run at a chosen temperature (`m · default (on) · T0.5`) is a variant of its own, but counts once with its own-sampling twin: the twin stands for the model, so the set is not read as having more models than it has
+        val plain = named.map { it.model }.toSet()
+        val modelRuns = named.filter { r -> SAMPLED.find(r.model)?.let { m -> r.model.removeSuffix(m.value) !in plain } ?: true }
         val head = EvalInsight.health(modelRuns, suites).filter { it.tier == EvalTier.HEADLINE && it.rates.isNotEmpty() }
         val models = head.flatMap { it.rates.keys }.distinct().map { m -> ModelRow(m, head.mapNotNull { it.rates[m] }.average(), baseline == null || m.substringBefore(" · ") in baseline) }.sortedByDescending { it.rate }
         if (models.size < EvalStats.SUSPECT_MIN || head.isEmpty()) return Report(Level.NO_DATA, models, head.size, emptyList(), emptyList())
