@@ -235,7 +235,7 @@ class EvalSession(
     private val listener = object : EvalListener {
         override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
         override fun where(text: String) { note("  $text") }
-        override fun runStarted(case: EvalCase, run: Int, runs: Int) { attemptStartedAt = System.currentTimeMillis(); runNo = run; runsOfCase = runs; round = 0; ctxUsed = 0; if (runs > 1) note("  attempt $run of $runs") }
+        override fun runStarted(case: EvalCase, run: Int, runs: Int) { attemptStartedAt = System.currentTimeMillis(); if (topUp != null && current?.id != case.id) { current = case; caseIndex = cases.indexOfFirst { it.id == case.id }.coerceAtLeast(0); caseStartedAt = attemptStartedAt } runNo = run; runsOfCase = runs; round = 0; ctxUsed = 0; if (runs > 1) note("  attempt $run of $runs") }
         override fun round(round: Int) { this@EvalSession.round = round; roundStartedAt = System.currentTimeMillis(); lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("    step $round: asking $model…") }
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
         override fun sentBack(why: String) { note("    sent back: $why") }
