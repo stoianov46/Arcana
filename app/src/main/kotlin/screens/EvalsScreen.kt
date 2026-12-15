@@ -1152,11 +1152,12 @@ fun EvalsScreen(app: AppContext) {
             val fill = if (fillOn(f.caseIds)) fillFor(st, f.level, f.sampling).also { fills[st] = it } else null
             val base = fill?.from
             val cases = (fill?.missing ?: tierCases(infos.firstOrNull { it.name == st.suite }?.cases.orEmpty(), f.caseIds)).filter { (f.caseIds.isEmpty() || it.id in f.caseIds) && (f.level == null || it.level == f.level) && "${st.suite}/${it.id}" !in f.omit }
-            caseRuns += cases.sumOf { c -> c.attemptsFor(minRepeat) }
+            val stepRuns = cases.sumOf { c -> c.attemptsFor(minRepeat) }
+            caseRuns += stepRuns
             val model = if (st.needsModel) st.shownModel else EvalStats.SEARCH_ONLY
             val last = EvalStats.sameVariant(saved, st.suite, model, if (st.needsModel) "reasoning ${st.shownLevel}" else "").lastOrNull()?.takeIf { f.caseIds.isEmpty() && f.level == null && f.omit.isEmpty() }
             // completing a set: the time per case of the last run times the cases still to ask (nothing for a complete one)
-            val ms = if (fill == null) last?.millis ?: 0L else if (fill.complete) -1L else if (base != null || last != null) (last ?: base)?.let { r -> r.millis * cases.size / r.results.size.coerceAtLeast(1) } ?: 0L else 0L
+            val ms = if (fill == null) last?.let { r -> r.millis * stepRuns / r.results.sumOf { x -> x.runs.coerceAtLeast(1) }.coerceAtLeast(1) } ?: 0L else if (fill.complete) -1L else if (base != null || last != null) (last ?: base)?.let { r -> r.millis * cases.size / r.results.size.coerceAtLeast(1) } ?: 0L else 0L
             if (ms < 0) Unit else if (ms > 0) known += ms else unknown++
         }
         val answers = steps.any { st -> st.needsModel && infos.firstOrNull { it.name == st.suite }?.cases.orEmpty().any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER } }
