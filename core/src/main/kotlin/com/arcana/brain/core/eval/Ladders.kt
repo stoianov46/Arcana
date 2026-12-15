@@ -196,6 +196,8 @@ object Ladders {
      */
     fun editNearDuplicates(base: EvalCase, lines: Int, twins: Int, seed: Int): EvalCase {
         require(lines in 4..120 && twins in 0..lines - 2) { "edit-near-duplicates: lines 4 to 120, twins 0 to lines - 2" }
+        // every second twin keeps the target's number and changes the vendor: there are only so many other vendors, and asking for more would search for a free pair for ever
+        require((twins + 1) / 2 <= VENDORS.size - 1) { "edit-near-duplicates: at most ${2 * (VENDORS.size - 1)} twins (${VENDORS.size - 1} vendors can share the target's number)" }
         val rnd = kotlin.random.Random(seed * 1_000 + lines * 7 + twins)
         fun item(num: Int, vendor: String, amount: Int, day: Int) = "- [ ] Pay invoice $num to $vendor ($amount EUR, due 2026-04-%02d)".format(java.util.Locale.ROOT, day)
         val num = 100 + rnd.nextInt(800); val vendor = VENDORS[rnd.nextInt(VENDORS.size)]; val amount = 50 + rnd.nextInt(900); val day = 1 + rnd.nextInt(28)

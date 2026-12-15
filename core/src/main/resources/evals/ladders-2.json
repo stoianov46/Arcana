@@ -1,0 +1,69 @@
+{
+ "name": "ladders-2",
+ "cases": [
+  {
+   "id": "collect-status-2",
+   "level": "tools",
+   "prompt": "(generated)",
+   "repeat": 2,
+   "tests": "outcome",
+   "ladder": {
+    "family": "collect-status",
+    "seed": 1,
+    "headline": [],
+    "rungs": [
+     {
+      "projects": 99,
+      "stale": 36,
+      "filler": 24
+     }
+    ]
+   }
+  },
+  {
+   "id": "edit-fidelity-2",
+   "level": "tools",
+   "prompt": "(generated)",
+   "repeat": 2,
+   "tests": "outcome",
+   "ladder": {
+    "family": "edit-near-duplicates",
+    "seed": 1,
+    "headline": [],
+    "rungs": [
+     {
+      "lines": 100,
+      "twins": 20
+     },
+     {
+      "lines": 120,
+      "twins": 22
+     }
+    ]
+   }
+  },
+  {
+   "id": "needle-depth-2",
+   "axis": "long-context",
+   "level": "tools",
+   "prompt": "(generated)",
+   "repeat": 2,
+   "tests": "outcome",
+   "ladder": {
+    "family": "needle-depth",
+    "seed": 1,
+    "headline": [],
+    "rungs": [
+     {
+      "tokens": 64000,
+      "decoys": 9
+     },
+     {
+      "tokens": 96000,
+      "decoys": 9
+     }
+    ]
+   }
+  }
+ ]
+}
