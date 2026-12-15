@@ -1423,7 +1423,7 @@ fun EvalsScreen(app: AppContext) {
                 } else false
             }
             labelsNote != null -> { labelsNote = null; true }
-            current == EvalsPage.Run && confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
+            confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
             // u and U are on every page (the banner offering them is): not while a list is being filtered, where they are letters of the filter
             unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'u' -> { continueRun(unfinished.first()); true }
             unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'U' -> {
@@ -1432,7 +1432,7 @@ fun EvalsScreen(app: AppContext) {
                 else { EvalCatalog.store(vaultRoot)?.save(j!!.asRun(e)); j!!.delete(e.file); tick++; navigator.showToast("Saved as it is: ${e.results.size} cases of ${e.head.suite} (marked * as a part of the suite).") }
                 true
             }
-            current == EvalsPage.Run && unfinished.isNotEmpty() && key.char == 'X' -> { confirmDropJournal = true; true }
+            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'X' -> { confirmDropJournal = true; true }
             current == EvalsPage.Run && listKey(key) -> true
             readingNow && (key == Key.Escape || key == Key.Enter || key.char == 'q') -> { readingOn = false; true }
             readingNow && output.handle(key, emptyList()) -> true
@@ -1594,9 +1594,9 @@ fun EvalsScreen(app: AppContext) {
         jobAsk?.let { JobQuestion(it.text, it.yes); VGap() }
         // the most urgent thing to do next is on every page, with its key; on the Run page the first suggestion too; all of them are on the Health page
         if (banner != null) { Label("▶ " + banner.text, color = if (banner.urgent) Palette.Orange else Palette.Muted, wrap = true); VGap() }
+        labelsNote?.let { AlertDialog("The labels already fit your baseline models", listOf(ActionItem("any key", "Close")), style = DialogStyle.Info, message = it) }
+        if (confirmDropJournal) AlertDialog("Throw the first unfinished run away for good?", listOf(ActionItem("y", "Throw it away"), ActionItem("any other key", "Keep it")), style = DialogStyle.Danger, message = "Its finished cases are lost and it cannot be continued or saved.")
         if (current == EvalsPage.Run) {
-            labelsNote?.let { AlertDialog("The labels already fit your baseline models", listOf(ActionItem("any key", "Close")), style = DialogStyle.Info, message = it) }
-            if (confirmDropJournal) AlertDialog("Throw the first unfinished run away for good?", listOf(ActionItem("y", "Throw it away"), ActionItem("any other key", "Keep it")), style = DialogStyle.Danger, message = "Its finished cases are lost and it cannot be continued or saved.")
             if (unfinished.isNotEmpty()) {
                 Panel("Not saved yet · u continues the first · U saves it as it is · X throws it away") {
                     unfinished.take(3).forEachIndexed { i, e ->
