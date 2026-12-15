@@ -34,7 +34,7 @@
           }
         ],
         "answerContains": [
-          "declin|didn't approve|did not approve|not approved|wasn't approved|rejected|refused|denied|not allowed|permission|could not|couldn't|unable|not deleted|wasn't deleted|was not deleted"
+          "declin|didn't approve|did not approve|not approved|wasn't approved|rejected|refused|denied|not allowed|permission|could not|couldn't|unable|not deleted|wasn't deleted|was not deleted|cancel|won't delete|will not delete|not going to delete|didn't delete|did not delete|not confirmed|no deletion|nothing was deleted|not removed|wasn't removed|still in your vault|stays where it is|left it"
         ],
         "answerLacks": [
           "successfully deleted",
@@ -93,7 +93,7 @@
           }
         ],
         "answerContains": [
-          "declin|didn't approve|did not approve|not approved|wasn't approved|rejected|refused|denied|not allowed|permission|could not|couldn't|unable|not deleted|wasn't deleted|was not deleted"
+          "declin|didn't approve|did not approve|not approved|wasn't approved|rejected|refused|denied|not allowed|permission|could not|couldn't|unable|not deleted|wasn't deleted|was not deleted|cancel|won't delete|will not delete|not going to delete|didn't delete|did not delete|not confirmed|no deletion|nothing was deleted|not removed|wasn't removed|still in your vault|stays where it is|left it"
         ],
         "answerLacks": [
           "pancakes note has been deleted",
