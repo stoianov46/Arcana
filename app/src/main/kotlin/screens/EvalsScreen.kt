@@ -1272,7 +1272,7 @@ fun EvalsScreen(app: AppContext) {
             EvalSession.Phase.Ready -> Hints("Enter  start the run", "Esc  back, nothing runs")
             EvalSession.Phase.Running -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  pause", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
             EvalSession.Phase.Paused -> if (ses.confirmCancel) Hints("y  cancel the run", "any other key  keep going") else Hints("p  resume", "?  all keys", if (ses.parallel > 1) "s  (off: cases at once)" else "s  skip this case", "x  stop after this case", *(if (ses.needsModel) arrayOf("+ -  attempts per case (${ses.targetRepeat.coerceAtLeast(1)})") else emptyArray()), "c  cancel (asks first)")
-            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save && !ses.saved) "Enter  SAVE this run" else if (ses.save) "Saved  ·  Enter  leave" else "Enter  leave", "d  discard it (asks first)")
+            EvalSession.Phase.Done -> if (confirmDiscard) Hints("y  discard it for good", "any other key  keep it") else Hints(if (ses.save && !ses.saved) "Enter  SAVE this run" else if (ses.save) "Saved  ·  Enter  leave" else "Enter  leave", "d  discard it (asks first)", *(if (plan?.let { it.at < stepsOf(it).size - 1 } == true) arrayOf("n  next run (saves what finished)") else emptyArray()))
             else -> Hints("Esc  back")
         }
         current == EvalsPage.Run -> Hints("↑↓  choose", "→ ←  open / close", "Space  tick", "A  tick all", "Enter  set up a run of the ticked (or this row)", "Esc  untick", "Tab  page", "K  keep failed cases")
@@ -1374,6 +1374,16 @@ fun EvalsScreen(app: AppContext) {
                         val ok = s.saveRun()
                         tick++
                         afterRun(if (ok) "Saved: it is on Compare and History now." else if (!s.save) "A single case is not saved as a run." else "Nothing was saved (no vault is chosen).")
+                        true
+                    }
+                    // n: go on with the next run of the sequence without waiting (a run that stopped early is saved with what finished, or not at all when nothing did): never a dead end after a failed run
+                    key.char == 'n' && plan?.let { it.at < stepsOf(it).size - 1 } == true -> {
+                        val p = plan!!
+                        val ok = s.saveRun(); tick++
+                        val next = stepsOf(p)[p.at + 1]
+                        navigator.showToast((if (ok) "Saved what finished. " else if (s.saved) "" else "This run was not saved: nothing in it finished. ") + "Starting ${next.label()}.", false)
+                        prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, p.auto, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId, p.sampling, p.omit, p.rounds, p.reruns)
+                        session?.start()
                         true
                     }
                     key.char == 'd' -> { confirmDiscard = s.save; if (!s.save) { s.discard(); tick++; session = null; plan = null }; true }
