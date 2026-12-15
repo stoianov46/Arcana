@@ -1006,11 +1006,11 @@ fun EvalsScreen(app: AppContext) {
         val chosen = loaded.copy(cases = tierCases(loaded.cases, caseIds).filter { (caseIds.isEmpty() || it.id in caseIds) && "${step.suite}/${it.id}" !in omit })
         // missing mode: a model whose saved run already has every case of the suite is passed over (its set is complete)
         if (fillOn(caseIds) && p.reruns.isEmpty() && fillFor(step, level, sampling).complete) {
-            if (steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies, repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
+            if (steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies + StepTally(step.label(), 0), repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
             navigator.showToast("Nothing is missing: ${step.shownModel} already has a result for every case of ${step.suite}. Pick another model or suite, or change Cases to run to ask them again.", false); return
         }
         // a suite with no case in the chosen tier (conversation is all guard, so a headline sequence has nothing to ask there) is passed over, not the end of the sequence
-        if (chosen.cases.none { level == null || it.level == level } && steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies, repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
+        if (chosen.cases.none { level == null || it.level == level } && steps.size > 1 && at < steps.size - 1) { prepare(suites, caseIds, level, models, thinkings, auto, at + 1, tallies + StepTally(step.label(), 0), repeat, parallel, p.sequenceId, sampling, omit, rounds, reruns); return }
         if (chosen.cases.none { level == null || it.level == level }) { navigator.showToast("${step.suite} has no case to run${level?.let { " at the $it level" } ?: ""}.", true); return }
         plan = p
         val again = p.reruns.getOrNull(at)
