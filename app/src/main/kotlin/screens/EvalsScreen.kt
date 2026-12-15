@@ -1099,7 +1099,8 @@ fun EvalsScreen(app: AppContext) {
                 val next = stepsOf(p)[p.at + 1]
                 navigator.showToast((if (ok) "Saved. " else "") + "Starting ${next.label()}.")
                 prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, true, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId, p.sampling, p.omit, p.rounds, p.reruns)
-                session?.start()
+                // no run was left to start (the rest had nothing missing): the sequence is over, not stuck on the last finished run
+                if (session === s) { navigator.showToast("The sequence is finished: every run left had nothing missing. Everything is saved (Results shows the runs)."); session = null; plan = null } else session?.start()
             }
         }
     }
@@ -1383,7 +1384,7 @@ fun EvalsScreen(app: AppContext) {
                         val next = stepsOf(p)[p.at + 1]
                         navigator.showToast((if (ok) "Saved what finished. " else if (s.saved) "" else "This run was not saved: nothing in it finished. ") + "Starting ${next.label()}.", false)
                         prepare(p.suites, p.caseIds, p.level, p.models, p.thinkings, p.auto, p.at + 1, p.tallies + s.tally(stepsOf(p)[p.at].label()), p.repeat, p.parallel, p.sequenceId, p.sampling, p.omit, p.rounds, p.reruns)
-                        session?.start()
+                        if (session === s) { navigator.showToast("The sequence is finished: every run left had nothing missing."); session = null; plan = null } else session?.start()
                         true
                     }
                     key.char == 'd' -> { confirmDiscard = s.save; if (!s.save) { s.discard(); tick++; session = null; plan = null }; true }
