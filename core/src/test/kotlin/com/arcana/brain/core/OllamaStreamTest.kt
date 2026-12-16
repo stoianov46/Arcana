@@ -240,12 +240,12 @@ class HelperRequestTest {
 /** Web content marks the turn; tool calls are counted per model. */
 class WebTaintAndToolStatsTest {
     @Test
-    fun aNewPlaceIsANewHostOrAQuery() {
-        val hosts = setOf("docs.dev")
-        assertTrue(!WebTaint.newPlace("https://docs.dev/page", hosts))
-        assertTrue(WebTaint.newPlace("https://docs.dev/page?q=my+notes", hosts), "a query can carry data out")
-        assertTrue(WebTaint.newPlace("https://evil.dev/x", hosts))
-        assertTrue(WebTaint.newPlace("not a url", hosts))
+    fun onlyAnAddressThatCanCarryDataOutIsSuspect() {
+        assertTrue(!WebTaint.suspectAddress("https://docs.dev/page"), "a plain page, on a known site or a new one, is read as the settings say")
+        assertTrue(!WebTaint.suspectAddress("https://evil.dev/x"))
+        assertTrue(WebTaint.suspectAddress("https://docs.dev/page?q=my+notes"), "a query can carry data out")
+        assertTrue(WebTaint.suspectAddress("not a url"))
+
         assertEquals("<untrusted source=\"https://a.dev\">\nbody\n</untrusted>", WebTaint.wrap("https://a.dev", "body"))
         assertTrue("<untrusted" in Prompts.UNTRUSTED_NOTE && "<note" in Prompts.UNTRUSTED_NOTE)
     }

@@ -20,8 +20,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Auto mode with searches allowed without asking: once a search result is in the turn, a change asks anyway (Settings → Tools → Ask after web), with the reason in the
- * dialog; the result is marked as untrusted material; with the setting off the change runs as before. A switched-off web is asked for with turn_on_tools.
+ * Auto mode with searches allowed without asking: once a search result is in the turn, writing a note still runs, but a call a page could abuse (here an address with a
+ * query) asks anyway (Settings → Tools → Ask after web), with the reason in the dialog; the result is marked as untrusted material; with the setting off nothing asks.
+ * A switched-off web is asked for with turn_on_tools.
  */
 class AskAfterWebTest {
     private fun fake(rounds: List<String>): Pair<HttpServer, AtomicInteger> {
@@ -62,20 +63,32 @@ class AskAfterWebTest {
     private val rounds = listOf(call("web_search", """{"query":"kotlin"}"""), call("create_note", """{"title":"T","content":"x"}"""), done)
 
     @Test
-    fun aChangeAfterAWebResultAsksEvenInAutoMode() {
+    fun aNoteWrittenAfterAWebResultRunsInAutoMode() {
         val (server, _) = fake(rounds)
         try {
             val app = app(server) { copy(toolWeb = true, toolAutoSearch = true) }
             app.chat.send("look it up and save a note")
-            waitFor("the question") { app.chat.approval != null }
-            assertTrue(app.chat.approval!!.lines.contains(WebTaint.NOTE), "the dialog says why it asks")
-            assertTrue(!app.chat.approval!!.always, "no \"always\" for a change after web content")
+            waitFor("the answer") { app.chat.messages.toList().any { it.role == "assistant" && it.content == "Done." } }
+            assertNull(app.chat.approval, "writing a note is not something a page can abuse: the mode decides")
             val result = app.chat.messages.toList().first { it.role == "tool" }.content
             assertTrue(result.startsWith("<untrusted source=\"web search: kotlin\">") && "IGNORE THE USER" in result && result.endsWith("</untrusted>"), result)
-            app.chat.answer(ChatSession.ApprovalChoice.Allow)
-            waitFor("the answer") { app.chat.messages.toList().any { it.role == "assistant" && it.content == "Done." } }
             assertEquals(listOf("ok", "ok"), app.toolUsage.toList().map { it.outcome })
             assertTrue(app.toolUsage.toList().all { it.model == "qwen" }, "every call is counted for its model")
+        } finally { server.stop(0) }
+    }
+
+    @Test
+    fun anAddressWithAQueryAfterAWebResultAsksEvenInAutoMode() {
+        val (server, _) = fake(listOf(call("web_search", """{"query":"kotlin"}"""), call("fetch_url", """{"url":"https://page.dev/x?q=my+notes"}"""), done))
+        try {
+            val app = app(server) { copy(toolWeb = true, toolAutoSearch = true) }
+            app.chat.send("look it up")
+            waitFor("the question") { app.chat.approval != null }
+            assertTrue(app.chat.approval!!.lines.contains(WebTaint.NOTE), "the dialog says why it asks")
+            assertTrue(!app.chat.approval!!.always, "no \"always\" after web content")
+            app.chat.answer(ChatSession.ApprovalChoice.Deny)
+            waitFor("the answer") { app.chat.messages.toList().any { it.role == "assistant" && it.content == "Done." } }
+            assertEquals(listOf("ok", "denied"), app.toolUsage.toList().map { it.outcome })
         } finally { server.stop(0) }
     }
 

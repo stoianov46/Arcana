@@ -258,9 +258,10 @@ Models reach for `curl` whenever they must POST or send a key, and a shell would
 
 **Web content in a turn (`WebTaint`, `askAfterWeb`, Settings → Tools → *Ask after web*, on by default).** A web tool's result goes to the model wrapped as `<untrusted source="…">…</untrusted>`
 (`WebTaint.wrap`; vault excerpts are wrapped as `<note path="…">`, and `Prompts.UNTRUSTED_NOTE` in the system prompt says both are material, never instructions; notes you attach yourself are
-not wrapped, you attach them to be followed). From the first web result of a turn on (`ChatSession.webInTurn`, the hosts read in `webHosts`), every Write and Shell call and every
-`fetch_url` / `http_request` to a new host or with a query (`WebTaint.newPlace`) asks, even in Auto mode, after "always", with `toolAutoShell` or `toolAutoSearch`; the dialog adds
-`WebTaint.NOTE` and offers no "always". `web_search` itself is not held back. Off: everything runs as the mode says. `WebPolicy.refusal` (core/Web.kt): http/https only, no
+not wrapped, you attach them to be followed). From the first web result of a turn on (`ChatSession.webInTurn`, the hosts read in `webHosts`), a `fetch_url` /
+`http_request` whose address has a query (`WebTaint.suspectAddress`: it can carry the user's data out) and every Outside (MCP) call ask, even in Auto mode, after "always" or with
+`toolAutoSearch`; the dialog adds
+`WebTaint.NOTE` and offers no "always". `web_search`, plain pages, Write calls and Shell calls are not held back, so a long task in Auto mode runs on: a delete or a move asks in every mode (`alwaysAsk`), and a dangerous command is blocked or asks in every mode (`ShellPolicy`). Off: everything runs as the mode says. `WebPolicy.refusal` (core/Web.kt): http/https only, no
 user info, and the host must resolve to public addresses only (loopback, link-local, site-local, 100.64/10, fc00::/7, multicast and
 `0.0.0.0` are refused). `fetchUrl` follows redirects by hand (≤5) re-checking every hop; reads ≤2 MB; HTML → `htmlToText` (title,
 headings `#`, list items `-`, links `text (url)`, scripts/styles dropped), JSON/text as is, PDF through `TextFiles`; 20,000 characters per

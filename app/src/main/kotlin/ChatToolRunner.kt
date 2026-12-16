@@ -272,9 +272,14 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
                 else app.update(app.config.copy(toolWeb = true))
             }
         }
-        // a web page or search result is in this turn: it may try to steer the model, so changes, commands and new addresses ask even in Auto mode (Settings → Tools → Ask after web)
-        val tainted = app.config.askAfterWeb && webInTurn && spec != null && spec.risk != ToolRisk.Read &&
-            (spec.risk != ToolRisk.Web || (call.name != "web_search" && WebTaint.newPlace(address, webHosts)))
+        // a web page or search result is in this turn: it may try to steer the model into sending the user's data out, so the calls that can do that ask even in Auto mode
+        // (Settings → Tools → Ask after web): an address with a query and an outside tool. Everything else runs as the mode says, so a long task in Auto mode is not stopped:
+        // writing and editing, searches and plain pages, shell commands (a dangerous one is blocked or asks in every mode, see ShellPolicy); a delete or a move always asks.
+        val tainted = app.config.askAfterWeb && webInTurn && spec != null && when (spec.risk) {
+            ToolRisk.Read, ToolRisk.Write, ToolRisk.Shell -> false
+            ToolRisk.Web -> call.name != "web_search" && WebTaint.suspectAddress(address)
+            ToolRisk.Outside -> true
+        }
         val ask = spec != null && refusal == null && ApprovalPolicy.mustAsk(spec, Actor.Worker, ApprovalSettings.of(app.config), allowedAlways = call.name in alwaysAllowed, tainted = tainted, command = command)
         var allowed = !folderDenied && refusal == null
         if (ask && allowed) {
