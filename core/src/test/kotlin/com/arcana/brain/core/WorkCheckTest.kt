@@ -22,37 +22,31 @@ class WorkCheckTest {
     private fun backlog(root: Path) = Files.readString(root.resolve(ResearchBacklog.PATH))
 
     @Test
-    fun aLineGoneFromTheNoteIsCertainAndALongWaitIsLeftToTheUser() {
+    fun aLongWaitIsLeftToTheUserAndTheOldNoteNoLongerCounts() {
         val (root, vault) = vault("- [ ] keep me (2026-11-25) ^q-2511-1000\n- [ ] old question (2026-11-01) ^q-0111-1000\n- [ ] drop me (2026-11-25) ^q-2511-1100\n")
         val store = WorkStore(vault)
         WorkMigration.sync(vault, store)
-        Files.writeString(root.resolve(ResearchBacklog.PATH), "- [ ] keep me (2026-11-25) ^q-2511-1000\n- [ ] old question (2026-11-01) ^q-0111-1000\n")
+        // the old note loses a line (or goes to the trash): the item stays, the log is the only truth (proposal 0022)
+        Files.writeString(root.resolve(ResearchBacklog.PATH), "- [ ] keep me (2026-11-25) ^q-2511-1000\n")
         val issues = WorkCheck.issues(vault, store, today)
-        assertEquals(listOf("q-2511-1100", "q-0111-1000"), issues.map { it.item.id })
-        assertTrue(issues[0].certain && "gone from" in issues[0].problem)
-        assertFalse(issues[1].certain)
-        assertTrue("open for 29 days" in issues[1].problem)
+        assertEquals(listOf("q-0111-1000"), issues.map { it.item.id })
+        assertFalse(issues[0].certain)
+        assertTrue("open for 29 days" in issues[0].problem)
     }
 
     @Test
-    fun closingAResearchItemTicksItsLineAndReopeningUnticksIt() {
+    fun closingAResearchItemChangesOnlyTheLog() {
         val (root, vault) = vault("- [ ] compare engines (2026-11-25) ^q-2511-1000\n- [ ] not wanted (2026-11-25) ^q-2511-1100\n")
         val store = WorkStore(vault)
         WorkMigration.sync(vault, store)
+        val before = backlog(root)
         val done = WorkCheck.close(vault, store, "q-2511-1000", WorkClosing.Answered, "[[Engines 2026-11-26]]", today)
         assertEquals(WorkClosing.Answered, done.closing)
-        assertTrue("- [x] compare engines (2026-11-25) -> [[Engines 2026-11-26]] ^q-2511-1000" in backlog(root), backlog(root))
+        assertEquals("Engines 2026-11-26", done.artifacts.single().note)
         val dropped = WorkCheck.close(vault, store, "q-2511-1100", WorkClosing.Abandoned, null, today)
         assertEquals(WorkState.Abandoned, dropped.state())
-        assertTrue("- [x] not wanted (2026-11-25) -> given up 2026-11-30 ^q-2511-1100" in backlog(root), backlog(root))
-        // the next sync (a visit to the Brain) agrees instead of undoing it
-        WorkMigration.sync(vault, store)
-        assertEquals(WorkState.Abandoned, store.items().first { it.id == "q-2511-1100" }.state())
-        assertEquals(emptyList(), WorkMigration.discrepancies(vault, store))
-        val again = WorkCheck.reopen(vault, store, "q-2511-1000")
-        assertEquals(null, again.closing)
-        assertTrue("- [ ] compare engines (2026-11-25) ^q-2511-1000" in backlog(root), backlog(root))
-        WorkMigration.sync(vault, store)
+        assertEquals(before, backlog(root), "the old note is never written")
+        assertEquals(null, WorkCheck.reopen(vault, store, "q-2511-1000").closing)
         assertEquals(null, store.items().first { it.id == "q-2511-1000" }.closing)
     }
 
@@ -62,12 +56,13 @@ class WorkCheckTest {
         val store = WorkStore(vault)
         val service = WorkService(store)
         val todo = service.capture(WorkKind.Todo, "ship it")!!
-        WorkNotes.sync(vault, store)
-        val file = root.resolve(WorkNotes.paths.getValue(WorkKind.Todo))
+        // an older vault's generated note, as Arcana wrote it before proposal 0022
+        val file = root.resolve(WorkNotes.paths.getValue(WorkKind.Todo)).also { Files.createDirectories(it.parent) }
+        Files.writeString(file, "# Todos\n\n## Open\n\n- [ ] ship it (${todo.date}) ^${todo.id}\n")
         // another agent ticks the box in Obsidian, after the item's last event
         Files.writeString(file, Files.readString(file).replace("- [ ] ship it", "- [x] ship it"))
         Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 60_000))
-        WorkNotes.sync(vault, store)
+        WorkNotes.readBack(vault, store)
         assertEquals(WorkClosing.Answered, service.item(todo.id)!!.closing)
         assertTrue("- [x] ship it" in Files.readString(file))
         // reopened in the Brain later; the note on disk is older than that event and must not close it again
@@ -93,7 +88,16 @@ class WorkCheckTest {
         assertTrue(box.execute(call(LIST_WORK, "kind" to "thought")).startsWith("Error: Unknown kind"))
         val closed = box.execute(call(UPDATE_WORK, "id" to todo.id, "action" to "close"))
         assertTrue("todo · answered" in closed, closed)
-        assertTrue("- [x] write docs" in Files.readString(root.resolve(WorkNotes.paths.getValue(WorkKind.Todo))))
+        assertTrue(!Files.exists(root.resolve(WorkNotes.paths.getValue(WorkKind.Todo))), "no note is written")
+        // adding runs without asking: an append to the log
+        assertTrue(box.find(ADD_WORK)!!.appendOnly)
+        assertTrue(!ApprovalPolicy.mustAsk(box.find(ADD_WORK)!!, Actor.Worker, ApprovalSettings(mode = "ask")))
+        assertTrue(ApprovalPolicy.mustAsk(box.find(UPDATE_WORK)!!, Actor.Worker, ApprovalSettings(mode = "auto")))
+        val added = box.execute(call(ADD_WORK, "kind" to "research", "text" to "compare engines again"))
+        assertTrue("research · open" in added, added)
+        val id = WorkService(store).items(WorkKind.Research).last().id
+        assertTrue("Linked [[Engines]]" in box.execute(call(ADD_WORK, "id" to id, "note" to "[[Engines]]")))
+        assertTrue(box.execute(call(ADD_WORK, "kind" to "thought", "text" to "x")).startsWith("Error:"))
         assertTrue(box.execute(call(UPDATE_WORK, "id" to "nope", "action" to "close")).startsWith("Error: No work item"))
         assertTrue(box.execute(call(UPDATE_WORK, "id" to todo.id, "action" to "close", "reason" to "maybe")).startsWith("Error: Unknown reason"))
         val health = box.execute(call(VAULT_HEALTH, "kind" to "work"))

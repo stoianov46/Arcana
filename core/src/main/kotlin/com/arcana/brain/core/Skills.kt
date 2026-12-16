@@ -79,7 +79,7 @@ object Skills {
      * The vault's skills ([folder]) and the user's own ones ([global], by default the settings folder's `skills/`, for every vault). A vault
      * skill of the same name wins. A global skill's `path` and `folder` are absolute, which every reader handles (`root.resolve(absolute)`).
      */
-    fun discoverAll(vault: Vault, folder: String, global: Path? = Layout.globalSkills()): List<Skill> {
+    fun discoverAll(vault: Vault, folder: String, global: Path? = Layout.globalSkills().takeIf { ArcanaPaths.isUserVault(vault.root) }): List<Skill> {
         val own = discover(vault, folder)
         if (global == null) return own
         val names = own.map { it.name }.toSet()
@@ -177,7 +177,8 @@ object Skills {
         val abs = vault.root.resolve(skill.folder)
         val files = if (skill.files.isEmpty()) "(none)" else skill.files.joinToString("\n") { "- ${skill.folder}/$it" }
         val results = if (skill.output.isEmpty()) "" else "Results go to (outside the skill): ${skill.output}\n"
-        val head = "SKILL ${skill.name}${if (skill.version.isEmpty()) "" else " v${skill.version}"}\nFolder: $abs\n${results}Files in the skill (read a note with read_note, run a script with run_command using its full path):\n$files\n\n--- The skill's instructions: follow them step by step ---\n"
+        val read = if (abs.startsWith(vault.root)) "read a note with read_note" else "read one with read_file using its full path"
+        val head = "SKILL ${skill.name}${if (skill.version.isEmpty()) "" else " v${skill.version}"}\nFolder: $abs\n${results}Files in the skill ($read, run a script with run_command using its full path):\n$files\n\n--- The skill's instructions: follow them step by step ---\n"
         val text = head + body
         return if (text.length <= LOAD_LIMIT) text else text.take(LOAD_LIMIT) + "\n… (cut at $LOAD_LIMIT characters; the rest of the skill is in ${skill.path})"
     }

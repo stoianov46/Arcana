@@ -25,14 +25,14 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
     "eval_results",
     "Read the saved local-LLM eval results of this vault (the Evals screen). action: `models` lists every model variant (model · reasoning) with its runs; `runs` lists runs (filter by model and suite) with setup, pass counts and speed; " +
         "`failures` shows the failed cases of the latest run with the reason; `case` shows what a test case asks and expects; `compare` rebuilds the comparison table and verdict for chosen models and suites. With model(s) and case_id, `case` also lists how each model did on that case (attempts passed, the reason), its label (headline or guard, ability, dev or holdout) and whether the case tells models apart. " +
-        "`attempts` (suite + case_id, model optional) shows the kept attempts of that case one by one: the tools called, the answer, what the loop flagged. `health` says which cases always pass, never pass or tell models apart and how the abilities are covered; `range` says whether the headline set still fits the models (little room, new level) and which models are the baseline; `advice` says what the user should do next on the Evals screen and which key does it; `labels` shows which headline/guard labels Recalibrate would change (a proposal: nothing is changed). All read only: runs, the baseline and the labels are changed only on the Evals screen. " +
+        "`attempts` (suite + case_id, model optional) shows the kept attempts of that case one by one: the tools called, the answer, what the loop flagged. `health` says which cases always pass, never pass or tell models apart and how the abilities are covered; `range` says whether the headline set still fits the models (little room, new level) and which models are the baseline; `advice` says what the user should do next on the Evals screen and which key does it; `labels` shows which headline/guard labels Recalibrate would change (a proposal: nothing is changed); `trace` (case_id, model and suite optional) gives the whole conversation of the newest failed attempt of that case: every message, tool call and result, and why it failed (only the last 20 runs keep traces); without case_id it lists the runs that have traces and their failed cases. All read only: runs, the baseline and the labels are changed only on the Evals screen. " +
         "A model variant is a model plus its reasoning level, and levels differ between models (off/low/medium/high, or only on/off): call `models` first to see the exact names, then give a name from it, or model + level in words (`qwen4 off`, `qwen4 default`, `qwen4 thinking`). A name that matches nothing is answered with the names that exist; a name that stands for several variants is listed so you can ask the user which with ask_user. " +
         "model and suite match by part of the name; models may be several, separated by commas. Use it when asked why a model failed, how runs differ, or to check a number.",
     schema(
-        "action" to ("string" to "models, runs, failures, case, compare, attempts, health, range, advice or labels"),
+        "action" to ("string" to "models, runs, failures, case, compare, attempts, health, range, advice, labels or trace"),
         "model" to ("string" to "Part of a model variant name, e.g. qwen4 or `qwen4:35b-a3b-iq3_xxs · off`; for compare several, separated by commas"),
         "suite" to ("string" to "Part of a suite name (tools-core, safety, long-context, empty-replies, basic, conversation, answers…); for compare several, separated by commas"),
-        "case_id" to ("string" to "The case id, for action case or attempts (a ladder rung without its #seed gives all its seeds)"),
+        "case_id" to ("string" to "The case id, for action case, attempts or trace (a ladder rung without its #seed gives all its seeds)"),
         required = listOf("action"),
     ),
     ToolRisk.Read, { a -> listOf(a.str("action"), a.str("model"), a.str("suite")).filter { it.isNotBlank() }.joinToString(" · ") },
@@ -135,7 +135,8 @@ internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
                 }
             }
         }
-        else -> "Unknown action \"$action\". Use models, runs, failures, case, compare, attempts, health, range, advice or labels."
+        "trace" -> evalTrace(vault, a.str("case_id"), models, suites)
+        else -> "Unknown action \"$action\". Use models, runs, failures, case, compare, attempts, health, range, advice, labels or trace."
     }
 }
 
@@ -169,3 +170,28 @@ internal fun evalVariantMatches(r: EvalRun, term: String): Boolean {
 
 /** Every variant name of [runs], to show what can be asked for. */
 internal fun evalVariantNames(runs: List<EvalRun>): List<String> = runs.map { it.model }.distinct().sorted()
+
+private const val TRACE_TEXT = 12_000
+
+/**
+ * `eval_results trace`: the kept trace of a failed case ([com.arcana.brain.core.eval.EvalTrace]), so a model reads failures through the tool and never needs
+ * the path of the eval store (proposal 0022). The trace folders are named `<time>-<model>-<suite>`, newest last by name.
+ */
+private fun evalTrace(vault: Vault, caseId: String, models: List<String>, suites: List<String>): String {
+    val root = EvalCatalog.userFolder(vault.root).resolve("traces")
+    if (!java.nio.file.Files.isDirectory(root)) return "No traces are kept (a run keeps the conversation of each failed case; only the last 20 runs keep theirs)."
+    fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]+"), "_").lowercase()
+    val runs = java.nio.file.Files.list(root).use { s -> s.filter { java.nio.file.Files.isDirectory(it) }.toList() }
+        .filter { d -> val n = d.fileName.toString().lowercase(); (models.isEmpty() || models.any { n.contains(safe(it.substringBefore(' '))) }) && (suites.isEmpty() || suites.any { n.endsWith("-" + safe(it)) || n.contains(safe(it)) }) }
+        .sortedByDescending { it.fileName.toString() }
+    fun files(d: java.nio.file.Path) = java.nio.file.Files.list(d).use { s -> s.filter { it.fileName.toString().endsWith(".md") }.map { it.fileName.toString() }.toList() }.sorted()
+    if (caseId.isBlank()) return if (runs.isEmpty()) "No traces match." else "Runs with traces (newest first; give case_id to read one):\n" +
+        runs.take(EVAL_LINES).joinToString("\n") { d -> "- ${d.fileName}: " + files(d).map { it.removeSuffix(".md") }.joinToString().take(EVAL_TEXT) }
+    val want = safe(caseId.trim())
+    for (d in runs) {
+        val hit = files(d).firstOrNull { f -> val n = f.removeSuffix(".md").lowercase(); n == want || n.startsWith("$want-") } ?: continue
+        val text = java.nio.file.Files.readString(d.resolve(hit))
+        return "Trace ${d.fileName}/$hit:\n" + if (text.length <= TRACE_TEXT) text else text.take(TRACE_TEXT / 2) + "\n… (${text.length - TRACE_TEXT} characters left out) …\n" + text.takeLast(TRACE_TEXT / 2)
+    }
+    return "No kept trace of \"$caseId\"${if (runs.isEmpty()) "" else " in ${runs.size} run(s)"}. It may have passed, or its run is older than the last 20 (traces are pruned)."
+}

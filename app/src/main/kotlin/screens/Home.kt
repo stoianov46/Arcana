@@ -24,11 +24,9 @@ import com.arcana.brain.app.navigation.LibraryFilter
 import com.arcana.brain.app.navigation.LocalNavigator
 import com.arcana.brain.app.navigation.Navigator
 import com.arcana.brain.app.navigation.Screen
-import com.arcana.brain.core.BacklogItem
 import com.arcana.brain.core.BrainHealth
 import com.arcana.brain.core.HygieneKind
 import com.arcana.brain.core.HygieneReport
-import com.arcana.brain.core.ResearchBacklog
 import com.arcana.brain.core.Skills
 import com.arcana.brain.core.UsageStats
 import com.arcana.brain.core.BottleneckAction
@@ -40,7 +38,6 @@ import com.arcana.brain.core.VaultHygiene
 import com.arcana.brain.core.WorkSkills
 import com.arcana.brain.core.WorkItem
 import com.arcana.brain.core.WorkKind
-import com.arcana.brain.core.WorkNotes
 import com.arcana.brain.core.WorkService
 import com.arcana.brain.core.WorkState
 import com.arcana.brain.core.WorkStore
@@ -57,8 +54,8 @@ import com.jakewharton.mosaic.ui.TextStyle
 import java.nio.file.Files
 import java.time.LocalDate
 
-/** What is about to be started and the skill choices around it: the item (an id the log knows, or blank), its pin, and for a research line the backlog line. */
-private data class PickTarget(val kind: WorkKind, val text: String, val itemId: String, val pinned: String, val backlog: BacklogItem? = null)
+/** What is about to be started and the skill choices around it: the item (an id the log knows) and its pin. */
+private data class PickTarget(val kind: WorkKind, val text: String, val itemId: String, val pinned: String)
 
 /** One row of the dashboard: a section heading, or something you can open. */
 internal sealed interface BrainRow {
@@ -109,43 +106,40 @@ fun HomeScreen(app: AppContext) {
     }.orEmpty()
     val chosenIssue = listed.getOrNull(hygieneSel.coerceIn(0, (listed.size - 1).coerceAtLeast(0)))
 
-    // the research backlog (Research/Research Backlog.md): read, and ticked by the reports that answer its questions, off the UI thread whenever the vault was read again
-    // the work list: questions, research (the backlog note) and todos, one kind at a time (proposals/0002)
+    // the work list: questions, research and todos, one kind at a time, from the work log, the only truth (proposals 0002 and 0022); the finished reports and
+    // answers that close items are tied to them by id (`work_item`), read off the UI thread whenever the vault was read again
     var workKind by rememberKept(app, "brain.workKind@$where") { mutableStateOf(WorkKind.Research) }
     var workItems by rememberKept(app, "brain.workItems@$where") { mutableStateOf<List<WorkItem>>(emptyList()) }
+    var doneNotes by rememberKept(app, "brain.doneNotes@$where") { mutableStateOf<Set<String>>(emptySet()) }
     fun reloadWork() { workItems = vault.getOrNull()?.let { v -> runCatching { WorkService(WorkStore(v)).items() }.getOrDefault(emptyList()) } ?: emptyList() }
-    var allBacklog by rememberKept(app, "brain.allBacklog@$where") { mutableStateOf<List<BacklogItem>>(emptyList()) }
     var thoughts by rememberKept(app, "brain.thoughts@$where") { mutableStateOf<List<ThoughtLine>>(emptyList()) }
     // starting an item: the skills it may run with, shown in a picker (not kept when you leave the screen)
     var pickFor by remember { mutableStateOf<PickTarget?>(null) }
     var pickSkills by remember { mutableStateOf<List<Skill>>(emptyList()) }
     var pickSel by remember { mutableIntStateOf(0) }
-    var backlog by rememberKept(app, "brain.backlog@$where") { mutableStateOf<List<BacklogItem>>(emptyList()) }
     LaunchedEffect(index) {
         val v = vault.getOrNull()
         if (index != null && v != null) {
-            // the generated work notes are written here; when that created or changed a note the vault is read again, so the index (links, orphans, broken links) includes it
-            var wrote = false
-            backlog = withContext(Dispatchers.IO) { runCatching { ResearchBacklog.reconcile(v); runCatching { val store = com.arcana.brain.core.WorkStore(v); com.arcana.brain.core.WorkMigration.sync(v, store); if (WorkNotes.sync(v, store).isNotEmpty()) wrote = true }; ResearchBacklog.open(v) }.getOrDefault(emptyList()) }
-            if (wrote) app.brain.changed()
-            reloadWork()
             withContext(Dispatchers.IO) {
-                allBacklog = runCatching { ResearchBacklog.items(v) }.getOrDefault(emptyList())
+                // a note made for an item (`work_item: <id>`) is linked to it under its current title, so a renamed report still answers its item
+                runCatching { com.arcana.brain.core.WorkLinks.reconcile(v, WorkStore(v)) }
+                doneNotes = runCatching { com.arcana.brain.core.WorkCheck.doneNotes(v) }.getOrDefault(emptySet())
                 thoughts = runCatching { Thoughts.recent(v, app.dailyNotes(v)) }.getOrDefault(emptyList())
             }
+            reloadWork()
         }
     }
     var backlogOpen by rememberKept(app, "brain.backlogOpen@$where") { mutableStateOf(false) }
     var backlogSel by rememberKept(app, "brain.backlogSel@$where") { mutableIntStateOf(0) }
     fun openBacklog(kind: WorkKind? = null) { kind?.let { workKind = it }; backlogSel = 0; reloadWork(); backlogOpen = true }
     val workKinds = listOf(WorkKind.Question, WorkKind.Research, WorkKind.Todo, WorkKind.Thought)
-    // open first, then in progress, done and given up, each by the day it was captured; the research lines are the backlog note's own, ticked ones last
-    val kindItems = workItems.filter { it.kind == workKind }.sortedWith(compareBy({ it.state().ordinal }, { it.capturedAt }))
-    val researchAll = allBacklog.sortedWith(compareBy({ it.done }, { it.line }))
-    fun countOf(kind: WorkKind) = if (kind == WorkKind.Research) backlog.size else if (kind == WorkKind.Thought) thoughts.size else workItems.count { it.kind == kind && it.state() != WorkState.Answered && it.state() != WorkState.Abandoned }
-    val listSize = when (workKind) { WorkKind.Research -> researchAll.size; WorkKind.Thought -> thoughts.size; else -> kindItems.size }
+    // open first, then in progress, done and given up, each by the day it was captured
+    val kindItems = workItems.filter { it.kind == workKind }.sortedWith(compareBy({ it.state(doneNotes).ordinal }, { it.capturedAt }))
+    fun isOpen(item: WorkItem) = item.state(doneNotes).let { it == WorkState.Open || it == WorkState.InProgress }
+    val openResearch = workItems.filter { it.kind == WorkKind.Research && isOpen(it) }
+    fun countOf(kind: WorkKind) = if (kind == WorkKind.Thought) thoughts.size else workItems.count { it.kind == kind && isOpen(it) }
+    val listSize = if (workKind == WorkKind.Thought) thoughts.size else kindItems.size
     fun switchKind(by: Int) { workKind = workKinds[(workKinds.indexOf(workKind) + by).mod(workKinds.size)]; backlogSel = 0 }
-    val chosenQuestion = researchAll.getOrNull(backlogSel.coerceIn(0, (researchAll.size - 1).coerceAtLeast(0)))
     val chosenThought = thoughts.getOrNull(backlogSel.coerceIn(0, (thoughts.size - 1).coerceAtLeast(0)))
     // t, q and r on a thought: it becomes a todo, a question or a research item (the thought itself stays where it was written)
     fun promote(kind: WorkKind) {
@@ -155,17 +149,15 @@ fun HomeScreen(app: AppContext) {
         if (made == null) navigator.showToast("That thought is already ${Thoughts.promotedAs(thought, workItems)?.id ?: "an item"}.", true)
         else {
             reloadWork()
-            allBacklog = runCatching { ResearchBacklog.items(v) }.getOrDefault(allBacklog)
-            backlog = runCatching { ResearchBacklog.open(v) }.getOrDefault(backlog)
             app.brain.changed()
             navigator.showToast("Added to ${kind.title.lowercase()}: ${made.text.take(40)}")
         }
     }
     val chosenWork = kindItems.getOrNull(backlogSel.coerceIn(0, (kindItems.size - 1).coerceAtLeast(0)))
-    // a command on the chosen item of the log: the event is written, the note of the kind is written again, the list is read again
+    // a command on the chosen item of the log: the event is written, the list is read again
     fun actOn(item: WorkItem, act: (WorkService, WorkItem) -> Unit) {
         val v = vault.getOrNull() ?: return
-        runCatching { val store = WorkStore(v); act(WorkService(store), item); WorkNotes.sync(v, store) }
+        runCatching { act(WorkService(WorkStore(v)), item) }
         reloadWork()
     }
     fun toggle(item: WorkItem) = actOn(item) { svc, i -> if (i.closing == null) svc.close(i.id) else svc.reopen(i.id) }
@@ -176,11 +168,7 @@ fun HomeScreen(app: AppContext) {
     // its runs and the notes they write belong to it
     fun beginChat(target: PickTarget, skill: Skill?) {
         app.chat.startNew()
-        target.backlog?.let { b ->
-            app.chat.backlogQuestion = b.question
-            app.chat.backlogId = vault.getOrNull()?.let { v -> runCatching { ResearchBacklog.ensureId(v, b) }.getOrNull() }.orEmpty()
-        }
-        app.chat.workItemId = app.chat.backlogId.ifBlank { target.itemId }
+        app.chat.workItemId = target.itemId
         skill?.let { app.chat.attachments.notes += it.path }
         app.chat.input.set(if (target.kind == WorkKind.Todo) "Do this task: ${target.text}" else target.text)
         pickFor = null
@@ -203,18 +191,12 @@ fun HomeScreen(app: AppContext) {
         pickFor = target
     }
     fun askQuestion(item: WorkItem) = requestRun(PickTarget(item.kind, item.text, item.id, item.skill))
-    fun startResearch(item: BacklogItem) {
-        val marker = item.id.orEmpty()
-        val logged = workItems.firstOrNull { w -> marker.isNotEmpty() && w.isKnownAs(marker) }
-        requestRun(PickTarget(WorkKind.Research, item.question, logged?.id ?: marker, logged?.skill.orEmpty(), item))
-    }
     // p pins the highlighted choice to this item, u takes the pin off, d makes it the default of the kind
     fun pinPicked(skill: Skill?, clear: Boolean) {
         val target = pickFor ?: return
         val v = vault.getOrNull() ?: return
-        if (target.itemId.isBlank()) { navigator.showToast("This research line is not in the work log yet. Open the Brain screen again in a moment.", true); return }
         val value = if (clear) "" else skill?.name ?: WorkSkills.NONE
-        runCatching { val store = WorkStore(v); WorkService(store).pinSkill(target.itemId, value); WorkNotes.sync(v, store) }
+        runCatching { WorkService(WorkStore(v)).pinSkill(target.itemId, value) }
         reloadWork()
         pickFor = target.copy(pinned = value)
         navigator.showToast(if (clear) "Pin removed" else "Pinned: ${skill?.name ?: "a plain chat"}")
@@ -224,25 +206,19 @@ fun HomeScreen(app: AppContext) {
         app.update(WorkSkills.withDefault(app.config, target.kind, skill?.name ?: WorkSkills.NONE))
         navigator.showToast("Default for ${target.kind.id}: ${skill?.name ?: "a plain chat"}")
     }
-    fun markDone(item: BacklogItem) {
-        val v = vault.getOrNull() ?: return
-        runCatching { ResearchBacklog.tick(v, item); backlog = ResearchBacklog.open(v); allBacklog = ResearchBacklog.items(v) }
-        backlogSel = backlogSel.coerceIn(0, (backlog.size - 1).coerceAtLeast(0))
-    }
-    // a ticked research line opens its report; an open one starts the research
-    fun openResearchLine(item: BacklogItem) {
-        if (!item.done) { startResearch(item); return }
-        val title = item.link?.removePrefix("[[")?.removeSuffix("]]")?.substringBefore('|')?.trim().orEmpty()
+    // an answered research item opens its report; an open one starts the research
+    fun openResearch(item: WorkItem) {
+        if (isOpen(item)) { askQuestion(item); return }
+        val title = item.artifacts.lastOrNull { it.role == com.arcana.brain.core.WorkRole.Report && it.note in doneNotes }?.note ?: item.artifacts.lastOrNull()?.note.orEmpty()
         val path = app.brain.index?.notes?.firstOrNull { it.title.equals(title, ignoreCase = true) }?.path
-        if (path != null) { backlogOpen = false; navigator.openLibrary(LibraryFilter.All, path) }
+        if (path != null) { backlogOpen = false; navigator.openLibrary(LibraryFilter.All, path) } else askQuestion(item)
     }
-    val backlogRows = backlog.map { BrainRow.Item("⌕", Palette.Orange, it.question, it.date, open = {}) }
     // the same items as rows of the dashboard itself: Enter and x work on them where they stand
-    val questionRows = workItems.filter { it.kind == WorkKind.Question && it.state() in listOf(WorkState.Open, WorkState.InProgress) }
-        .map { workRow(it, open = { askQuestion(it) }, actions = mapOf('x' to { toggle(it) }, 't' to { retype(it) })) }
-    val todoRows = workItems.filter { it.kind == WorkKind.Todo && it.state() in listOf(WorkState.Open, WorkState.InProgress) }
-        .map { workRow(it, open = { askQuestion(it) }, actions = mapOf('x' to { toggle(it) }, 't' to { retype(it) })) }
-    val researchRows = backlog.map { q -> BrainRow.Item("⌕", Palette.Orange, q.question, q.date, open = { startResearch(q) }, actions = mapOf('x' to { markDone(q) })) }
+    val questionRows = workItems.filter { it.kind == WorkKind.Question && isOpen(it) }
+        .map { workRow(it, doneNotes, open = { askQuestion(it) }, actions = mapOf('x' to { toggle(it) }, 't' to { retype(it) })) }
+    val todoRows = workItems.filter { it.kind == WorkKind.Todo && isOpen(it) }
+        .map { workRow(it, doneNotes, open = { askQuestion(it) }, actions = mapOf('x' to { toggle(it) }, 't' to { retype(it) })) }
+    val researchRows = openResearch.map { q -> BrainRow.Item("⌕", Palette.Orange, q.text, q.date, open = { askQuestion(q) }, actions = mapOf('x' to { toggle(q) })) }
 
     LaunchedEffect(index, weeks, hygiene, workItems, app.usage.size) {
         val v = vault.getOrNull()
@@ -255,9 +231,9 @@ fun HomeScreen(app: AppContext) {
         BottleneckAction.None -> Unit
     }
     // the overview's list: what holds the brain back (each row goes to the fix), what to do next from the work, and where to go
-    val nextUp = workItems.filter { it.state() == WorkState.Open && it.kind != WorkKind.Research && it.kind != WorkKind.Thought }.sortedBy { it.capturedAt }.take(3)
-        .map { workRow(it, open = { askQuestion(it) }, actions = mapOf('x' to { toggle(it) }, 't' to { retype(it) })) } +
-        backlog.take(2).map { q -> BrainRow.Item("⌕", Palette.Orange, q.question, q.date, open = { startResearch(q) }, actions = mapOf('x' to { markDone(q) })) }
+    val nextUp = workItems.filter { it.state(doneNotes) == WorkState.Open && it.kind != WorkKind.Research && it.kind != WorkKind.Thought }.sortedBy { it.capturedAt }.take(3)
+        .map { workRow(it, doneNotes, open = { askQuestion(it) }, actions = mapOf('x' to { toggle(it) }, 't' to { retype(it) })) } +
+        openResearch.take(2).map { q -> BrainRow.Item("⌕", Palette.Orange, q.text, q.date, open = { askQuestion(q) }, actions = mapOf('x' to { toggle(q) })) }
     val overviewRows: List<BrainRow> = buildList {
         add(BrainRow.Heading("BOTTLENECKS · where to improve"))
         snapshot?.bottlenecks?.take(6)?.forEach { b -> add(bottleneckRow(b) { runBottleneck(b.action) }) } ?: add(BrainRow.Item("·", Palette.Dim, "Reading the vault…", "", dim = true, open = {}))
@@ -265,11 +241,10 @@ fun HomeScreen(app: AppContext) {
         add(BrainRow.Heading("LISTS · open them, tick and read"))
         val itemsOf = { k: WorkKind -> workItems.filter { it.kind == k } }
         fun listRow(icon: String, color: Color, kind: WorkKind, open: Int, total: Int) = BrainRow.Item(icon, color, kind.title, "$open open · ${total - open} done", open = { openBacklog(kind) })
-        add(listRow("○", Palette.Cta, WorkKind.Todo, itemsOf(WorkKind.Todo).count { it.state() == WorkState.Open || it.state() == WorkState.InProgress }, itemsOf(WorkKind.Todo).size))
-        add(listRow("?", Palette.Cta, WorkKind.Question, itemsOf(WorkKind.Question).count { it.state() == WorkState.Open || it.state() == WorkState.InProgress }, itemsOf(WorkKind.Question).size))
-        add(listRow("⌕", Palette.Orange, WorkKind.Research, backlog.size, allBacklog.size))
+        add(listRow("○", Palette.Cta, WorkKind.Todo, itemsOf(WorkKind.Todo).count { isOpen(it) }, itemsOf(WorkKind.Todo).size))
+        add(listRow("?", Palette.Cta, WorkKind.Question, itemsOf(WorkKind.Question).count { isOpen(it) }, itemsOf(WorkKind.Question).size))
+        add(listRow("⌕", Palette.Orange, WorkKind.Research, openResearch.size, workItems.count { it.kind == WorkKind.Research }))
         add(BrainRow.Item("✎", Palette.Accent, "Thoughts", "${thoughts.size} captured recently", open = { openBacklog(WorkKind.Thought) }))
-        add(BrainRow.Item("☑", Palette.CyanSoft, "Research Backlog note", "${allBacklog.count { it.done }}/${allBacklog.size} ticked · open the file", open = { navigator.openLibrary(LibraryFilter.All, ResearchBacklog.PATH) }))
         add(BrainRow.Heading("GO TO"))
         add(BrainRow.Item("✎", Palette.Accent, "Capture a thought", "Ctrl+N from anywhere", open = { navigator.openCapture() }))
         add(BrainRow.Item("»", Palette.Accent, if (app.chat.messages.isNotEmpty()) "Continue chat: ${app.chat.title}" else "Ask your brain", "Chat", open = { navigator.navigate(Screen.Chat) }))
@@ -284,7 +259,7 @@ fun HomeScreen(app: AppContext) {
     else if (backlogOpen) Hints("↑↓  choose", "Tab  next kind", "Enter  " + when (workKind) { WorkKind.Research -> "start it / open its report"; WorkKind.Thought -> "open the note"; else -> "start it in a chat" }, *(if (workKind == WorkKind.Thought) emptyArray() else arrayOf("x  " + (if (workKind == WorkKind.Research) "mark done" else "done / not done"))), *(if (workKind == WorkKind.Question || workKind == WorkKind.Todo) arrayOf("t  question ⇄ todo") else if (workKind == WorkKind.Thought) arrayOf("t  → todo", "q  → question", "r  → research") else emptyArray()), "Esc  back")
     else if (hygieneOpen) Hints("↑↓  choose", "Enter  open the note", "c  chat to fix it", "Esc  back")
     else Hints("↑↓  choose", "Tab  next page", "w  weeks", "Enter  open", "x  done", "t  question ⇄ todo", "h  vault hygiene", "b  all work", "r  re-read the vault")
-    Commands(listOf(Command("Re-read the vault", "Brain", "r") { app.brain.changed() }, Command("Vault hygiene: names, properties, reports, islands", "Brain", "h") { openHygiene(null) }, Command("Research backlog: questions captured with “? ”", "Brain", "b") { openBacklog() }))
+    Commands(listOf(Command("Re-read the vault", "Brain", "r") { app.brain.changed() }, Command("Vault hygiene: names, properties, reports, islands", "Brain", "h") { openHygiene(null) }, Command("Work: questions, research, todos and thoughts", "Brain", "b") { openBacklog() }))
 
     // x and t act on the work row that is selected on the dashboard
     fun rowAction(c: Char?): Boolean {
@@ -309,15 +284,15 @@ fun HomeScreen(app: AppContext) {
                 else -> true
             }
         }
-        // the research backlog list has the keys while it is open; `b` opens it from the dashboard (not while the hygiene list is open)
+        // the work list has the keys while it is open; `b` opens it from the dashboard (not while the hygiene list is open)
         if (backlogOpen) return@KeyHandler when {
             key == Key.Escape -> { backlogOpen = false; true }
             key == Key.Up || key.char == 'k' -> { backlogSel = (backlogSel - 1).coerceAtLeast(0); true }
             key == Key.Down || key.char == 'j' -> { backlogSel = (backlogSel + 1).coerceAtMost((listSize - 1).coerceAtLeast(0)); true }
             key == Key.Tab || key == Key.Right -> { switchKind(1); true }
             key == Key.Left || key == Key.BackTab -> { switchKind(-1); true }
-            key == Key.Enter -> { when (workKind) { WorkKind.Research -> chosenQuestion?.let(::openResearchLine); WorkKind.Thought -> chosenThought?.let { backlogOpen = false; navigator.openLibrary(LibraryFilter.All, it.path) }; else -> chosenWork?.let(::askQuestion) }; true }
-            key.char == 'x' || key.char == ' ' -> { if (workKind == WorkKind.Research) chosenQuestion?.takeIf { !it.done }?.let(::markDone) else if (workKind != WorkKind.Thought) toggleDone(); true }
+            key == Key.Enter -> { when (workKind) { WorkKind.Research -> chosenWork?.let(::openResearch); WorkKind.Thought -> chosenThought?.let { backlogOpen = false; navigator.openLibrary(LibraryFilter.All, it.path) }; else -> chosenWork?.let(::askQuestion) }; true }
+            key.char == 'x' || key.char == ' ' -> { if (workKind != WorkKind.Thought) toggleDone(); true }
             key.char == 't' -> { if (workKind == WorkKind.Thought) promote(WorkKind.Todo) else if (workKind == WorkKind.Question || workKind == WorkKind.Todo) retypeNext(); true }
             key.char == 'q' && workKind == WorkKind.Thought -> { promote(WorkKind.Question); true }
             key.char == 'r' && workKind == WorkKind.Thought -> { promote(WorkKind.Research); true }
@@ -395,12 +370,11 @@ fun HomeScreen(app: AppContext) {
                 VGap()
                 val prefix = when (workKind) { WorkKind.Question -> "question: "; WorkKind.Todo -> "todo: "; WorkKind.Thought -> ""; else -> "? " }
                 when {
-                    workKind == WorkKind.Research && researchAll.isEmpty() -> Label("✓ No research yet. Capture one with Ctrl+N and start it with “? ” or “research: ”.", color = Palette.CyanSoft)
-                    workKind == WorkKind.Research -> RowList(researchAll.map { q -> BrainRow.Item(if (q.done) "☑" else "☐", if (q.done) Palette.CyanSoft else Palette.Cta, q.question, q.date + (q.link?.let { " · $it" } ?: ""), dim = q.done, open = {}) }, backlogSel.coerceIn(0, (researchAll.size - 1).coerceAtLeast(0)), height - 4)
+                    workKind == WorkKind.Research && kindItems.isEmpty() -> Label("✓ No research yet. Capture one with Ctrl+N and start it with “? ” or “research: ”.", color = Palette.CyanSoft)
                     workKind == WorkKind.Thought && thoughts.isEmpty() -> Label("No thoughts yet. Capture one with Ctrl+N.", color = Palette.Dim)
                     workKind == WorkKind.Thought -> RowList(thoughts.map { t -> Thoughts.promotedAs(t, workItems).let { k -> BrainRow.Item(if (k == null) "✎" else "✓", if (k == null) Palette.Accent else Palette.CyanSoft, t.text, "${t.date} ${t.time}" + (k?.let { " · → ${it.id}" } ?: ""), dim = k != null, open = {}) } }, backlogSel.coerceIn(0, (thoughts.size - 1).coerceAtLeast(0)), height - 4)
                     kindItems.isEmpty() -> Label("Nothing here. Capture one with Ctrl+N and start it with “$prefix”.", color = Palette.Dim)
-                    else -> RowList(kindItems.map { i -> workRow(i, open = { askQuestion(i) }) }, backlogSel.coerceIn(0, (kindItems.size - 1).coerceAtLeast(0)), height - 4)
+                    else -> RowList(kindItems.map { i -> workRow(i, doneNotes, open = { askQuestion(i) }) }, backlogSel.coerceIn(0, (kindItems.size - 1).coerceAtLeast(0)), height - 4)
                 }
             }
             hygieneOpen -> Panel("Vault hygiene · ${hygiene?.total ?: 0} issues" + (hygieneKind?.let { " · ${it.label}" } ?: ""), Modifier.height(height)) {
@@ -544,8 +518,8 @@ internal fun RowList(rows: List<BrainRow>, selected: Int, capacity: Int) {
 }
 
 /** One item of the log as a row of the work list: its state as the icon, its text, and how far it has got. */
-private fun workRow(item: WorkItem, open: () -> Unit = {}, actions: Map<Char, () -> Unit> = emptyMap()): BrainRow.Item {
-    val state = item.state()
+private fun workRow(item: WorkItem, doneNotes: Set<String> = emptySet(), open: () -> Unit = {}, actions: Map<Char, () -> Unit> = emptyMap()): BrainRow.Item {
+    val state = item.state(doneNotes)
     val (icon, color) = when (state) {
         WorkState.Open -> "○" to Palette.Cta
         WorkState.InProgress -> "◐" to Palette.Orange

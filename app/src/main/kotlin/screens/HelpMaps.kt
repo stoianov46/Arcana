@@ -99,7 +99,7 @@ internal fun evalHealthHelp(): List<KeySection> = listOf(
 
 /** Settings → Evals: the list of suites. */
 internal fun evalListHelp(): List<KeySection> = listOf(
-    about("What this is", "The suites that ship with Arcana and your own", "(<vault>/.arcana/evals), each with how it went", "last time: ● all passed ◐ some failed ○ not run."),
+    about("What this is", "The suites that ship with Arcana and your own", "(<data folder>/evals), each with how it went", "last time: ● all passed ◐ some failed ○ not run."),
     KeySection("Keys", listOf(
         "↑ ↓" to "choose a suite",
         "Enter" to "its cases, with the exact prompts",
@@ -153,7 +153,7 @@ internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
 internal fun evalDoneHelp(save: Boolean): List<KeySection> = listOf(
     about("What this is", "The run is over; the result table is shown."),
     KeySection("Keys", listOf("Enter" to if (save) "save this run" else "leave (one case is never saved)", "d" to "throw it away (asks y first)", "Esc" to "Evals: leave, it keeps waiting · Settings: throw it away (asks)")),
-    about("Good to know", "A saved run goes to <vault>/.arcana/evals/runs", "and appears on the Evals screen (key 7)."),
+    about("Good to know", "A saved run goes to <data folder>/evals/runs", "and appears on the Evals screen (key 7)."),
 )
 
 /** Settings → Tools → MCP servers: the list. */

@@ -5,7 +5,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The whole conversation of a failed case, kept as a Markdown file next to the run (`<vault>/.arcana/evals/traces/<run>/<case>-<n>.md`): every message, the model's thoughts, each tool
+ * The whole conversation of a failed case, kept as a Markdown file next to the run (`<data>/evals/traces/<run>/<case>-<n>.md`): every message, the model's thoughts, each tool
  * call with its arguments and what it returned, and why it failed. A failure can then be read instead of run again. Only the last [KEEP] runs keep their traces.
  */
 object EvalTrace {

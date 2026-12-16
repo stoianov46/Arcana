@@ -20,7 +20,7 @@ data class SearchHit(val note: Note, val score: Int, val excerpt: String, val to
 class VaultException(message: String) : Exception(message)
 
 /**
- * @param memoryPath where the memory file lives (see [memoryFile]): blank is `.arcana/ARCANA.md` (an existing [MEMORY_FILE] at the vault root is still used), a relative path is inside the
+ * @param memoryPath where the memory file lives (see [memoryFile]): blank is [Layout.defaultMemory] (`~/.config/arcana/ARCANA.md` for the user's vault, an older vault's own while it is there), a relative path is inside the
  * vault, `~/…` or an absolute path is anywhere on this computer.
  */
 class Vault(root: Path, private val memoryPath: String = "") {
@@ -60,7 +60,7 @@ class Vault(root: Path, private val memoryPath: String = "") {
     fun read(note: String): String = Files.readString(resolve(note))
 
     /**
-     * The user's standing instructions and facts, like a CLAUDE.md: the note `.arcana/ARCANA.md` (or an existing [MEMORY_FILE] at the vault root), or wherever the memory path
+     * The user's standing instructions and facts, like a CLAUDE.md: [Layout.defaultMemory] (`~/.config/arcana/ARCANA.md`, or an older vault's own), or wherever the memory path
      * setting points ([memoryFile]), after the user's own file in the settings folder. Its text (without frontmatter, at most [MEMORY_LIMIT] characters) goes into every chat's system prompt;
      * empty when there is no such file.
      */
@@ -72,8 +72,8 @@ class Vault(root: Path, private val memoryPath: String = "") {
     /** How long the memory file really is (without frontmatter), before [memory] cuts it at [MEMORY_LIMIT]; 0 when there is none. */
     fun memoryLength(): Int = memoryText().length
 
-    /** The user's own memory file (`~/.config/arcana/ARCANA.md`, for every vault) first, then this vault's. */
-    private fun memoryText(): String = listOf(Layout.globalMemory(), memoryFile()).distinct()
+    /** The user's own memory file (`~/.config/arcana/ARCANA.md`) first, then this vault's; the user's own only for the user's vault (not a test's or an eval's copy). */
+    private fun memoryText(): String = listOfNotNull(Layout.globalMemory().takeIf { ArcanaPaths.isUserVault(root) }, memoryFile()).distinct()
         .mapNotNull { f -> runCatching { splitFrontmatter(Files.readString(f)).second.trim() }.getOrNull()?.takeIf { it.isNotEmpty() } }.joinToString("\n\n")
 
     /** What [rename] did: the note's new path and how many `[[links]]` it rewrote in how many other notes. */
@@ -215,8 +215,26 @@ class Vault(root: Path, private val memoryPath: String = "") {
         val properties = parseProperties("created: $created\ngenerator: arcana\nmodel: $model\ntags: [arcana]" + (origin?.let { "\norigin: ${it.run}\nchat: ${it.chat}" } ?: ""))
         val (given, text) = splitFrontmatter(body)
         if (given.isNotEmpty()) properties.putAll(parseProperties(propertyText(given)))
+        if (properties.keys.none { it.equals("up", true) }) parentIndex(dir, file)?.let { properties["up"] = listOf("up: \"[[$it]]\"") }
         Files.writeString(file, renderProperties(properties) + text.trim() + "\n")
         return Note(file.relativeTo(root).toString().replace('\\', '/'), Files.getLastModifiedTime(file).toMillis())
+    }
+
+    /**
+     * The index a new note in [dir] hangs under (its `up:` property, proposals/0023), by title, or null when there is no clear one:
+     * the one `… Index` note of the folder (of several, the one named after the folder: `LLM Index` in `LLM/`); else, for a folder `Reports` (or any name), the one `… Reports Index` beside the folder;
+     * else the one `… Index` of the folder above. Never [self], and never above the vault root.
+     */
+    internal fun parentIndex(dir: Path, self: Path? = null): String? {
+        fun indexes(d: Path, suffix: String = " Index"): List<String> =
+            if (!Files.isDirectory(d)) emptyList()
+            else Files.list(d).use { s -> s.filter { Files.isRegularFile(it) && it != self }.map { it.fileName.toString() }.filter { it.endsWith("$suffix.md") }.map { it.removeSuffix(".md") }.toList() }
+        if (!dir.normalize().startsWith(root.normalize())) return null
+        indexes(dir).let { own -> (own.singleOrNull() ?: own.singleOrNull { it == "${dir.fileName} Index" })?.let { return it } }
+        if (dir.normalize() == root.normalize()) return null
+        val parent = dir.parent ?: return null
+        indexes(parent, " ${dir.fileName} Index").singleOrNull()?.let { return it }
+        return indexes(parent).singleOrNull()
     }
 
     /**

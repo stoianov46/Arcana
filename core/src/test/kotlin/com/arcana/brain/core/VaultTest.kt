@@ -397,4 +397,18 @@ class VaultTest {
         assertEquals(0, vault.cleanMemory())
         assertTrue(Vault(java.nio.file.Files.createTempDirectory("arcana-mem3")).auditMemory().clean, "no memory file: nothing to report")
     }
+
+    @Test
+    fun aNewNoteHangsUnderTheIndexOfItsFolder() {
+        val dir = java.nio.file.Files.createTempDirectory("vault-up")
+        val vault = Vault(dir)
+        fun write(path: String) { val f = dir.resolve(path); java.nio.file.Files.createDirectories(f.parent); java.nio.file.Files.writeString(f, "---\ntype: index\n---\n") }
+        write("Research/LLM/LLM Index.md"); write("Research/LLM/LLM Reports Index.md"); write("Research/LLM/Models/Models Index.md")
+        fun up(folder: String, body: String = "text") = Vault.splitFrontmatter(vault.read(vault.create(folder, "N", body, "m").path)).first.lines().firstOrNull { it.startsWith("up:") }
+        assertEquals("up: \"[[Models Index]]\"", up("Research/LLM/Models"))
+        assertEquals("up: \"[[LLM Reports Index]]\"", up("Research/LLM/Reports"))
+        assertEquals("up: \"[[LLM Index]]\"", up("Research/LLM"))
+        assertEquals(null, up("Prompts"))
+        assertEquals("up: \"[[Home]]\"", up("Research/LLM/Models", "---\nup: \"[[Home]]\"\n---\ntext"))
+    }
 }

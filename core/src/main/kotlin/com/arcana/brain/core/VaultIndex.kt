@@ -129,7 +129,8 @@ class VaultIndex(val notes: List<NoteInfo>) {
                     val clean = body.replace(FencedCode, " ").replace(InlineCode, " ")
                     val links = mutableSetOf<String>()
                     val unresolved = mutableSetOf<String>()
-                    for (m in Wikilink.findAll(clean)) {
+                    // a wikilink in a property value (`up: "[[LLM Index]]"`, proposals/0023) is a link too, as Obsidian draws it in the graph
+                    for (m in Wikilink.findAll(front) + Wikilink.findAll(clean)) {
                         when (val r = resolve(m.groupValues[1])) {
                             null -> unresolved += m.groupValues[1].substringBefore('|').substringBefore('#').trim()
                             "" -> Unit

@@ -43,7 +43,7 @@ data class ReportInfo(
     val supersededBy: String = "",
     /** The exact text of the research backlog line this report was started from (`backlog`, written by Arcana when a run started from the Brain screen creates it): what ticks that line, whatever the model wrote as the `question`. */
     val backlog: String = "",
-    /** The marker of that line (`backlog_id`, see [BacklogItem.id]): the link that survives an edit of the question text. */
+    /** The work item this report answers: `work_item` (proposal 0022), or `backlog_id` of an older report (the research backlog's marker). See [WorkLinks]. */
     val backlogId: String = "",
 )
 
@@ -102,7 +102,7 @@ object Reports {
             skill = value("skill").removePrefix("[[").removeSuffix("]]").substringBefore('|').removeSuffix(".skill").trim(),
             question = value("question").ifEmpty { value("pair") },
             backlog = value("backlog"),
-            backlogId = value("backlog_id"),
+            backlogId = value(WorkLinks.PROPERTY).ifEmpty { value("backlog_id") },
             ageDays = age,
             model = value("model"),
             tokens = value("tokens").toLongOrNull(),

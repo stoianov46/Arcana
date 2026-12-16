@@ -132,8 +132,8 @@ class ToolsTest {
         val info = box.execute(call(VAULT_INFO))
         assertTrue(info.startsWith("Vault: ${vault.root} (1 notes)"), info)
         assertTrue("New notes go to: ${vault.root.resolve("Research")}\n" in info, "the output folder exists, so no note after it: $info")
-        assertTrue("Research backlog: ${vault.root.resolve(ResearchBacklog.PATH)} (not created yet)" in info, info)
-        assertTrue("Todos note: ${vault.root.resolve("Tasks/Todos.md")} (not created yet)" in info, info)
+        assertTrue("Work log (todos, questions, research; read it with list_work): ${ArcanaPaths.work(vault.root)}" in info, info)
+        assertTrue("Research backlog" !in info && "Todos note" !in info, "the work lives in the log, not in notes: $info")
         assertTrue("Project folder: $project" in info, info)
         // plan mode keeps it: it only reads
         assertTrue(ToolBox(vault, emptyList(), root.resolve("b"), readOnly = true).find(VAULT_INFO) != null)

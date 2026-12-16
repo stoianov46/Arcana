@@ -463,7 +463,7 @@ internal fun ToolBox.requireNotRoot(raw: String, path: Path) {
 /** Where [path] goes when deleted: the vault's own `.trash` (Obsidian's) for a vault file, else Arcana's trash next to the backups. */
 internal fun ToolBox.trashFor(path: Path): Path {
     val root = vault?.root
-    return if (root != null && FileAccess.realOf(path).startsWith(FileAccess.realOf(root))) root.resolve(".trash") else backups.resolveSibling("trash")
+    return if (root != null && FileAccess.realOf(path).startsWith(FileAccess.realOf(root))) root.resolve(".trash") else ArcanaPaths.trash(backups.toAbsolutePath().parent)
 }
 
 internal fun ToolBox.trashWhere(path: Path): String {

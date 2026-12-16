@@ -188,7 +188,7 @@ internal fun TracePane(app: AppContext, chat: ChatSession, height: Int) {
 
 /** Where `/traces` → `e` writes a turn as Markdown: next to the settings, in `exports/`. */
 internal fun exportTrace(t: TurnTrace, chatTitle: String): java.nio.file.Path {
-    val dir = ConfigStore.defaultPath().resolveSibling("exports")
+    val dir = com.arcana.brain.core.ArcanaPaths.exports()
     java.nio.file.Files.createDirectories(dir)
     val file = dir.resolve("trace-${t.chat}-turn${t.turn}.md")
     java.nio.file.Files.writeString(file, TraceFormat.markdown(t, chatTitle))

@@ -1,6 +1,6 @@
 # Report lifecycle: metadata, rating and refresh (R7, R8)
 
-What happens to a research report after it is written: Arcana records what it cost (R7), you can rate it, and a stale report is replaced by a new one instead of being overwritten (R8). The report format is the vault note `Report Standard` (`.arcana/reference/report-kit/`); the Library view that shows all of this is [research-reports.md](research-reports.md).
+What happens to a research report after it is written: Arcana records what it cost (R7), you can rate it, and a stale report is replaced by a new one instead of being overwritten (R8). The report format is the note `Report Standard` (`~/.config/arcana/reference/report-kit/`); the Library view that shows all of this is [research-reports.md](research-reports.md).
 
 ## R7: metadata
 

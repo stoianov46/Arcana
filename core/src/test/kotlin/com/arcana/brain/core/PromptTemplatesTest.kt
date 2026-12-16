@@ -6,9 +6,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** Prompt templates: notes in the vault's Prompts folder with `{{blanks}}`. */
+/** Prompt templates: `.md` files in Arcana's templates folder with `{{blanks}}`. */
 class PromptTemplatesTest {
-    private fun vault() = Vault(Files.createTempDirectory("prompts"))
+    /** A templates folder of its own (never the user's `~/.config/arcana/templates`). */
+    private fun dir() = Files.createTempDirectory("templates").resolve("templates")
 
     @Test
     fun blanksAreFoundOnceInOrderAndFilledWhereGiven() {
@@ -20,38 +21,40 @@ class PromptTemplatesTest {
     }
 
     @Test
-    fun aTemplateIsANoteInThePromptsFolder() {
-        val v = vault()
-        val path = PromptTemplates.create(v, "Weekly review", "Summarise {{week}} in 5 bullets.", "A weekly summary")
-        assertEquals("Prompts/Weekly review.md", path)
-        val second = PromptTemplates.create(v, "Weekly review", "Other")
-        assertEquals("Prompts/Weekly review 2.md", second, "a taken name gets a number")
-        Files.writeString(v.root.resolve("elsewhere.md"), "not a template")
-        val list = PromptTemplates.list(v)
+    fun aTemplateIsAFileInTheTemplatesFolder() {
+        val d = dir()
+        val path = PromptTemplates.create(d, "Weekly review", "Summarise {{week}} in 5 bullets.", "A weekly summary")
+        assertEquals(d.resolve("Weekly review.md").toString(), path)
+        val second = PromptTemplates.create(d, "Weekly review", "Other")
+        assertEquals(d.resolve("Weekly review 2.md").toString(), second, "a taken name gets a number")
+        Files.writeString(d.parent.resolve("elsewhere.md"), "not a template")
+        Files.createDirectories(d.resolve(".hidden")); Files.writeString(d.resolve(".hidden/x.md"), "hidden")
+        val list = PromptTemplates.list(d)
         assertEquals(listOf("Weekly review", "Weekly review 2"), list.map { it.name })
         val first = list.first()
         assertEquals("A weekly summary", first.description)
         assertEquals("Summarise {{week}} in 5 bullets.", first.body)
         assertEquals(listOf("week"), first.placeholders)
         assertEquals("Other", list[1].description, "no description property: the first line of the prompt")
-        assertTrue(v.read(path).startsWith("---\ntype: prompt\n"))
-        assertFailsWith<IllegalArgumentException> { PromptTemplates.create(v, "  ") }
+        assertTrue(PromptTemplates.read(path).startsWith("---\ntype: prompt\n"))
+        assertFailsWith<IllegalArgumentException> { PromptTemplates.create(d, "  ") }
+        assertTrue(PromptTemplates.list(d.resolveSibling("missing")).isEmpty(), "no folder yet: no templates")
     }
 
     @Test
     fun aTemplateCanNameASkillThatIsAttachedWhenItRuns() {
-        val v = vault()
-        val path = PromptTemplates.create(v, "Deep dive", "Research {{topic}}.", "A deep dive", skill = "/research")
-        assertEquals("research", PromptTemplates.list(v).single().skill, "the leading slash is dropped")
-        assertTrue("skill: research" in v.read(path))
-        PromptTemplates.setSkill(v, path, "analyse")
-        val changed = PromptTemplates.list(v).single()
+        val d = dir()
+        val path = PromptTemplates.create(d, "Deep dive", "Research {{topic}}.", "A deep dive", skill = "/research")
+        assertEquals("research", PromptTemplates.list(d).single().skill, "the leading slash is dropped")
+        assertTrue("skill: research" in PromptTemplates.read(path))
+        PromptTemplates.setSkill(path, "analyse")
+        val changed = PromptTemplates.list(d).single()
         assertEquals("analyse", changed.skill)
         assertEquals("Research {{topic}}.", changed.body, "the prompt and the description stay")
         assertEquals("A deep dive", changed.description)
-        PromptTemplates.setSkill(v, path, "")
-        assertEquals("", PromptTemplates.list(v).single().skill, "a blank name removes the skill")
-        assertEquals("", PromptTemplates.create(v, "Plain", "Hello").let { p -> PromptTemplates.parse(p, v.read(p)).skill })
+        PromptTemplates.setSkill(path, "")
+        assertEquals("", PromptTemplates.list(d).single().skill, "a blank name removes the skill")
+        assertEquals("", PromptTemplates.create(d, "Plain", "Hello").let { p -> PromptTemplates.parse(p, PromptTemplates.read(p)).skill })
     }
 
     @Test
@@ -69,13 +72,28 @@ class PromptTemplatesTest {
         val cleared = PromptTemplates.parse("Prompts/x.md", PromptTemplates.withoutAttachments(text) + "Do it.")
         assertEquals("", cleared.skill); assertTrue(cleared.notes.isEmpty())
         assertEquals("Do it.", cleared.body)
-        val v = vault()
-        val path = PromptTemplates.create(v, "Mix", "Body")
-        PromptTemplates.addNote(v, path, "Notes/A.md"); PromptTemplates.setSkill(v, path, "research")
-        val saved = PromptTemplates.list(v).single()
+        val d = dir()
+        val path = PromptTemplates.create(d, "Mix", "Body")
+        PromptTemplates.addNote(path, "Notes/A.md"); PromptTemplates.setSkill(path, "research")
+        val saved = PromptTemplates.list(d).single()
         assertEquals(listOf("Notes/A.md"), saved.notes); assertEquals("research", saved.skill); assertEquals("Body", saved.body)
-        PromptTemplates.clearAttachments(v, path)
-        assertTrue(PromptTemplates.list(v).single().let { it.notes.isEmpty() && it.skill.isEmpty() && it.body == "Body" })
+        PromptTemplates.clearAttachments(path)
+        assertTrue(PromptTemplates.list(d).single().let { it.notes.isEmpty() && it.skill.isEmpty() && it.body == "Body" })
+    }
+
+    @Test
+    fun aVaultThatIsNotTheUsersKeepsItsOwnPromptsFolderAndATrashedTemplateGoesBesideIt() {
+        val root = Files.createTempDirectory("vault")
+        // not the vault named in the user's settings: its own Prompts folder, never ~/.config/arcana/templates
+        assertEquals(root.resolve(PromptTemplates.FOLDER), PromptTemplates.dir(root))
+        val d = PromptTemplates.dir(root)
+        val path = PromptTemplates.create(d, "Old", "Body")
+        val to = PromptTemplates.trash(d, path)
+        assertEquals(root.resolve(".trash/Old.md"), to)
+        assertTrue(PromptTemplates.list(d).isEmpty())
+        val again = PromptTemplates.trash(d, PromptTemplates.create(d, "Old", "Body 2"))
+        assertEquals(root.resolve(".trash/Old 2.md"), again, "a name taken in the trash gets a number")
+        assertEquals(ArcanaPaths.trash().resolve("templates"), PromptTemplates.trashDir(Files.createTempDirectory("cfg").resolve("templates")), "the config folder's templates go to Arcana's trash")
     }
 
     @Test

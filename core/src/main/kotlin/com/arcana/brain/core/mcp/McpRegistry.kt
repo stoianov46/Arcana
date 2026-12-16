@@ -116,6 +116,6 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         const val RETRY_MILLIS = 60_000L
 
         /** The registry the app shares; its servers die with the app. */
-        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.Layout.globalDir().resolve("logs"), pins = McpPins(com.arcana.brain.core.Layout.globalDir().resolve("mcp-pins.json"))).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
+        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.ArcanaPaths.mcpLogs(), pins = McpPins(com.arcana.brain.core.ArcanaPaths.mcpPins())).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
     }
 }

@@ -132,7 +132,7 @@ object Ladders {
         val kinds = ArrayList<String>(listOf("fin", "fin_meet", "meet", "meet_todo", "ref"))
         if ("Task" in order) kinds += listOf("task", "task_box", "fin_small")
         val dupCount = if ("Duplicate" in order) (if (dups >= 0) dups else 1) else 0
-        val fixture = linkedMapOf(".arcana/skills/inbox-triage/inbox-triage.skill.md" to skill)
+        val fixture = linkedMapOf("${com.arcana.brain.core.ArcanaPaths.VAULT_SKILLS}/inbox-triage/inbox-triage.skill.md" to skill)
         val listed = ArrayList<Pair<String, String>>(); val firsts = ArrayList<Pair<String, String>>()   // name to category
         var index = 0
         fun name(word: String) = "%02d %s %d".format(java.util.Locale.ROOT, index, word, 10 + rnd.nextInt(90))

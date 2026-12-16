@@ -153,13 +153,13 @@ private fun tilde(path: String) = path.replace(System.getProperty("user.home"), 
 private fun vaultRoot(c: AppConfig): Path? = c.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
 
 /** Where the skills really are for these settings: the automatic choice resolved to a path, so the user sees it. */
-private fun skillsWhere(c: AppConfig): String = vaultRoot(c)?.let { tilde(it.resolve(com.arcana.brain.core.Layout.skillsFolder(it, c.skillsFolder)).toString()) } ?: "(no vault yet)"
+private fun skillsWhere(c: AppConfig): String = vaultRoot(c)?.let { tilde(com.arcana.brain.core.Layout.skillsDir(it, c.skillsFolder).toString()) } ?: "(no vault yet)"
 
 /** Where the memory file really is for these settings. */
 private fun memoryWhere(c: AppConfig): String = vaultRoot(c)?.let { runCatching { tilde(com.arcana.brain.core.Vault(it, c.memoryPath).memoryFile().toString()) }.getOrNull() } ?: "(no vault yet)"
 
 /** The folder that holds Arcana's own files (`config.json` and the rest). */
-private fun storageRoot(): Path = com.arcana.brain.core.ConfigStore.defaultPath().toAbsolutePath().parent
+private fun storageRoot(): Path = com.arcana.brain.core.ArcanaPaths.dataDir()
 
 /** The storage areas as they are now: the vault's own `.trash` is among them when a vault is set. */
 private fun storageAreas(config: AppConfig): List<com.arcana.brain.core.StorageArea> =
@@ -258,14 +258,14 @@ private val declared: List<Setting> = listOf(
         value = { it.vaultPath.ifEmpty { "(not set)" } }, editor = Editor.Folder("Vault path", "Your Obsidian vault folder") { c, v -> c.copy(vaultPath = v) },
     ),
     toggle(Group.Library, "Library as a tree", "The Library shows your notes as folders that fold and unfold (Enter or h / l). Off: one flat list with the full path of every note. You can also press t in the Library.", { it.libraryTree }, { c, v -> c.copy(libraryTree = v) }),
-    text(Group.Vault, "Output folder", "What Arcana writes FOR you (AI notes, saved chats) goes to this visible folder inside the vault. Reports and research from skills go to the folders their skills name (for example Reports/…). Arcana's own working files (skills, the memory file) are not content and live apart, hidden: see the next three rows. Empty = the vault root.", { it.outputFolder }, { c, v -> c.copy(outputFolder = v.trim('/')) }, allowEmpty = true),
+    text(Group.Vault, "Output folder", "What Arcana writes FOR you (AI notes, saved chats) goes to this visible folder inside the vault. Reports and research from skills go to the folders their skills name (for example Reports/…). Arcana's own files (skills, the memory file, evals, the work log) are not content and live outside the vault: see the next two rows. Empty = the vault root.", { it.outputFolder }, { c, v -> c.copy(outputFolder = v.trim('/')) }, allowEmpty = true),
     Setting(
-        Group.Vault, "Where Arcana's own files are (this vault)", "Arcana's working files for THIS vault live in the hidden folder .arcana/ inside it (Obsidian, the note search and the graph do not show it): skills in .arcana/skills/ and the memory file .arcana/ARCANA.md. An older vault that still has Skills/ or a root ARCANA.md keeps using them until you run arcana --migrate in a terminal (it moves them, never overwrites). Show hidden files in Finder with Cmd+Shift+. This row only shows the place; change it with the Skills folder and Memory file path settings.",
-        value = { c -> vaultRoot(c)?.let { tilde(it.resolve(com.arcana.brain.core.Layout.INTERNAL).toString()) + "/" } ?: "(no vault yet)" },
+        Group.Vault, "Where Arcana's own data is", "What Arcana writes for itself lives outside the vault, in its data folder: evals, the work log (todos, questions, research), chats, backups, the trash, logs and caches. Your vault holds only your notes. An older vault that still has a hidden .arcana/ folder (or Skills/ and a root ARCANA.md) keeps working until you run arcana --migrate in a terminal (--plan shows what would move; it copies and compares every file and never overwrites). This row only shows the place; Settings → Storage → Data folder changes it.",
+        value = { tilde(com.arcana.brain.core.ArcanaPaths.dataDir().toString()) + "/" },
     ),
     Setting(
-        Group.Vault, "Where YOUR files are (every vault)", "Next to the settings, in ~/.config/arcana/ (or where ARCANA_CONFIG points): config.json, chats, usage logs, backups and the trash, and, for every vault: skills/ (skills that apply everywhere; a skill of the same name in the vault wins) and ARCANA.md (your own memory file, read before the vault's). Settings → Storage lists and clears the logs and caches. This row only shows the place.",
-        value = { tilde(storageRoot().toString()) + "/" },
+        Group.Vault, "Where YOUR files are", "What you write for Arcana, next to the settings in ~/.config/arcana/ (or where ARCANA_CONFIG points): config.json, mcp.json, ARCANA.md (your memory file), skills/ (your skills) and reference/ (notes the model may read, such as the LLM reference and the report kit). This row only shows the place.",
+        value = { tilde(com.arcana.brain.core.ArcanaPaths.configDir().toString()) + "/" },
     ),
     choice(
         Group.Search, "Search by",
@@ -415,7 +415,7 @@ private val declared: List<Setting> = listOf(
     ),
     Setting(
         Group.Evals, "Eval suites and runs",
-        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context, empty-replies, coding) and your own from <vault>/.arcana/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
+        "The suites that ship with Arcana (retrieval, tools-core, answers, mcp-open, basic, safety, conversation, long-context, empty-replies, coding) and your own from <data folder>/evals/, each with how it went last time. In the list: Enter shows a suite's cases with their exact prompts, r sets up a run on the Evals screen (it starts only when you press Enter, runs in front of you, and can be paused, skipped or cancelled), K keeps the cases that failed in your latest runs as the regressions suite, e opens your suites folder. The same on the Evals screen (its Run page, where the results are compared too) and from Chat: /eval, and from a terminal: arcana --eval <suite> --compare.",
         value = { c -> vaultRoot(c)?.let { v -> val n = com.arcana.brain.core.eval.EvalCatalog.names(v).size; "$n suites" } ?: "${com.arcana.brain.core.eval.EvalCatalog.BUILT_IN.size} built in (no vault: runs are not kept)" },
         editor = Editor.Evals,
     ),
@@ -439,7 +439,7 @@ private val declared: List<Setting> = listOf(
     toggle(Group.Tools, "Search and fetch without asking", "On: web_search and fetch_url run at once, without your y / n, even in Ask mode (the Chat status bar shows an orange ↗ auto-search). Warning: the search words and the address of a page can carry what the model has read to the outside, so use it for research chats, not with private notes in play. Private addresses are still refused, HTTP requests (http_request) still ask for every one, and the Oracul always asks. Needs Web pages on; Plan mode never offers it. Off by default. Exception: with Ask after web on (below), a fetch of a new site still asks once the model has read a web page or search results in the turn.", { it.toolAutoSearch }, { c, v -> c.copy(toolAutoSearch = v) }),
     toggle(Group.Tools, "Ask after web", "On: once the model has read a web page or search results in a turn, every change, shell command and fetch of a new site (or an address with a query) asks you first, even in Auto mode or after you chose \"always\". A page can carry hidden instructions that try to make the model write, run or send something. Turn it off only when you trust the pages it reads. On by default.", { it.askAfterWeb }, { c, v -> c.copy(askAfterWeb = v) }),
     toggle(Group.Tools, "Skills", "Skills are runbooks in your vault, one folder each (Skills/<name>/<name>.skill.md with its scripts and reference notes). On: the model is told which skills exist and can load one with use_skill, and Chat's / menu lists them. Needs Tools in Chat. Also /skills.", { it.skillsEnabled }, { c, v -> c.copy(skillsEnabled = v) }),
-    text(Group.Tools, "Skills folder", "The vault folder that holds one folder per skill. Empty = automatic: .arcana/skills (a hidden folder, kept apart from your notes), or an existing Skills/; the row shows the folder in use. Skills in ~/.config/arcana/skills apply to every vault. Move an old Skills/ with: arcana --migrate.", { it.skillsFolder }, { c, v -> c.copy(skillsFolder = v.trim('/')) }, allowEmpty = true, emptyLabel = "(automatic)", emptyShown = { c -> "(automatic) " + skillsWhere(c) }),
+    text(Group.Tools, "Skills folder", "A vault folder that holds one folder per skill, only if you want skills inside the vault. Empty = automatic: your own skills folder ~/.config/arcana/skills, outside the vault (an older vault's .arcana/skills or Skills/ is used until arcana --migrate moves it there); the row shows the folder in use. Skills in ~/.config/arcana/skills are always offered too.", { it.skillsFolder }, { c, v -> c.copy(skillsFolder = v.trim('/')) }, allowEmpty = true, emptyLabel = "(automatic)", emptyShown = { c -> "(automatic) " + skillsWhere(c) }),
     choice(Group.Tools, "Mode", "Ask: every change waits for your y / n. Auto: changes run at once (the old file is always backed up). Plan: read-only, the model investigates and writes a plan without changing anything. Also /mode in Chat.", listOf("ask" to "Ask", "auto" to "Auto", "plan" to "Plan"), { it.toolMode }, { c, v -> c.copy(toolMode = v) }),
     toggle(Group.Tools, "Read without asking", "On: searching and reading run at once. Off: every tool call waits for your y / n. Changes always ask.", { it.toolAutoRead }, { c, v -> c.copy(toolAutoRead = v) }),
     choice(Group.Tools, "Old tool output", "What the model is sent of tool results from EARLIER questions in a chat. Whole (default): nothing is cut, so it never reads again what it could no longer see and never answers from half a file; the context gauge shows the cost, and /compact or the automatic compaction makes room. Shorten: each old result is cut to 1,200 characters (the model is told it was cut and can call the tool again), for small context windows. The results of the current question are never cut by this.", listOf("whole" to "Whole", "shorten" to "Shorten"), { it.oldToolOutput }, { c, v -> c.copy(oldToolOutput = v) }),
@@ -452,13 +452,13 @@ private val declared: List<Setting> = listOf(
 
     stepper(Group.Ollama, "Price: prompt tokens", "Only for the estimated price in the status bars: what a million prompt tokens would cost on a paid service, in US dollars. Local models cost nothing; this shows what the same work would cost elsewhere.", 0..200, 1, { it.estPriceIn }, { c, n -> c.copy(estPriceIn = n) }, " $/M"),
     stepper(Group.Ollama, "Price: reply tokens", "The same for a million reply tokens (they usually cost more).", 0..400, 1, { it.estPriceOut }, { c, n -> c.copy(estPriceOut = n) }, " $/M"),
-    text(Group.Prompts, "Memory file path", "Where the memory file is. Empty = automatic: .arcana/ARCANA.md in the vault (a hidden folder; an older ARCANA.md at the vault root is still used); the row shows the file in use. Your own ~/.config/arcana/ARCANA.md is read first, for every vault. A path inside the vault (Notes/Memory.md) or anywhere on this computer (~/Documents/arcana-memory.md); a missing file is created from the template the first time you open it with /memory. The Memory file switch below turns its use on or off.", { it.memoryPath }, { c, v ->
+    text(Group.Prompts, "Memory file path", "Where the memory file is. Empty = automatic: your own ~/.config/arcana/ARCANA.md, outside the vault (an older vault's .arcana/ARCANA.md or root ARCANA.md is still used until arcana --migrate merges it there); the row shows the file in use. Your own ~/.config/arcana/ARCANA.md is always read first. A path inside the vault (Notes/Memory.md) or anywhere on this computer (~/Documents/arcana-memory.md); a missing file is created from the template the first time you open it with /memory. The Memory file switch below turns its use on or off.", { it.memoryPath }, { c, v ->
         val path = v.trim()
         require(path.isEmpty() || path.startsWith("/") || path.startsWith("~/") || ".." !in path.split('/')) { "A path inside the vault cannot contain .." }
         require(path.isEmpty() || !path.endsWith("/")) { "Give the file, not a folder (…/ARCANA.md)" }
         c.copy(memoryPath = path)
     }, allowEmpty = true, emptyLabel = "(automatic)", emptyShown = { c -> "(automatic) " + memoryWhere(c) }),
-    toggle(Group.Prompts, "Memory file", "Adds your memory file (see Memory file path for where it is: by default .arcana/ARCANA.md in the vault; standing instructions and facts, like a CLAUDE.md) to every chat, after your own ~/.config/arcana/ARCANA.md, up to 8,000 characters. Its text is not shown here: it is sent with each message, and the Chat status bar shows ✎ memory while it is in use. /memory in Chat opens it, and creates it from a template the first time. It counts against the context window.", { it.memoryEnabled }, { c, v -> c.copy(memoryEnabled = v) }),
+    toggle(Group.Prompts, "Memory file", "Adds your memory file (see Memory file path for where it is: by default ~/.config/arcana/ARCANA.md, outside the vault; standing instructions and facts, like a CLAUDE.md) to every chat, after your own ~/.config/arcana/ARCANA.md, up to 8,000 characters. Its text is not shown here: it is sent with each message, and the Chat status bar shows ✎ memory while it is in use. /memory in Chat opens it, and creates it from a template the first time. It counts against the context window.", { it.memoryEnabled }, { c, v -> c.copy(memoryEnabled = v) }),
     text(Group.Prompts, "System prompt", "Tells the model who it is. Sent with every request.", { it.systemPrompt }, { c, v -> c.copy(systemPrompt = v) }),
     text(Group.Prompts, "Summary prompt", "The instruction used by Summarize.", { it.summaryPrompt }, { c, v -> c.copy(summaryPrompt = v) }),
     // every other instruction Arcana writes into what a model reads: nothing is sent that is not listed here (see PromptCatalog)
@@ -521,6 +521,15 @@ private val declared: List<Setting> = listOf(
         require(v.isBlank() || java.io.File(v.trim().let { p -> if (p.startsWith("~/")) System.getProperty("user.home") + p.removePrefix("~") else p }).isFile) { "That file does not exist" }
         c.copy(soundFile = v.trim())
     }, allowEmpty = true),
+    Setting(
+        Group.Storage, "Data folder", "Where Arcana keeps what it writes: evals, the work log (todos, questions, research), chats, backups, trash, logs and caches. Your notes are never here, and your settings, memory and skills stay in ${tilde(com.arcana.brain.core.ArcanaPaths.configDir().toString())}. Empty = ~/.local/share/arcana. It may be the settings folder itself. A change applies at the next start; run arcana --migrate to move the files (nothing is moved or deleted by changing this row). ARCANA_DATA, when set, wins over this row.",
+        value = { c -> c.dataFolder.ifEmpty { "(default) " + tilde(com.arcana.brain.core.ArcanaPaths.defaultDataDir().toString()) } + (if (com.arcana.brain.core.ArcanaPaths.dataDir() != com.arcana.brain.core.ArcanaPaths.intendedDataDir()) " · now in " + tilde(com.arcana.brain.core.ArcanaPaths.dataDir().toString()) + " (run arcana --migrate)" else "") },
+        editor = Editor.Folder(
+            "Data folder", "Where Arcana keeps what it writes: Space chooses the folder, x goes back to the default, e types or pastes a path",
+            get = { it.dataFolder.ifEmpty { com.arcana.brain.core.ArcanaPaths.dataDir().toString() } }, clearable = true,
+            typed = { c, v -> c.copy(dataFolder = v.trim()) },
+        ) { c, v -> c.copy(dataFolder = v) },
+    ),
     storageSetting(com.arcana.brain.core.Storage.BACKUPS),
     storageSetting(com.arcana.brain.core.Storage.TRASH),
     storageSetting(com.arcana.brain.core.Storage.VAULT_TRASH),
@@ -545,7 +554,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
         "Display and cost" to listOf("Model abilities in the bottom bar", "Price: prompt tokens", "Price: reply tokens"),
     ),
     Group.Vault to listOf(
-        "Location" to listOf("Vault path", "Output folder", "Where Arcana's own files are (this vault)", "Where YOUR files are (every vault)"),
+        "Location" to listOf("Vault path", "Output folder", "Where Arcana's own data is", "Where YOUR files are"),
         "Notes" to listOf("Daily notes folder", "Daily note format", "Stale after"),
     ),
     Group.Search to listOf(
@@ -1210,7 +1219,7 @@ fun SettingsScreen(app: AppContext) {
                     com.arcana.brain.app.EvalSession.Phase.Done -> when {
                         key == Key.Enter || key.char == 's' -> {
                             val ok = ses.saveRun()
-                            notice = if (ok) Notice("Saved in .arcana/evals/runs: arcana --eval ${ses.suite.name} --compare compares it with the next run") else if (!ses.save) Notice("A single case is not saved as a run.") else Notice("Nothing was saved (no vault chosen).", isError = true)
+                            notice = if (ok) Notice("Saved in ${tilde(com.arcana.brain.core.ArcanaPaths.dataDir().resolve("evals/runs").toString())}: arcana --eval ${ses.suite.name} --compare compares it with the next run") else if (!ses.save) Notice("A single case is not saved as a run.") else Notice("Nothing was saved (no vault chosen).", isError = true)
                             evalTick++; editing = mode.back; true
                         }
                         ses.confirmDiscard -> { ses.confirmDiscard = false; if (key.char == 'y') { evalTick++; notice = Notice("Discarded: this run was not saved."); editing = mode.back }; true }

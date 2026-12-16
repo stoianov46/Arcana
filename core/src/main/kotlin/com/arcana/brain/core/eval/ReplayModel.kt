@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 data class StoredReply(val content: String, val calls: List<ToolCall> = emptyList(), val note: String = "", val thinking: String = "", val tokens: Long = 0, val genTokens: Long = 0, val genMillis: Long = 0, val contextFull: Boolean = false, val millis: Long = 0)
 
 /**
- * The model's replies kept on disk and given back for the same request (proposal 0021): `<vault>/.arcana/evals/replay/<variant>/<kk>/<key>.json`, where the key is the attempt slot, the
+ * The model's replies kept on disk and given back for the same request (proposal 0021): `<data>/evals/replay/<variant>/<kk>/<key>.json`, where the key is the attempt slot, the
  * messages and the tools offered. A kept reply is a real sample of what this model, with these weights and this setup, answers to exactly this request, so giving it back for the same
  * slot is as good as asking again. A different slot is a different sample, so attempts stay independent. The first request that differs (a changed prompt, a tool result that came out
  * differently) goes to [inner], and so does everything after it in that attempt.
@@ -92,7 +92,7 @@ class ReplayModel(
             return CaseKeys.sha(text.append(tools.toString()).toString())
         }
 
-        /** `<vault>/.arcana/evals/replay/<variant>`; a vault whose scoring is out of date is swept first, so the sweep at the end of a run does not take what the run kept. */
+        /** `<data>/evals/replay/<variant>`; a vault whose scoring is out of date is swept first, so the sweep at the end of a run does not take what the run kept. */
         /** Deletes every kept reply (the variant folders are hashes, so they cannot be picked by model name); returns the files removed and the bytes freed. Attempts and runs are not touched. */
         fun clear(vaultRoot: Path): Pair<Int, Long> {
             val root = EvalCatalog.userFolder(vaultRoot).resolve("replay")

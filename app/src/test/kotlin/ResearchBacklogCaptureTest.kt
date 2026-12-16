@@ -5,6 +5,8 @@ import com.arcana.brain.core.ChatStore
 import com.arcana.brain.core.ConfigStore
 import com.arcana.brain.core.EventStore
 import com.arcana.brain.core.ResearchBacklog
+import com.arcana.brain.core.WorkKind
+import com.arcana.brain.core.WorkStore
 import com.arcana.brain.core.ToolUseStore
 import com.arcana.brain.core.UsageStore
 import java.nio.file.Files
@@ -31,14 +33,18 @@ class ResearchBacklogCaptureTest {
         app.capture("? What is the outbox pattern?").getOrThrow() // the same question again: not added twice
         val thoughts = Files.readString(vault.resolve(noteWithQuestion))
         assertTrue("? what is the outbox pattern" in thoughts && "buy milk" in thoughts, "the thought itself is saved as always, prefix and all")
-        val open = ResearchBacklog.open(app.openVault().getOrThrow())
-        assertEquals(listOf("what is the outbox pattern", "Navigation 3 on KMP"), open.map { it.question })
+        val open = WorkStore(app.openVault().getOrThrow()).items(WorkKind.Research)
+        assertEquals(setOf("what is the outbox pattern", "Navigation 3 on KMP"), open.map { it.text }.toSet())
+        assertEquals(2, open.size, "the same question again is not added twice")
     }
 
     @Test
-    fun noBacklogNoteWithoutAQuestion() {
+    fun noBacklogNoteAndNoItemForAPlainThought() {
         val vault = Files.createTempDirectory("vault")
-        app(vault).capture("just a thought").getOrThrow()
-        assertTrue(!Files.exists(vault.resolve(ResearchBacklog.PATH)))
+        val app = app(vault)
+        app.capture("just a thought").getOrThrow()
+        app.capture("? a question").getOrThrow()
+        assertTrue(!Files.exists(vault.resolve(ResearchBacklog.PATH)), "the research is in the log, not in a note (proposal 0022)")
+        assertEquals(1, WorkStore(app.openVault().getOrThrow()).items().size)
     }
 }

@@ -177,7 +177,7 @@ fun LibraryScreen(app: AppContext) {
         if (report.skill.isEmpty()) return navigator.showToast("This report names no skill.", isError = true)
         if (refresh && Reports.isSuperseded(report)) return navigator.showToast("This report was already replaced${if (report.supersededBy.isEmpty()) "" else " by ${report.supersededBy}"}.", isError = true)
         val skill = Skills.discoverAll(v, app.skillsFolder()).firstOrNull { it.name == report.skill }
-            ?: return navigator.showToast("The skill “${report.skill}” is not in ${app.skillsFolder()}/ any more.", isError = true)
+            ?: return navigator.showToast("The skill “${report.skill}” is not in ${app.skillsShown()} any more.", isError = true)
         app.chat.startNew()
         app.chat.attachments.notes += skill.path
         app.chat.input.set(refreshMessage(report, refresh))

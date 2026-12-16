@@ -37,18 +37,18 @@ object Storage {
 
     /** The areas under [root] (the folder that holds `config.json`), and the vault's own `.trash` when a vault is given. */
     fun areas(root: Path, vaultRoot: Path? = null): List<StorageArea> = buildList {
-        add(StorageArea(BACKUPS, "Backups", "the old version of every file the model changed", root.resolve("backups"), prunable = true))
-        add(StorageArea(TRASH, "Trash (outside the vault)", "files the model deleted that were not in the vault", root.resolve("trash"), prunable = true))
+        add(StorageArea(BACKUPS, "Backups", "the old version of every file the model changed", ArcanaPaths.backups(root), prunable = true))
+        add(StorageArea(TRASH, "Trash (outside the vault)", "files the model deleted that were not in the vault", ArcanaPaths.trash(root), prunable = true))
         if (vaultRoot != null) add(StorageArea(VAULT_TRASH, "Vault trash (.trash)", "notes and files the model deleted from the vault (Obsidian's own .trash)", vaultRoot.resolve(".trash"), prunable = true))
-        add(StorageArea(CHATS, "Chat history", "every saved chat", root.resolve("chats")))
-        add(StorageArea(USAGE, "Usage history", "tokens and timing of every request (the Usage screen)", root.resolve("usage.jsonl")))
-        add(StorageArea(TOOL_USAGE, "Tool usage history", "every tool call (the Usage screen's Tools page)", root.resolve("tool-usage.jsonl")))
-        add(StorageArea(EVENTS, "Event history", "redos, verdicts, routed messages, goals (the Usage screen's Team page)", root.resolve("events.jsonl")))
+        add(StorageArea(CHATS, "Chat history", "every saved chat", ArcanaPaths.chats(root)))
+        add(StorageArea(USAGE, "Usage history", "tokens and timing of every request (the Usage screen)", ArcanaPaths.usage(root)))
+        add(StorageArea(TOOL_USAGE, "Tool usage history", "every tool call (the Usage screen's Tools page)", ArcanaPaths.toolUsage(root)))
+        add(StorageArea(EVENTS, "Event history", "redos, verdicts, routed messages, goals (the Usage screen's Team page)", ArcanaPaths.events(root)))
         add(StorageArea(EVAL_TEMP, "Eval temporary files", "the temporary vaults, backups and indexes of eval runs (in the system's temp folder); a run removes its own, this is what killed runs left", com.arcana.brain.core.eval.EvalTemp.root(), prunable = true))
-        add(StorageArea(MODEL_PROFILES, "Model profiles (cache)", "what Ollama says each installed model can do: reasoning levels, its own sampling, context, quantization, weights digest; read again at every start, so clearing it costs a moment, nothing else", root.resolve("model-profiles.json")))
+        add(StorageArea(MODEL_PROFILES, "Model profiles (cache)", "what Ollama says each installed model can do: reasoning levels, its own sampling, context, quantization, weights digest; read again at every start, so clearing it costs a moment, nothing else", ArcanaPaths.modelProfiles(root)))
         add(StorageArea(PASTE_TEMP, "Pasted pictures (temporary)", "pictures pasted with Ctrl+V, kept in the system's temp folder until the message is sent or saved; Arcana removes each when it quits, and what a crash left when the next one starts (a picture waiting in an unsent message is also in memory, so it still goes out)", com.arcana.brain.core.PasteTemp.root(), prunable = true))
         if (vaultRoot != null) {
-            val evals = vaultRoot.resolve(".arcana/evals")
+            val evals = ArcanaPaths.evals(vaultRoot)
             add(StorageArea(EVAL_RUNS, "Eval runs", "every saved eval run (the Evals screen compares them)", evals.resolve("runs")))
             add(StorageArea(EVAL_JOURNAL, "Unsaved eval runs", "the finished cases of runs not saved yet (Evals → Run → Not saved yet)", evals.resolve("journal")))
             add(StorageArea(EVAL_TRACES, "Eval traces", "the whole conversation of each failed eval case (the last 20 runs)", evals.resolve("traces"), prunable = true))

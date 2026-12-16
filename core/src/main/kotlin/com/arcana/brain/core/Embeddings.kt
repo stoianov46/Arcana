@@ -318,7 +318,7 @@ class EmbeddingIndex(private val file: Path, private val source: PassageSource, 
         private const val MAX_UTF = 8000
 
         /** `~/.config/arcana/embeddings`, next to the settings. */
-        fun defaultDir(): Path = ConfigStore.defaultPath().resolveSibling("embeddings")
+        fun defaultDir(): Path = ArcanaPaths.embeddings()
 
         /** The index file of [vault] with [model]: a folder named by a hash of both, so another vault or another model never reads this one. */
         fun fileFor(vault: Vault, model: String, base: Path = defaultDir()): Path = fileFor(VaultSource(vault), model, base)

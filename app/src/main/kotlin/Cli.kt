@@ -29,12 +29,16 @@ Usage:
                                  the memory file (ARCANA.md), the Skills folder with its guide and the
                                  starter skills, and the output folder. Existing files are never touched.
       --skip memory,skills,output   leave some of that out (comma separated)
-  arcana --migrate               move the chosen vault's Skills/ and root ARCANA.md into its hidden .arcana/ folder
-                                 (.arcana/skills, .arcana/ARCANA.md), so the vault shows only content. Nothing is
-                                 overwritten; a link to a moved note is not rewritten.
+  arcana --migrate [--plan]      move Arcana's own files out of the vault, so it holds only your notes: its evals and
+                                 work log to the data folder (~/.local/share/arcana, Settings → Storage → Data folder),
+                                 its memory, skills and reference notes to ~/.config/arcana; an older research backlog and the
+                                 todo and question notes are imported into the work log and put in the vault's .trash.
+                                 Chats, backups and logs move from ~/.config/arcana to the data folder too. Every file is
+                                 copied and compared before the old one is removed; nothing is overwritten. --plan only
+                                 says what would move.
   arcana --eval <suite>          run an eval suite (proposal 0010: a built-in name such as tools-core, one of yours in
-                                 <vault>/.arcana/evals, or a .json file) and print a table; the run is kept in the vault's
-                                 .arcana/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
+                                 <data folder>/evals, or a .json file) and print a table; the run is kept in
+                                 <data folder>/evals/runs. Cases of the tools level need a model: --model <name> (the settings'
                                  model when left out).
       --level retrieval|tools|answer   run one level only
       --tier headline|guard|all  which cases of the suite (the Cases to run option of the Evals run setup; headline when left out): headline = the cases that
@@ -52,15 +56,15 @@ Usage:
   arcana --eval-check [--model m] [--suite a,b]  did my change break anything? the headline cases twice with the reference model (kept replies are replayed), the cases that moved settled with more attempts, one verdict
   arcana --eval-replay-clear  deletes every kept model reply (the cache a rerun answers from); safe: attempts and runs stay
   arcana --eval-regrade          grade saved runs again with the current checks (no model is asked for tools cases; answer cases ask the judge: --judge <name>)
-  arcana --eval-prune            deletes the kept attempts (<vault>/.arcana/evals/attempts) that no saved run and no unfinished run refers to; never by age
+  arcana --eval-prune            deletes the kept attempts (<data folder>/evals/attempts) that no saved run and no unfinished run refers to; never by age
   arcana --eval-health [--runs <folder>]  what the saved runs say about the cases themselves: which always pass (guard), never pass (suspect the case), flip
                                  (need attempts) or tell models apart, which have the same pattern, and which few cases carry the ranking
       --eval-fresh               with --eval: do not reuse kept replies, ask the model again (new samples)
-      --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<vault>/.arcana/evals/regressions.json)
+      --eval-keep-failures       copies the cases that failed in the latest runs into your regressions suite (<data folder>/evals/regressions.json)
       --embed <model>            the embedding model for meaning / both cases (the Settings one when left out)
       --case <id,id>             run only these cases
       --compare                  also show what got better or worse than the last run of this suite and model
-  arcana --eval-generate [name]  write retrieval questions made from your vault's notes to <vault>/.arcana/evals/<name>.json
+  arcana --eval-generate [name]  write retrieval questions made from your vault's notes to <data folder>/evals/<name>.json
                                  (--limit 100, --mode keywords|meaning|both)
   arcana --mcp-serve             run Arcana as an MCP server on stdin/stdout: other programs can search and read your notes
                                  (read only; add it to their MCP settings as the command "arcana" with the argument --mcp-serve)
@@ -76,14 +80,28 @@ Usage:
     )
 
     /** `--migrate`: [Layout.migrate] on the vault in the settings. */
-    private fun migrate(store: ConfigStore, out: (String) -> Unit): Int {
+    /**
+     * `--migrate [--plan]`: an older vault's `Skills/` and root `ARCANA.md` into its `.arcana/` ([Layout.migrate]), then Arcana's own files out of the vault and out of
+     * the settings folder ([com.arcana.brain.core.DataMove], proposal 0022). `--plan` says what would move and moves nothing. Never while Arcana runs a chat or an eval.
+     */
+    private fun migrate(store: ConfigStore, out: (String) -> Unit, plan: Boolean = false): Int {
         val config = store.load()
-        val dir = AppContext.expandHome(config.vaultPath.trim().ifEmpty { out("No vault is chosen yet: start Arcana once, or run arcana --init <vault>."); return 1 })
-        if (!Files.isDirectory(dir)) { out("$dir is not a folder."); return 1 }
-        val result = runCatching { Layout.migrate(dir.toAbsolutePath().normalize(), config) }.getOrElse { out("Could not move: ${it.message}"); return 1 }
-        store.save(result.config)
-        result.lines.forEach { out(it) }
-        return 0
+        val dir = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it).toAbsolutePath().normalize() }?.takeIf { Files.isDirectory(it) }
+        if (dir == null) out("No vault is chosen (or it is not a folder): only the data beside the settings is moved.")
+        if (dir != null && !plan) {
+            val result = runCatching { Layout.migrate(dir, config) }.getOrElse { out("Could not move: ${it.message}"); return 1 }
+            store.save(result.config)
+            result.lines.filter { it != "Nothing to move." }.forEach { out(it) }
+        }
+        out(if (plan) "What arcana --migrate would move (nothing is moved now):" else "Moving Arcana's own files out of the vault (proposal 0022):")
+        // the folders of this settings file only: a test's (or ARCANA_CONFIG's) settings never move the user's own files
+        val configDir = com.arcana.brain.core.ArcanaPaths.configDir(store.path)
+        val dataDir = com.arcana.brain.core.ArcanaPaths.intendedDataDirFor(store.path)
+        out("  settings, memory, skills, reference: ${Layout.tilde(configDir)}")
+        out("  data (evals, work log, chats, backups, logs, caches): ${Layout.tilde(dataDir)}")
+        val report = runCatching { com.arcana.brain.core.DataMove.run(dir, dryRun = plan, configDir = configDir, oldData = configDir, dataDir = dataDir) }.getOrElse { out("Could not move: ${it.message}"); return 1 }
+        out(report.text)
+        return if (report.problems.isEmpty() && dir != null) 0 else 1
     }
 
     /** `--mcp-serve`: Arcana as an MCP server on stdin/stdout, read-only over the vault ([com.arcana.brain.core.mcp.McpServer]); [out] is only used for a failure, which goes to stderr. */
@@ -246,7 +264,7 @@ Usage:
         return 0
     }
 
-    /** `--eval-generate [name] [--limit n] [--mode keywords|meaning|both]`: retrieval cases made from the notes of the vault (title, a heading and a sentence of each), saved as `<vault>/.arcana/evals/<name>.json`. */
+    /** `--eval-generate [name] [--limit n] [--mode keywords|meaning|both]`: retrieval cases made from the notes of the vault (title, a heading and a sentence of each), saved as `<data folder>/evals/<name>.json`. */
     private fun generate(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
         fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
         val config = store.load()
@@ -267,7 +285,7 @@ Usage:
     /** `--eval <suite>`: [EvalRunner] on the suite, the table printed, the run saved next to the vault's other Arcana files; `--compare` shows the change since the last run. */
     private fun eval(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
         fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
-        val path = option("--eval") ?: run { out("--eval needs a suite: a built-in name (${EvalCatalog.BUILT_IN.joinToString()}), one of yours in <vault>/.arcana/evals, or a file: arcana --eval tools-core"); return 2 }
+        val path = option("--eval") ?: run { out("--eval needs a suite: a built-in name (${EvalCatalog.BUILT_IN.joinToString()}), one of yours in <data folder>/evals, or a file: arcana --eval tools-core"); return 2 }
         val config0 = store.load()
         val vaultRoot = config0.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) }
         val suite0 = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
@@ -337,7 +355,7 @@ Usage:
     fun run(args: Array<String>, store: ConfigStore = ConfigStore(), out: (String) -> Unit = ::println): Int? {
         if (args.isEmpty()) return null
         if ("--help" in args || "-h" in args) { out(HELP.trimEnd()); return 0 }
-        if ("--migrate" in args) return migrate(store, out)
+        if ("--migrate" in args) return migrate(store, out, plan = "--plan" in args)
         if ("--eval-keep-failures" in args) return keepFailures(store, out)
         if ("--eval-generate" in args) return generate(args, store, out)
         if ("--eval-topup" in args) return topUp(args, store, out)
@@ -358,6 +376,8 @@ Usage:
         val dir = AppContext.expandHome(path)
         if (!Files.isDirectory(dir)) { out("$dir is not a folder."); return 1 }
         val config = store.load().copy(vaultPath = dir.toAbsolutePath().normalize().toString(), setupDone = true)
+        // the chosen vault is the user's from now on: its memory and skills go beside the settings (only for the user's own settings file)
+        com.arcana.brain.core.ArcanaPaths.configure(store.path, config.dataFolder, config.vaultPath)
         val vault = runCatching { Vault(dir, config.memoryPath) }.getOrElse { out(it.message ?: "Cannot open $dir."); return 1 }
         val wanted = groups.filterKeys { it !in skipped }.values.flatten().toSet()
         val made = runCatching { Bootstrap.create(vault, config, wanted) }.getOrElse { out("Could not set the vault up: ${it.message}"); return 1 }

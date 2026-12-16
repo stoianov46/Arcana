@@ -45,7 +45,7 @@ data class RunNote(val note: String, val action: NoteAction)
 data class RunInfo(val run: String, val chat: String, val request: String, val model: String, val startedAt: Long, val notes: List<RunNote>)
 
 /**
- * The record of runs and the notes they touched: `.arcana/work/runs.jsonl` in the vault, beside the work logs, append-only (see [JsonlEventLog]). Two ways
+ * The record of runs and the notes they touched: `runs.jsonl` beside the work log ([ArcanaPaths.work]), append-only (see [JsonlEventLog]). Two ways
  * to ask it a question, and both work for notes written before any item was linked to the run: which notes did this run touch ([notesOf]), and which
  * run wrote this note ([runOf]).
  *
@@ -53,7 +53,7 @@ data class RunInfo(val run: String, val chat: String, val request: String, val m
  * renamed, which a path in a log does not; a note made before this existed simply has no origin ("unknown").
  */
 class Provenance(private val log: JsonlEventLog<RunEvent>) {
-    constructor(vault: Vault) : this(vault.root.resolve(".arcana/work"))
+    constructor(vault: Vault) : this(ArcanaPaths.work(vault.root))
     constructor(dir: Path) : this(JsonlEventLog(dir.resolve("runs.jsonl"), RunEvent.serializer()) { it.id })
 
     /** Records that [origin] began, for [request] and [model]. Best effort: never throws, because losing a record must never fail the user's request. */

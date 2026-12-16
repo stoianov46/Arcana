@@ -70,7 +70,7 @@ class EventStore(val path: Path = defaultPath()) {
     }
 
     companion object {
-        fun defaultPath(): Path = ConfigStore.defaultPath().resolveSibling("events.jsonl")
+        fun defaultPath(): Path = ArcanaPaths.events()
     }
 }
 

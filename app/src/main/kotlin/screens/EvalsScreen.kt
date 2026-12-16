@@ -218,7 +218,7 @@ internal fun note(text: String) = listOf(run(text, Palette.Dim))
 internal fun emptyEvalsLines(): List<List<Run>> = listOf(
     heading("No eval runs yet"), blank(),
     listOf(run("Press n to run a suite (or arcana --eval tools-core --model <name>). Every saved run lands here, so models and changes can be compared. The Help page (→) explains the rest.", Palette.Muted)),
-    listOf(run("Runs are kept in <vault>/.arcana/evals/runs.", Palette.Dim)),
+    listOf(run("Runs are kept in <data folder>/evals/runs.", Palette.Dim)),
 )
 
 /** Where the time went: a bar per item scaled to the longest, its clock, its share of the total and the time per case; the total at the end. [items] are (label, millis, cases). */
@@ -758,7 +758,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     title("The suites that ship")
     para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), coding (small Python projects fixed by the model in a project folder, scored by a hidden test command; needs python3), coding-hard (five harder ones: a bug found only by running, a feature across five files, a traceback, a refactor, a test first; needs python3), empty-replies (the Octopus benchmark prompt, copied in: a failure is the model ending a round with no text and no call, even when the nudge got an answer afterwards), mcp-open (real MCP servers, needs internet).")
     title("Your own cases")
-    para("Your own suites are JSON files in <vault>/.arcana/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
+    para("Your own suites are JSON files in <data folder>/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
     title("From a terminal")
     para("arcana --eval <suite> --model <name> [--judge <name>] [--repeat n] [--compare] · arcana --eval-keep-failures · arcana --eval-generate [name]", Palette.Muted)
     return out

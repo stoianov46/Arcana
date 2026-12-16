@@ -33,7 +33,7 @@ object ApprovalPolicy {
         if (tainted) return true
         if (allowedAlways) return false
         return when (spec.risk) {
-            ToolRisk.Write -> spec.alwaysAsk || settings.mode != "auto" // deleting and moving ask even in Auto mode
+            ToolRisk.Write -> !spec.appendOnly && (spec.alwaysAsk || settings.mode != "auto") // deleting and moving ask even in Auto mode; an append to Arcana's own log never
             ToolRisk.Read -> !settings.autoRead
             ToolRisk.Shell -> (ShellPolicy.needsAsk(command) && !ShellPolicy.allowedByRule(command, settings.commandAllow)) || (!settings.autoShell && !(settings.autoRead && ShellPolicy.isSafe(command)) && !ShellPolicy.allowedByRule(command, settings.commandAllow)) // each command is looked at, unless auto-run is on
             ToolRisk.Web -> !(spec.name in AUTO_WEB && settings.autoSearch)

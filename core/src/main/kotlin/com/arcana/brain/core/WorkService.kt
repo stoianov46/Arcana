@@ -6,8 +6,7 @@ import java.time.LocalDate
  * What the user (or a screen) does to work items, as commands. Each command appends an event and returns what the item is now; nothing edits an
  * item in place. A command on an item that does not exist, or one that would change nothing, writes nothing and says so (null / false).
  *
- * The note of the research backlog is still the truth for the items of the kind [WorkKind.Research] until phase 5 of proposals/0002 (`WorkMigration`
- * mirrors it into the log); every other kind lives in the log first and is shown in the vault by a generated note ([WorkNotes]).
+ * Every kind lives only in the log (proposal 0022), shown on the Brain screen; a note answers an item by carrying `work_item: <id>` ([WorkLinks]).
  */
 class WorkService(private val store: WorkStore, private val clock: () -> Long = System::currentTimeMillis, private val random: java.util.Random = java.util.Random()) {
     private val log get() = store.log()

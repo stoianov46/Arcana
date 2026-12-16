@@ -33,10 +33,11 @@ Finds what keeps the vault from being easy to navigate and fixes it with the use
 
 - Change nothing before step 2 is answered. Fix only the kinds the user picked.
 - Never delete a note. Duplicates are merged only when the user says so, and the older copy goes to the trash with `delete_path` (which asks).
-- Prefer the note tools: `set_properties` for a property, `add_tags` for tags, `append_to_note` to add a link. Use `edit_file` only to change a link inside a note's text, and `move_path` to rename or move (both ask).
+- Prefer the note tools: `set_properties` for a property (and for `up`, a note's one parent), `add_tags` for tags. Use `edit_file` only to change a link inside a note's text, and `move_path` to rename or move (both ask).
+- The vault is a tree: every note but `Home` has exactly one parent, its `up` property (`up: "[[<Folder> Index]]"`). Never add a link to an index by hand to connect a note, and never add a `## Related` / `## See also` list.
 - A rename breaks `[[links]]` to the old name: before renaming, find them with `grep_files` (`[[Old Name`) and fix each one after the rename.
 - One fix at a time. If a tool fails, say which note and go on with the next.
-- Work items: never close or reopen one on a guess. When the check says the log and the notes disagree, the fix it names is safe. When it says Arcana cannot judge (in progress, or waiting a long time), look for evidence first (`read_note` its linked notes, `search_notes` its words), then `ask_user` about that one item, quoting it, with the options `Done`, `Given up`, `Still open`, `Same as another item`; act only on the answer.
+- Work items: never close or reopen one on a guess. Arcana cannot judge them alone (in progress, or waiting a long time): look for evidence first (`read_note` its linked notes, `search_notes` its words), then `ask_user` about that one item, quoting it, with the options `Done`, `Given up`, `Still open`, `Same as another item`; act only on the answer.
 
 ## 1. Check
 Call `vault_health` with no arguments. If the user named a kind, call it again with that `kind` and `limit` 50.
@@ -65,14 +66,14 @@ Work through the picked kinds in this order, one note at a time:
 | Kind | How to fix it |
 |---|---|
 | missingtype | read the note, choose one type (index, reference, analysis, comparison, checklist, template, article, guide, report, thought), `set_properties` with `type:` and, if it has none, `add_tags` |
-| island | find the index or hub of its folder (`list_notes` on the folder, a note named like the folder or `… Index`), then `append_to_note` a line `- [[Note title]]` to it; no hub: add it to `Home` |
+| island | find the index of its folder (`list_notes` on the folder: a note named `… Index`; a note in a `Reports` folder belongs to the `<Domain> Reports Index` beside it), then `set_properties` with `up: "[[<that index>]]"` on the island; no index in the folder or above: ask the user which index it belongs to |
 | dead_links | `search_notes` the missing title; one clear match: `edit_file` the link to it; no match: tell the user, do not invent a note |
 | reportnotdone | read it: finished in substance → `set_properties` `status: done`; not finished → list it for the user |
 | stalereport | list them for the user with their date: a refresh is a new run of the report's skill, not an edit |
 | symbolname, genericname | propose the new name in the chat, then `grep_files` the old links, `move_path` to the new name, fix the links |
 | looseroot | propose the folder of its subject, then `move_path` it there |
 | duplicatename | read both, say how they differ, and `ask_user` which to keep; merge only if told to |
-| work | for each item (its id comes first): a disagreement → do the fix it names with `update_work`; anything else → evidence, then `ask_user` (see Rules): Done → `update_work` `close` (with `note`, the report that answers it, if you found one); Given up → `close` reason `abandoned`; Same as another → `close` reason `merged`; Still open → nothing |
+| work | for each item (its id comes first): evidence, then `ask_user` (see Rules): Done → `update_work` `close` (with `note`, the report that answers it, if you found one); Given up → `close` reason `abandoned`; Same as another → `close` reason `merged`; Still open → nothing |
 
 ## 5. Check again
 Call `vault_health` again. `append_to_note` a section `## Result` to the report: each picked kind with its count before and after, and anything left undone with the reason.
@@ -132,12 +133,12 @@ type: guide
 
 # Skills Guide
 
-A **skill** is a runbook in the vault that a local model follows step by step. Arcana lists the skills to the model, which loads one with `use_skill` when your request matches (or you pick one with `/` in Chat).
+A **skill** is a runbook (a note in the skills folder) that a local model follows step by step. Arcana lists the skills to the model, which loads one with `use_skill` when your request matches (or you pick one with `/` in Chat).
 
 ## Layout
 
 ```
-.arcana/skills/            (or Skills/ in an older vault; Settings → Tools → Skills folder)
+~/.config/arcana/skills/  (outside the vault; Settings → Tools → Skills folder)
   Skills Guide.md          this note (not a skill)
   <name>/                  lower-case words joined by -, for example decompose
     <name>.skill.md        the entry note: the folder name + .skill.md

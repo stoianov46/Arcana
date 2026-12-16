@@ -113,13 +113,20 @@ class SetupAndSkillsTest {
         try {
             if (oldEnv != null) return // the config location is pinned from outside: this check is about the default one
             val vaultDir = Files.createTempDirectory("arcana-gmem")
+            val other = Vault(Files.createTempDirectory("arcana-gmem-other"))
+            // this vault is the user's (its settings name it): the user's own memory file is read for it, and only for it
+            Files.createDirectories(Layout.globalDir())
+            Files.writeString(Layout.globalDir().resolve("config.json"), "{\"vaultPath\": \"${vaultDir.toRealPath()}\"}")
+            ArcanaPaths.reset()
             val vault = Vault(vaultDir)
-            Files.createDirectories(Layout.globalDir()); Files.writeString(Layout.globalMemory(), "Answer in Ukrainian.")
+            Files.writeString(Layout.globalMemory(), "Answer in Ukrainian.")
             assertEquals("Answer in Ukrainian.", vault.memory())
-            vault.ensureMemory()
-            assertTrue(vault.memory().startsWith("Answer in Ukrainian.\n\n") && "Arcana memory" in vault.memory())
+            assertEquals("", other.memory(), "a test's or an eval's vault never reads the user's own memory")
+            // an older vault's own memory file still comes after it
+            Files.createDirectories(vaultDir.resolve(".arcana")); Files.writeString(vaultDir.resolve(".arcana/ARCANA.md"), "# Arcana memory\n\nThe vault's.")
+            assertTrue(vault.memory().startsWith("Answer in Ukrainian.\n\n") && "Arcana memory" in vault.memory(), vault.memory())
             assertEquals(vault.memory().length, vault.memoryLength())
-        } finally { System.setProperty("user.home", old) }
+        } finally { System.setProperty("user.home", old); ArcanaPaths.reset() }
     }
 
     @Test

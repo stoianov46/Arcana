@@ -24,7 +24,7 @@ object EvalIsolation {
 
     /** Whether [case] starts a shell (a coding case, or a skill case: its script is run). */
     /** A case whose vault holds skills (their scripts run with `run_command`). */
-    fun hasSkills(case: EvalCase) = case.fixture.keys.any { it.startsWith(".arcana/skills/") }
+    fun hasSkills(case: EvalCase) = case.fixture.keys.any { it.startsWith(com.arcana.brain.core.ArcanaPaths.VAULT_SKILLS + "/") }
 
     /** A hidden check command is a command too: it runs in the jail like the case's own. */
     fun needsShell(case: EvalCase): Boolean = case.code || case.skill.isNotBlank() || hasSkills(case) || case.expect.check.isNotBlank()
@@ -43,7 +43,7 @@ object EvalIsolation {
 
     /** A jail for a case's commands: [folder] is the case folder, [home] its fake home (both temporary). */
     fun jailFor(folder: Path, home: Path, network: Boolean = false): ProcessJail =
-        ProcessJail.create(folder, home, protect + listOf(Layout.globalDir()), network, osSandbox = true).also {
+        ProcessJail.create(folder, home, protect + listOf(com.arcana.brain.core.ArcanaPaths.configDir(), com.arcana.brain.core.ArcanaPaths.dataDir()).distinct(), network, osSandbox = true).also {
             check(it.osSandbox || allowUnsandboxed) { "no OS sandbox here and running without one is not allowed" }
         }
 
@@ -79,7 +79,7 @@ object EvalIsolation {
             Files.walk(vault).use { s ->
                 s.filter { Files.isRegularFile(it) }.forEach { p ->
                     val rel = vault.relativize(p).toString()
-                    if (rel.startsWith(".arcana/evals") || rel.startsWith(".obsidian") || rel.startsWith(".git/")) return@forEach
+                    if (rel.startsWith(com.arcana.brain.core.ArcanaPaths.VAULT_EVALS) || rel.startsWith(".obsidian") || rel.startsWith(".git/")) return@forEach
                     val at = runCatching { Files.getLastModifiedTime(p).toMillis() }.getOrDefault(0L)
                     files++; newest = maxOf(newest, at); map[rel] = at
                 }

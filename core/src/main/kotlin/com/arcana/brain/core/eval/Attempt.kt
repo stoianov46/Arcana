@@ -92,7 +92,7 @@ class AttemptSpend { var tokens = 0L; var genTokens = 0L; var modelMillis = 0L; 
     fun add(r: EvalReply) { tokens += r.tokens; genTokens += r.genTokens; modelMillis += r.millis; requests++; if (r.replayed) replayed++ } }
 
 /**
- * The kept attempts of a vault: `<vault>/.arcana/evals/attempts/<variant>/<ask>/<harness>/<slot>.json`. One file per attempt, written once and then only read. A rerun of the same case,
+ * The kept attempts of a vault: `<data>/evals/attempts/<variant>/<ask>/<harness>/<slot>.json`. One file per attempt, written once and then only read. A rerun of the same case,
  * variant, harness and slot writes the same path. That is right: with the replay store it is the same sample, and without it the newer sample replaces the older one.
  */
 class AttemptStore(private val folder: java.nio.file.Path, private val variant: String, private val harness: String, private val suite: String) : EvalRecorder {

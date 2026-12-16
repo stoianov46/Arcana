@@ -124,4 +124,19 @@ class VaultHygieneTest {
         assertEquals(setOf(HygieneKind.MissingType, HygieneKind.LooseRoot, HygieneKind.Island), report.worst.toSet())
         assertTrue(report.issues.all { it.path == "Stray.md" })
     }
+
+    @Test
+    fun aParentNamedInTheUpPropertyIsALinkAndADeadOneIsReported() {
+        val dir = Files.createTempDirectory("hygiene-up")
+        Files.createDirectories(dir.resolve("Research/LLM"))
+        Files.writeString(dir.resolve("Home.md"), "---\ntype: index\n---\n\n# Home\n")
+        Files.writeString(dir.resolve("Research/LLM/LLM Index.md"), "---\ntype: index\nup: \"[[Home]]\"\n---\n\n# LLM\n")
+        Files.writeString(dir.resolve("Research/LLM/Quant.md"), "---\ntype: report\nup: \"[[Gone Index]]\"\n---\n\nText.\n")
+        val vault = Vault(dir)
+        val index = VaultIndex.build(vault)
+        assertTrue(index.orphans.none { it.path == "Research/LLM/LLM Index.md" || it.path == "Home.md" })
+        val quant = index.notes.single { it.path == "Research/LLM/Quant.md" }
+        assertEquals(setOf("Gone Index"), quant.unresolved)
+        assertTrue(VaultHygiene.check(vault, today, index).issues.none { it.kind == HygieneKind.Island && it.path != "Research/LLM/Quant.md" })
+    }
 }

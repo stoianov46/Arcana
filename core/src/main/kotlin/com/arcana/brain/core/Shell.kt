@@ -148,11 +148,26 @@ internal fun shellFor(): String {
 }
 
 /**
+ * Where Arcana's own folders are, for a script a skill runs (proposal 0022): the settings folder, the data folder, the skills, the reference notes, the
+ * user's vault and its eval store. A script finds the vault from `ARCANA_VAULT`, never from where the script itself lies (skills are not in the vault). Never inside an eval's jail, whose environment is an allow-list ([ProcessJail.env]).
+ */
+internal fun arcanaEnv(): Map<String, String> = buildMap {
+    put("ARCANA_CONFIG_DIR", ArcanaPaths.configDir().toString())
+    put("ARCANA_DATA", ArcanaPaths.dataDir().toString())
+    put("ARCANA_SKILLS", ArcanaPaths.globalSkills().toString())
+    put("ARCANA_REFERENCE", ArcanaPaths.reference().toString())
+    ArcanaPaths.userVault()?.let { put("ARCANA_VAULT", it.toString()) }
+    ArcanaPaths.userEvals()?.let { put("ARCANA_EVALS", it.toString()) }
+}
+
+internal fun withArcanaEnv(builder: ProcessBuilder): ProcessBuilder = builder.also { b -> runCatching { b.environment().putAll(arcanaEnv()) } }
+
+/**
  * Runs [command] with the login shell (see [shellFor]) in [cwd]: stdin closed (nothing can wait for input), stdout and stderr together, stopped after [seconds].
  * Returns the exit code and the output; a long output keeps its start and end. Interrupting the thread (a cancelled reply) stops the process.
  */
 internal fun runShell(command: String, cwd: Path, seconds: Int, live: ((String) -> Unit)? = null, jail: ProcessJail? = null): String {
-    val process = (if (jail != null) jail.prepare(ProcessBuilder(jail.shell(command))) else ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command))
+    val process = (if (jail != null) jail.prepare(ProcessBuilder(jail.shell(command))) else withArcanaEnv(ProcessBuilder(shellFor(), if (shellFor() == "/bin/sh") "-c" else "-lc", command)))
         .directory(cwd.toFile())
         .redirectErrorStream(true)
         .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))

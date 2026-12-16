@@ -122,8 +122,6 @@ internal fun ChatSession.restoreChatModel() {
 
 fun ChatSession.startNew() {
     restoreChatModel()
-    backlogQuestion = ""
-    backlogId = ""
     workItemId = ""
     run = null
     skillRun = null
@@ -148,8 +146,6 @@ fun ChatSession.open(chat: StoredChat) {
     clearRoles()
     clearGoal()
     artifacts.clear()
-    backlogQuestion = ""
-    backlogId = ""
     workItemId = ""
     run = null
     skillRun = null // a run belongs to the conversation it started in (see docs/skills.md)

@@ -5,7 +5,7 @@ import java.nio.file.Path
 
 /**
  * The models the headline set is calibrated for, chosen by the owner (never named in code): a model outside it that reaches the top of the set is a new level of performance ([EvalRange]).
- * Kept as plain text in `<vault>/.arcana/evals/baseline`: the first line is when it was set, then one model name per line (reasoning and sampling are not part of the name).
+ * Kept as plain text in `<data>/evals/baseline`: the first line is when it was set, then one model name per line (reasoning and sampling are not part of the name).
  */
 object EvalBaseline {
     data class Baseline(val models: Set<String>, val at: String)

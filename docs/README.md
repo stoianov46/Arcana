@@ -42,7 +42,7 @@ no marketing. Read this page, then open only the file you need.
 | [research-reports.md](research-reports.md) | the Library's *Reports* view: how reports (`type: report`) are found, marks, stale rules, `s` to run a report's skill again |
 | [vault-hygiene.md](vault-hygiene.md) | the Brain screen's hygiene checks: each rule, the list, open-in-Library and chat-to-fix, and the same checks for the model (`vault_health`, the `obsidian-doctor` skill) |
 | [brain.md](brain.md) | the Brain screen: four pages (Overview, Work, Health, Activity), the charts, how the numbers and the bottlenecks are made |
-| [research-backlog.md](research-backlog.md) | the research backlog: `? ` in Capture, `Research/Research Backlog.md`, the Brain list, auto-tick |
+| [research-backlog.md](research-backlog.md) | history: the research backlog note, replaced by the work log in the data folder (proposal 0022) |
 | [report-lifecycle.md](report-lifecycle.md) | what happens to a report after it is written: tokens, work time and rating, refreshing a stale report, the reviewer pass |
 | [retrieval.md](retrieval.md) | how notes and project files are found: `keywords` / `meaning` / `both`, BM25 + vectors fused, the `search_vault` tool, `/vault` answers, the Sources line |
 | [semantic-search.md](semantic-search.md) | the embedding index, the `semantic_search` tool, `/reindex`, privacy and limits |
@@ -77,7 +77,7 @@ Note: the vault note `ARCANA.md` (see [functionality.md](functionality.md)) is p
 | Palette | `Ctrl+P`: searchable list of every action |
 | Tools | Model-callable functions: read/search notes and files, change or delete them, ask the user, run commands, read web pages; changes, commands and fetches need the user's confirmation |
 | Memory file | The vault note `ARCANA.md`: standing instructions and facts added to every chat |
-| Skill | A runbook in the vault (`.arcana/skills/<name>/<name>.skill.md`, or the older `Skills/…` + `reference/` + `scripts/`) that a model follows step by step; see [skills.md](skills.md) |
+| Skill | A runbook in the skills folder (`~/.config/arcana/skills/<name>/<name>.skill.md` + `reference/` + `scripts/`; an older vault's `.arcana/skills/` or `Skills/`) that a model follows step by step; see [skills.md](skills.md) |
 | Skill run / completion gate | One execution of a skill whose `requires:` steps Arcana ticks off; if the model tries to finish early the gate sends it back (badge `◆ name 7/11`) |
 | Skill chip | `◆ skill name` attached to a message (from the `/` menu or `@`): Arcana puts the skill's text into the message |
 | Status bar | The reusable one-line summary (Ink `StatusBar.kt`): model, context gauge, tokens, estimated price, time |

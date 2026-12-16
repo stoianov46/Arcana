@@ -443,7 +443,7 @@ fun ChatScreen(app: AppContext) {
         val vault = app.openVault().getOrNull() ?: return toast("Choose a vault first (Settings → Vault).", error = true)
         val found = Skills.discoverAll(vault, app.skillsFolder())
         toast(when {
-            found.isEmpty() -> "Skills are on, but there are none in ${app.skillsFolder()}/ yet (one folder per skill; see the Skills Guide note)."
+            found.isEmpty() -> "Skills are on, but there are none in ${app.skillsShown()} yet (one folder per skill; see the Skills Guide note)."
             !app.config.toolsEnabled -> "${found.size} skill(s): ${found.joinToString { it.name }}. Turn tools on (/tools) so the model can load them."
             else -> "${found.size} skill(s): ${found.joinToString { Skills.summary(it) }}. Type / and pick one."
         }, error = found.any { it.problems.isNotEmpty() })
@@ -843,7 +843,7 @@ fun ChatScreen(app: AppContext) {
             // attaching is explicit: a chip above the field, and Arcana puts the skill's text into the message when it is sent (the model need not call use_skill)
             val skill = skillList.firstOrNull { "/" + it.name == item.name }
             input.clear()
-            if (skill == null) return toast("That skill is no longer in ${app.skillsFolder()}/.", error = true)
+            if (skill == null) return toast("That skill is no longer in ${app.skillsShown()}.", error = true)
             if (skill.path !in chat.attachments.notes) chat.attachments.notes += skill.path
             toast(if (app.config.toolsEnabled) "Skill ${skill.name} attached. Type what you want and press Enter (Backspace on an empty field removes it)."
                 else "Skill ${skill.name} attached, but tools are off, so it cannot act. Turn them on with /tools.", error = !app.config.toolsEnabled)

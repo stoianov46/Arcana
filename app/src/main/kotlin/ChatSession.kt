@@ -237,15 +237,6 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** The level the message being answered was sent with (every round of its tool use too); blank = the Settings value. */
     fun thinkNow(): String = messages.lastOrNull { Oracul.isRealUser(it) }?.think.orEmpty()
 
-    /**
-     * The research backlog line this chat was started from (the Brain screen's `Enter` on a question): blank for any other chat. Every report this chat creates gets it as its `backlog`
-     * property, so the line is ticked when the report is done, however the model worded the report's own `question` (it writes "the question in one sentence").
-     */
-    var backlogQuestion by androidx.compose.runtime.mutableStateOf("")
-
-    /** The marker of that line (see [BacklogItem.id]), blank when it has none. */
-    var backlogId by androidx.compose.runtime.mutableStateOf("")
-
     /** The work item this chat was started for (Brain: Enter on a question, a todo or a research line); blank for any other chat. Its runs and the notes they create are linked to the item. */
     var workItemId by androidx.compose.runtime.mutableStateOf("")
 
@@ -338,8 +329,10 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
      * (every model, since the run started), `work_time` and `model`, written by Arcana, never composed by the model. Only missing keys are written. Best effort:
      * a failure leaves the report as it is.
      */
-    /** The notes this chat created get the backlog line they answer (see [backlogQuestion]); for every finished reply, so it does not depend on the skill run ending cleanly. */
-    /** The notes this chat created are linked to its work item: a report for research, an answer for a question, a draft for the rest. */
+    /**
+     * The notes this chat created are linked to its work item (a report for research, an answer for a question, a draft for the rest) and get `work_item: <id>`
+     * in their properties, so the link survives a rename ([com.arcana.brain.core.WorkLinks]); for every finished reply, so it does not depend on the skill run ending cleanly.
+     */
     internal fun linkWorkItem() {
         if (workItemId.isBlank()) return
         val vault = app.openVault().getOrNull() ?: return
@@ -347,18 +340,15 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             val store = com.arcana.brain.core.WorkStore(vault)
             val service = com.arcana.brain.core.WorkService(store)
             val kind = service.item(workItemId)?.kind ?: return
-            val role = when (kind) { com.arcana.brain.core.WorkKind.Research -> com.arcana.brain.core.WorkRole.Report; com.arcana.brain.core.WorkKind.Question -> com.arcana.brain.core.WorkRole.Answer; else -> com.arcana.brain.core.WorkRole.Draft }
+            val role = com.arcana.brain.core.WorkLinks.roleFor(kind)
             var linked = false
-            for (a in artifacts.toList()) if (a.tool == "create_note" && a.action == "created") { service.linkNote(workItemId, a.path.substringAfterLast('/').removeSuffix(".md"), role); linked = true }
-            if (linked) { com.arcana.brain.core.WorkNotes.sync(vault, store); app.brain.changed() }
+            for (a in artifacts.toList()) if (a.tool == "create_note" && a.action == "created") {
+                service.linkNote(workItemId, a.path.substringAfterLast('/').removeSuffix(".md"), role)
+                com.arcana.brain.core.WorkLinks.stamp(vault, a.path, workItemId)
+                linked = true
+            }
+            if (linked) app.brain.changed()
         }
-    }
-
-    internal fun stampBacklog() {
-        linkWorkItem()
-        if (backlogQuestion.isBlank()) return
-        val vault = app.openVault().getOrNull() ?: return
-        for (a in artifacts.toList()) if (a.tool == "create_note" && a.action == "created") ReportMeta.stampBacklog(vault, a.path, backlogQuestion, backlogId.ifBlank { null })
     }
 
     internal fun stampReports() {
@@ -485,7 +475,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             provenanceFor(v).started(origin, request, app.config.model)
             // a chat started for a work item: this run is work on it (the item is in progress from now on)
             if (workItemId.isNotBlank()) {
-                runCatching { val store = com.arcana.brain.core.WorkStore(v); com.arcana.brain.core.WorkService(store).linkRun(workItemId, origin.run); com.arcana.brain.core.WorkNotes.sync(v, store) }
+                runCatching { val store = com.arcana.brain.core.WorkStore(v); com.arcana.brain.core.WorkService(store).linkRun(workItemId, origin.run) }
                 app.brain.changed()
             }
         }
@@ -525,7 +515,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     fun toolboxFor(config: AppConfig, startMcp: Boolean = true, own: Boolean = false): ToolBox? {
         if (!config.toolsEnabled) return null
         val vault = app.openVault().getOrNull()
-        val settings = com.arcana.brain.core.ToolSettings.of(config, ConfigStore.defaultPath().resolveSibling("backups"), app.skillsFolder(config), semantic.notesSearched(config))
+        val settings = com.arcana.brain.core.ToolSettings.of(config, com.arcana.brain.core.ArcanaPaths.backups(), app.skillsFolder(config), semantic.notesSearched(config))
         val box = ToolBox(
             vault, settings,
             semantic = semantic.semanticIndexFor(config, vault)?.let { SemanticSearch(it) },
@@ -856,7 +846,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         pendingCut = emptyList()
         gen.consume()
         closeTraceAfterChecks()
-        stampBacklog()
+        linkWorkItem()
         stampReports()
         // the model ends its turn with open steps on its own todo list: back once, to finish them or close the list
         val open = todos.filter { !it.done }

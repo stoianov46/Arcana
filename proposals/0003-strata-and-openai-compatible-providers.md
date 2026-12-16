@@ -1,6 +1,6 @@
 # 0003 Strata and OpenAI-compatible providers
 
-Status: **proposed** (phase 0 partly measured, nothing built) · written 2026-11-07 · decisions by the owner on the same day (below) · research in the vault: `Research/Dev/Reports/Strata Local LLM Inference on a 32GB MacBook Pro M5 2026-11-07.md` and `Research/Dev/Engineering/ADR Strata OpenAI adapter for Qwen3.8-Flash-Next.md` (corrected the same day).
+Status: **proposed** (phase 0 partly measured, nothing built) · written 2026-11-07 · decisions by the owner on the same day (below) · research in the vault: `Research/Dev/Reports/Strata Local LLM Inference on a 32GB MacBook Pro M5 2026-11-07.md` (the vault's ADR for this was removed on 2026-12-16: its decisions are the ones below) (corrected the same day).
 
 ## Problem
 

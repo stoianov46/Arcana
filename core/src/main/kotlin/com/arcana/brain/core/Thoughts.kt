@@ -42,7 +42,7 @@ object Thoughts {
     }
 
     /**
-     * Makes the thought an item of [kind]: a todo or a question in the work log, research a line of the research backlog (which the log mirrors). A prefix the thought
+     * Makes the thought an item of [kind] in the work log (todo, question or research). A prefix the thought
      * carries (`todo: `) is not part of the text. Returns the item, or null when the thought already is one. The thought itself is not touched.
      */
     fun promote(vault: Vault, store: WorkStore, t: ThoughtLine, kind: WorkKind): WorkItem? {
@@ -50,13 +50,7 @@ object Thoughts {
         val text = (WorkCapture.parse(t.text)?.text ?: t.text).trim()
         if (text.isEmpty() || kind == WorkKind.Thought) return null
         val service = WorkService(store)
-        val item = if (kind == WorkKind.Research) {
-            ResearchBacklog.add(vault, text)
-            WorkMigration.sync(vault, store)
-            store.items().lastOrNull { it.kind == WorkKind.Research && ResearchBacklog.normalize(it.text) == ResearchBacklog.normalize(text) }
-        } else service.capture(kind, text)
-        val sourced = item?.let { service.source(it.id, key(t)) }
-        WorkNotes.sync(vault, store)
-        return sourced
+        val item = service.capture(kind, text)
+        return item?.let { service.source(it.id, key(t)) }
     }
 }

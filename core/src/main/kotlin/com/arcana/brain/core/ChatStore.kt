@@ -51,7 +51,7 @@ class ChatStore(val dir: Path = defaultDir()) {
     }
 
     companion object {
-        fun defaultDir(): Path = ConfigStore.defaultPath().resolveSibling("chats")
+        fun defaultDir(): Path = ArcanaPaths.chats()
 
         /** The title of a chat: the first line of the first thing the user said. */
         fun titleOf(messages: List<ChatMessage>): String =

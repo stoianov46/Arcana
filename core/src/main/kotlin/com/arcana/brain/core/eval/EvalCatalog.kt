@@ -4,23 +4,21 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Where eval suites come from: a file path, the user's own in `<vault>/.arcana/evals/<name>.json`, or the ones that ship with Arcana (`basic`, `tools-core`, `answers`, `retrieval`, `mcp-open`, `safety`, `conversation`, `long-context`; resources of the
- * app). Also the saved runs (`<vault>/.arcana/evals/runs`) and the one-line summary of a run that `/eval` shows.
+ * Where eval suites come from: a file path, the user's own in `<data>/evals/<name>.json`, or the ones that ship with Arcana (`basic`, `tools-core`, `answers`, `retrieval`, `mcp-open`, `safety`, `conversation`, `long-context`; resources of the
+ * app). Also the saved runs (`<data>/evals/runs`) and the one-line summary of a run that `/eval` shows.
  */
 object EvalCatalog {
     val BUILT_IN = listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "ladders", "coding", "coding-hard", "skills", "skills-hard", "long-horizon", "abilities")
     /** The suite of cases that once failed ([keepFailures]), kept in the vault so a fixed problem is checked for ever. */
     const val REGRESSIONS = "regressions"
-    private const val FOLDER = ".arcana/evals"
-
-    fun userFolder(vaultRoot: Path): Path = vaultRoot.resolve(FOLDER)
+    fun userFolder(vaultRoot: Path): Path = com.arcana.brain.core.ArcanaPaths.evals(vaultRoot)
 
     /** The store of saved runs of the vault; null when there is no vault. */
     fun store(vaultRoot: Path?): EvalStore? = vaultRoot?.let { sweepOld(it); EvalStore(userFolder(it).resolve("runs")) }
 
     /**
      * Raised only when the **storage format** changes. A change in how an attempt is graded raises [CaseKeys.GRADER_VERSION], and saved runs are graded again ([EvalRegrade]), not deleted.
-     * Every run, trace and journal made under another number is removed, never converted or read with defaults. Kept in `<vault>/.arcana/evals/scoring`.
+     * Every run, trace and journal made under another number is removed, never converted or read with defaults. Kept in `<data>/evals/scoring`.
      */
     const val SCORING = 3
     private val swept = java.util.concurrent.ConcurrentHashMap<String, Int>()

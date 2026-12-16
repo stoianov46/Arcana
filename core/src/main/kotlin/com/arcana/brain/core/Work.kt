@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  * in an append-only log. What an item *is* now (its text, its state, its runs and reports) is never stored: it is the
  * fold of its events ([WorkItems.fold]).
  *
- * Phase 1 only mirrors the research backlog note into this log ([WorkMigration]); nothing reads it for behaviour yet.
+ * The log is the only truth for every kind (proposal 0022): no note mirrors it; the older notes were imported once ([DataMove]).
  */
 enum class WorkKind(val id: String, val title: String) {
     /** The default: a plain note, no skill, nothing to answer. */

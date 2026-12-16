@@ -47,7 +47,7 @@ class ToolUseStore(val path: Path = defaultPath()) {
     }
 
     companion object {
-        fun defaultPath(): Path = ConfigStore.defaultPath().resolveSibling("tool-usage.jsonl")
+        fun defaultPath(): Path = ArcanaPaths.toolUsage()
     }
 }
 

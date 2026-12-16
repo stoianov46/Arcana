@@ -24,7 +24,7 @@ object McpFile {
     private val json = Json { prettyPrint = true; prettyPrintIndent = "  " }
     private val NAME = Regex("[A-Za-z0-9_-]{1,24}")
 
-    fun fileFor(configPath: Path): Path = configPath.resolveSibling("mcp.json")
+    fun fileFor(configPath: Path): Path = com.arcana.brain.core.ArcanaPaths.mcpFile(configPath)
 
     /** The servers as the file shows them: only what is not the default is written, so an entry reads like the examples in other tools' documentation. */
     fun toJson(servers: List<McpServerConfig>): String = json.encodeToString(JsonObject.serializer(), buildJsonObject {

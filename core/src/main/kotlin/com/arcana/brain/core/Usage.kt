@@ -49,7 +49,7 @@ class UsageStore(val path: Path = defaultPath()) {
     }
 
     companion object {
-        fun defaultPath(): Path = ConfigStore.defaultPath().resolveSibling("usage.jsonl")
+        fun defaultPath(): Path = ArcanaPaths.usage()
     }
 }
 

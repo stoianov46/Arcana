@@ -68,7 +68,7 @@ class AppContext(
     var profileCheck by mutableStateOf<StartupCheck?>(null)
         private set
 
-    private val profilesFile: java.nio.file.Path get() = store.path.resolveSibling("model-profiles.json")
+    private val profilesFile: java.nio.file.Path get() = com.arcana.brain.core.ArcanaPaths.modelProfiles(com.arcana.brain.core.ArcanaPaths.dataDirFor(store.path))
 
     /** Puts the profiles in [profiles] and the tables the Evals screens read ([com.arcana.brain.app.screens.ModelDefaults]). */
     private fun useProfiles(all: Map<String, ModelProfile>) {
@@ -356,6 +356,7 @@ class AppContext(
 
     fun update(new: AppConfig) {
         config = new
+        com.arcana.brain.core.ArcanaPaths.configure(store.path, new.dataFolder, new.vaultPath)
         com.arcana.brain.core.PromptCatalog.overrides = new.promptOverrides
         store.save(new)
         ScreenOrder.use(new.tabOrder)
@@ -407,8 +408,9 @@ class AppContext(
         // a thought that starts with a kind prefix (`todo: `, `question: `, `research: ` or `? `) is also a work item of that kind (best effort: the thought is saved either way)
         WorkCapture.parse(text)?.let { c ->
             runCatching {
-                if (c.kind == WorkKind.Research) ResearchBacklog.add(vault, c.text)
-                else { val store = WorkStore(vault); WorkService(store).capture(c.kind, c.text); WorkNotes.sync(vault, store) }
+                val service = WorkService(WorkStore(vault))
+                // the same item captured again (an open one of the same kind and words) is not added twice
+                if (service.items(c.kind).none { it.closing == null && ResearchBacklog.normalize(it.text) == ResearchBacklog.normalize(c.text) }) service.capture(c.kind, c.text)
             }
         }
         brain.changed()
@@ -422,6 +424,10 @@ class AppContext(
         onFolder = { dir -> update(config.copy(lastPickerDir = dir.toString())) },
         forModel = forModel,
     )
+
+    /** Where the skills are, as the user reads it (`the vault folder …` or `~/.config/arcana/skills`). */
+    fun skillsShown(config: AppConfig = this.config): String =
+        openVault().getOrNull()?.let { Layout.skillsShown(it.root, config.skillsFolder) } ?: Layout.tilde(com.arcana.brain.core.ArcanaPaths.globalSkills())
 
     /** The vault folder with the skills for [config]'s settings (automatic when blank: see [Layout.skillsFolder]); `Skills` when no vault is open. */
     fun skillsFolder(config: AppConfig = this.config): String =

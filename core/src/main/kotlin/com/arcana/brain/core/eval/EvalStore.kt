@@ -43,7 +43,7 @@ data class EvalRun(val suite: String, val model: String, val at: String, val res
     val judgeMillis: Long get() = results.sumOf { it.judgeMillis }
 }
 
-/** The runs of [folder] (`<vault>/.arcana/evals/runs`, or any folder): one JSON file per run, and the comparison of two runs. */
+/** The runs of [folder] (`<data>/evals/runs`, or any folder): one JSON file per run, and the comparison of two runs. */
 class EvalStore(private val folder: Path) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
@@ -162,7 +162,7 @@ class EvalStore(private val folder: Path) {
 data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String, val judge: String, /** The harness the run started under ([EvalRun.harness]); blank in a journal written before it was kept. */ val harness: String = "")
 
 /**
- * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<vault>/.arcana/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was
+ * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<data>/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was
  * cancelled) is not lost; it can be continued from where it stopped, or saved as it is. The file goes when the run is saved or thrown away.
  */
 class EvalJournal(private val folder: Path) {

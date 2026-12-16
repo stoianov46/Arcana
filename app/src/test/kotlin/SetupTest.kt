@@ -49,9 +49,11 @@ class SetupTest {
         store.save(store.load().copy(vaultPath = vault.toString(), skillsFolder = "Skills"))
         val (code, text) = run("--migrate", store = store)
         assertEquals(0, code, text)
-        assertTrue(Files.exists(vault.resolve(".arcana/skills/x/x.skill.md")) && Files.readString(vault.resolve(".arcana/ARCANA.md")) == "mine" && !Files.exists(vault.resolve("Skills")), text)
+        // the old layout first goes into .arcana, then out of the vault beside the settings (proposal 0022): the vault keeps only notes
+        assertTrue(Files.exists(root.resolve("skills/x/x.skill.md")) && Files.readString(root.resolve("ARCANA.md")) == "mine", text)
+        assertTrue(!Files.exists(vault.resolve("Skills")) && !Files.exists(vault.resolve(".arcana")), text)
         assertEquals("", store.load().skillsFolder)
-        assertTrue("Nothing to move" in run("--migrate", store = store).second)
+        run("--migrate", store = store).second.let { assertTrue("Nothing to move" in it, it) }
     }
 
     @Test

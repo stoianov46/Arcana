@@ -1,5 +1,10 @@
 # Research backlog (R6)
 
+> **Superseded by proposal 0022 (16 December 2026).** The backlog note, `Tasks/Todos.md` and `Questions/Questions.md` are gone: every kind lives only in
+> the work log in Arcana's data folder (`<data>/work/items.jsonl`), shown on the Brain screen; the model adds with `add_work` and closes with
+> `update_work`; a report names its item with `work_item: <id>` (`WorkLinks`). `ResearchBacklog`, `WorkNotes` and `WorkMigration` only read an
+> older vault's notes once, for `arcana --migrate` (`DataMove`). The rest of this page is history.
+
 Questions occur while you do something else. A thought captured with a `? ` or `research: ` prefix is also put on a checklist in the vault, the Brain screen shows it, one key starts the research, and a finished report ticks the line by itself.
 
 Code: `core/.../ResearchBacklog.kt` (everything pure, tested in `ResearchBacklogTest`), the capture hook in `AppContext.capture`, the Brain section and list in `screens/Home.kt`, the hint line in `navigation/Overlays.kt` (`CaptureOverlay`). Test of the hook: `app/src/test/kotlin/ResearchBacklogCaptureTest.kt`.

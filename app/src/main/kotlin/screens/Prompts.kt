@@ -25,6 +25,7 @@ import com.arcana.brain.app.navigation.Hints
 import com.arcana.brain.app.navigation.LocalNavigator
 import com.arcana.brain.app.navigation.Screen
 import com.arcana.brain.core.PromptTemplate
+import com.arcana.brain.core.Layout
 import com.arcana.brain.core.PromptTemplates
 import com.arcana.brain.core.Skill
 import com.arcana.brain.core.Skills
@@ -60,7 +61,7 @@ private data class FillChoice(val value: String, val note: String = "")
 private data class AttachChoice(val kind: Char, val name: String, val detail: String = "", val path: String = "")
 
 /**
- * The Templates tab (`Screen.Prompts`): the templates in the vault's Prompts folder, picked and run. Enter starts a NEW chat with the prompt and sends it (the blanks, `{{like this}}`,
+ * The Templates tab (`Screen.Prompts`): the templates in Arcana's templates folder (`~/.config/arcana/templates`, [PromptTemplates.dir]), picked and run. Enter starts a NEW chat with the prompt and sends it (the blanks, `{{like this}}`,
  * are asked first, one by one); `u` puts it in the message field of the current chat instead, unsent. `s` attaches a skill (the template then runs with it attached). `n` writes a new template, `e` edits one, `d` trashes it.
  */
 @Composable
@@ -68,7 +69,9 @@ fun PromptsScreen(app: AppContext) {
     val navigator = LocalNavigator.current
     val vault = remember(app.config.vaultPath) { app.openVault() }
     var version by remember { mutableIntStateOf(0) }
-    val templates = remember(vault, version, app.brain.revision) { vault.getOrNull()?.let { runCatching { PromptTemplates.list(it) }.getOrDefault(emptyList()) }.orEmpty() }
+    /** Where the templates are: Arcana's own folder, not the vault (an older vault's `Prompts/` until `arcana --migrate`). Notes to attach still come from the vault. */
+    val templatesDir = remember(vault) { PromptTemplates.dir(vault.getOrNull()?.root) }
+    val templates = remember(templatesDir, version, app.brain.revision) { runCatching { PromptTemplates.list(templatesDir) }.getOrDefault(emptyList()) }
     val picker = remember { PickerState() }
     val attachPicker = remember { PickerState() }
     /** Where the attach picker returns: the list (it changes the note on disk) or the editor (it changes the text being edited, saved with Ctrl+S). */
@@ -126,7 +129,7 @@ fun PromptsScreen(app: AppContext) {
         val notes = notes + extra.filter { it.kind == 'n' }.map { it.path }
         if (skill.isNotBlank()) {
             val found = Skills.find(skills, skill)
-            if (found == null) navigator.showToast("Skill “$skill” is not in ${app.skillsFolder()}/ (or skills are off): the prompt runs without it.", true)
+            if (found == null) navigator.showToast("Skill “$skill” is not in ${app.skillsShown()} (or skills are off): the prompt runs without it.", true)
             else if (found.path !in app.chat.attachments.notes) app.chat.attachments.notes += found.path
         }
         val v = vault.getOrNull()
@@ -269,15 +272,13 @@ fun PromptsScreen(app: AppContext) {
             return
         }
         val t = current ?: return
-        if (v == null) return
-        runCatching { when (c.kind) { 'x' -> PromptTemplates.clearAttachments(v, t.path); 's' -> PromptTemplates.setSkill(v, t.path, c.name); else -> PromptTemplates.addNote(v, t.path, c.path) } }
+        runCatching { when (c.kind) { 'x' -> PromptTemplates.clearAttachments(t.path); 's' -> PromptTemplates.setSkill(t.path, c.name); else -> PromptTemplates.addNote(t.path, c.path) } }
             .onSuccess { app.brain.changed(); version++; navigator.showToast(when (c.kind) { 'x' -> "“${t.name}” runs without a skill or notes."; 's' -> "“${t.name}” now runs with the skill ${c.name}."; else -> "“${t.name}” now also attaches ${c.name}." }) }
             .onFailure { navigator.showToast(it.message ?: "Could not save.", true) }
     }
 
     fun startEdit(t: PromptTemplate) {
-        val v = vault.getOrNull() ?: return
-        runCatching { v.read(t.path) }
+        runCatching { PromptTemplates.read(t.path) }
             .onSuccess { text -> editing = t; newName = ""; editField.set(text); editOriginal = text; mode = PromptMode.Edit }
             .onFailure { navigator.showToast(it.message ?: "Could not read the template.", true) }
     }
@@ -291,31 +292,29 @@ fun PromptsScreen(app: AppContext) {
     }
 
     fun save() {
-        val v = vault.getOrNull() ?: return
         if (editField.text == editOriginal) return navigator.showToast("Nothing changed.")
         val target = editing
         runCatching {
             if (target == null) {
-                val path = PromptTemplates.create(v, newName)
-                v.write(path, editField.text)
+                val path = PromptTemplates.create(templatesDir, newName)
+                PromptTemplates.write(path, editField.text)
                 path
             } else {
-                if (v.read(target.path) != editOriginal) error("The template changed on disk while you edited it. Copy your text, press Esc and open it again.")
-                v.write(target.path, editField.text)
+                if (PromptTemplates.read(target.path) != editOriginal) error("The template changed on disk while you edited it. Copy your text, press Esc and open it again.")
+                PromptTemplates.write(target.path, editField.text)
                 target.path
             }
         }.onSuccess { path ->
             app.brain.changed(); version++
             editOriginal = editField.text
             editing = PromptTemplates.parse(path, editField.text); newName = ""
-            navigator.showToast("Saved $path")
+            navigator.showToast("Saved ${Layout.tilde(java.nio.file.Path.of(path))}")
         }.onFailure { navigator.showToast(it.message ?: "Could not save.", true) }
     }
 
     fun trash(t: PromptTemplate) {
-        val v = vault.getOrNull() ?: return
-        runCatching { v.trash(t.path) }
-            .onSuccess { app.brain.changed(); version++; navigator.showToast("Moved ${t.path} to the trash") }
+        runCatching { PromptTemplates.trash(templatesDir, t.path) }
+            .onSuccess { to -> app.brain.changed(); version++; navigator.showToast("Moved “${t.name}” to ${Layout.tilde(to.parent)}") }
             .onFailure { navigator.showToast(it.message ?: "Could not delete.", true) }
     }
 
@@ -411,7 +410,6 @@ fun PromptsScreen(app: AppContext) {
 
     Stack {
         when {
-            vault.isFailure -> Panel("Prompt templates") { Warning("No vault is open. Choose one in Settings → Vault; the templates are notes in its ${PromptTemplates.FOLDER} folder.") }
             mode == PromptMode.Fill && filling != null -> {
                 val t = filling!!
                 val name = t.asked.getOrElse(fillIndex) { "" }
@@ -432,9 +430,9 @@ fun PromptsScreen(app: AppContext) {
             }
             mode == PromptMode.NewName -> Panel("New prompt template", accent = Palette.Cta) {
                 TextInput("Name", nameField, true, "For example: Weekly review")
-                Hint("It becomes a note in the ${PromptTemplates.FOLDER} folder of your vault. Next you write the prompt: put {{name}} where a value is asked each time you run it. In the editor Ctrl+G inserts {{model}} / {{effort}} (picked from lists) and Ctrl+O attaches a skill or a note.")
+                Hint("It becomes a file in ${Layout.tilde(templatesDir)} (Arcana's templates, not a note of the vault). Next you write the prompt: put {{name}} where a value is asked each time you run it. In the editor Ctrl+G inserts {{model}} / {{effort}} (picked from lists) and Ctrl+O attaches a skill or a note.")
             }
-            (mode == PromptMode.Edit || mode == PromptMode.ConfirmDiscard) -> Panel("Edit · ${editing?.path ?: "${PromptTemplates.FOLDER}/$newName.md"}${if (editField.text != editOriginal) "  ·  unsaved" else ""}", accent = if (mode == PromptMode.ConfirmDiscard) Palette.Red else Palette.Cta) {
+            (mode == PromptMode.Edit || mode == PromptMode.ConfirmDiscard) -> Panel("Edit · ${Layout.tilde(java.nio.file.Path.of(editing?.path ?: templatesDir.resolve("$newName.md").toString()))}${if (editField.text != editOriginal) "  ·  unsaved" else ""}", accent = if (mode == PromptMode.ConfirmDiscard) Palette.Red else Palette.Cta) {
                 if (mode == PromptMode.ConfirmDiscard) Warning("Discard what you changed? Nothing has been saved.")
                 TextValue(editField, mode == PromptMode.Edit, "", maxRows = (listRows - 2 - (if (mode == PromptMode.ConfirmDiscard) 1 else 0)).coerceAtLeast(3))
             }
@@ -482,7 +480,7 @@ fun PromptsScreen(app: AppContext) {
                 }
             }
             mode == PromptMode.ConfirmDelete -> Panel("Move to trash?", accent = Palette.Red) {
-                Warning("“${current?.name}” is moved to the vault's .trash folder. You can restore it from there or from Obsidian.")
+                Warning("“${current?.name}” is moved to ${Layout.tilde(PromptTemplates.trashDir(templatesDir))}. You can restore it from there.")
             }
             wide -> {
                 val percent = app.config.promptsListPercent.coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
@@ -491,7 +489,7 @@ fun PromptsScreen(app: AppContext) {
                 Row(Modifier.fillMaxWidth()) {
                     Box(Modifier.weight(percent / 100f)) {
                         CompositionLocalProvider(LocalContentWidth provides left) {
-                            Panel("Prompt templates · ${templates.size}", Modifier.height(listRows + 3)) { TemplateList(templates, picker, listRows, showMeta = false, skills) }
+                            Panel("Prompt templates · ${templates.size}", Modifier.height(listRows + 3)) { TemplateList(templates, picker, listRows, showMeta = false, skills, templatesDir) }
                         }
                     }
                     HGap()
@@ -502,20 +500,20 @@ fun PromptsScreen(app: AppContext) {
                     }
                 }
             }
-            else -> Panel("Prompt templates · ${templates.size}") { TemplateList(templates, picker, listRows, showMeta = true, skills) }
+            else -> Panel("Prompt templates · ${templates.size}") { TemplateList(templates, picker, listRows, showMeta = true, skills, templatesDir) }
         }
         ActionBar(actions)
     }
 }
 
 @Composable
-private fun TemplateList(templates: List<PromptTemplate>, picker: PickerState, rows: Int, showMeta: Boolean, skills: List<Skill>) {
+private fun TemplateList(templates: List<PromptTemplate>, picker: PickerState, rows: Int, showMeta: Boolean, skills: List<Skill>, templatesDir: java.nio.file.Path) {
     Picker(
         items = templates, state = picker, label = { t -> t.name },
         rows = rows, icon = { "❯" }, iconColor = { Palette.Accent },
         meta = { t -> (if (t.skill.isNotBlank()) "◆ ${t.skill}  " else "") + (if (t.notes.isNotEmpty()) "▤ ${t.notes.size}  " else "") + (if (showMeta) t.description else t.asked.size.let { if (it == 0) "" else "$it blank${if (it == 1) "" else "s"}" }) },
         placeholder = "Press / to filter prompts",
-        emptyText = "No prompt templates yet. Press n to write one: it becomes a note in the ${PromptTemplates.FOLDER} folder of your vault.",
+        emptyText = "No templates yet. Press n to write one: it becomes a file in ${Layout.tilde(templatesDir)}.",
     )
 }
 

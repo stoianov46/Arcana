@@ -90,14 +90,15 @@ class JsonlWorkLog(path: Path) : WorkLog {
 }
 
 /**
- * The work log of one vault: one file, `.arcana/work/items.jsonl`, inside the vault so it travels and syncs with it. One file for every kind, because the
+ * The work log: one file, `items.jsonl` in [ArcanaPaths.work] (the data folder's `work/` for the user's vault, proposal 0022; a test's vault keeps its own). It is
+ * Arcana's own data, not a note: the only truth for todos, questions and research, shown on the Brain screen. One file for every kind, because the
  * kind is part of an item's state (a `Retyped` event changes it), so an item that changes kind keeps its whole history in one place.
  *
  * The first version kept one file per kind (`question.jsonl`, written by the mirror of the research backlog, whose lines were research questions): it is
  * copied into the new file once, as research items, and renamed `question.jsonl.migrated`.
  */
 class WorkStore(private val dir: Path) {
-    constructor(vault: Vault) : this(vault.root.resolve(".arcana/work"))
+    constructor(vault: Vault) : this(ArcanaPaths.work(vault.root))
 
     private val file = lazy { open() }
 

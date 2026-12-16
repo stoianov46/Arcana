@@ -44,6 +44,11 @@ class ToolSpec(
     val alwaysAsk: Boolean = false,
     /** The title of that approval ("Delete this?"). */
     val confirmHeading: String? = null,
+    /**
+     * A change that only appends to Arcana's own append-only log (adding a work item, a note to it): nothing is overwritten or lost, so it runs without asking
+     * (proposal 0022). After a web page in the turn it asks like any change.
+     */
+    val appendOnly: Boolean = false,
     val run: (JsonObject) -> String,
 )
 
@@ -141,10 +146,13 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal, jobs,
     )
 
-    val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { !isolated && skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) })) // the user's own skills (see [Layout]) are readable too
+    /** The user's own folders beside the settings (skills, reference notes) belong to the user's vault only: never to an eval's or a test's. */
+    private val ownFolders = !isolated && vault != null && ArcanaPaths.isUserVault(vault.root)
+
+    val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { ownFolders && skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) }, ArcanaPaths.reference().takeIf { ownFolders && java.nio.file.Files.isDirectory(it) })) // the user's own skills and Arcana's reference notes (see [ArcanaPaths]) are readable too
 
     /** The skills found now: a toolbox is built for each message, so a skill added in Obsidian is there at once. */
-    val skills: List<Skill> = if (vault != null && skillsFolder.isNotBlank()) Skills.discoverAll(vault, skillsFolder, if (isolated) null else Layout.globalSkills()) else emptyList()
+    val skills: List<Skill> = if (vault != null && skillsFolder.isNotBlank()) Skills.discoverAll(vault, skillsFolder, if (ownFolders) Layout.globalSkills() else null) else emptyList()
 
     val specs: List<ToolSpec> = buildList {
         if (vault != null) addAll(vaultTools(vault))
@@ -213,7 +221,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val plan = if (!readOnly) "" else PromptCatalog.text("tools-plan")
         val shellNote = if (readOnly) "" else PromptCatalog.text(if (shell) "tools-shell-on" else "tools-shell-off")
         val webNote = if (readOnly) "" else PromptCatalog.text(if (web) "tools-web-on" else "tools-web-off")
-        val skillNote = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to skillsFolder, "catalog" to Skills.catalog(skills))
+        val skillNote = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to (vault?.let { Layout.skillsShown(it.root, skillsFolder) } ?: skillsFolder), "catalog" to Skills.catalog(skills))
         val projectNote = if (project == null) "" else projectNote(project) + codeNote(project)
         val modeNote = PromptCatalog.text("tools-mode")
         return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text("tools-folders"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"

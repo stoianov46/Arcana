@@ -10,23 +10,22 @@ data class Migration(val lines: List<String>, val config: AppConfig)
  * Where Arcana keeps its own working files (skills, the memory file) apart from the notes it produces (reports, research, AI notes), so
  * the vault's search, graph and folders show only content.
  *
- * - **In the vault**, `.arcana/` (a hidden folder: Obsidian and the note search skip it): `.arcana/skills/` and `.arcana/ARCANA.md`.
- * - **For the user**, next to the settings (`~/.config/arcana/`): `skills/` and `ARCANA.md` that apply to every vault. A vault skill of
- *   the same name wins; the global memory comes first, then the vault's.
+ * - **Beside the settings** (`~/.config/arcana/`, proposal 0022): `skills/`, `ARCANA.md` and `reference/`; the user's vault holds only notes.
+ * - **In a vault** that still has them, `.arcana/skills/` and `.arcana/ARCANA.md` (an older layout, a test's or an eval's vault): used while they are
+ *   there. A vault skill of the same name wins; the global memory comes first, then the vault's.
  *
- * Nothing moves by itself: a vault that already has `Skills/` or a root `ARCANA.md` keeps using them until [migrate] moves them.
+ * Nothing moves by itself: `arcana --migrate` moves an older layout ([migrate], then [DataMove]).
  */
 object Layout {
-    const val INTERNAL = ".arcana"
-    const val SKILLS_DIR = "skills"
+    const val INTERNAL = ArcanaPaths.VAULT_INTERNAL
     private const val LEGACY_SKILLS = "Skills"
 
     /** The folder with the user's own settings, skills and memory (`~/.config/arcana`, or where `ARCANA_CONFIG` points). */
-    fun globalDir(): Path = ConfigStore.defaultPath().parent
+    fun globalDir(): Path = ArcanaPaths.configDir()
 
-    fun globalSkills(): Path = globalDir().resolve(SKILLS_DIR)
+    fun globalSkills(): Path = ArcanaPaths.globalSkills()
 
-    fun globalMemory(): Path = globalDir().resolve(Vault.MEMORY_FILE)
+    fun globalMemory(): Path = ArcanaPaths.globalMemory()
 
     /**
      * The vault folder (relative) that holds the skills: the [setting] when it names one; otherwise `.arcana/skills` when it exists,
@@ -35,7 +34,7 @@ object Layout {
     fun skillsFolder(root: Path, setting: String): String {
         val named = setting.trim().trim('/')
         if (named.isNotEmpty()) return named
-        val internal = "$INTERNAL/$SKILLS_DIR"
+        val internal = ArcanaPaths.VAULT_SKILLS
         return when {
             Files.isDirectory(root.resolve(internal)) -> internal
             Files.isDirectory(root.resolve(LEGACY_SKILLS)) -> LEGACY_SKILLS
@@ -43,15 +42,44 @@ object Layout {
         }
     }
 
-    /** The memory file when no path is set: `.arcana/ARCANA.md` when it exists, else an existing root `ARCANA.md`, else `.arcana/ARCANA.md`. */
+    /**
+     * The memory file when no path is set: an older vault's `.arcana/ARCANA.md` or root `ARCANA.md` while it is there (until `arcana --migrate` merges it
+     * into the user's own), else the user's own `ARCANA.md` in the settings folder (proposal 0022: nothing of Arcana's is created in the vault).
+     */
     fun defaultMemory(root: Path): Path {
-        val internal = root.resolve("$INTERNAL/${Vault.MEMORY_FILE}")
+        val internal = ArcanaPaths.vaultMemory(root)
         val legacy = root.resolve(Vault.MEMORY_FILE)
-        return if (!Files.exists(internal) && Files.exists(legacy)) legacy else internal
+        return when {
+            Files.exists(internal) -> internal
+            Files.exists(legacy) -> legacy
+            // only the user's own vault shares the settings folder's memory; any other (a test's, an eval copy) keeps its own
+            ArcanaPaths.isUserVault(root) -> ArcanaPaths.globalMemory()
+            else -> internal
+        }
     }
 
+    /**
+     * Where the skills of [root] really are: the folder the [setting] names, else an older vault's `.arcana/skills` or `Skills/` while it is there, else
+     * the user's own skills folder (`~/.config/arcana/skills`), where new skills go (proposal 0022).
+     */
+    fun skillsDir(root: Path, setting: String): Path {
+        val folder = skillsFolder(root, setting)
+        val inVault = root.resolve(folder)
+        return if (setting.trim().trim('/').isNotEmpty() || Files.isDirectory(inVault) || !ArcanaPaths.isUserVault(root)) inVault else ArcanaPaths.globalSkills()
+    }
+
+    /** [skillsDir] as the user and the model see it: `the vault folder <folder>` inside the vault, else the path with `~`. */
+    fun skillsShown(root: Path, setting: String): String {
+        val dir = skillsDir(root, setting)
+        return if (dir.startsWith(root)) "the vault folder ${root.relativize(dir).toString().replace('\\', '/')}" else tilde(dir)
+    }
+
+    /** [path] with the home folder written `~`. */
+    fun tilde(path: Path): String = path.toString().replace(System.getProperty("user.home"), "~")
+
     /** In the text files (notes, scripts) under [dir]: [from] becomes [to]. Returns how many files changed. */
-    private fun rewritePaths(dir: Path, from: String, to: String): Int {
+    internal fun rewritePaths(dir: Path, from: String, to: String): Int {
+        if (!Files.isDirectory(dir)) return 0
         var changed = 0
         Files.walk(dir).use { s ->
             s.filter { Files.isRegularFile(it) && it.fileName.toString().substringAfterLast('.', "") in setOf("md", "py", "sh", "json", "txt") && Files.size(it) < 2_000_000 }.forEach { f ->
@@ -78,15 +106,15 @@ object Layout {
         }
         val skillsSetting = config.skillsFolder.trim().trim('/')
         if (skillsSetting.isEmpty() || skillsSetting == LEGACY_SKILLS) {
-            move(root.resolve(LEGACY_SKILLS), root.resolve("$INTERNAL/$SKILLS_DIR"), "$LEGACY_SKILLS/")
+            move(root.resolve(LEGACY_SKILLS), ArcanaPaths.vaultSkills(root), "$LEGACY_SKILLS/")
             if (!Files.exists(root.resolve(LEGACY_SKILLS))) {
                 updated = updated.copy(skillsFolder = "")
-                val fixed = rewritePaths(root.resolve("$INTERNAL/$SKILLS_DIR"), "$root/$LEGACY_SKILLS/", "$root/$INTERNAL/$SKILLS_DIR/")
+                val fixed = rewritePaths(ArcanaPaths.vaultSkills(root), "$root/$LEGACY_SKILLS/", "$root/${ArcanaPaths.VAULT_SKILLS}/")
                 if (fixed > 0) lines += "Rewrote the old path of the skills in $fixed file(s) ($root/Skills/ -> $root/.arcana/skills/)."
             }
         } else lines += "Left the skills where the setting puts them ($skillsSetting)."
         if (config.memoryPath.isBlank() || config.memoryPath.trim() == Vault.MEMORY_FILE) {
-            move(root.resolve(Vault.MEMORY_FILE), root.resolve("$INTERNAL/${Vault.MEMORY_FILE}"), Vault.MEMORY_FILE)
+            move(root.resolve(Vault.MEMORY_FILE), ArcanaPaths.vaultMemory(root), Vault.MEMORY_FILE)
             if (!Files.exists(root.resolve(Vault.MEMORY_FILE))) updated = updated.copy(memoryPath = "")
         } else lines += "Left the memory file where the setting puts it (${config.memoryPath})."
         if (lines.isEmpty()) lines += "Nothing to move."

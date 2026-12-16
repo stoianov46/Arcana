@@ -1,7 +1,11 @@
 package com.arcana.brain.core
 
+import java.nio.file.Files
+import java.nio.file.Path
+
 /**
- * A prompt the user wrote once and runs again and again: one note in the vault's [PromptTemplates.FOLDER] folder (so it is edited in Obsidian too).
+ * A prompt the user wrote once and runs again and again: one `.md` file in the templates folder ([PromptTemplates.dir]: `~/.config/arcana/templates`, Arcana's own
+ * files, not notes of the vault; proposal 0022). [path] is the file's absolute path.
  * The note's text is the prompt; `description` (a property) is the one line shown in the list; `skill` (a property, a skill's name) is a skill and `notes` (a property, a list of note paths) are notes that are attached to the
  * chat the template runs in (blank = none). A `{{name}}` in the text is a blank to fill when it runs.
  */
@@ -16,10 +20,24 @@ data class PromptTemplate(val path: String, val name: String, val description: S
     val asked: List<String> get() = (placeholders + PromptTemplates.placeholders(folder)).distinct().filter { it != PromptTemplates.RUN }
 }
 
-/** The prompt templates of the vault: reading them, the blanks in them, and writing a new one. */
+/** Arcana's prompt templates: where they are, reading them, the blanks in them, and writing a new one. */
 object PromptTemplates {
-    /** The vault folder that holds the templates (a visible one, so they can be edited in Obsidian). */
+    /** The vault folder that held the templates before they moved to the config folder ([dir]); a test or eval vault still keeps them there. */
     const val FOLDER = "Prompts"
+
+    /**
+     * Where the templates of the vault at [root] are: the user's own templates folder (`~/.config/arcana/templates`, [ArcanaPaths.templates]) for the vault
+     * set in Settings, unless an older vault still has its [FOLDER] (used until `arcana --migrate` moves it); any other vault (a test's, an eval's) keeps its
+     * own [FOLDER], so it never reads or writes the user's templates.
+     */
+    fun dir(root: Path?): Path {
+        if (root == null) return ArcanaPaths.templates()
+        val inVault = root.resolve(FOLDER)
+        return if (Files.isDirectory(inVault) || !ArcanaPaths.isUserVault(root)) inVault else ArcanaPaths.templates()
+    }
+
+    /** Where a template removed from [dir] goes: the vault's `.trash` for an in-vault folder, else Arcana's trash (`<data>/trash/templates`). */
+    fun trashDir(dir: Path): Path = if (dir.fileName?.toString() == FOLDER) dir.parent.resolve(".trash") else ArcanaPaths.trash().resolve("templates")
 
     /** Blanks with a meaning of their own: `model` and `effort` are picked from lists (the installed models, the levels that model offers) and set the chat's model and reasoning;
      *  `run` is not asked: it is `model_effort` (and `_T0.7` when a temperature is set) made safe for a folder name (`inkling-2-mini_26b_off`, `qwen4_xhigh_T0.7`). */
@@ -73,11 +91,35 @@ object PromptTemplates {
         return values to problems
     }
 
-    /** Every template in [FOLDER] (and its sub-folders), by name; an unreadable note is left out. */
-    fun list(vault: Vault): List<PromptTemplate> =
-        vault.notes().filter { it.path.startsWith("$FOLDER/") }
-            .mapNotNull { runCatching { parse(it.path, vault.read(it.path)) }.getOrNull() }
+    /** Every template in [dir] (and its sub-folders), by name; an unreadable file is left out, a missing folder is no templates. */
+    fun list(dir: Path): List<PromptTemplate> {
+        if (!Files.isDirectory(dir)) return emptyList()
+        return Files.walk(dir).use { s -> s.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".md") && dir.relativize(it).none { part -> part.toString().startsWith(".") } }.toList() }
+            .mapNotNull { f -> runCatching { parse(f.toString(), Files.readString(f)) }.getOrNull() }
             .sortedBy { it.name.lowercase() }
+    }
+
+    /** The text of the template at [path]. */
+    fun read(path: String): String = Files.readString(Path.of(path))
+
+    /** Saves [text] as the template at [path]. */
+    fun write(path: String, text: String) {
+        Files.createDirectories(Path.of(path).parent)
+        Files.writeString(Path.of(path), text)
+    }
+
+    /** Moves the template at [path] to the trash of [dir] ([trashDir]); a name taken there gets a number. Returns where it went. */
+    fun trash(dir: Path, path: String): Path {
+        val file = Path.of(path)
+        val bin = trashDir(dir)
+        Files.createDirectories(bin)
+        val base = file.fileName.toString().removeSuffix(".md")
+        var target = bin.resolve("$base.md")
+        var n = 2
+        while (Files.exists(target)) target = bin.resolve("$base $n.md").also { n++ }
+        Files.move(file, target)
+        return target
+    }
 
     /** The text of a note for [body] (and an optional one-line [description]): the properties block, then the prompt. */
     fun noteText(body: String, description: String = "", skill: String = ""): String =
@@ -106,26 +148,24 @@ object PromptTemplates {
     /** The text with the skill and the notes removed. */
     fun withoutAttachments(text: String): String = edit(text) { p -> p.remove("skill"); p.remove("notes") }
 
-    /** Attaches the skill [skill] to the template at [path] (its `skill` property); a blank name removes it. Nothing else in the note changes. */
-    fun setSkill(vault: Vault, path: String, skill: String) {
-        vault.write(path, withSkill(vault.read(path), skill))
-    }
+    /** Attaches the skill [skill] to the template at [path] (its `skill` property); a blank name removes it. Nothing else in the file changes. */
+    fun setSkill(path: String, skill: String) = write(path, withSkill(read(path), skill))
 
-    /** Adds the note [note] to the template at [path] (its `notes` property). */
-    fun addNote(vault: Vault, path: String, note: String) {
-        vault.write(path, withNote(vault.read(path), note))
-    }
+    /** Adds the vault note [note] to the template at [path] (its `notes` property). */
+    fun addNote(path: String, note: String) = write(path, withNote(read(path), note))
 
     /** Removes the skill and the notes of the template at [path]. */
-    fun clearAttachments(vault: Vault, path: String) {
-        vault.write(path, withoutAttachments(vault.read(path)))
-    }
+    fun clearAttachments(path: String) = write(path, withoutAttachments(read(path)))
 
-    /** Makes a new template named [name] (a number is added when the name is taken); returns its path. */
-    fun create(vault: Vault, name: String, body: String = "", description: String = "", skill: String = ""): String {
+    /** Makes a new template named [name] in [dir] (a number is added when the name is taken); returns its path. */
+    fun create(dir: Path, name: String, body: String = "", description: String = "", skill: String = ""): String {
         require(name.isNotBlank()) { "Give the template a name." }
-        val note = vault.create(FOLDER, name, "", model = "")
-        vault.write(note.path, noteText(body, description, skill))
-        return note.path
+        Files.createDirectories(dir)
+        val base = Vault.sanitizeTitle(name)
+        var file = dir.resolve("$base.md")
+        var n = 2
+        while (Files.exists(file)) file = dir.resolve("$base $n.md").also { n++ }
+        Files.writeString(file, noteText(body, description, skill))
+        return file.toString()
     }
 }

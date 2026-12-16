@@ -20,6 +20,11 @@ data class AppConfig(
     val vaultPath: String = System.getenv("ARCANA_VAULT").orEmpty(),
     val outputFolder: String = "Research",
     /**
+     * Where Arcana keeps what it writes (evals, the work log, chats, backups, logs, caches; see [ArcanaPaths]). Blank = `~/.local/share/arcana`. May be the
+     * settings folder itself. Read at start: a change applies at the next start, after `arcana --migrate` moved the files.
+     */
+    val dataFolder: String = "",
+    /**
      * Sampling (see [Sampling]): `model` (default) sends none of the options below and the model's own defaults apply (its Modelfile); `custom` sends them. In custom mode [temperature] is
      * always sent and every other option only when it is set (null = the model's own). They affect only the chat model: helper models always use their own defaults.
      */
@@ -313,7 +318,7 @@ data class AppConfig(
     val stepLimit: String = "ask",
     /** Skills (runbooks in the vault, see Skills.kt): the model gets a list of them and can load one with use_skill; Chat's "/" menu offers them. */
     val skillsEnabled: Boolean = true,
-    /** The vault folder that holds one folder per skill. Blank = automatic ([Layout.skillsFolder]: `.arcana/skills`, or an existing `Skills/`). */
+    /** The vault folder that holds one folder per skill. Blank = automatic ([Layout.skillsDir]: `~/.config/arcana/skills`, or a vault's own `.arcana/skills` or `Skills/` while it is there). */
     val skillsFolder: String = "",
     /** The Library lists its notes as a tree of folders that fold and unfold (off: one flat list with the full paths). */
     val libraryTree: Boolean = true,
@@ -421,9 +426,7 @@ class ConfigStore(val path: Path = defaultPath()) {
 
     companion object {
 
-        fun defaultPath(): Path {
-            System.getenv("ARCANA_CONFIG")?.takeIf { it.isNotBlank() }?.let { return Path.of(it) }
-            return Path.of(System.getProperty("user.home"), ".config", "arcana", "config.json")
-        }
+        /** The settings file (see [ArcanaPaths.configFile]). */
+        fun defaultPath(): Path = ArcanaPaths.configFile()
     }
 }

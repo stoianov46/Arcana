@@ -680,7 +680,7 @@ object EvalRunner {
     }
 
     /** Where the skills of a skill case live in its temporary vault. */
-    const val SKILLS_FOLDER = ".arcana/skills"
+    const val SKILLS_FOLDER = com.arcana.brain.core.ArcanaPaths.VAULT_SKILLS
 
     /** The tools that read one note or file whole. */
     private val READ_TOOLS = listOf("read_note", "read_file", "cat")

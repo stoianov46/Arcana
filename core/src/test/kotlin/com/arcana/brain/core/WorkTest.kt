@@ -173,7 +173,8 @@ class WorkTest {
         val store = WorkStore(vault)
         WorkMigration.sync(vault, store, now = 1_000)
         val splash = ResearchBacklog.items(vault).first { it.id == "q-0511-0005" }
-        assertTrue(ResearchBacklog.tick(vault, splash, "Splash Screen Report"))
+        // ticked by hand in the note (the note is only read now: proposal 0022)
+        vault.root.resolve(ResearchBacklog.PATH).let { f -> val l = Files.readAllLines(f); l[splash.line] = l[splash.line].replace("- [ ] ", "- [x] ").replace(" ^", " -> [[Splash Screen Report]] ^"); Files.write(f, l) }
 
         assertTrue(WorkMigration.discrepancies(vault, store).any { it.startsWith("ticked in the note") })
         assertTrue(WorkMigration.sync(vault, store, now = 2_000) > 0)
@@ -198,7 +199,9 @@ class WorkTest {
         WorkMigration.sync(vault, store, now = 1_000)
         val before = store.items().size
         val first = ResearchBacklog.items(vault).first { it.question == "test capture" }
-        val marker = ResearchBacklog.ensureId(vault, first)!!
+        // a marker given by hand later (the note is only read now: proposal 0022)
+        val marker = "q-0311-1200"
+        vault.root.resolve(ResearchBacklog.PATH).let { f -> val l = Files.readAllLines(f); l[first.line] = l[first.line].trimEnd() + " ^$marker"; Files.write(f, l) }
 
         WorkMigration.sync(vault, store, now = 2_000)
         val items = store.items()
@@ -304,20 +307,13 @@ class WorkTest {
     }
 
     @Test
-    fun theGeneratedNotesShowOneKindEachWithMarkersAndStates() {
+    fun noWorkNoteIsWrittenIntoTheVault() {
         val (work, vault) = service()
-        val a = work.capture(WorkKind.Todo, "buy a domain")!!
-        val b = work.capture(WorkKind.Todo, "write the test")!!
-        work.close(b.id)
+        work.capture(WorkKind.Todo, "buy a domain")
         work.capture(WorkKind.Question, "what is the outbox pattern")
-        assertEquals(listOf("Tasks/Todos.md", "Questions/Questions.md"), WorkNotes.sync(vault, WorkStore(vault)).sortedBy { if (it.startsWith("Tasks")) 0 else 1 })
-        assertEquals(emptyList(), WorkNotes.sync(Vault(Files.createTempDirectory("arcana-nothing")), WorkStore(Files.createTempDirectory("arcana-nothing-store"))), "nothing to show, nothing written")
-        val todos = Files.readString(vault.root.resolve("Tasks/Todos.md"))
-        assertTrue("## Open" in todos && "- [ ] buy a domain" in todos && "^${a.id}" in todos, todos)
-        assertTrue("## Done" in todos && "- [x] write the test" in todos, todos)
-        assertTrue("outbox" !in todos, "a question does not appear in the todos")
-        assertEquals(emptyList(), WorkNotes.sync(vault, WorkStore(vault)), "unchanged notes are not rewritten")
-        assertFalse(Files.exists(vault.root.resolve("Research/Research.md")), "research keeps its own note")
+        work.capture(WorkKind.Research, "compare KMP and Flutter")
+        assertEquals(3, WorkStore(vault).items().size)
+        assertTrue(WorkNotes.paths.values.none { Files.exists(vault.root.resolve(it)) } && !Files.exists(vault.root.resolve(ResearchBacklog.PATH)), "the log is the only place of the items (proposal 0022)")
     }
 
     @Test
@@ -350,18 +346,6 @@ class WorkTest {
     }
 
     @Test
-    fun theGeneratedNotesLinkToEachOtherSoNoneIsAnIsland() {
-        val (work, vault) = service()
-        work.capture(WorkKind.Todo, "a"); work.capture(WorkKind.Question, "b")
-        WorkNotes.sync(vault, WorkStore(vault))
-        val todos = Files.readString(vault.root.resolve("Tasks/Todos.md"))
-        assertTrue("[[Questions]]" in todos && "[[Todos]]" !in todos && "[[Research Backlog]]" !in todos, "no backlog note, so no link to it: $todos")
-        val index = VaultIndex.build(vault)
-        assertTrue(index.orphans.none { it.path == "Tasks/Todos.md" || it.path == "Questions/Questions.md" }, "neither note is an island: ${index.orphans.map { it.path }}")
-        assertEquals(0, index.health(90).brokenNotes, "and no link points at nothing")
-    }
-
-    @Test
     fun thoughtsAreReadFromTheDailyNotesNewestFirst() {
         val dir = Files.createTempDirectory("arcana-thoughts")
         val vault = Vault(dir)
@@ -374,15 +358,6 @@ class WorkTest {
         assertEquals("Thoughts/thought-2026-11-06.md", all.first().path)
         assertEquals("2026-11-05", all.last().date)
         assertEquals(emptyList(), Thoughts.recent(Vault(Files.createTempDirectory("arcana-empty")), DailyNotes("Thoughts", "x")))
-    }
-
-    @Test
-    fun oneTodoAloneStillLeavesNoBrokenLink() {
-        val (work, vault) = service()
-        work.capture(WorkKind.Todo, "the only item")
-        WorkNotes.sync(vault, WorkStore(vault))
-        assertTrue(Files.exists(vault.root.resolve("Questions/Questions.md")), "the note the todos link to exists too, even with no question yet")
-        assertEquals(0, VaultIndex.build(vault).health(90).brokenNotes)
     }
 
     @Test
@@ -399,11 +374,11 @@ class WorkTest {
         assertEquals(WorkKind.Todo, Thoughts.promotedAs(thought, WorkStore(vault).items()), "the link survives a restart")
         assertNull(Thoughts.promote(vault, store, thought, WorkKind.Question), "a thought is promoted once")
         assertEquals(1, store.items().size)
-        assertTrue("buy a domain for the project" in Files.readString(dir.resolve("Tasks/Todos.md")))
+        assertFalse(Files.exists(dir.resolve("Tasks/Todos.md")), "no note: the log is where it lives")
     }
 
     @Test
-    fun aThoughtThatCarriedAPrefixAlreadyIsAnItemAndPromotingResearchUsesTheBacklog() {
+    fun aThoughtThatCarriedAPrefixAlreadyIsAnItemAndResearchIsPromotedLikeEveryKind() {
         val dir = Files.createTempDirectory("arcana-promote2")
         val vault = Vault(dir)
         val store = WorkStore(vault)
@@ -417,7 +392,7 @@ class WorkTest {
         val research = Thoughts.promote(vault, store, idea, WorkKind.Research)!!
         assertEquals(WorkKind.Research, research.kind)
         assertEquals(Thoughts.key(idea), research.origin)
-        assertTrue("how does the outbox pattern work" in Files.readString(dir.resolve(ResearchBacklog.PATH)), "research lives in the backlog note")
+        assertFalse(Files.exists(dir.resolve(ResearchBacklog.PATH)), "research lives in the log, not in a backlog note")
         assertEquals(WorkKind.Research, Thoughts.promotedAs(idea, store.items()))
     }
 }

@@ -35,8 +35,8 @@ arcana --help
 | default vault for a fresh config | none | `ARCANA_VAULT` |
 | chats, usage logs, tool usage, backups, trash | next to the settings file | follow `ARCANA_CONFIG` |
 | MCP servers | `~/.config/arcana/mcp.json` (beside the settings; owner-only, may hold keys) | follows `ARCANA_CONFIG`; Settings → Tools → MCP servers or edit by hand (`/mcp edit`) |
-| memory file | `<vault>/.arcana/ARCANA.md` (an old `<vault>/ARCANA.md` still works), plus `~/.config/arcana/ARCANA.md` for every vault | Settings → Prompts → *Memory file path* (`memoryPath`) |
-| skills | `<vault>/.arcana/skills/` (an old `<vault>/Skills/` still works), plus `~/.config/arcana/skills/` for every vault | Settings → Tools → *Skills folder*; `arcana --migrate` moves an old layout |
+| memory file | `~/.config/arcana/ARCANA.md` (an older vault's `.arcana/ARCANA.md` or `ARCANA.md` still works until `arcana --migrate`) | Settings → Prompts → *Memory file path* (`memoryPath`) |
+| skills | `~/.config/arcana/skills/` (an older vault's `.arcana/skills/` or `Skills/` still works until `arcana --migrate`) | Settings → Tools → *Skills folder*; `arcana --migrate` moves an old layout |
 | start script JVM options | | `JAVA_OPTS` (for example `-Xmx512m`) |
 
 Settings → Storage lists the files Arcana itself keeps (not your notes or settings) and clears them (`Storage`), among them the temporary files of eval runs (`EvalTemp`, `<system temp>/arcana-evals`) and of pasted pictures (`PasteTemp`, `<system temp>/arcana-paste/<pid>-…`, swept when the owning Arcana is gone). To reset a machine: delete the settings folder.

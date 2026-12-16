@@ -7,7 +7,7 @@ data class SetupItem(val id: String, val title: String, val detail: String, val 
 
 /**
  * Sets a vault up for Arcana: the memory file (with its rules for using tools) and the skills folder (a guide to writing skills and the
- * starter skills). It only ever creates what is missing; an existing file is never touched. The first-run wizard, the palette command
+ * starter skills), both in the user's settings folder unless an older vault or a setting keeps them in the vault (proposal 0022). It only ever creates what is missing; an existing file is never touched. The first-run wizard, the palette command
  * and `arcana --init` all use it.
  */
 object Bootstrap {
@@ -19,10 +19,10 @@ object Bootstrap {
 
     /** What can be created in [vault] with these [config] settings, and what already exists. */
     fun items(vault: Vault, config: AppConfig): List<SetupItem> {
-        val skills = Layout.skillsFolder(vault.root, config.skillsFolder)
-        val skillsDir = vault.root.resolve(skills)
+        val skillsDir = Layout.skillsDir(vault.root, config.skillsFolder)
+        val skills = if (skillsDir.startsWith(vault.root)) vault.root.relativize(skillsDir).toString() else Layout.tilde(skillsDir)
         return listOf(
-            SetupItem(MEMORY, "Memory file", "${vault.memoryName()}: who you are and the rules that make a model use its tools; read in every chat", Files.exists(vault.memoryFile())),
+            SetupItem(MEMORY, "Memory file", "${Layout.tilde(vault.memoryFile())}: who you are and the rules that make a model use its tools; read in every chat", Files.exists(vault.memoryFile())),
             SetupItem(SKILLS_FOLDER, "Skills folder", "$skills/: where skills (runbooks the model follows step by step) live", Files.isDirectory(skillsDir)),
             SetupItem(SKILLS_GUIDE, "Skills guide", "$skills/Skills Guide.md: how to write a skill", Files.exists(skillsDir.resolve("Skills Guide.md"))),
             SetupItem(STARTER_SKILLS, "Starter skills", "${StarterSkills.all.joinToString { it.name }}: ready to use, and examples to copy", StarterSkills.all.all { Files.exists(skillsDir.resolve("${it.name}/${it.name}.skill.md")) }),
@@ -32,8 +32,8 @@ object Bootstrap {
 
     /** Creates the [ids] that are missing and returns one line for each thing it made (empty when everything was there). */
     fun create(vault: Vault, config: AppConfig, ids: Set<String>): List<String> {
-        val skills = Layout.skillsFolder(vault.root, config.skillsFolder)
-        val skillsDir = vault.root.resolve(skills)
+        val skillsDir = Layout.skillsDir(vault.root, config.skillsFolder)
+        val skills = if (skillsDir.startsWith(vault.root)) vault.root.relativize(skillsDir).toString() else Layout.tilde(skillsDir)
         val made = ArrayList<String>()
         fun write(path: java.nio.file.Path, text: String, shown: String) {
             if (Files.exists(path)) return
@@ -43,7 +43,7 @@ object Bootstrap {
         }
         if (MEMORY in ids && !Files.exists(vault.memoryFile())) {
             vault.ensureMemory()
-            made += vault.memoryName()
+            made += if (vault.memoryFile().startsWith(vault.root)) Vault.MEMORY_FILE else Layout.tilde(vault.memoryFile())
         }
         if (SKILLS_FOLDER in ids && !Files.isDirectory(skillsDir)) {
             Files.createDirectories(skillsDir)

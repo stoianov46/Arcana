@@ -5,7 +5,7 @@ import java.nio.file.Path
 
 /**
  * The headline / guard labels of the shipped cases were set against the models the owner had (rule 0 of proposal 0021: the best pair of models separates with Fisher p < 0.05). With other models they
- * can be wrong. The owner's labels live in the vault (`<vault>/.arcana/evals/tiers`, one `suite/case tier` per line) and are read over the shipped ones; this works out, from the saved runs of the
+ * can be wrong. The owner's labels live in the vault (`<data>/evals/tiers`, one `suite/case tier` per line) and are read over the shipped ones; this works out, from the saved runs of the
  * baseline models ([EvalBaseline]) and the same rule, which labels should change. No model is asked, and nothing changes until the owner confirms.
  */
 object EvalRecalibrate {

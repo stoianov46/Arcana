@@ -88,7 +88,7 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         (if (asked != path) "(found at $path)\n" else "") + cut(vault.read(path))
     },
     ToolSpec(
-        "create_note", "Create a new Markdown note in the vault. It is saved in the given folder (default: the output folder).",
+        "create_note", "Create a new Markdown note in the vault. It is saved in the given folder (default: the output folder). Its parent, the `up` property, is set to the index note of that folder unless the content's properties give one.",
         schema(
             "title" to ("string" to "Note title; it becomes the file name"),
             "content" to ("string" to "The note's Markdown text"),
@@ -140,11 +140,11 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         else "${counts.size} tags:\n" + counts.take((a.int("limit") ?: 50).coerceIn(1, 200)).joinToString("\n") { (tag, n) -> "#$tag  ($n)" }
     },
     ToolSpec(
-        VAULT_INFO, "Where the vault and Arcana's own files are: the vault's absolute path and size, the folder new notes go to, the skills folder, the memory file, the research backlog, the todo and question notes, the project folder and every allowed folder. Call it when you need an absolute path (for run_command, a script, a link outside Obsidian) instead of guessing one.",
+        VAULT_INFO, "Where the vault and Arcana's own files are: the vault's absolute path and size, the folder new notes go to, the skills folder, the memory file, the work log, the project folder, every allowed folder, and Arcana's settings and data folders (evals, work log) outside the vault. Call it when you need an absolute path (for run_command, a script, a link outside Obsidian) instead of guessing one.",
         schema(), ToolRisk.Read, { "" },
     ) { _ -> vaultInfo(vault) },
     ToolSpec(
-        VAULT_HEALTH, "Check the health of the vault, the same checks as the Brain screen's Vault hygiene, plus dead links and the work log: notes without a type property, names that start with an emoji or symbol, generic names (Index, Untitled), duplicate names, loose notes in the vault root, reports not finished, stale reports, notes linked to nothing, links to notes that do not exist, and work items (todos, questions, research) whose state the log and the notes disagree on or that may have been finished outside Arcana. Each problem comes with the note's path (or the item's id) and how to fix it. Read-only: it changes nothing.",
+        VAULT_HEALTH, "Check the health of the vault, the same checks as the Brain screen's Vault hygiene, plus dead links and the work log: notes without a type property, names that start with an emoji or symbol, generic names (Index, Untitled), duplicate names, loose notes in the vault root, reports not finished, stale reports, notes linked to nothing, links to notes that do not exist, and work items (todos, questions, research) that may have been finished outside Arcana (in progress with no finished answer, or open a long time). Each problem comes with the note's path (or the item's id) and how to fix it. Read-only: it changes nothing.",
         schema(
             "kind" to ("string" to "Only one kind: ${HygieneKind.entries.joinToString { it.name.lowercase() }}, dead_links or work (default: all)"),
             "limit" to ("integer" to "How many notes to list per kind (default 10, at most 50)"),
@@ -166,7 +166,35 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         else "${items.size} work item${if (items.size == 1) "" else "s"}:\n" + items.joinToString("\n") { (i, s) -> "- " + WorkCheck.describe(i, s) }
     },
     ToolSpec(
-        UPDATE_WORK, "Close or reopen one work item (a todo, a question or a research question) by its id from list_work or vault_health. close: reason answered (done), abandoned (given up) or merged (the same as another item); note: the title of the report or answer note that finished it, if there is one. reopen: it is open again. A research question's line in the Research Backlog note is ticked or unticked too. The user confirms each change; ask them first with ask_user when you are not sure the item was really finished.",
+        ADD_WORK, "Add to the user's work log (Arcana's own list of todos, questions and research questions, outside the vault): a new item (kind and text), or a note that belongs to an existing item (id and note: the title of a note in the vault, its role report, answer, source or draft). Runs without asking: the log only grows, nothing is changed or lost. Use update_work to close or reopen an item. Do not write work items into notes: the log is where they live.",
+        schema(
+            "kind" to ("string" to "For a new item: todo, question or research"),
+            "text" to ("string" to "For a new item: what it is, in one line"),
+            "id" to ("string" to "For a note: the item's id from list_work"),
+            "note" to ("string" to "For a note: the title of the note in the vault"),
+            "role" to ("string" to "For a note: report, answer, source or draft (default: the item's usual one)"),
+        ),
+        ToolRisk.Write, { a -> if (a.str("id").isNotBlank()) "note → ${a.str("id")}" else "${a.str("kind")}: ${a.str("text").take(60)}" },
+        appendOnly = true,
+    ) { a ->
+        val store = WorkStore(vault)
+        val service = WorkService(store)
+        val id = a.str("id").trim()
+        if (id.isNotEmpty()) {
+            val item = service.item(id) ?: throw IllegalArgumentException("No work item \"$id\". list_work shows the ids.")
+            val note = a.str("note").trim().removePrefix("[[").removeSuffix("]]").substringBefore('|').trim()
+            require(note.isNotEmpty()) { "Give the note's title (note) to link it to the item, or kind and text (without id) for a new item." }
+            val role = a.str("role").trim().lowercase().takeIf { it.isNotEmpty() }?.let { r -> WorkRole.entries.firstOrNull { it.id == r } ?: throw IllegalArgumentException("Unknown role \"$r\". Use report, answer, source or draft.") } ?: WorkLinks.roleFor(item.kind)
+            val linked = service.linkNote(item.id, note, role)!!
+            vault.notes().firstOrNull { it.path.substringAfterLast('/').removeSuffix(".md").equals(note, ignoreCase = true) }?.let { WorkLinks.stamp(vault, it.path, item.id) }
+            return@ToolSpec "Linked [[$note]] (${role.id}) to " + WorkCheck.describe(linked, linked.state(WorkCheck.doneNotes(vault)))
+        }
+        val kind = a.str("kind").trim().lowercase().let { k -> WorkKind.of(k)?.takeIf { it != WorkKind.Thought } ?: throw IllegalArgumentException("Give kind todo, question or research (and text) for a new item, or id and note to link a note.") }
+        val item = service.capture(kind, a.str("text")) ?: throw IllegalArgumentException("Give the item's text.")
+        "Added " + WorkCheck.describe(item, item.state())
+    },
+    ToolSpec(
+        UPDATE_WORK, "Close or reopen one work item (a todo, a question or a research question) by its id from list_work or vault_health. close: reason answered (done), abandoned (given up) or merged (the same as another item); note: the title of the report or answer note that finished it, if there is one. reopen: it is open again. The user confirms each change; ask them first with ask_user when you are not sure the item was really finished. To add an item or a note to one, use add_work.",
         schema(
             "id" to ("string" to "The item's id, such as q-0511-0005 or w-…"),
             "action" to ("string" to "close or reopen"),
@@ -226,7 +254,7 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
 )
 
 /**
- * What `vault_info` answers: absolute paths, so a script or a shell command gets them right, and whether each place exists yet (a backlog is made by the first question).
+ * What `vault_info` answers: absolute paths, so a script or a shell command gets them right, and whether each place exists yet (a folder is made by the first question).
  * Plain `key: value` lines, one per place, easy for a small model to read and to quote.
  */
 internal fun ToolBox.vaultInfo(vault: Vault): String {
@@ -238,9 +266,12 @@ internal fun ToolBox.vaultInfo(vault: Vault): String {
         add(place("New notes go to", if (outputFolder.isBlank()) root else root.resolve(outputFolder)))
         if (skillsFolder.isNotBlank()) add(place("Skills folder", root.resolve(skillsFolder)) + " (${skills.size} skill${if (skills.size == 1) "" else "s"})")
         add(place("Memory file", vault.memoryFile()))
-        add(place("Research backlog", root.resolve(ResearchBacklog.PATH)))
-        WorkNotes.paths.forEach { (kind, path) -> add(place("${kind.title} note", root.resolve(path))) }
+        add(place("Work log (todos, questions, research; read it with list_work)", ArcanaPaths.work(root)))
         project?.let { add("Project folder: $it") }
+        add(place("Arcana's settings, memory, skills and reference notes (not in the vault)", ArcanaPaths.configDir()))
+        add(place("Arcana's data: evals, work log, chats, backups (not in the vault)", ArcanaPaths.dataDir()))
+        add(place("Eval suites, runs and traces", ArcanaPaths.evals(root)))
+        add("A command run with run_command also gets these as ARCANA_VAULT, ARCANA_CONFIG_DIR, ARCANA_DATA, ARCANA_SKILLS, ARCANA_REFERENCE and ARCANA_EVALS.")
         val extra = access.roots.filter { it != root && it != project?.toAbsolutePath()?.normalize() }
         if (extra.isNotEmpty()) add("Other allowed folders: ${extra.joinToString(", ")}")
         add("A relative path in the note tools means inside the vault.")
@@ -275,9 +306,8 @@ internal fun ToolBox.vaultHealth(vault: Vault, kind: String, limit: Int): String
             if (dead.size > limit) appendLine("… and ${dead.size - limit} more")
         }
         if (kind.isEmpty() || kind == "work") {
-            val sure = work.count { it.certain }
             appendLine()
-            appendLine("⚑ ${work.size} work item${if (work.size == 1) "" else "s"} to check (kind: work): $sure where the log and the notes disagree, ${work.size - sure} Arcana cannot judge alone (ask the user)")
+            appendLine("⚑ ${work.size} work item${if (work.size == 1) "" else "s"} to check (kind: work): Arcana cannot judge ${if (work.size == 1) "it" else "them"} alone (look for evidence, then ask the user)")
             work.take(limit).forEach { appendLine("- ${WorkCheck.describe(it.item, it.state)}: ${it.problem}. Fix: ${it.fix}") }
             if (work.size > limit) appendLine("… and ${work.size - limit} more")
         }
