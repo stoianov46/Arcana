@@ -75,7 +75,7 @@ class StatusPaneTest {
         assertEquals("Model default", windowLabel(0)); assertEquals("8k", windowLabel(8192)); assertEquals("128k", windowLabel(131072)); assertEquals("1M", windowLabel(1048576))
         assertEquals("Off", autoCompactLabel(0)); assertEquals("80 %", autoCompactLabel(80))
         // the rows are in order: model, mode, the six options, the three thinking rows, then window, auto-compact, keep
-        assertEquals(listOf(0, 1, 2, 3, 9, 10, 11, 12, 13, 14, 15), listOf(PaneRows.MODEL, PaneRows.DOCK, PaneRows.MODE, PaneRows.FIRST_PARAM, PaneRows.EFFORT, PaneRows.VIEW, PaneRows.PANE, PaneRows.PLACE, PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP))
+        assertEquals(listOf(0, 1, 2, 8, 9, 10, 11, 12, 13, 14), listOf(PaneRows.MODEL, PaneRows.MODE, PaneRows.FIRST_PARAM, PaneRows.EFFORT, PaneRows.VIEW, PaneRows.PANE, PaneRows.PLACE, PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP))
         assertEquals("full", nextChoice(listOf("summary", "full", "hidden"), "summary", 1)); assertEquals("hidden", nextChoice(listOf("summary", "full", "hidden"), "summary", -1))
     }
 

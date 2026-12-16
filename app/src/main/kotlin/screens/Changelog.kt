@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **The status pane has no Slot row under the model (16 December 2026):** where a pane docks is set in *Settings → Console → … placement* (and `/pane`, `Ctrl+L`); the status pane keeps the model, sampling, thinking and context settings.
 - **Auto mode keeps working after a web page (16 December 2026):** *Ask after web* no longer stops a long task at every step. After a web page or search result, only the calls that could send your notes out ask: a page address with a query (`?…`) and an outside (MCP) tool. Creating and editing notes and files, searches, plain pages and shell commands run as your mode says; deleting and moving still ask in every mode, and dangerous commands are still blocked or ask. A skill such as `/create-explore-report` now writes its report without a question per section.
 - **Templates are Arcana's files, not notes (16 December 2026, proposal 0022):** the Templates screen keeps its templates in `~/.config/arcana/templates`, one file each, edited here (`e`) or in any editor; a trashed one goes to Arcana's trash. `arcana --migrate` moves an older vault's `Prompts/` there. The notes a template attaches still come from the vault.
 - **Every note has one parent (16 December 2026, proposal 0023):** a note Arcana creates gets an `up:` property naming the index of its folder, and a link in a property counts as a link (no more false "linked to nothing").

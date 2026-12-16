@@ -101,9 +101,8 @@ internal val THINKING_PLACES = Docks.places(PaneId.Thinking).map { it.id }
 /** The rows of the pane that can be selected, top to bottom: model, sampling mode and options, thinking, then the context settings. */
 internal object PaneRows {
     const val MODEL = 0
-    const val DOCK = 1
-    const val MODE = 2
-    const val FIRST_PARAM = 3
+    const val MODE = 1
+    const val FIRST_PARAM = 2
     val EFFORT = FIRST_PARAM + Sampling.params.size
     val VIEW = EFFORT + 1
     val PANE = EFFORT + 2
@@ -212,7 +211,6 @@ class PaneEditor {
                 app.update(c.copy(model = next))
                 notice = Notice("Model $next (${models.indexOf(next) + 1} of ${models.size})")
             }
-            index == PaneRows.DOCK -> dock(app, PaneId.Status, nextChoice(Docks.places(PaneId.Status).map { it.id }, Docks.placement(c, PaneId.Status).id, dir))
             index == PaneRows.PLACE -> dock(app, PaneId.Thinking, nextChoice(THINKING_PLACES, Docks.placement(c, PaneId.Thinking).id, dir))
             index == PaneRows.MODE -> toggleMode(app)
             p != null -> {
@@ -356,7 +354,7 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
     val roomy = avail >= 37
     val tight = avail < 28
     // in a tight column only as many of the optional rows (effort, window, auto-compact, keep, the thinking display) as fit are drawn; the cursor moves between the drawn rows only
-    val shown: Set<Int> = if (tight) pickRows(avail - 13 - 2) else PaneRows.OPTIONAL.toSet()
+    val shown: Set<Int> = if (tight) pickRows(avail - 12 - 2) else PaneRows.OPTIONAL.toSet()
     SideEffect { d.visible = (0 until PaneRows.EFFORT).toList() + shown.sorted() }
     Panel(if (focused) "Status · editing" else "Status", modifier.height(rows), accent = if (focused) Palette.Accent else Palette.Muted) {
         // Model: selectable, ←→ step through the installed models
@@ -367,7 +365,6 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
             Label(if (modelSelected) "» " else "", color = Palette.Accent)
             model.parts.forEachIndexed { i, part -> Label(if (i == 0 && !modelSelected) part.text.trim() else part.text.trim() + " ", color = part.color, background = if (modelSelected && i == 0) Palette.Selected else part.background, textStyle = if (part.bold) TextStyle.Bold else TextStyle.Unspecified) }
         }
-        ValueRow("Slot", Docks.placement(c, PaneId.Status).title, focused && d.index == PaneRows.DOCK)
         if (modelSelected) {
             val models = (app.connection as? Connection.Online)?.models ?: (app.connection as? Connection.ModelMissing)?.models.orEmpty()
             Label(if (models.isEmpty()) "  no models known" else "  ←→ choose · ${models.indexOf(c.model) + 1} of ${models.size}", color = Palette.Dim)
