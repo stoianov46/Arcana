@@ -1,6 +1,6 @@
 # 0023 · The vault as a tree: one parent per note
 
-**Status:** accepted (2026-12-16, with the owner; see *Decisions*). Phase 1 built (skills, reference, `VaultIndex` reads property links, `create_note` sets `up`); the migration script is `utils/vault_tree.py`, its plan reviewed on vault branch `tree-0023`, not yet applied. Follows [0022](0022-system-data-out-of-the-vault.md), which took Arcana's files and the generated work notes out of the vault and left "the Obsidian linking cleanup" as separate work. This is that work, plus the small changes Arcana needs so it keeps the tree tidy by itself.
+**Status:** accepted (2026-12-16, with the owner; see *Decisions*). Phase 1 built (skills, reference, `VaultIndex` reads property links, `create_note` sets `up`); the migration (`utils/vault_tree.py`) applied on vault branch `tree-0023` and merged into the vault's master on 2026-12-16, followed by a manual link cleanup (Dev and LLM no longer cross-link; implemented ADRs removed). Follows [0022](0022-system-data-out-of-the-vault.md), which took Arcana's files and the generated work notes out of the vault and left "the Obsidian linking cleanup" as separate work. This is that work, plus the small changes Arcana needs so it keeps the tree tidy by itself.
 
 ## Problem
 
