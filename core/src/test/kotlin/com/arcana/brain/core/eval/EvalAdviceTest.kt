@@ -18,6 +18,12 @@ class EvalAdviceTest {
         assertEquals("n", a.single().key); assertTrue(a.single().urgent); assertTrue("headline" in a.single().text)
     }
 
+    @Test fun aChangedPromptTextAloneAdvisesTheCheck() {
+        val old = "tools t1 · prompts p0 · limits l1 · build b1"
+        val advice = EvalAdvice.next(listOf(run("m", "s", "2026-12-01T10-00-00", old, res("a", 3), res("b", 3))), suites, now)
+        assertTrue(advice.any { it.key == "k" && it.urgent && "prompts" in it.text }, advice.toString())
+    }
+
     @Test fun aStoppedRunComesFirst() {
         val a = EvalAdvice.next(emptyList(), suites, now, unfinished = 1)
         assertEquals("u", a.first().key)

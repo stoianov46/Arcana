@@ -23,6 +23,16 @@ class EvalFillTest {
         assertEquals("2026-12-13T10-00-00", p.from?.at); assertEquals(listOf("b", "c"), p.missing.map { it.id })
     }
 
+    @Test fun aRunMadeUnderOtherPromptsIsNotCompleted_andARunOfChangedCasesIsNot() {
+        // only a prompt text changed (2026-12-18: the message sent when no tools are left): the saved run cannot be completed, every case is asked again
+        val other = EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a"), harness = "tools 07cf01 · prompts 000000 · limits 880a5b · build 1")), "s", cases, "m", setup, now)
+        assertNull(other.from); assertEquals(3, other.missing.size); assertTrue("prompts" in other.why, other.why)
+        // a case of the suite changed (its budget, its check): the run's suite hash no longer fits
+        val changed = cases.map { if (it.id == "a") it.copy(prompt = "another prompt") else it }
+        val p = EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a"))), "s", changed, "m", setup, now)
+        assertNull(p.from); assertEquals(3, p.missing.size)
+    }
+
     @Test fun aCompleteRunAsksNothing() {
         assertTrue(EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a", "b", "c"))), "s", cases, "m", setup, now).complete)
     }

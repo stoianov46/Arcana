@@ -4,7 +4,7 @@ package com.arcana.brain.core.eval
  * One saved run to be asked again, for the cases it did not pass only. The cases it passed are [kept] as they were (the run that results carries them over, marked
  * [EvalRun.rerunOf]), so the new run is a whole run of the suite and compares with the others like any other. [problem] says why it cannot be done, in words for the user.
  */
-class RerunItem(val run: EvalRun, val failed: List<CaseResult>, val kept: List<CaseResult>, val problem: String?) {
+class RerunItem(val run: EvalRun, val failed: List<CaseResult>, val kept: List<CaseResult>, val problem: String?, /** Why these cases are asked, when it is not that they failed (the changes behind a recheck). */ val why: String = "") {
     /** The model as it was saved (the screens may show it with its reasoning appended). */
     val model: String get() = run.baseModel.ifEmpty { run.model }
     /** The reasoning level of the run, as a run is set up with it. */

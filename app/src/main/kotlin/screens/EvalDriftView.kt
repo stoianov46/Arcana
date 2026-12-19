@@ -63,7 +63,7 @@ private fun stackedBar(parts: List<Pair<Int, Color>>, width: Int): List<Run> {
  * line per test, then the changes and the flaky cases. [focus] is the test the cursor is on (-1 = none): it is marked, its details open under it, and f / v / Enter act on it alone.
  * [report] is [EvalDrift.analyse].
  */
-internal fun driftLines(report: EvalDrift.Report, width: Int, focus: Int = -1, showAll: Boolean = false): List<List<Run>> {
+internal fun driftLines(report: EvalDrift.Report, width: Int, focus: Int = -1, showAll: Boolean = false, touched: Int = 0): List<List<Run>> {
     val w = (width - 6).coerceAtLeast(40)
     val out = ArrayList<List<Run>>()
     fun title(t: String) { if (out.isNotEmpty()) out += blank(); out += heading(t) }
@@ -107,6 +107,7 @@ internal fun driftLines(report: EvalDrift.Report, width: Int, focus: Int = -1, s
         val cheapMs = picked?.takeIf { it.status.state != State.CURRENT }?.recheckMillis ?: if (picked != null) 0L else sm.recheckMillis
         val all = picked?.let { if (it.status.state == State.CURRENT) 0 else it.stale.size } ?: sm.staleCases
         val allMs = picked?.takeIf { it.status.state != State.CURRENT }?.verifyMillis ?: if (picked != null) 0L else sm.verifyMillis
+        out += flow(listOf(run("  w  ", Palette.Accent)), 5, listOf(run("rerun exactly the cases that need it ", Palette.Text), run(if (touched == 0) "nothing to ask again" else "$touched saved run${if (touched == 1) "" else "s"}", if (touched > 0) Palette.Muted else Palette.Dim), run("   changed, lost to a fixed bug or failed under an older harness: the plan opens, Enter starts it", Palette.Dim)), w)
         out += flow(listOf(run("  f  ", Palette.Accent)), 5, listOf(run("ask again the failed and flaky cases ", Palette.Text), run("$cheap case${if (cheap == 1) "" else "s"} ≈ ${spend(cheapMs)}", if (cheap > 0) Palette.Muted else Palette.Dim), run("   $scope", Palette.Dim)), w)
         out += flow(listOf(run("  v  ", Palette.Accent)), 5, listOf(run("verify every case not seen under today's harness ", Palette.Text), run("$all case${if (all == 1) "" else "s"} ≈ ${spend(allMs)}", if (all > 0) Palette.Muted else Palette.Dim), run(if (sm.fullMillis > 0 && picked == null && sm.verifyMillis < sm.fullMillis * 0.95) "   saves ${Math.round((1 - sm.verifyMillis.toDouble() / sm.fullMillis) * 100)}% of running the suites again" else "", Palette.Dim)), w)
     }

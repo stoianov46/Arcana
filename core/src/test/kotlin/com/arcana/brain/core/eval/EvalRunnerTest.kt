@@ -768,6 +768,17 @@ class EvalJudgeAndStatsTest {
         j.delete(f); assertTrue(j.all().isEmpty())
     }
 
+    @Test fun theJournalKeepsThePlanSoAContinuedRunGoesOnWithTheOtherModels() {
+        val dir = Files.createTempDirectory("journal")
+        val j = EvalJournal(dir)
+        val plan = JournalPlan(listOf("safety", "basic"), emptyList(), null, listOf("m1", "m2", "m3", "m4"), listOf("default"), true, at = 2, sequenceId = "2026-12-17T10-00-00", rounds = 1)
+        j.begin(JournalHead("safety", "m3", "", "2026-12-17T11-00-00", "default", suiteHash = "x", judge = "", plan = plan))
+        j.begin(JournalHead("basic", "m1", "", "2026-12-17T11-00-01", suiteHash = "y", judge = ""))
+        val heads = j.all().associateBy { it.head.suite }
+        assertEquals(plan, heads.getValue("safety").head.plan)
+        assertEquals(null, heads.getValue("basic").head.plan)
+    }
+
     @Test fun aRunIsComparedOnlyWithRunsAtTheSameReasoning() {
         fun run(at: String, setup: String, model: String = "q") = EvalRun("basic", model, at, listOf(CaseResult("a", EvalLevel.TOOLS, true, 1.0, "")), setup = setup)
         val off = run("2026-12-01T01-00-00", "reasoning off · sampling model defaults")

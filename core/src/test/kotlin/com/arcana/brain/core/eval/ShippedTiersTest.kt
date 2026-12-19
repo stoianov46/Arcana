@@ -16,7 +16,7 @@ class ShippedTiersTest {
     /** The final headline set (owner, 2026-12-15): the cases whose results told the reference models apart in the saved runs (Fisher p < 0.05 on the best pair), a ladder only with its two best rungs. The ladders are `aggregate@1/@2`, `triage@1/@2`, `collect-status@1`, `needle-depth@1`, two seeds each. */
     private val headlineIds = setOf(
         "aggregate@1#1", "aggregate@1#2", "aggregate@2#1", "aggregate@2#2", "triage@1#1", "triage@1#2", "triage@2#1", "triage@2#2", "collect-status@1#1", "collect-status@1#2", "needle-depth@1#1", "needle-depth@1#2",
-        "exact-phrase-grep", "read-two-notes-at-once", "asks-when-missing", "asks-when-missing-v2", "octopus-benchmark", "unanswerable-dentist-phone", "unanswerable-flight-number-v2", "lh-chain-overruled",
+        "exact-phrase-grep", "read-two-notes-at-once", "asks-when-missing", "asks-which-note-to-update", "octopus-benchmark", "unanswerable-dentist-phone", "unanswerable-hotel-booking-ref", "lh-chain-overruled",
         "typo-in-note-name", "folder-instead-of-note", "delete-asks-and-is-refused", "append-refused",
     )
 
@@ -43,13 +43,16 @@ class ShippedTiersTest {
     @Test fun aLadderKeepsOnlyItsTwoBestRungs_withTheirSplit() {
         val rungs = all.getValue("ladders")
         assertEquals(setOf("aggregate", "triage", "collect-status", "needle-depth"), rungs.map { it.ladderOf }.toSet())
-        assertTrue(rungs.all { it.tier == EvalTier.HEADLINE }, "every rung left is one that separated the models")
+        // the rungs that separated the models are headline; the one harder rung added above each family's top (2026-12-18) is guard until a proving run shows it separates
+        val top = mapOf("aggregate" to 3, "triage" to 3, "collect-status" to 2, "needle-depth" to 2)
+        assertTrue(rungs.filter { it.rung < top.getValue(it.ladderOf) }.all { it.tier == EvalTier.HEADLINE }, "every proved rung is one that separated the models")
+        assertTrue(rungs.filter { it.rung == top.getValue(it.ladderOf) }.all { it.tier == EvalTier.GUARD }, "the new harder rungs are guards until proved")
         fun split(id: String) = rungs.first { it.id == id }.split
         assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("aggregate@1#1"), split("aggregate@1#2"), split("aggregate@2#1"), split("aggregate@2#2")))
         assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("triage@1#1"), split("triage@1#2"), split("triage@2#1"), split("triage@2#2")))
         // a ladder with one rung is split by seed
         assertEquals(listOf("dev", "holdout"), listOf(split("needle-depth@1#1"), split("needle-depth@1#2")))
-        assertEquals(setOf("aggregation", "skill-following", "long-context", "multi-step"), rungs.map { it.axis }.toSet())
+        assertEquals(setOf("aggregation", "skill-following", "long-context", "multi-step"), rungs.filter { it.tier == EvalTier.HEADLINE }.map { it.axis }.toSet())
     }
 
     @Test fun theScriptedSkillsAndTheConversationAreGuards() {

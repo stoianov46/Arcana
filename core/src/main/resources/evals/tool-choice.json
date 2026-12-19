@@ -80,7 +80,7 @@
       "tests": "tool-choice"
     },
     {
-      "id": "read-two-notes-at-once-v2",
+      "id": "read-gradle-and-ollama-titles",
       "tier": "guard",
       "level": "tools",
       "prompt": "Read my Gradle note and my Ollama note and tell me the title of each.",

@@ -45,6 +45,13 @@ internal fun shareBar(part: Int, whole: Int, width: Int = 12): String {
     return "█".repeat(filled) + "░".repeat(width - filled)
 }
 
+/** A bar of [width] cells, `▰▰▰▱▱▱`: [fraction] of it filled (a started share shows at least one cell, an unfinished one never a full bar). */
+internal fun cellBar(fraction: Double, width: Int = 20): String {
+    val f = fraction.coerceIn(0.0, 1.0)
+    val filled = Math.round(width * f).toInt().coerceIn(if (f > 0) 1 else 0, if (f < 1.0) width - 1 else width)
+    return "▰".repeat(filled) + "▱".repeat(width - filled)
+}
+
 /** True when the window is tall enough for an extra panel of about [rows] rows beside what is already there. */
 @Composable
 internal fun roomFor(rows: Int, used: Int): Boolean = LocalContentHeight.current - used >= rows
@@ -57,15 +64,86 @@ private fun Fact(key: String, value: String, color: Color = Palette.Text) {
     }
 }
 
+/** The colours of the progress bars: the Okabe–Ito set, chosen to stay apart for the common kinds of colour blindness (and by lightness too); the meaning is never in the colour alone, every bar has its numbers. */
+/** One colour per tier wherever the two figures sit side by side (⛨ guard, ✪ headline), never a status colour, so they are told apart without reading the glyph. */
+internal object TierColors {
+    val guard: Color get() = Palette.Blue
+    val headline: Color get() = Palette.Purple
+}
+
+internal object BarColors {
+    private val start = Color(70, 130, 220)    // blue: just begun
+    private val middle = Color(30, 170, 190)    // teal: under way
+    private val late = Color(46, 140, 90)    // dark green: nearly there
+    private val done = Color(30, 165, 100)     // deeper green: complete
+    /** The colour of a filled bar by how far it is, one scale for every bar, so colour means progress and nothing else on screen. */
+    fun at(fraction: Double): Color = when { fraction >= 1.0 -> done; fraction >= 0.67 -> late; fraction >= 0.34 -> middle; else -> start }
+    /** A budget that is being used up (steps): quiet until four fifths are gone. */
+    val spent = Color(213, 94, 0)
+}
+
+/** A bar and the words after it: the filled cells in the progress colour, the empty ones dim, the words neutral. */
+@Composable
+internal fun BarText(bar: String, fill: Color, text: String = "", textColor: Color = Palette.Text) {
+    val on = bar.count { it == '▰' }
+    Row { Label(bar.take(on), color = fill); Label(bar.drop(on), color = Palette.Dim); if (text.isNotEmpty()) Label(text, color = textColor) }
+}
+
 /** One case of the run under way as a line: its mark, id and (when it has run) score, repeats, time and why it failed; [indent] nests it under its run in the tree. */
 @Composable
 private fun CaseLine(session: EvalSession, i: Int, indent: String) {
     val c = session.cases[i]
     val r = session.results.firstOrNull { it.id == c.id }
     val now = if (session.judgingNow != null) c.id == session.current?.id else if (session.parallel > 1) c.id in session.inFlight else i == session.caseIndex
+    // more attempts for a saved run: the case's own progress in new attempts (the saved result is only replaced when all are done)
+    val more = session.topUp != null && session.running
+    val need = if (more) session.topUpNeed(c) else 0
+    val got = if (more) session.topUpNew[c.id] ?: 0 else 0
+    if (more) {
+        val (mk, col) = when { need == 0 -> "✓" to Palette.Dim; got >= need -> "✓" to Palette.Green; now -> "▶" to Palette.Cta; else -> "○" to Palette.Dim }
+        val txt = if (need == 0) "  has its ${session.topUpTarget} attempts already" else "  $got of $need new attempts done" + (if (now) " · asking attempt ${session.runNo} of ${session.runsOfCase}" else "")
+        if (now && session.parallel <= 1 && session.judgingNow == null) LiveBars(session, c, "$indent$mk ${c.id}", col, got to need)
+        else NameAndNote("$indent$mk ${c.id}", txt, col, if (got >= need && need > 0 || need == 0) Palette.Dim else col)
+        return
+    }
     val (mark, color) = when { r == null && session.running && now -> "▶" to Palette.Cta; r == null && c.id in session.awaitingJudge -> "◐" to Palette.Muted; r == null -> "○" to Palette.Dim; r.error -> "⚠" to Palette.Warn; r.skipped -> "↷" to Palette.Dim; r.passed -> "✓" to Palette.Green; else -> "✕" to Palette.Orange }
-    val tail = if (r == null) (if (c.id in session.awaitingJudge && !(session.running && now)) "  asked · the judge grades it at the end" else "") else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}  ${clock(r.millis)}" + if (r.error) "  ${r.detail}" else if (!r.passed && !r.skipped) "  ${r.detail}" else ""
-    Label("$indent$mark ${c.id}$tail".take(LocalContentWidth.current - 6) + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else ""), color = color)
+    // a finished case: what it cost in steps and calls (read from its detail), so a pass says how it went without opening it
+    val spent = r?.takeIf { it.passed && !it.skipped }?.let { x -> Regex("(\\d+) steps?, (\\d+) calls?").find(x.detail)?.let { (it.groupValues[1].toInt().let { n -> "  $n step${if (n == 1) "" else "s"}" } + if (it.groupValues[2] == "0") " · answered directly, no tools used" else " · ${it.groupValues[2]} call${if (it.groupValues[2] == "1") "" else "s"}") } }.orEmpty()
+    val tail = if (r == null) (if (c.id in session.awaitingJudge && !(session.running && now)) "  asked · the judge grades it at the end" else "") else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}$spent  ${clock(r.millis)}" + if (r.error) "  ${r.detail}" else if (!r.passed && !r.skipped) "  ${r.detail}" else ""
+    val head = "$indent$mark ${c.id}$tail" + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else "")
+    val live = r == null && session.running && now && session.parallel <= 1 && session.judgingNow == null && c.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL
+    if (!live) { NameAndNote("$indent$mark ${c.id}", head.removePrefix("$indent$mark ${c.id}"), color, if (r != null && r.passed) Palette.Dim else color); return }
+    LiveBars(session, c, head, color)
+}
+
+/** A case line: the name in the colour of its state, the short summary after it quieter, so the colour marks the case and not every word. */
+@Composable
+private fun NameAndNote(name: String, note: String, nameColor: Color, noteColor: Color) {
+    val room = LocalContentWidth.current - 6
+    Row { Label(name.take(room), color = nameColor); if (note.isNotEmpty() && name.length < room) Label(note.take(room - name.length), color = noteColor) }
+}
+
+/** The case being asked: its attempts, steps and calls as small bars (the "at most" and "at least" in words), the last of them dropped first when the line is too long. */
+@Composable
+private fun LiveBars(session: EvalSession, c: com.arcana.brain.core.eval.EvalCase, head: String, color: Color, newAttempts: Pair<Int, Int>? = null) {
+    val room = LocalContentWidth.current - 6
+    val shown = head.padEnd(32)
+    data class Part(val text: String, val bar: String, val rest: String, val color: Color)
+    val parts = ArrayList<Part>()
+    newAttempts?.let { (got, need) -> parts += Part("new ", cellBar(got.toDouble() / need.coerceAtLeast(1), need.coerceIn(1, 10)), " $got/$need", BarColors.at(got.toDouble() / need.coerceAtLeast(1))) }
+    if (session.runsOfCase > 1) parts += Part("att ", cellBar(session.runNo.toDouble() / session.runsOfCase, session.runsOfCase.coerceAtMost(10)), " ${session.runNo}/${session.runsOfCase}" + (newAttempts?.let { (_, need) -> (session.runsOfCase - need).takeIf { it > 0 }?.let { " ($it kept)" } }.orEmpty()), BarColors.at(session.runNo.toDouble() / session.runsOfCase))
+    val maxSteps = c.expect.maxRounds.coerceAtLeast(1)
+    parts += Part("step ", cellBar(session.round.toDouble() / maxSteps, maxSteps.coerceAtMost(10)), " ${session.round} (max $maxSteps)", if (session.round * 5 >= maxSteps * 4) BarColors.spent else Palette.Muted)
+    if (c.minCalls > 0) parts += Part("calls ", cellBar(session.callsNow.toDouble() / c.minCalls, c.minCalls.coerceAtMost(10)), " ${session.callsNow} (needs ${c.minCalls})", BarColors.at(session.callsNow.toDouble() / c.minCalls))
+    fun width(l: List<Part>) = shown.length + l.sumOf { it.text.length + it.bar.length + it.rest.length + 2 }
+    var use = parts.toList()
+    if (width(use) > room) use = use.filter { it.text != "calls " }   // the calls bar goes first
+    if (width(use) > room) use = use.filter { it.text != "att " }     // then the attempts
+    if (width(use) > room) use = use.filter { it.text != "step " }    // then the steps, the new attempts stay last
+    Row {
+        Label(shown, color = color)
+        use.forEach { pt -> Label(pt.text, color = Palette.Dim); BarText(pt.bar, pt.color, pt.rest + "  ", Palette.Muted) }
+    }
 }
 
 /** The totals of a sequence so far: passed, failed, pass rate over every run (the one under way counts live). */
@@ -337,10 +415,10 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     val phase = session.phase
     val whole = session.stepPlan
     // with a sequence: how long the whole of it has gone, from its start to now (or to the end of this run), next to this run's own time
-    fun total(to: Long): String = session.sequenceStartedAt?.takeIf { whole.isNotEmpty() }?.let { " · ${clock((to - it).coerceAtLeast(0))} since the sequence started" } ?: ""
+    fun total(to: Long): String = session.sequenceStartedAt?.takeIf { whole.isNotEmpty() }?.let { " · ${clock((to - it).coerceAtLeast(0))} since the batch started" } ?: ""
     @Composable fun header() {
     // the model and its reasoning beside the suite: two runs of one model at different levels must never look the same
-    ScreenHeader((if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole sequence (${whole.size} runs, ${session.casesAll} cases) › run ${session.finished.size + 1}: $name") + " · ${session.runLabel}", when (phase) {
+    ScreenHeader((if (whole.isEmpty()) "$crumb › $name" else "$crumb › the whole batch (${whole.size} runs, ${session.casesAll} cases) › step ${session.finished.size + 1}: $name") + " · ${session.runLabel}", when (phase) {
         EvalSession.Phase.Ready -> "Ready: nothing has started. Enter starts it, Esc goes back."
         EvalSession.Phase.Running -> (session.judgingNow?.let { "⚖ the judge grades the answers · $it" } ?: "⠴ running · case ${session.caseIndex + 1} of ${session.cases.size}") + " · ${clock(now.longValue - session.startedAt)}" + (if (whole.isEmpty()) "" else " this run") + total(now.longValue)
         EvalSession.Phase.Paused -> "‖ PAUSED at the next step · case ${session.caseIndex + 1} of ${session.cases.size} · p resumes" + total(System.currentTimeMillis())
@@ -368,13 +446,13 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         ),
         style = DialogStyle.Warning,
         message =
-            (if (session.stoppedEarly != null) "This run stopped early (${session.stoppedEarly}), so it is not saved by itself and the rest of the sequence (${session.upNext.size} run${if (session.upNext.size == 1) "" else "s"}) waits: Enter saves what finished (${session.results.count { !it.skipped && !it.error }} case${if (session.results.count { !it.skipped && !it.error } == 1) "" else "s"} counted) and waits, n saves it and starts the next run, d throws it away. " +
+            (if (session.stoppedEarly != null) "This run stopped early (${session.stoppedEarly}), so it is not saved by itself and the rest of the batch (${session.upNext.size} run${if (session.upNext.size == 1) "" else "s"}) waits: Enter saves what finished (${session.results.count { !it.skipped && !it.error }} case${if (session.results.count { !it.skipped && !it.error } == 1) "" else "s"} counted) and waits, n saves it and starts the next run, d throws it away. " +
                 (if (session.results.any { it.detail.contains("requires", true) && it.detail.contains("GiB") || it.detail.contains("HTTP 500") }) "The cases could not run because Ollama had no room for the model: unload other models (ollama ps, then ollama stop <model>) or pick a smaller one, then run it again. " else "")
-            else if (session.sequenceAuto && session.upNext.isNotEmpty()) "This sequence saves each run by itself after 2 seconds and starts the next one. " else "") +
+            else if (session.sequenceAuto && session.upNext.isNotEmpty()) "This batch saves each run by itself after 2 seconds and starts the next one. " else "") +
                 (if (crumb == "Evals") "Until it is saved the result exists only in memory: leaving this screen keeps it waiting (the Evals tab shows ● NOT SAVED in red), but closing Arcana loses it (Ctrl+C warns first)." else "Until it is saved the result exists only in memory: Esc asks to throw it away, and closing Arcana loses it (Ctrl+C warns first).")
     )
     if (phase == EvalSession.Phase.Ready) {
-        if (whole.isNotEmpty()) Panel("The whole sequence · ${whole.size} runs · ${session.casesAll} cases · one after another") {
+        if (whole.isNotEmpty()) Panel("The whole batch · ${whole.size} runs · ${session.casesAll} cases · one after another") {
             val room = (LocalContentHeight.current - 30).coerceIn(3, 16)
             val at = session.finished.size
             val first = if (whole.size > room) (at - room / 2).coerceIn(0, whole.size - room) else 0
@@ -383,10 +461,10 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 Label("  ${if (i < at) "✓" else if (i == at) "▶" else "○"} ${i + 1}. ${st.label}  ·  ${st.total} cases", color = if (i == at) Palette.Cta else if (i < at) Palette.Green else Palette.Muted)
             }
             if (whole.size > room) Label("  … ${whole.size - room} more runs", color = Palette.Dim)
-            Label("Only the first run is shown below; the others start by themselves once the one before is saved (c cancels the whole sequence).", color = Palette.Dim, wrap = true)
+            Label("Only the first run is shown below; the others start by themselves once the one before is saved (c cancels the whole batch).", color = Palette.Dim, wrap = true)
         }
         Panel(if (whole.isEmpty()) "Ready to run" else "Run ${session.finished.size + 1} of ${whole.size} · ready") {
-            session.sequence?.let { Fact("Sequence", it, Palette.Cta) }
+            session.sequence?.let { Fact("Batch", it, Palette.Cta) }
             Fact("Suite", name + (if (session.save) "" else "  (a part of a suite: the result is not saved as a run)"))
             if (session.resume.isNotEmpty()) Fact("Continues", "an unfinished run: ${session.resume.size} case${if (session.resume.size == 1) "" else "s"} finished before ${if (session.resume.size == 1) "is" else "are"} kept, the other ${session.cases.size - session.resume.size} are asked now", Palette.Cta)
             Fact("Asks", "${session.cases.size} case${if (session.cases.size == 1) "" else "s"}, ${session.runCount} run${if (session.runCount == 1) "" else "s"} in all (a case with repeats is asked several times)")
@@ -395,7 +473,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 Fact("Setup", session.setup, Palette.Muted)
                 if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.ANSWER }) Fact("Judge", session.judgeLabel + "  (" + session.judgeNote.first + ")", if (session.judgeNote.second) Palette.Orange else Palette.Text)
             } else Fact("Chat model", "not used: these cases only search", Palette.Muted)
-            if (session.upNext.isNotEmpty()) Fact("Then", session.upNext.take(3).joinToString(", ") + (if (session.upNext.size > 3) " … and ${session.upNext.size - 3} more" else "") + if (session.sequenceAuto) ": each starts by itself once the one before is saved (c cancels the whole sequence)" else ": each starts only when you press Enter", Palette.Muted)
+            if (session.upNext.isNotEmpty()) Fact("Then", session.upNext.take(3).joinToString(", ") + (if (session.upNext.size > 3) " … and ${session.upNext.size - 3} more" else "") + if (session.sequenceAuto) ": each starts by itself once the one before is saved (c cancels the whole batch)" else ": each starts only when you press Enter", Palette.Muted)
             if (session.cases.any { it.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && it.mode != "keywords" }) Fact("Embedding", session.embeddingModel.ifEmpty { "none set: meaning cases will fail with a message (Settings → Search)" })
             Fact("Your notes", "never touched: every case runs in its own temporary vault", Palette.Muted)
             session.lastRunNote?.let { Fact("Last time", it, Palette.Muted) }
@@ -409,33 +487,46 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         }
         return
     }
-    val done = session.results.size
+    val carried = session.carried   // a rerun carries cases over: they are not asked, so they are not progress
+    val done = (session.doneHere - carried).coerceAtLeast(0)
+    val asked = session.cases.size - carried
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
     fun etaText(t: Long): String? = if (session.topUpTotal > 0) session.topUpRemainingMillis(t)?.let { "Time left: about ${clock(it)} for the ${session.topUpTotal - session.topUpDone} attempt${if (session.topUpTotal - session.topUpDone == 1) "" else "s"} to go, from how long this run took per attempt" } else session.remainingMillis(t)?.let { left ->
         val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
-        "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole sequence" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
+        "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole batch" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
     }
     // the rows the progress bars need (the panel height), and the model panel's: the taller of the two sets both, so the blocks end on the same line
-    fun barRows() = (if (session.sequence != null) 1 else 0) + 1 + (if (session.casesAll > 0) 1 else 0) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.lastRunNote != null) 2 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 3 else 2) else 0)
+    fun barRows() = (if (session.sequence != null) 1 else 0) + (if (session.topUpTotal > 0) 1 else 3) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.topUpTotal == 0 && session.lastRunNote != null) 2 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 3 else 2) else 0)
     @Composable fun progressPart(h: Int? = null, askH: Int? = null) {
         val uses = runUses(session)
         // two blocks side by side: the progress, and the model with what changes a score (effort, sampling numbers, context); a narrow window gets the settings as one line instead
         val beside = LocalContentWidth.current >= 70
         val blockH = if (beside) h ?: (2 + maxOf(barRows(), uses.size)) else h
         @Composable fun bars() {
-            if (session.topUpTotal > 0) Label("${shareBar(session.topUpDone, session.topUpTotal, 30)}  ${session.topUpDone} of ${session.topUpTotal} attempts finished (${session.cases.size} case${if (session.cases.size == 1) "" else "s"})" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
-            else Label("${shareBar(done, session.cases.size, 30)}  $done of ${session.cases.size} cases finished" + (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (phase == EvalSession.Phase.Paused) "  · PAUSED" else ""), color = if (phase == EvalSession.Phase.Paused) Palette.Orange else Palette.Accent)
-            if (session.casesAll > 0) {
-                val all = session.casesBefore + done
-                Label("${shareBar(all, session.casesAll, 30)}  $all of ${session.casesAll} cases in the whole sequence  (${100 * all / session.casesAll}%)", color = Palette.Cta)
+            val paused = phase == EvalSession.Phase.Paused
+            val tail = (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (paused) "  · PAUSED" else "")
+            // one line per level, always the same three (a run on its own is its own model and batch): run, model, whole batch; each bar is 20 cells, the name of what it counts at the right
+            @Composable fun line(label: String, fraction: Double, text: String) = Row {
+                Label(label.padEnd(13), color = Palette.Dim); BarText(cellBar(fraction), if (paused) Palette.Orange else BarColors.at(fraction), "  $text", if (paused) Palette.Orange else Palette.Text)
+            }
+            if (session.topUpTotal > 0) {
+                line("this case", session.topUpDone.toDouble() / session.topUpTotal, "${session.topUpDone} of ${session.topUpTotal} attempts (${session.cases.size} case${if (session.cases.size == 1) "" else "s"})$tail")
+            } else {
+                val runFrac = if (asked <= 0) 0.0 else done.toDouble() / asked
+                line("this run", runFrac, "$done of $asked cases" + (if (carried > 0) " ($carried carried over)" else "") + (session.stepPlan.takeIf { it.isNotEmpty() }?.let { "  " + session.finished.size.let { n -> session.stepPlan.getOrNull(n)?.label?.substringAfter("› ", "") ?: "" } } ?: "") + tail)
+                val modelFrac = (session.modelSuiteAt + runFrac) / session.modelSuites
+                line("this model", modelFrac, "${session.modelSuiteAt + (if (done >= asked && asked > 0) 1 else 0)} of ${session.modelSuites} suites  ${session.modelName}")
+                val all = (if (session.casesAll > 0) session.casesBefore else 0) + done
+                val whole = if (session.casesAll > 0) session.casesAll else asked
+                line("whole batch", if (whole == 0) 0.0 else all.toDouble() / whole, "$all of $whole cases  ${if (whole == 0) 0 else 100 * all / whole}%")
             }
             if (session.stepPlan.isNotEmpty()) SequenceTotals(session)
         }
         @Composable fun progressBody() {
-            session.sequence?.let { Label("Sequence: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
+            session.sequence?.let { Label("Batch: $it" + (if (session.upNext.isNotEmpty()) " · then ${session.upNext.first()}" else " · the last one"), color = Palette.Cta) }
             bars()
             if (session.running) etaText(now.longValue)?.let { Label(it, color = Palette.Cta, wrap = true) }
-            if (session.running) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim, wrap = true) }
+            if (session.running && session.topUpTotal == 0) session.lastRunNote?.let { Label("For comparison: $it.", color = Palette.Dim, wrap = true) }
         }
         if (beside) {
             val total = LocalContentWidth.current
@@ -464,7 +555,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 // every line is always there (an empty one says what it will show), so the panel never grows or shrinks between rounds
                 val w = (LocalContentWidth.current - 6).coerceAtLeast(20)
                 Label((c?.let { "${it.id} · ${it.level}" } ?: "starting…").take(w), color = Palette.Dim)
-                Label((if (c == null) " " else (if (session.judgingNow != null) "the answer is graded by the judge, not asked again · " else "attempt ${session.runNo} of ${session.runsOfCase} · ${if (session.round > 0) "step ${session.round}" else "no step yet"} · ") + "${clock(now.longValue - session.caseStartedAt)} on this case").take(w), color = Palette.Dim)
+                Label((if (c == null) " " else (if (session.judgingNow != null) "the answer is final, only the judge grades it now · " else "attempt ${session.runNo} of ${session.runsOfCase} · ${if (session.round > 0) "step ${session.round}" else "no step yet"} · ") + "${clock(now.longValue - session.caseStartedAt)} on this case").take(w), color = Palette.Dim)
                 val prompt = wrapText(c?.prompt?.replace(Regex("\\s+"), " ").orEmpty(), w)
                 repeat(2) { i -> Label((prompt.getOrNull(i)?.let { if (i == 1 && prompt.size > 2) it.take(w - 1) + "…" else it } ?: " ").take(w), color = Palette.Text) }
                 ModelNow(session, now.longValue, w)
@@ -476,11 +567,14 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     val chartRows = if (session.stepPlan.isEmpty()) 0 else 3
     val avail = (LocalContentHeight.current - 14 - chartRows).coerceAtLeast(8)
     val showCases = session.running || phase == EvalSession.Phase.Done
-    val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 1).coerceAtLeast(3))
+    val caseRows = if (!showCases) 0 else session.cases.size.coerceAtMost((avail / 2 - 2).coerceAtLeast(3))
     @Composable fun casesPart(caseRows: Int, h: Int? = null) {
     Panel("Cases · ✓ passed ✕ failed ▶ asking now ◐ awaits the judge ○ waiting", if (h != null) Modifier.height(h) else Modifier) {
         val first = if (session.cases.size > caseRows) (session.caseIndex - caseRows / 2).coerceIn(0, session.cases.size - caseRows) else 0
-        (first until first + caseRows.coerceAtMost(session.cases.size)).forEach { i -> CaseLine(session, i, "  ") }
+        // the run that holds these cases, so the list is a tree: the run, then its cases under it
+        val holder = session.suite.name + (if (session.needsModel) " · ${session.model} · ${EvalSetup.reasoning(session.setup).ifBlank { "default" }}" else " · search only")
+        Label("▾ ${holder}".take(LocalContentWidth.current - 6), color = Palette.Accent)
+        (first until first + caseRows.coerceAtMost(session.cases.size)).forEach { i -> CaseLine(session, i, "    ") }
         if (session.cases.size > caseRows) Label("  … ${session.cases.size - caseRows} more cases (the window follows the one asked now)", color = Palette.Dim)
     }
     }

@@ -13,7 +13,7 @@ object EvalGrader {
 
     /** The verdict of the code checks, and its words: exactly what `toolsOnce` computed before proposal 0021. */
     fun check(case: EvalCase, a: AttemptRecord, workspace: Path, jail: ProcessJail?): Pair<Boolean, String> {
-        if (neverAnswered(a)) return false to "never answered: it used its ${case.expect.maxRounds} steps and gave no answer without tools" + (if (a.loopNote.isNotEmpty()) " (${a.loopNote})" else "")
+        if (neverAnswered(a)) return false to "never answered: it used its ${case.expect.maxRounds} step${if (case.expect.maxRounds == 1) "" else "s"}, and the tools were taken away and asked again, but it still gave no answer" + (if (a.loopNote.isNotEmpty()) " (${a.loopNote})" else "")
         val told = a.messages.firstOrNull()?.content.orEmpty()
         return EvalRunner.score(case.expect, a.calls, a.answer, workspace, a.rounds, a.overBudget, jail = jail) { name -> name in com.arcana.brain.core.ChatTools.names || Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(told) }
             .let { r -> if (r.first && a.answer.isBlank()) false to "the question was never answered" else r }

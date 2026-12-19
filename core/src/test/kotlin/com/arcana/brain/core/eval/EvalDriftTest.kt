@@ -36,6 +36,14 @@ class EvalDriftTest {
         assertEquals(EvalDrift.State.CURRENT, report.series.single().status.state)
     }
 
+    @Test fun aNewBuildWithTheSameHarnessChangesNothing() {
+        val runs = listOf(run("2026-12-01T10-00-00", print(build = "b1"), *ids.map { it to 3 }.toTypedArray()), run("2026-12-02T10-00-00", print(build = "b2"), *ids.map { it to 3 }.toTypedArray()))
+        val report = EvalDrift.analyse(runs, now(build = "b3"))
+        assertEquals(EvalDrift.State.CURRENT, report.series.single().status.state)
+        assertTrue(report.series.single().changes.isEmpty())
+        assertEquals(emptyList(), EvalDrift.changedParts(now(build = "b1"), now(build = "b2")))
+    }
+
     @Test fun noMovementIsWithinTheNoise_andAChangeIsJudgedAgainstTheMeasuredNoise() {
         val h = print("t1")
         val same = listOf(run("2026-12-01T10-00-00", h, *ids.map { it to 3 }.toTypedArray()), run("2026-12-01T11-00-00", h, *ids.map { it to 3 }.toTypedArray()))

@@ -37,7 +37,7 @@ object EvalRecalibrate {
 
     /** The owner's labels: `suite/case` (a ladder rung's id without `#seed`) to tier. */
     fun read(vaultRoot: Path?): Map<String, String> =
-        runCatching { Files.readAllLines(file(vaultRoot ?: return emptyMap())) }.getOrNull().orEmpty().mapNotNull { l -> l.trim().split(' ').takeIf { it.size == 2 && it[1] in listOf(EvalTier.HEADLINE, EvalTier.GUARD) }?.let { it[0] to it[1] } }.toMap()
+        runCatching { Files.readAllLines(file(vaultRoot ?: return emptyMap())) }.getOrNull().orEmpty().mapNotNull { l -> l.trim().split(' ').takeIf { it.size == 2 && it[1] in listOf(EvalTier.HEADLINE, EvalTier.GUARD) }?.let { CaseRenames.key(it[0]) to it[1] } }.toMap()
 
     fun write(vaultRoot: Path, labels: Map<String, String>) {
         val f = file(vaultRoot)

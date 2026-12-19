@@ -75,7 +75,7 @@ class EvalStore(private val folder: Path) {
             val stamp = runCatching { Files.getLastModifiedTime(f).toMillis() to Files.size(f) }.getOrNull() ?: return@mapNotNull null
             val hit = CACHE[key]
             if (hit != null && hit.first == stamp) hit.second
-            else runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(f)) }.getOrNull()?.also { CACHE[key] = stamp to it }
+            else runCatching { json.decodeFromString(EvalRun.serializer(), Files.readString(f)) }.getOrNull()?.let { CaseRenames.run(it) }?.also { CACHE[key] = stamp to it }
                 // a file that does not read is the user's data: it is moved aside into `unreadable/` (never deleted), so a run saved by another version of Arcana can still be recovered
                 ?: run { quarantine(f); null }
         }.sortedBy { it.at }
@@ -157,9 +157,13 @@ class EvalStore(private val folder: Path) {
     }
 }
 
+/** The sequence a journal's run belongs to (the Run page's plan), so a continued run goes on with the other models and suites too, not alone. [at] is the step the run is. */
+@Serializable
+data class JournalPlan(val suites: List<String>, val caseIds: List<String>, val level: String? = null, val models: List<String>, val thinkings: List<String?>, val auto: Boolean, val at: Int, val repeat: Int = 0, val parallel: Int = 1, val sequenceId: String = "", val sampling: String = "chat", val omit: List<String> = emptyList(), val rounds: Int = 1)
+
 /** What a journal says about its run, on its first line. [thinking] is the reasoning chosen for the run (null = as in Chat). */
 @Serializable
-data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String, val judge: String, /** The harness the run started under ([EvalRun.harness]); blank in a journal written before it was kept. */ val harness: String = "")
+data class JournalHead(val suite: String, val model: String, val setup: String, val at: String, val thinking: String? = null, /** The cases' fingerprint and the judge, so a run saved from its journal keeps them. */ val suiteHash: String, val judge: String, /** The harness the run started under ([EvalRun.harness]); blank in a journal written before it was kept. */ val harness: String = "", /** The plan the run is a step of; null for a run on its own or a journal written before it was kept. */ val plan: JournalPlan? = null)
 
 /**
  * The cases of a run as they finish, one JSON line each after a [JournalHead] line (`<data>/evals/journal`): a run that is not saved yet (Arcana closed, the Mac slept, the run was
@@ -188,7 +192,7 @@ class EvalJournal(private val folder: Path) {
         val head = json.decodeFromString(JournalHead.serializer(), lines.first())
         // a case asked again (it could not run the first time) has a later line: that one counts, in the place of the first
         val results = lines.drop(1).mapNotNull { l -> runCatching { json.decodeFromString(CaseResult.serializer(), l) }.getOrNull() }
-        Entry(file, head, results.groupBy { it.id }.values.map { it.last() })
+        Entry(file, head, results.map { r -> if (r.id in CaseRenames.OLD_TO_NEW) r.copy(id = CaseRenames.id(r.id)) else r }.groupBy { it.id }.values.map { it.last() })
     }.getOrNull()
 
     /** Every journal, newest first. */

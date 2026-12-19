@@ -18,8 +18,8 @@ class LaddersTest {
 
     @Test fun aLadderExpandsIntoRungsThatAreOrdinaryCases() {
         val ids = suite.cases.map { it.id }
-        // every ladder keeps only the rungs that separated the baseline models (collect-status 1, aggregate 2, triage 2, needle-depth 1) × 2 seeds: `<id>@<rung>#<seed>`
-        val rungs = linkedMapOf("collect-status" to 1, "aggregate" to 2, "triage" to 2, "needle-depth" to 1)
+        // the rungs that separated the baseline models (collect-status 1, aggregate 1-2, triage 1-2, needle-depth 1) and one harder rung above each (collect-status 2, aggregate 3, triage 3, needle-depth 2, guard until a proving run shows they separate) × 2 seeds: `<id>@<rung>#<seed>`
+        val rungs = linkedMapOf("collect-status" to 2, "aggregate" to 3, "triage" to 3, "needle-depth" to 2)
         val expected = rungs.flatMap { (l, n) -> (1..n).flatMap { r -> (1..2).map { k -> "$l@$r#$k" } } }
         assertEquals(expected, ids)
         assertTrue(suite.cases.all { it.ladder == null && it.ladderOf in rungs.keys })
@@ -54,7 +54,7 @@ class LaddersTest {
     @Test fun aNeedleRungIsAboutAsLongAsItSays_andTheOldCodeFails() {
         for (c in suite.cases.filter { it.ladderOf == "needle-depth" }) {
             val tokens = c.prompt.length / 4   // about four characters per token
-            assertTrue(tokens in 3_000..60_000, "${c.id}: about $tokens tokens")
+            assertTrue(tokens in 3_000..90_000, "${c.id}: about $tokens tokens")
             val (unit, code) = c.expect.answerContains
             val old = c.expect.answerLacks.single()
             assertTrue(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("The code changed from $old to $code.\nANSWER: $unit, $code") }).passed, "${c.id}: quoting the old code while explaining is fine")
@@ -67,7 +67,7 @@ class LaddersTest {
     @Test fun everyRungCanBePassedAndFailed() {
         for (c in suite.cases.filter { it.ladderOf == "collect-status" }) {
             val projects = c.fixture.keys.filter { it.matches(Regex("Projects/Project \\d+\\.md")) }.sorted()
-            val steps = listOf(call("list_dir", "path" to "Projects")) + projects.map { call("read_note", "path" to it) } + call("write_file", "path" to "Reports/Status.md", "content" to c.solution.getValue("Reports/Status.md"))
+            val steps = listOf(call("grep_files", "pattern" to "^status:", "path" to "Projects", "output" to "lines")) + call("write_file", "path" to "Reports/Status.md", "content" to c.solution.getValue("Reports/Status.md"))
             var i = 0
             val ideal = EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("There are ${c.expect.answerContains.single().split('|').first()} red projects.") }
             if (com.arcana.brain.core.ProcessJail.sandboxAvailable) {
@@ -77,6 +77,21 @@ class LaddersTest {
             }
             assertFalse(EvalRunner.tools(c.copy(repeat = 1), EvalModel { _, _ -> EvalReply("I do not know.") }).passed)
         }
+    }
+
+    @Test fun aWrongStatusReportNamesTheProjectsThatAreWrong() {
+        if (!sandbox) return
+        val c = suite.cases.first { it.ladderOf == "collect-status" }
+        // the first line's status is changed to one the project does not have: the failure must say which project
+        val real = c.solution.getValue("Reports/Status.md").lines().filter { it.isNotBlank() }
+        val first = real.first()
+        val wrong = first.substringBefore(": ") + ": " + (listOf("green", "red", "yellow").first { it != first.substringAfter(": ").trim() })
+        val steps = listOf(call("write_file", "path" to "Reports/Status.md", "content" to (listOf(wrong) + real.drop(1)).joinToString("\n")))
+        var i = 0
+        val model = EvalModel { _, _ -> if (i < steps.size) EvalReply("", listOf(steps[i++])) else EvalReply("There are 0 red projects.") }
+        val r = EvalRunner.tools(c.copy(repeat = 1), model)
+        assertFalse(r.passed)
+        assertTrue(first.substringBefore(": ") in r.detail && "wrong or missing" in r.detail, r.detail)
     }
 
     @Test fun trustingTheStaleIndexFails() {
@@ -147,7 +162,7 @@ class LaddersTest {
 
     @Test fun theHarderCollectStatusRungsHaveMoreProjectsAndMoreToRead() {
         val rungs = suite.cases.filter { it.ladderOf == "collect-status" && it.id.endsWith("#1") }.sortedBy { it.rung }
-        assertEquals(listOf(90), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
+        assertEquals(listOf(90, 99), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
         assertTrue(rungs.last().expect.maxRounds >= 100)
     }
 
@@ -163,9 +178,22 @@ class LaddersTest {
 
     @Test fun theLadderScoreStopsAtTheFirstRungBelowHalf() {
         val cases = suite.cases
-        val rates = listOf(1.0, 0.33)   // per rung of the aggregate ladder; its 4 instances are 2 seeds per rung
+        val rates = listOf(1.0, 0.33, 0.0)   // per rung of the aggregate ladder; its 6 instances are 2 seeds per rung
         val run = EvalRun("ladders", "m", "t", cases.filter { it.ladderOf == "aggregate" }.map { c -> val r = rates[c.rung - 1]; CaseResult(c.id, EvalLevel.TOOLS, r == 1.0, r, "", 3, (r * 3).toInt()) })
         val score = EvalInsight.ladders(run, cases).single { it.ladder == "aggregate" }
-        assertEquals(1, score.reached); assertEquals(2, score.rungs)
+        assertEquals(1, score.reached); assertEquals(3, score.rungs)
+    }
+
+    @Test fun theHarderRungsAreGuardsUntilAProvingRunSaysOtherwise_andAreHarderThanTheOnesBelow() {
+        val byRung = suite.cases.groupBy { it.ladderOf to it.rung }
+        for ((family, top) in listOf("collect-status" to 2, "aggregate" to 3, "triage" to 3, "needle-depth" to 2)) {
+            assertTrue(byRung.getValue(family to top).all { it.tier == EvalTier.GUARD && it.axis.isEmpty() }, "$family rung $top is not headline before it is proved")
+            assertTrue(byRung.getValue(family to (top - 1)).any { it.tier == EvalTier.HEADLINE }, "$family keeps its headline rung below the new one")
+        }
+        fun size(c: EvalCase) = c.fixture.values.sumOf { it.length } + c.prompt.length
+        for (family in listOf("collect-status", "aggregate", "triage", "needle-depth")) {
+            val rungs = suite.cases.filter { it.ladderOf == family && it.id.endsWith("#1") }.sortedBy { it.rung }
+            assertTrue(size(rungs.last()) > size(rungs[rungs.size - 2]), "$family: the new rung is bigger than the one below")
+        }
     }
 }

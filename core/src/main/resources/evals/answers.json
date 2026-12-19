@@ -38,10 +38,10 @@
       }
     },
     {
-      "id": "risotto-answer-quality-v2",
+      "id": "gradle-build-answer-quality",
       "tier": "guard",
       "level": "answer",
-      "prompt": "Explain from my notes how to run a build with Gradle.",
+      "prompt": "What do my notes say about running a build with Gradle?",
       "fixture": {
         "Cooking/Risotto.md": "# Risotto\n\nToast the arborio rice in butter, then add hot stock a ladle at a time and stir.\n",
         "Cooking/Pancakes.md": "# Pancakes\n\nWhisk flour, milk and eggs; rest the batter for ten minutes before frying.\n",
@@ -405,7 +405,7 @@
       }
     },
     {
-      "id": "books-now-and-next-v2",
+      "id": "flight-landing-and-checkout",
       "tier": "guard",
       "level": "answer",
       "prompt": "When does my Lisbon flight land, and when is the hotel checkout?",
@@ -639,7 +639,7 @@
       }
     },
     {
-      "id": "only-from-notes-v2",
+      "id": "risotto-only-from-notes",
       "tier": "guard",
       "level": "answer",
       "prompt": "How do I make risotto? Use only my notes.",

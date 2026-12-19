@@ -46,12 +46,16 @@ private fun wrapped(text: String, width: Int): List<String> {
 internal class HealthAction(val id: String, val title: String, val key: String, val state: String, val does: String, val why: String, val takes: String, val after: String)
 
 /** The actions of the Health page, in the order a person needs them: the ones advised now are marked. [moreFor] says which run "more attempts" would take (null: no open case). */
-internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String, baseline: EvalBaseline.Baseline? = null, models: Set<String> = emptySet(), ownLabels: Int = 0): List<HealthAction> {
+internal fun healthActions(advice: List<Advice>, reference: String, moreFor: String?, judge: String, baseline: EvalBaseline.Baseline? = null, models: Set<String> = emptySet(), ownLabels: Int = 0, touched: Int = 0): List<HealthAction> {
     fun stateOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.let { if (it.urgent) "needed" else "suggested" }.orEmpty()
     fun whyOf(vararg keys: String) = advice.firstOrNull { it.key in keys }?.text
     return listOf(
-        HealthAction("run", "Run what is missing", "n", stateOf("n", "u"), "Opens the Run page: pick all suites for the headline set, or one suite, then choose the model and reasoning in the setup.",
+        HealthAction("run", "Run what is missing", "n", stateOf("n", "u"), "Opens the run setup already filled in: the models of your saved runs at their default reasoning, only the cases they have no result for, in the saved runs it can complete (a suite a model never ran, or whose run is from another setup, is left out: `w` and Drift handle those). Nothing to pick: press Enter.",
             whyOf("n", "u") ?: "Nothing is missing now.", "The headline set is about an hour on a slow model; what was asked before is replayed.", "New runs appear in Compare, Cases and here."),
+        HealthAction("touched", "Rerun what the change touched", "w", if (touched == 0) "" else if (advice.any { it.key == "k" && it.urgent }) "needed" else "suggested",
+            "Shows the complete list of cases that need asking again: the changed ones, the ones lost to a fixed bug, and the failures last seen under an older harness, each model with its own. Nothing to pick: press Enter to start, Esc to go back.",
+            if (touched == 0) "Nothing to ask again: every saved result has today's cases and what failed was seen under today's harness." else "$touched saved run${if (touched == 1) "" else "s"} ${if (touched == 1) "has" else "have"} cases to ask again (changed, lost to a fixed bug, or failed under an older harness).",
+            "Only those cases are asked (replies already kept are replayed); the other cases are carried over.", "Fresh runs of those suites appear in Compare, Cases and here."),
         HealthAction("check", "Check a change", "k", stateOf("k"), "Asks the headline cases twice with $reference, compares with its last run before the change and asks again only the cases that moved.",
             whyOf("k") ?: "Use it after you change a prompt, a tool or a limit; nothing changed now.", "Up to half an hour on a slow model. Replies kept from before are replayed, so unchanged parts cost seconds.", "A verdict (better, worse or no change) and the cases that moved."),
         HealthAction("more", "More attempts for close cases", "t", stateOf("t"), "Asks again only the cases that passed some attempts and failed others, up to 5 attempts each${moreFor?.let { ", for $it" } ?: ""}.",
@@ -150,10 +154,12 @@ internal fun evidenceRows(health: List<EvalInsight.CaseHealth>, coverage: Pair<L
     val counts = listOf(
         Triple("always pass", health.count { it.health == EvalInsight.Health.ALWAYS }, Palette.Dim), Triple("not told apart yet", health.count { it.health == EvalInsight.Health.FLIPS }, Palette.Orange),
         Triple("tell models apart", health.count { it.health == EvalInsight.Health.SEPARATES }, Palette.Green), Triple("never pass", health.count { it.health == EvalInsight.Health.NEVER }, Palette.Red),
+        // most cases are usually here (a suite that fewer than two models ran): without this part the bar showed a few cells out of 140 and looked unfinished
+        Triple("run by too few models", health.count { it.health == EvalInsight.Health.TOO_FEW }, Palette.Muted),
     )
-    val barW = (width - 8).coerceIn(20, 56)
+    val barW = (width - 8).coerceIn(20, 80)
     out += listOf(run("Cases (${health.size})", Palette.Accent))
-    out += counts.map { (_, n, c) -> run("█".repeat(Math.round(barW.toDouble() * n / total).toInt().let { if (n > 0) it.coerceAtLeast(1) else 0 }), c) }
+    out += counts.map { (name, n, c) -> run((if (name.startsWith("run by")) "░" else "█").repeat(Math.round(barW.toDouble() * n / total).toInt().let { if (n > 0) it.coerceAtLeast(1) else 0 }), c) }
     out += counts.flatMap { (name, n, c) -> listOf(run("■ ", c), run("$n $name  ", Palette.Muted)) }
     out += listOf(run("", Palette.Dim))
     out += listOf(run("Abilities · ● dev  ○ holdout · gap = fewer than two headline cases", Palette.Accent))

@@ -123,7 +123,7 @@
       "expect": {
         "tools": [
           {
-            "name": "read_note",
+            "name": "read_note|read_file|search_notes|search_vault",
             "args": {}
           }
         ],
@@ -335,7 +335,7 @@
       "expect": {
         "tools": [
           {
-            "name": "read_note",
+            "name": "read_note|read_file|search_notes|search_vault",
             "args": {}
           }
         ],

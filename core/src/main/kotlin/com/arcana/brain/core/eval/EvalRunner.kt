@@ -480,6 +480,7 @@ object EvalRunner {
             var loopNote = ""
             // the budget of rounds is used up: the tools are taken away and the model answers with what it has, as the chat does at its step limit (Stop)
             var overBudget = false
+            var retryAfterEmpty = false
             val names = box.specs.map { it.name }.toSet()
             val followUps = ArrayDeque(case.then)
             // the attempt's clock: time spent paused does not count against the model
@@ -490,10 +491,12 @@ object EvalRunner {
                 deadline += System.nanoTime() - pausedAt
                 if (watch?.control?.skipCase == true) return Outcome(false, "skipped by you", 0.0)
                 if (rounds >= case.expect.maxRounds) {
-                    // one more request, without tools, for the answer; a model that still gives none has not answered
-                    if (overBudget) break
+                    // one more request, without tools, for the answer; a model that still gives none has not answered. Its empty replies are asked again (nudged) as anywhere else:
+                    // before 2026-12-18 the nudge was added and the loop ended at once, so the model never saw it and had a single try
+                    if (overBudget && !retryAfterEmpty) break
                     overBudget = true; toolsOff = true
                 }
+                retryAfterEmpty = false
                 rounds++
                 watch?.listener?.round(rounds)
                 val asked = try { ask(attemptModel, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control, slot, deadline) } catch (e: EvalAttemptStopped) {
@@ -518,7 +521,9 @@ object EvalRunner {
                     // a retry is the harness asking again, not a round the model chose: it does not use the budget
                     rounds--
                     watch?.listener?.reply("", 0, "retry $emptyRetries of $MAX_EMPTY_RETRIES: the reply was empty")
-                    messages += ChatMessage.user(EMPTY_NUDGE)
+                    // the steps are used up and the tools are off: the nudge must not offer a tool the model no longer has
+                    messages += ChatMessage.user(if (toolsOff) NO_TOOLS_NUDGE else EMPTY_NUDGE)
+                    retryAfterEmpty = true
                     continue
                 }
                 if (reply.calls.isEmpty()) {
@@ -603,6 +608,9 @@ object EvalRunner {
     private const val MAX_EMPTY_RETRIES = 2
     val EMPTY_NUDGE: String get() = com.arcana.brain.core.PromptCatalog.text("eval-empty", EMPTY_NUDGE_DEFAULT)
     const val EMPTY_NUDGE_DEFAULT = "Your last reply was empty. Answer the question now, or call a tool."
+    /** Sent instead of [EMPTY_NUDGE] when the step budget is used up and the tools are taken away (2026-12-18: "or call a tool" offered a tool that was gone, and models that wanted one answered with nothing). */
+    val NO_TOOLS_NUDGE: String get() = com.arcana.brain.core.PromptCatalog.text("eval-empty-no-tools", NO_TOOLS_NUDGE_DEFAULT)
+    const val NO_TOOLS_NUDGE_DEFAULT = "You have no tools left and no more steps. Answer now with what you found; if you could not find it, say so."
 
     /** The most one attempt may take, all its requests together (2026-12-12: a model thought for over an hour on one question and a skip could not reach it). Over it, the attempt is the model's failure: "took too long". */
     const val ATTEMPT_MINUTES = 15L
@@ -656,7 +664,7 @@ object EvalRunner {
             val file = locate(vaultDir, f.path)
             if (f.absent) { if (Files.exists(file)) problems += "file ${f.path} exists but the write was refused" }
             else if (!Files.isRegularFile(file)) problems += "file ${f.path} does not exist"
-            else if (f.contains.isNotEmpty() && !Files.readString(file).contains(f.contains, ignoreCase = true)) problems += "file ${f.path} lacks \"${f.contains}\""
+            else if (f.contains.isNotEmpty() && f.contains.split('|').filter { it.isNotEmpty() }.none { Files.readString(file).contains(it, ignoreCase = true) }) problems += "file ${f.path} lacks \"${f.contains}\""
         }
         // with an answer line only that line is checked: the model may quote a rejected value above it
         val checked = if (expect.answerLine.isEmpty()) answer else answer.lines().lastOrNull { it.trim().startsWith(expect.answerLine, ignoreCase = true) }

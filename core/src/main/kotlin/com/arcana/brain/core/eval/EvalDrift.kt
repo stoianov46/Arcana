@@ -114,17 +114,14 @@ object EvalDrift {
     fun nowParts(print: HarnessPrint, systemPrompt: String): Map<String, String> =
         mapOf("tools" to print.tools, "prompts" to print.prompts, "limits" to print.limits, "system prompt" to EvalSetup.promptPrint(systemPrompt), "build" to print.build)
 
-    /** The parts that differ between two harnesses. The build counts only when no other part differs; a part one side does not know cannot be called changed. */
-    fun changedParts(a: Map<String, String>, b: Map<String, String>): List<String> {
-        val strong = PARTS.filter { it != "build" && a[it] != null && b[it] != null && a[it] != b[it] }
-        if (strong.isNotEmpty()) return strong
-        return if (a["build"] != null && b["build"] != null && a["build"] != b["build"]) listOf("build") else emptyList()
-    }
+    /** The parts that differ between two harnesses: tools, prompts, limits and the system prompt. The build is not one of them (a commit that leaves the harness as it was changes nothing the model sees); a part one side does not know cannot be called changed. */
+    fun changedParts(a: Map<String, String>, b: Map<String, String>): List<String> =
+        PARTS.filter { it != "build" && a[it] != null && b[it] != null && a[it] != b[it] }
 
     /** How the setup of a run reads without the system prompt (that is a part of the harness): what makes two runs the same test. */
     private fun variantOf(setup: String): String = EvalSetup.parts(setup).filterKeys { it in setOf("reasoning", "sampling", "context") }.entries.joinToString(" · ") { "${it.key} ${it.value}" }
 
-    private fun keyOf(parts: Map<String, String>, known: Boolean): String = (if (known) "known" else "legacy") + "|" + PARTS.joinToString("|") { parts[it].orEmpty() }
+    private fun keyOf(parts: Map<String, String>, known: Boolean): String = (if (known) "known" else "legacy") + "|" + PARTS.filter { it != "build" }.joinToString("|") { parts[it].orEmpty() }
 
     /** The exact two-sided Fisher test of passes of [n1] before against passes of [n2] after: how likely a move this large is by luck alone. */
     fun fisher(p1: Int, n1: Int, p2: Int, n2: Int): Double {

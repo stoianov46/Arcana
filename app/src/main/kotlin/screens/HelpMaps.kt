@@ -34,9 +34,9 @@ internal fun evalCompareHelp(): List<KeySection> = listOf(
 /** The Drift page of the Evals screen: what changed in the results when Arcana changed. */
 internal fun evalDriftHelp(): List<KeySection> = listOf(
     about("What this is", "Whether the saved results still hold for the Arcana", "you run now, and what each change of Arcana did.", "Every run keeps the harness it was made under:", "the tools, prompt texts, limits and the build."),
-    KeySection("Keys", listOf("↑ ↓ PgUp PgDn" to "scroll", ". ," to "move the cursor over the tests (Esc lets go)", "a" to "list every test, or only the ones that need a look", "f" to "ask again the failed and flaky out-of-date cases (cursor test, or all)", "v" to "verify every case not seen under today's harness (same scope)", "Enter" to "run the whole suite of the test under the cursor (set up first)", "← →" to "page", "n" to "the Run page: run a suite", "r" to "reload the runs")),
+    KeySection("Keys", listOf("w" to "plan a rerun of exactly the cases the change touched", "↑ ↓ PgUp PgDn" to "scroll", ". ," to "move the cursor over the tests (Esc lets go)", "a" to "list every test, or only the ones that need a look", "f" to "ask again the failed and flaky out-of-date cases (cursor test, or all)", "v" to "verify every case not seen under today's harness (same scope)", "Enter" to "run the whole suite of the test under the cursor (set up first)", "← →" to "page", "n" to "the Run page: run a suite", "r" to "reload the runs")),
     about("Reading it", "✓ current: every case seen under today's harness.", "⟳ outdated: some cases were last seen under an older one.", "? not recorded: the run is older than the harness print.", "▲ better ▼ worse ◆ both = within the noise ? not proven.", "Noise: measured on repeated runs of one test."),
-    about("Rerun rarely", "Change Arcana, then f: only what failed or is flaky.", "v adds the cases that passed before: that is where a", "regression would show. The rest is carried over."),
+    about("Rerun rarely", "Change Arcana, then w: exactly the cases it touched. Or f: only what failed.", "v adds the cases that passed before: that is where a", "regression would show. The rest is carried over."),
 )
 
 /** The Custom page of the Evals screen: the comparison the user builds. */
@@ -48,9 +48,9 @@ internal fun evalCustomHelp(): List<KeySection> = listOf(
 
 /** The Results page of the Evals screen: every saved run. */
 internal fun evalResultsHelp(): List<KeySection> = listOf(
-    about("What this is", "Every run saved in the vault, newest first (left);", "a sequence is a node with its runs inside, in the", "order they ran. A sequence picked: its totals, each", "model and every run (right). A run picked: its setup,", "totals, what failed and why, every case that passed."),
-    KeySection("Keys", listOf("↑ ↓" to "choose a sequence or a run", "Enter" to "open or close the sequence", "t" to "more attempts for the picked run's cases that passed only some (asks first)", "T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)", "Space" to "tick a run that has failed cases (a sequence ticks its own); Space again unticks", "a" to "tick the newest run of every model and suite that has failed cases (again: untick)", "f" to "ask the failed cases again: the ticked runs, or the one picked (a plan is shown first; Enter starts, Esc goes back)", "F" to "a and f at once: every model's newest failed runs", "Esc" to "untick all", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
-    about("Marks", "▾ open sequence, ▸ closed; ● every case passed, ◐ some failed.", "[ ] [x] [-] a box = the run has failed cases and can be", "ticked (-: some of a sequence's runs); no box = all passed.", "Runs live in <vault>/.arcana/evals/runs."),
+    about("What this is", "Every run saved in the vault, newest first (left);", "a batch is a node with its runs inside, in the", "order they ran. A batch picked: its totals, each", "model and every run (right). A run picked: its setup,", "totals, what failed and why, every case that passed."),
+    KeySection("Keys", listOf("↑ ↓" to "choose a batch or a run", "Enter" to "open or close the batch", "t" to "more attempts for the picked run's cases that passed only some (asks first)", "T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)", "Space" to "tick a run that has failed cases (a batch ticks its own); Space again unticks", "a" to "tick the newest run of every model and suite that has failed cases (again: untick)", "f" to "ask the failed cases again: the ticked runs, or the one picked (a plan is shown first; Enter starts, Esc goes back)", "F" to "a and f at once: every model's newest failed runs", "Esc" to "untick all", "[ ]" to "list narrower / wider (5 %)", "PgUp PgDn" to "scroll the details", "x" to "delete this run (asks y first)", "← → Tab" to "other pages", "n" to "the Run page")),
+    about("Marks", "▾ open batch, ▸ closed; ● every case passed, ◐ some failed.", "[ ] [x] [-] a box = the run has failed cases and can be", "ticked (-: some of a batch's runs); no box = all passed.", "Runs live in <vault>/.arcana/evals/runs."),
     about("Ask the failed cases again", "Same model, reasoning, sampling and context as the saved", "run; the cases it passed are kept as they were, only the", "rest is asked. Each is saved as a new run (the old one", "stays) and shows as a rerun. Refused, with the reason, when", "the suite or the system prompt changed since."),
 )
 
@@ -87,6 +87,7 @@ internal fun evalHealthHelp(): List<KeySection> = listOf(
         "l" to "recalibrate the labels: which cases should be headline or guard for your baseline models (asks first, shows them)",
         "x" to "back to the shipped labels (deletes your own; asks first)",
         "b" to "set the baseline: the models of the saved runs, what a new level is measured against (asks first)",
+        "w" to "rerun what the change touched: a plan of exactly the cases to ask again; Enter starts it",
         "k" to "check a change: the headline cases twice with the reference model, the moved ones settled, one verdict (asks first)",
         "Results → t" to "more attempts for the cases of the picked run that passed only some (asks first)",
         "Results → T" to "more attempts for every case of the picked run that has fewer than 6 (asks first)",
@@ -129,19 +130,20 @@ internal fun evalReadyHelp(): List<KeySection> = listOf(
 /** The run setup popup. */
 internal fun evalSetupHelp(): List<KeySection> = listOf(
     about("What this is", "The setup of a new run: the models, the reasoning", "levels, the sampling and the options. The chat model and the", "Chat settings do not change. Right: what will run."),
-    KeySection("Keys", listOf("↑ ↓" to "move over every row", "Space" to "tick a model or a level; change an option", "← →" to "change an option", "Tab" to "go to the list of cases and back: Space unticks a case (a run with cases left out is shown, not saved), a ticks all, n none", "Enter" to "start it", "Esc" to "back, nothing runs")),
+    KeySection("Keys", listOf("↑ ↓" to "move over every row", "Space" to "tick a model or a level; change an option", "← →" to "change an option", "Tab" to "go to the tree of what will run and back: model, then its suites, then their cases (→ opens, ← closes); Space unticks a model, a suite or one case for that model alone (a run with cases left out is shown, not saved), a ticks all, n none", "Enter" to "start it", "Esc" to "back, nothing runs")),
     about("Several", "Each ticked model runs at each ticked level, through", "every suite, one run after another (a suite that only", "searches runs once). Compare shows each model and", "level as its own entry. A chosen sampling (the model's", "own, recommended, greedy) is part of that entry's name."),
 )
 
 /** A run that is going or paused. */
 internal fun evalRunningHelp(paused: Boolean): List<KeySection> = listOf(
     about("What this is", "The run in front of you: the case, its step,", "every tool call and result, the results so far."),
-    about("The panels", "Progress: cases done, pass rate, time left; for a", "sequence also the whole sequence.", "Asking now: the case and, live, what the model does:", "reading the prompt, thinking or writing, tokens and", "tok/s, the context gauge (ctx), the last step.", "Orange 'may be stuck': a minute without any output.", "Runs: every run of the sequence and its cases.", "What is happening: each step and tool call."),
+    about("The panels", "Progress: cases done, pass rate, time left; for a", "batch also the whole batch.", "Asking now: the case and, live, what the model does:", "reading the prompt, thinking or writing, tokens and", "tok/s, the context gauge (ctx), the last step.", "Orange 'may be stuck': a minute without any output.", "Runs: every run of the batch and its cases.", "What is happening: each step and tool call."),
     KeySection("Keys", listOf(
         "?" to "this map (any key closes it)",
         "p" to if (paused) "resume" else "pause (holds at the next step; a request already out goes on)",
         "s" to "skip this case (counts as neither pass nor fail)",
-        "x" to "stop after this case",
+        "x" to "stop after this case; in a batch nothing after it starts",
+        "f" to "in a batch: finish this model's runs (saved), then stop; no next model",
         "+ -" to "attempts per case; done cases get the missing ones at the end",
         "c" to "cancel the run now (asks y first)",
         "Esc, 1-0" to "leave this screen: the run goes on (the tab shows it)",

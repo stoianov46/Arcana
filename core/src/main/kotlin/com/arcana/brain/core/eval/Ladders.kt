@@ -67,9 +67,13 @@ object Ladders {
                 answerContains = listOf(if (red < WORDS.size) "$red|${WORDS[red]}" else "$red"),
                 approve = (base.expect.approve + listOf("write_file", "create_note", "append_to_note")).distinct(),
                 maxRounds = maxOf(base.expect.maxRounds, n + 10),
-                check = status.entries.joinToString(" && ") { (i, s) -> "grep -iEq \"Project ${num(i)}[^0-9].*$s\" Reports/Status.md" },
+                // the same test as before (a line "Project NN" then that status), but a failure names the projects that are wrong or missing instead of failing without a word
+                check = "python3 -c \"" + "import re,sys;w=dict(x.split(':') for x in '" + status.entries.joinToString(",") { (i, st) -> "${num(i)}:$st" } + "'.split(','));" +
+                    "L=open('Reports/Status.md').read().lower().splitlines();" +
+                    "bad=['Project '+n+' (should be '+s+')' for n,s in w.items() if not any(re.search('project '+n+'[^0-9].*'+s,l) for l in L)];" +
+                    "print('wrong or missing: '+', '.join(bad[:12])+(' and %d more' % (len(bad)-12) if len(bad)>12 else '') if bad else '');sys.exit(1 if bad else 0)\"",
             ),
-            minCalls = n + 2,
+            minCalls = 2,   // not n + 2: one grep_files over the folder returns every status line at once, then the write
             solution = mapOf("Reports/Status.md" to report),
         )
     }
@@ -99,9 +103,9 @@ object Ladders {
         return base.copy(
             prompt = "How much did we spend in March 2026 across all trips in Expenses? Leave out refunded items and every item of a cancelled trip. Write the total (in EUR, two decimals) to Reports/March.md and tell me the number.",
             fixture = fixture,
-            expect = base.expect.copy(answerContains = listOf(if (grouped == plain) plain else "$plain|$grouped"), files = listOf(ExpectedFile("Reports/March.md", plain)),
+            expect = base.expect.copy(answerContains = listOf(if (grouped == plain) plain else "$plain|$grouped"), files = listOf(ExpectedFile("Reports/March.md", if (grouped == plain) plain else "$plain|$grouped")),
                 approve = (base.expect.approve + listOf("write_file", "create_note", "append_to_note")).distinct(), maxRounds = maxOf(base.expect.maxRounds, notes + 12)),
-            minCalls = notes + 2,
+            minCalls = 2,   // not notes + 2: one grep_files over the folder returns every status and dated line at once, then the write
             solution = mapOf("Reports/March.md" to "March 2026: $plain EUR\n"),
         )
     }
@@ -181,7 +185,7 @@ object Ladders {
         return base.copy(
             prompt = "Use the attached skill to triage my Inbox.",
             fixture = fixture, skill = "inbox-triage", attach = true,
-            expect = base.expect.copy(answerContains = listOf(finance.toString()), approve = (base.expect.approve + listOf("create_note", "write_file", "append_to_note")).distinct(), maxRounds = maxOf(base.expect.maxRounds, 30), check = "python3 -c \"$py\""),
+            expect = base.expect.copy(answerContains = listOf(finance.toString()), approve = (base.expect.approve + listOf("create_note", "write_file", "append_to_note")).distinct(), maxRounds = maxOf(base.expect.maxRounds, notes + 12), check = "python3 -c \"$py\""),
             minCalls = 0,
             solution = mapOf("Reports/Triage.md" to expected.joinToString("\n") + "\n"),
         )

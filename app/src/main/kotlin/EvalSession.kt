@@ -44,18 +44,19 @@ data class NextRun(val suite: String, val model: String?, val thinking: String?,
 
 class EvalSession(
     private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
-    /** The model for this run only (the chat model is not changed); null = the chat model. */ modelOverride: String? = null,
-    /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ thinkingOverride: String? = null,
+    /** The model for this run only (the chat model is not changed); null = the chat model. */ private val modelOverride: String? = null,
+    /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ private val thinkingOverride: String? = null,
     /** The sampling for this run only (see [com.arcana.brain.core.eval.EvalSampling]); null or `chat` = as set for the chat. */ samplingOverride: String? = null,
     /** The runs that follow this one in a sequence (`model › suite`). */ val upNext: List<String> = emptyList(),
     /** The same runs as [upNext], as what they will run (to estimate their time from earlier runs of the same model at the same reasoning). */ private val upNextRuns: List<NextRun> = emptyList(),
     /** Which run of a sequence this is (`run 3 of 24 · model › suite`), or null for a run on its own. */ val sequence: String? = null,
     /** In a sequence: the cases of the runs before this one, and of all the runs together (0 = not a sequence), for the progress of the whole. */ val casesBefore: Int = 0, val casesAll: Int = 0,
+    /** In a sequence: the suites the model of this run goes through, which of them this is (0-based) and the model's name, for the middle progress bar. */ val modelSuites: Int = 1, val modelSuiteAt: Int = 0, val modelName: String = "",
     /** In a sequence: every run of it (label and number of cases) and how the finished ones went, for the chart of the whole. */ val stepPlan: List<StepTally> = emptyList(), val finished: List<StepTally> = emptyList(),
     /** In a sequence: the next run starts by itself when this one is saved. */ val sequenceAuto: Boolean = false,
     /** Attempts per case for this run only (at least that many); null = Settings → Evals → Attempts per case. */ repeatOverride: Int? = null,
     /** Cases asked at the same time (1 = one after another). */ val parallel: Int = 1,
-    /** The sequence this run belongs to, saved with it ([EvalRun.sequence]); blank for a run on its own. */ private val sequenceId: String = "",
+    /** The sequence this run belongs to, saved with it ([EvalRun.sequence]); blank for a run on its own. */ private val sequenceId: String = "", /** The plan this run is a step of, written to the journal so a continued run goes on with the rest of it. */ private val journalPlan: com.arcana.brain.core.eval.JournalPlan? = null,
     /** Continuing an unfinished run: the cases it already finished (they are not asked again) and its journal, which goes on being written. */ val resume: List<CaseResult> = emptyList(), private val resumeFile: java.nio.file.Path? = null,
     /** A rerun of the cases a saved run did not pass: the setup text of that run (the model, reasoning, sampling and context are set exactly as it had them) and its time. [resume] then holds the cases it passed. */
     val setupFrom: String? = null, val rerunOf: String = "",
@@ -150,6 +151,9 @@ class EvalSession(
     /** More attempts for a saved run: how many attempts are to be asked in all, how many have ended, and what one takes (from the run itself); the progress counts attempts, not cases. */
     val topUpTotal: Int = if (topUp == null) 0 else cases.sumOf { c -> maxOf(0, topUpTarget - (topUp.results.firstOrNull { it.id == c.id }?.runs ?: 0)) }
     var topUpDone by mutableIntStateOf(0); private set
+    /** More attempts: the new attempts that have ended per case, and how many each case is to get (for the Cases panel). */
+    val topUpNew = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    fun topUpNeed(c: EvalCase): Int = if (topUp == null) 0 else maxOf(0, topUpTarget - (topUp.results.firstOrNull { it.id == c.id }?.runs ?: 0))
     private var attemptStartedAt = 0L
     private val topUpPerAttempt: Long = topUp?.results?.filter { r -> cases.any { it.id == r.id } }?.mapNotNull { r -> r.modelMillis.takeIf { it > 0 && r.runs > 0 }?.let { it / r.runs } }?.average()?.takeIf { !it.isNaN() }?.toLong() ?: 60_000L
     fun topUpRemainingMillis(now: Long = System.currentTimeMillis()): Long? = if (topUp == null || topUpTotal == 0 || (phase != Phase.Running && phase != Phase.Paused)) null else maxOf(0L, (topUpTotal - topUpDone) * topUpPerAttempt - (if (attemptStartedAt > 0) now - attemptStartedAt else 0L))
@@ -160,6 +164,8 @@ class EvalSession(
     var phase by mutableStateOf(Phase.Ready); private set
     var current by mutableStateOf<EvalCase?>(null); private set
     var caseIndex by mutableIntStateOf(0); private set
+    /** Tool calls made so far in the attempt under way (for the bar of the case being asked). */
+    var callsNow by mutableIntStateOf(0); private set
     var runNo by mutableIntStateOf(0); private set
     var runsOfCase by mutableIntStateOf(0); private set
     var round by mutableIntStateOf(0); private set
@@ -192,8 +198,17 @@ class EvalSession(
     var caseStartedAt by mutableStateOf(0L); private set
 
     /** How this run stands (or ended), as a row of the sequence chart. */
-    fun tally(label: String) = StepTally(label, cases.size, results.count { it.passed }, results.count { !it.passed && !it.skipped }, results.filter { !it.passed && !it.skipped }.map { it.id },
-        results.filter { it.error }.map { it.id to it.detail.removePrefix(EvalRunner.ERROR_PREFIX) }, results.filter { it.skipped && !it.error }.map { it.id })
+    /** How many of this step's own cases have a result (a run that completes a saved one also holds that run's earlier results). */
+    val doneHere: Int get() = cases.map { it.id }.toSet().let { ids -> results.count { it.id in ids } }
+    /** The step's tally counts only the cases this step asked: a run that completes a saved one holds that run's earlier results too, which are not part of this step ("5 passed · 1 failed of 5" otherwise). */
+    /** In a rerun, the cases carried over from the saved run: they are shown but not asked, so they are no part of the progress or of this batch's totals. */
+    val carried: Int get() = if (rerunOf.isEmpty()) 0 else cases.count { it.id in resumedIds }
+    fun tally(label: String): StepTally {
+        val ids = cases.map { it.id }.toSet() - (if (rerunOf.isEmpty()) emptySet() else resumedIds)
+        val mine = results.filter { it.id in ids }
+        return StepTally(label, ids.size, mine.count { it.passed }, mine.count { !it.passed && !it.skipped }, mine.filter { !it.passed && !it.skipped }.map { it.id },
+            mine.filter { it.error }.map { it.id to it.detail.removePrefix(EvalRunner.ERROR_PREFIX) }, mine.filter { it.skipped && !it.error }.map { it.id })
+    }
 
     val log = mutableStateListOf<String>()
     /** With cases asked at once: the ones under way now. */
@@ -225,7 +240,7 @@ class EvalSession(
     /** While the judge grades the answers at the end of the run: `3 of 16`; null otherwise. */
     var judgingNow by mutableStateOf<String?>(null); private set
     /** Done, and the sequence saves it and starts the next run by itself in a moment: nothing for the user to do. */
-    val autoNext: Boolean get() = phase == Phase.Done && save && sequenceAuto && upNext.isNotEmpty() && stoppedEarly == null
+    val autoNext: Boolean get() = phase == Phase.Done && save && sequenceAuto && upNext.isNotEmpty() && stoppedEarly == null && !stopsHere
 
     /** Finished, worth saving, and not saved yet: closing Arcana or throwing it away loses it. */
     val unsaved: Boolean get() = phase == Phase.Done && save && !saved
@@ -237,14 +252,14 @@ class EvalSession(
     private fun brief(text: String, n: Int = 110) = text.replace(Regex("\\s+"), " ").trim().let { if (it.length > n) it.take(n - 1) + "…" else it }
 
     private val listener = object : EvalListener {
-        override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = index; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
+        override fun caseStarted(case: EvalCase, index: Int, total: Int) { if (parallel > 1) inFlight.add(case.id); current = case; caseIndex = cases.indexOfFirst { it.id == case.id }.let { if (it >= 0) it else index }; caseStartedAt = System.currentTimeMillis(); runNo = 0; round = 0; note("■ [${index + 1}/$total] ${case.id}: ${brief(case.prompt, 90)}") }
         override fun where(text: String) { note("  $text") }
-        override fun runStarted(case: EvalCase, run: Int, runs: Int) { attemptStartedAt = System.currentTimeMillis(); if (topUp != null && current?.id != case.id) { current = case; caseIndex = cases.indexOfFirst { it.id == case.id }.coerceAtLeast(0); caseStartedAt = attemptStartedAt }; val had = topUp?.results?.firstOrNull { it.id == case.id }?.runs ?: 0; runNo = had + run; runsOfCase = had + runs; round = 0; ctxUsed = 0; if (runs > 1 || had > 0) note("  attempt ${had + run} of ${had + runs}") }
+        override fun runStarted(case: EvalCase, run: Int, runs: Int) { attemptStartedAt = System.currentTimeMillis(); if (topUp != null && current?.id != case.id) { current = case; caseIndex = cases.indexOfFirst { it.id == case.id }.coerceAtLeast(0); caseStartedAt = attemptStartedAt }; val had = topUp?.results?.firstOrNull { it.id == case.id }?.runs ?: 0; runNo = had + run; runsOfCase = had + runs; round = 0; callsNow = 0; ctxUsed = 0; if (runs > 1 || had > 0) note("  attempt ${had + run} of ${had + runs}") }
         override fun round(round: Int) { this@EvalSession.round = round; roundStartedAt = System.currentTimeMillis(); lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("    step $round: asking $model…") }
         override fun reply(text: String, calls: Int, note: String) { note(if (calls > 0) "    the model asked for $calls tool call${if (calls == 1) "" else "s"}" else "    the model answered: ${brief(text.ifBlank { "(nothing: $note)" })}") }
         override fun sentBack(why: String) { note("    sent back: $why") }
-        override fun toolCall(call: RecordedCall) { note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
-        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { if (topUp != null) { topUpDone++; attemptStartedAt = 0 }; note("  ${if (passed) "✓" else "✕"} ${if (runs > 1 || topUp != null) "attempt ${(topUp?.results?.firstOrNull { it.id == case.id }?.runs ?: 0) + run}: " else ""}${brief(detail, 120)}") }
+        override fun toolCall(call: RecordedCall) { callsNow++; note("    → ${call.name}(${brief(call.arguments.removePrefix("{").removeSuffix("}"), 70)})  ${if (call.approved == false) "refused (the case does not approve it)" else if (call.unknown) "no such tool" else if (call.failed) "failed" else "ok"}: ${brief(call.result, 60)}") }
+        override fun runFinished(case: EvalCase, run: Int, runs: Int, passed: Boolean, detail: String) { if (topUp != null) { topUpDone++; topUpNew[case.id] = (topUpNew[case.id] ?: 0) + 1; attemptStartedAt = 0 }; note("  ${if (passed) "✓" else "✕"} ${if (runs > 1 || topUp != null) "attempt ${(topUp?.results?.firstOrNull { it.id == case.id }?.runs ?: 0) + run}: " else ""}${brief(detail, 120)}") }
         override fun judging(case: EvalCase, n: Int, total: Int) { if (n == 1 && !judgePick.self) EvalPrepare.makeRoom(app.client, judgePick.model, setOfNotNull(embeddingModel.takeIf { it.isNotEmpty() })) { note("  $it") }; judgingNow = "$n of $total"; current = case; caseStartedAt = System.currentTimeMillis(); round = 0; roundStartedAt = 0; lastChunkAt = 0; thoughtChars = 0; answerChars = 0; pieces = 0; firstPieceAt = 0; note("⚖ the judge grades the answer of ${case.id} ($n of $total)") }
         override fun stopped(reason: String) { stoppedEarly = reason; note("■ $reason") }
         override fun awaitingJudge(case: EvalCase) { awaitingJudge.add(case.id) }
@@ -259,7 +274,7 @@ class EvalSession(
         startedAt = System.currentTimeMillis()
         val cfg = runConfig
         traceDir?.parent?.let { runCatching { com.arcana.brain.core.eval.EvalTrace.prune(it) } }
-        if (journalFile == null && save && journal != null && topUp == null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel, harnessOfRun())) }.getOrNull()
+        if (journalFile == null && save && journal != null && topUp == null) journalFile = runCatching { journal!!.begin(JournalHead(suite.name, if (needsModel) model else "none", if (needsModel) setup else "", EvalStore.now(), thinkingChosen, EvalSuite.fingerprint(cases), judgeLabel, harnessOfRun(), journalPlan)) }.getOrNull()
         // a rerun writes the cases it carries over into its own journal first, so a run that is killed can be continued with them
         if (rerunOf.isNotEmpty() && resumeFile == null) journalFile?.let { f -> resume.forEach { journal?.append(f, it) } }
         fillPlan?.let { f -> val base = f.from; note(if (base != null) "➕ completing the run of ${base.at.take(10)} ${base.at.drop(11).take(5).replace('-', ':')}: ${cases.size} case${if (cases.size == 1) "" else "s"} it has no result for. The cases it has stay as they are; the new results are added to that run." else "▶ a fresh run of every case (${cases.size})" + (if (f.why.isNotEmpty()) ": ${f.why}, so adding to it would mix two setups" else ": this model has no saved run of ${suite.name} yet")) }
@@ -334,7 +349,15 @@ class EvalSession(
 
     fun togglePause() { if (!running) return; control.paused = !control.paused; phase = if (control.paused) Phase.Paused else Phase.Running; note(if (control.paused) "‖ paused: it holds at the next step" else "▶ resumed") }
     fun skipCase() { if (running && parallel > 1) { note("↷ skipping one case is not offered while ${parallel} cases run at once (x stops after them, c cancels)"); return }; if (running) { control.skipCase = true; control.paused = false; phase = Phase.Running; note("↷ skipping this case…") } }
-    fun stopAfterCase() { if (running) { control.stopAfterCase = true; stopRequested = true; note("■ it will stop when this case is done") } }
+    /** The user ended the sequence: this run is the last, the runs after it are not started (they are dropped when the run is closed). */
+    var halted by mutableStateOf(false); private set
+    /** x: stops this run after the case under way, and the runs that follow it in a sequence are not started either; the partly finished run waits for the user (Enter saves it, d discards it). */
+    fun stopAfterCase() { if (running) { control.stopAfterCase = true; stopRequested = true; halted = true; stoppedEarly = "you stopped it after a case${if (upNext.isNotEmpty()) "; the other ${upNext.size} run${if (upNext.size == 1) "" else "s"} of the batch will not start" else ""}"; note("■ it will stop when this case is done${if (upNext.isNotEmpty()) ", and the rest of the batch will not start" else ""}") } }
+    /** f: this model goes on through all its runs (its other suites too), each saved as usual; when the next run would be another model (or the same model at another reasoning) the sequence stops. */
+    var finishModelOnly by mutableStateOf(false); private set
+    fun finishThisRunOnly() { if (running && upNext.isNotEmpty() && !halted && !finishModelOnly) { finishModelOnly = true; note("⏭ this model finishes all its runs and they are saved; the runs of the other models will not start") } }
+    /** No run follows this one: the user stopped everything, or the model is finished and the next run is another model. */
+    val stopsHere: Boolean get() = halted || (finishModelOnly && upNextRuns.firstOrNull()?.let { it.needsModel && (it.model != modelOverride || it.thinking != thinkingOverride) } == true)
     fun cancel() { if (running) { control.cancel(); note("✕ cancelling…") } }
 
     /** Writes the run to the vault; false when there is none to write (nothing finished, a single case, or no vault). */

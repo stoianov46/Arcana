@@ -18,6 +18,11 @@
             "projects": 90,
             "stale": 18,
             "filler": 12
+          },
+          {
+            "projects": 99,
+            "stale": 40,
+            "filler": 18
           }
         ],
         "holdout": [
@@ -53,6 +58,12 @@
             "notes": 30,
             "exclusions": 30,
             "cancelled": 5
+          },
+          {
+            "notes": 55,
+            "items": 6,
+            "exclusions": 45,
+            "cancelled": 10
           }
         ]
       }
@@ -83,6 +94,11 @@
             "notes": 30,
             "rules": 6,
             "dups": 3
+          },
+          {
+            "notes": 55,
+            "rules": 6,
+            "dups": 6
           }
         ]
       }
@@ -107,6 +123,10 @@
           {
             "tokens": 48000,
             "decoys": 8
+          },
+          {
+            "tokens": 80000,
+            "decoys": 9
           }
         ]
       }

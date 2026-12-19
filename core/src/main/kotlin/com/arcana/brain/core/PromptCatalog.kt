@@ -141,6 +141,7 @@ object PromptCatalog {
         Entry("caveat", "Helper models", "Partial view warning", "Added when a helper was shown only part of the conversation.", Oracul.CAVEAT_DEFAULT),
         Entry("eval-system", "Evals", "System prompt of eval runs", "The start of the system prompt in an eval run when no chat settings are used.", EvalRunner.DEFAULT_PROMPT_DEFAULT),
         Entry("eval-empty", "Evals", "Empty reply in an eval", "Sent in an eval run when the model replied with nothing.", EvalRunner.EMPTY_NUDGE_DEFAULT),
+        Entry("eval-empty-no-tools", "Evals", "Empty reply in an eval, no tools left", "Sent in an eval run when the model replied with nothing after its steps were used up and the tools were taken away.", EvalRunner.NO_TOOLS_NUDGE_DEFAULT),
         Entry("eval-judge", "Evals", "Eval judge: instructions", "System prompt of the model that grades an answer against a rubric.", EvalJudge.PROMPT_DEFAULT),
     )
 

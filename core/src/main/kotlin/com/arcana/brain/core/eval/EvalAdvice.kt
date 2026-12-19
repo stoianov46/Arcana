@@ -20,7 +20,7 @@ object EvalAdvice {
         if (unfinished > 0) add(Advice("A run was stopped before it ended and is not saved yet: press u to continue it, U to save what it has, or X to throw it away.", "u", urgent = true))
         val modelRuns = runs.filter { it.model.isNotBlank() && it.model != "none" }
         if (modelRuns.isEmpty()) {
-            add(Advice("Nothing has been run with a model yet. Run page → all suites → Enter asks the headline set (the cases that tell models apart); set the model and the reasoning in the setup.", "n", urgent = true))
+            add(Advice("Nothing has been run with a model yet. Health → Run what is missing (n) opens the setup filled in; Enter asks the headline set (the cases that tell models apart); set the model and the reasoning in the setup.", "n", urgent = true))
             return@buildList
         }
         // what Arcana put between the model and the task changed since the latest run: its results may not hold
@@ -32,13 +32,14 @@ object EvalAdvice {
         }
         // the headline suites the model of the latest run has no run of
         val headlineSuites = suites.filter { (_, cases) -> cases.any { it.tier == EvalTier.HEADLINE && it.level != EvalLevel.RETRIEVAL } }.keys
-        latest?.let { l ->
-            val have = modelRuns.filter { it.model == l.model }.map { it.suite }.toSet()
-            val missing = headlineSuites.filter { it !in have }
-            if (missing.isNotEmpty()) add(Advice("${l.model} has no run of ${missing.joinToString(", ")}, which carry headline cases: Run page → all suites (what it has already is replayed from the kept replies).", "n"))
+        // every model that has runs (not only the latest one) and lacks a run of a headline suite: a stopped sequence leaves the later models like that
+        val lacking = modelRuns.filter { it.model != EvalStats.SEARCH_ONLY }.groupBy { it.model }.mapNotNull { (m, rs) -> headlineSuites.filter { s -> rs.none { it.suite == s } }.takeIf { it.isNotEmpty() }?.let { m to it } }
+        if (lacking.isNotEmpty()) {
+            val first = lacking.first()
+            add(Advice("${first.first} has no run of ${first.second.joinToString(", ")}, which carry headline cases${if (lacking.size > 1) " (and ${lacking.size - 1} more model${if (lacking.size > 2) "s" else ""} lack some)" else ""}: Health → Run what is missing (n) opens the setup filled in with only what is missing; Enter starts it.", "n"))
         }
         val neverRun = installed.filter { m -> modelRuns.none { it.model == m } }
-        if (neverRun.isNotEmpty()) add(Advice("Installed, never run: ${neverRun.take(3).joinToString(", ")}${if (neverRun.size > 3) " and ${neverRun.size - 3} more" else ""}. Run page → all suites puts a model on the same scale as the others.", "n"))
+        if (neverRun.isNotEmpty()) add(Advice("Installed, never run: ${neverRun.take(3).joinToString(", ")}${if (neverRun.size > 3) " and ${neverRun.size - 3} more" else ""}. Health → Run what is missing (n) opens the setup filled in and puts a model on the same scale as the others.", "n"))
         // headline cases that nearly tell models apart
         val close = EvalInsight.health(modelRuns, suites).filter { h -> h.tier == EvalTier.HEADLINE && (h.separationP ?: 1.0).let { it >= EvalInsight.ALPHA && it < CLOSE_P } }
         // only while "more attempts" has something to ask: a case can stay close after every run has its 5 attempts, and then another top-up would change nothing
