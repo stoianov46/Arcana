@@ -40,7 +40,7 @@ class EvalRequest(val suite: String, val level: String? = null, val caseId: Stri
  * writes a run.
  */
 /** A run that follows in a sequence: its suite, model (null: the chat model) and reasoning (null: as the Chat). */
-data class NextRun(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean)
+data class NextRun(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, /** The cases the run will ask, when it asks only some (a rerun, a run that completes a saved one); null: the whole suite. */ val asks: Set<String>? = null)
 
 class EvalSession(
     private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
@@ -141,7 +141,9 @@ class EvalSession(
             val lastRun = EvalStats.sameVariant(EvalCatalog.store(vaultRoot)?.runs(n.suite).orEmpty(), n.suite, model, setup).lastOrNull()
             // the last run's time was for the attempts it had; a plan set to more attempts takes that many times as long
             val had = lastRun?.results?.takeIf { it.isNotEmpty() }?.let { r -> r.sumOf { x -> x.runs.coerceAtLeast(1) }.toDouble() / r.size } ?: 1.0
-            val ms = ((lastRun?.millis ?: 0L) * maxOf(1.0, minRepeat / had)).toLong()
+            // a run that asks only some cases takes the time those cases took (a case the last run did not have: their mean), not the whole run's
+            val whole = n.asks?.let { ids -> lastRun?.results?.takeIf { it.isNotEmpty() }?.let { r -> val mean = r.sumOf { it.millis } / r.size; ids.sumOf { id -> r.firstOrNull { it.id == id }?.millis ?: mean } } } ?: lastRun?.millis ?: 0L
+            val ms = (whole * maxOf(1.0, minRepeat / had)).toLong()
             if (ms > 0) total += ms else unknown++
         }
         total to unknown
@@ -159,7 +161,11 @@ class EvalSession(
     fun topUpRemainingMillis(now: Long = System.currentTimeMillis()): Long? = if (topUp == null || topUpTotal == 0 || (phase != Phase.Running && phase != Phase.Paused)) null else maxOf(0L, (topUpTotal - topUpDone) * topUpPerAttempt - (if (attemptStartedAt > 0) now - attemptStartedAt else 0L))
 
     /** How long this run still needs, by the last run of the same model (null when there is none, or the run has not started). */
-    fun remainingMillis(now: Long = System.currentTimeMillis()): Long? = if (phase != Phase.Running && phase != Phase.Paused) null else EvalStats.remainingMillis(expected, cases.map { it.id }, caseIndex, now - caseStartedAt)
+    fun remainingMillis(now: Long = System.currentTimeMillis()): Long? = if (phase != Phase.Running && phase != Phase.Paused) null else cases.drop(caseIndex).let { left ->
+        // the cases a rerun carries over are not asked: they take no time
+        val inCase = if (left.firstOrNull()?.id in resumedIds) 0L else now - caseStartedAt
+        EvalStats.remainingMillis(expected, left.filter { it.id !in resumedIds }.map { it.id }, 0, inCase)
+    }
 
     var phase by mutableStateOf(Phase.Ready); private set
     var current by mutableStateOf<EvalCase?>(null); private set
@@ -324,7 +330,10 @@ class EvalSession(
                 // a request already answered (same weights and setup, same attempt slot) is given back from disk instead of asked again
                 val replay = if (chat != null && variant != null && vaultRoot != null) com.arcana.brain.core.eval.ReplayModel(chat, com.arcana.brain.core.eval.ReplayModel.folder(vaultRoot, variant)) else null
                 val askModel = replay ?: chat
-                val done = if (topUp != null) topUp.results else EvalRunner.run(suite, askModel, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, recorder = recorder, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
+                // a run that completes a saved one asks only the cases that run lacks: the whole suite went to the runner before (2026-12-19), and the cases it already had were replayed when
+                // their requests matched, or asked the model again when not (a temp path in a tool result), and replaced the saved results
+                val asked = if (fillPlan?.from != null) suite.copy(cases = cases) else suite
+                val done = if (topUp != null) topUp.results else EvalRunner.run(asked, askModel, level, judgeModel, embedding, vaultRoot, watch = EvalWatch(listener, control), minRepeat = targetRepeat, recorder = recorder, already = resume, traceDir = traceDir, systemPrompt = cfg.systemPrompt, parallel = parallel)
                 // attempts added while the run went (`+`): the cases done with fewer are asked again now, and the new attempts are added to theirs
                 val final = if (topUp != null) {
                     // only under the conditions the run was made under, and with the weights it was made with: otherwise the attempts would mix two models

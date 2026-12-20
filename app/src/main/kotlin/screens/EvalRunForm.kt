@@ -197,7 +197,8 @@ internal fun anyCaseOmitted(omit: Collection<String>, stepKey: String, suite: St
 
 @Composable
 /** [tooBig]: whether a model does not fit this machine's memory (it is marked in the list, and starting it asks twice). */
-internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, configRepeats: Int, width: Int, tooBig: (String) -> Boolean = { false }) {
+// the tree rows come in as a parameter, not read from form.nodes: a plain field is not state, so a skipped Tree kept the rows of an earlier tick until Tab redrew it
+internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, configRepeats: Int, width: Int, tooBig: (String) -> Boolean = { false }, nodes: List<TreeNode> = form.nodes) {
     Stack {
         ScreenHeader("Evals › New run · ${form.what}", "Choose who runs it and how. Nothing starts until you press Enter; the chat's own model and settings do not change.")
         VGap()
@@ -206,11 +207,11 @@ internal fun RunFormView(form: RunForm, plan: FormPlan, chatModel: String, confi
             Row(Modifier.fillMaxWidth()) {
                 Box(Modifier.weight(55f)) { CompositionLocalProvider(LocalContentWidth provides (width * 55 / 100 - 1)) { FormColumn(form, chatModel, configRepeats, reserved = 20, tooBig) } }
                 HGap()
-                Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (width * 45 / 100 - 1)) { PlanColumn(form, plan, tall = true) } }
+                Box(Modifier.weight(45f)) { CompositionLocalProvider(LocalContentWidth provides (width * 45 / 100 - 1)) { PlanColumn(form, plan, nodes, tall = true) } }
             }
         } else {
             // a narrow window: what will run (in short) and the Enter button first, so they are never pushed off the bottom
-            PlanColumn(form, plan, compact = true); FormColumn(form, chatModel, configRepeats, reserved = 27, tooBig)
+            PlanColumn(form, plan, nodes, compact = true); FormColumn(form, chatModel, configRepeats, reserved = 27, tooBig)
         }
     }
 }
@@ -299,7 +300,7 @@ private fun defaultsNote(models: List<String>): String {
 }
 
 @Composable
-private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false, tall: Boolean = false) = Stack {
+private fun PlanColumn(form: RunForm, plan: FormPlan, nodes: List<TreeNode>, compact: Boolean = false, tall: Boolean = false) = Stack {
     val width = (LocalContentWidth.current - 6).coerceAtLeast(20)
     fun rows(text: String) = 1 + text.length / width
     val time = when {
@@ -325,7 +326,7 @@ private fun PlanColumn(form: RunForm, plan: FormPlan, compact: Boolean = false, 
         if (compact || !tall) {
             plan.runs.take(1).forEachIndexed { i, r -> Label("${(i + 1).toString().padStart(3)}. $r", color = Palette.Cta) }
             if (plan.runs.size > 1) Label("     … and ${plan.runs.size - 1} more" + if (compact) " (a wider window lists them)" else "", color = Palette.Dim)
-        } else Tree(form, summaryRows)
+        } else Tree(form, nodes, summaryRows)
         if (plan.runs.isEmpty()) Label(if (form.ticked.isEmpty()) "Tick at least one model." else if (form.levels.isEmpty()) "Tick at least one reasoning level." else "Every run is unticked: Tab, then a ticks them all.", color = Palette.Orange)
     }
     Row {
@@ -341,8 +342,7 @@ private fun formClock(millis: Long): String { val s = millis / 1000; return if (
 
 /** The rows of the tree that fit under the summary (the window follows the cursor): a model, its suites (`→` opens one to its cases), `Space` ticks or unticks any row. */
 @Composable
-private fun Tree(form: RunForm, summaryRows: Int) {
-    val nodes = form.nodes
+private fun Tree(form: RunForm, nodes: List<TreeNode>, summaryRows: Int) {
     val room = (LocalContentHeight.current - 13 - summaryRows).coerceAtLeast(4)
     val at = form.treeAt.coerceIn(0, (nodes.size - 1).coerceAtLeast(0))
     val from = if (nodes.size <= room) 0 else (at - room / 2).coerceIn(0, nodes.size - room)

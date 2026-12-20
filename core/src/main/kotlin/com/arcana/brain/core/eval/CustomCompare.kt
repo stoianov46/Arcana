@@ -42,8 +42,8 @@ object CustomCompare {
         "conversation" -> "conversation"
         "long-context" -> "long context"
         "empty-replies" -> "silent replies"
-        "coding" -> "coding (hidden tests)"
-        "coding-hard" -> "coding-hard (hidden tests)"
+        "coding" -> "coding (editing existing files, hidden tests)"
+        "coding-agent" -> "coding-agent (the owner's real tasks, hidden tests)"
         "skills" -> "skills (required steps)"
         "skills-hard" -> "skills-hard (judgment, no script)"
         "long-horizon" -> "long-horizon (many steps, replays of real failures)"
@@ -118,7 +118,7 @@ object CustomCompare {
         return if (clear) Result(aspect, tied, next.model, lead, false, counted.size) else Result(aspect, emptyList(), next.model, lead, true, counted.size, counted.filter { top.rate - it.rate < MARGIN - 1e-9 || it.rate == top.rate }.map { it.model })
     }
 
-    private fun pct(r: Double) = "${Math.round(r * 100)}%"
+    private fun pct(r: Double) = "${EvalStats.percent(r)}%"
 
     /** One sentence per aspect, then one line per model that leads somewhere. Only what was measured is said; a missing run is named. */
     fun verdict(t: Table, label: (String) -> String = { it }): List<String> {

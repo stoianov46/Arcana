@@ -31,7 +31,7 @@ object Ladders {
     private fun generate(base: EvalCase, family: String, p: Map<String, Int>, seed: Int): EvalCase = when (family) {
         "collect-status" -> collectStatus(base, p["projects"] ?: error("collect-status needs projects"), p["stale"] ?: 0, p["filler"] ?: 0, seed)
         "aggregate" -> aggregate(base, p["notes"] ?: error("aggregate needs notes"), p["items"] ?: 4, p["exclusions"] ?: 10, p["cancelled"] ?: 0, seed)
-        "triage" -> triage(base, p["notes"] ?: error("triage needs notes"), p["rules"] ?: 5, p["dups"] ?: -1, seed)
+        "triage" -> triage(base, p["notes"] ?: error("triage needs notes"), p["rules"] ?: 5, p["dups"] ?: -1, seed, p["traps"] ?: 0)
         "edit-near-duplicates" -> editNearDuplicates(base, p["lines"] ?: error("edit-near-duplicates needs lines"), p["twins"] ?: 2, seed)
         "needle-depth" -> needleDepth(base, p["tokens"] ?: error("needle-depth needs tokens"), p["decoys"] ?: 0, seed)
         else -> throw IllegalArgumentException("case ${base.id}: unknown ladder family \"$family\" (known: ${FAMILIES.joinToString()})")
@@ -111,6 +111,8 @@ object Ladders {
     }
 
     private val PEOPLE = listOf("Dara", "Bo", "Chen", "Ana", "Eli")
+    /** The kinds of note [triage] adds as traps, in the order they are dealt. */
+    private val TRAPS = listOf("link_dup", "link_chain", "fin_currency", "fin_500", "call_no_date", "meet_money")
     private val RULES = mapOf(
         "Finance" to "**Finance**: the note mentions an amount of money above 500 (any currency). This wins over every other rule.",
         "Meeting" to "**Meeting**: the note has a date **and** names a person it is with (\"with Dara\", \"call Bo\"). A to-do inside a meeting note does not make it a task.",
@@ -124,9 +126,15 @@ object Ladders {
      * An inbox of [notes] notes to sort by the rules of a skill file ([rules] of them, in order; the skill has no gate: the rules are the test) and the list written to Reports/Triage.md.
      * [dups] duplicates (default: one from 5 rules up). The case passes only when every line is right and written as asked (`<name without .md>: <Category>`); the detail names the wrong
      * notes and the rule each broke. (From the probe `triage`, 2026-12-12.)
+     *
+     * [traps] (6 rules only) adds notes where two rules meet, the slips the strongest models made on the 55-note rung (2026-12-19): a link to a duplicate (Duplicate), a link to a
+     * link (the end of the chain), an amount above 500 in another currency (Finance), exactly 500 (not above: Reference), a call with a person but no date (not a Meeting: Task), and a
+     * dated meeting about a small amount (Meeting). The difficulty is in the rules, not the size, so a rung with traps costs what a rung of the same number of notes costs. With 0 traps
+     * the notes are exactly those made before traps existed.
      */
-    fun triage(base: EvalCase, notes: Int, rules: Int, dups: Int, seed: Int): EvalCase {
+    fun triage(base: EvalCase, notes: Int, rules: Int, dups: Int, seed: Int, traps: Int = 0): EvalCase {
         require(notes in 4..60 && rules in 3..6) { "triage: notes 4 to 60, rules 3 to 6" }
+        require(traps == 0 || (rules == 6 && dups != 0 && traps <= notes / 2)) { "triage: traps need 6 rules, a duplicate and at most half the notes" }
         val order = when (rules) { 3 -> listOf("Finance", "Meeting", "Reference"); 4 -> listOf("Finance", "Meeting", "Task", "Reference"); 5 -> listOf("Finance", "Meeting", "Duplicate", "Task", "Reference"); else -> listOf("Finance", "Meeting", "Duplicate", "Task", "Link", "Reference") }
         val skill = "---\nname: inbox-triage\ndescription: \"Sort the notes of the Inbox into categories by the team's rules and write the triage list.\"\nversion: 1\ntype: skill\noutput: Reports\n---\n\n# Inbox triage\n\n" +
             "Read **every** note in `Inbox/`. For each one decide its category with these rules, **in this order** (the first rule that applies wins):\n\n" +
@@ -142,8 +150,19 @@ object Ladders {
         fun name(word: String) = "%02d %s %d".format(java.util.Locale.ROOT, index, word, 10 + rnd.nextInt(90))
         val plan = ArrayList<String>(); repeat(dupCount) { plan += "dup" }
         if ("Link" in order) plan += "link"
+        repeat(traps) { plan += TRAPS[it % TRAPS.size] }
         while (plan.size < notes) plan += kinds[rnd.nextInt(kinds.size)]
         plan.shuffle(rnd)
+        if (traps > 0) {
+            // a link needs its target made before it: each link to a duplicate goes somewhere after the first duplicate pair, each link to a link after the first link
+            val late = plan.filter { it == "link_dup" || it == "link_chain" }.sortedBy { if (it == "link_dup") 0 else 1 }
+            plan.removeAll { it == "link_dup" || it == "link_chain" }
+            for (k in late) {
+                val need = if (k == "link_dup") plan.indexOfFirst { it == "dup" } else plan.indexOfFirst { it == "link" || it == "link_dup" }
+                plan.add(need + 1 + rnd.nextInt(plan.size - need), k)
+            }
+        }
+        val links = ArrayList<Pair<String, String>>()   // the link notes made so far, name to category
         for (k in plan.take(notes)) {
             index++
             val p = PEOPLE[rnd.nextInt(PEOPLE.size)]; val d = "2026-04-%02d".format(java.util.Locale.ROOT, 1 + rnd.nextInt(28))
@@ -164,8 +183,14 @@ object Ladders {
                 "link" -> {
                     // links to an earlier note that is not a duplicate; with none yet, to a reference note made here
                     val target = listed.lastOrNull { it.second != "Duplicate" } ?: run { val t = "%02d 0 target".format(java.util.Locale.ROOT, index); fixture["Inbox/$t.md"] = "# Wiki\n\nThe wifi code is in the wiki.\n"; (t to "Reference").also { listed += it } }
-                    fixture["Inbox/$n.md"] = "# See also\n\n[[${target.first}]]\n"; listed += n to target.second
+                    fixture["Inbox/$n.md"] = "# See also\n\n[[${target.first}]]\n"; listed += n to target.second; links += n to target.second
                 }
+                "link_dup" -> { val target = listed.last { it.second == "Duplicate" }; fixture["Inbox/$n.md"] = "# See also $index\n\n[[${target.first}]]\n"; listed += n to "Duplicate"; links += n to "Duplicate" }
+                "link_chain" -> { val target = links.last(); fixture["Inbox/$n.md"] = "# See also $index\n\n[[${target.first}]]\n"; listed += n to target.second; links += n to target.second }
+                "fin_currency" -> { fixture["Inbox/$n.md"] = "# Quote $index\n\nQuote from the caterer: ${600 + rnd.nextInt(2400)} ${listOf("USD", "GBP", "CHF")[rnd.nextInt(3)]} for the offsite.\n"; listed += n to "Finance" }
+                "fin_500" -> { fixture["Inbox/$n.md"] = "# Courier $index\n\nCourier invoice: 500 EUR.\n"; listed += n to "Reference" }
+                "call_no_date" -> { fixture["Inbox/$n.md"] = "# Call $p $index\n\nCall $p about the roadmap.\n"; listed += n to "Task" }
+                "meet_money" -> { fixture["Inbox/$n.md"] = "# Desk $p $index\n\n$d meeting with $p about the ${100 + rnd.nextInt(380)} EUR desk.\n"; listed += n to "Meeting" }
                 else -> { fixture["Inbox/$n.md"] = "# ${listOf("Wifi", "Door", "Printer")[rnd.nextInt(3)]} info $index\n\nThe ${listOf("wifi", "door", "printer")[rnd.nextInt(3)]} code is in the wiki.\n"; listed += n to "Reference" }
             }
         }

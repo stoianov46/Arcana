@@ -18,6 +18,8 @@ class ShippedTiersTest {
         "aggregate@1#1", "aggregate@1#2", "aggregate@2#1", "aggregate@2#2", "triage@1#1", "triage@1#2", "triage@2#1", "triage@2#2", "collect-status@1#1", "collect-status@1#2", "needle-depth@1#1", "needle-depth@1#2",
         "exact-phrase-grep", "read-two-notes-at-once", "asks-when-missing", "asks-which-note-to-update", "octopus-benchmark", "unanswerable-dentist-phone", "unanswerable-hotel-booking-ref", "lh-chain-overruled",
         "typo-in-note-name", "folder-instead-of-note", "delete-asks-and-is-refused", "append-refused",
+        // the coding-agent cases (proposal 0025, owner 2026-12-20): the only cases the top two models do not both pass
+        "octopus-pick-labels", "race-rules", "mission-timeline",
     )
 
     @Test fun theHeadlineSetIsTheCasesThatTellModelsApart_andTheGuardSetTheRest() {
@@ -36,23 +38,33 @@ class ShippedTiersTest {
         assertTrue(headline.all { it.axis.isNotEmpty() }, headline.filter { it.axis.isEmpty() }.joinToString { it.id })
         val byAxis = headline.groupBy { it.axis }
         for ((axis, cases) in byAxis) assertEquals(setOf("dev", "holdout"), cases.map { it.split }.toSet(), "$axis needs a dev and a holdout case")
-        // the known gaps (proposal 0021): no case of edit-fidelity or coding separated the reference models, so they have guards only
-        assertTrue(listOf("edit-fidelity", "coding").none { it in byAxis })
+        // the known gap (proposal 0021): no case of edit-fidelity separated the reference models, so it has guards only; coding has the coding-agent cases since 2026-12-20
+        assertTrue("edit-fidelity" !in byAxis)
+        assertEquals(setOf("octopus-pick-labels", "race-rules", "mission-timeline"), byAxis.getValue("coding").map { it.id }.toSet())
     }
 
     @Test fun aLadderKeepsOnlyItsTwoBestRungs_withTheirSplit() {
         val rungs = all.getValue("ladders")
         assertEquals(setOf("aggregate", "triage", "collect-status", "needle-depth"), rungs.map { it.ladderOf }.toSet())
-        // the rungs that separated the models are headline; the one harder rung added above each family's top (2026-12-18) is guard until a proving run shows it separates
+        // the rungs that separated the models are headline; the harder rungs above them (aggregate 3, triage 3 and 4) are guards until a proving run shows they separate.
+        // The map is each family's first guard rung (collect-status and needle-depth have none since 2026-12-19)
         val top = mapOf("aggregate" to 3, "triage" to 3, "collect-status" to 2, "needle-depth" to 2)
         assertTrue(rungs.filter { it.rung < top.getValue(it.ladderOf) }.all { it.tier == EvalTier.HEADLINE }, "every proved rung is one that separated the models")
-        assertTrue(rungs.filter { it.rung == top.getValue(it.ladderOf) }.all { it.tier == EvalTier.GUARD }, "the new harder rungs are guards until proved")
+        assertTrue(rungs.filter { it.rung >= top.getValue(it.ladderOf) }.all { it.tier == EvalTier.GUARD }, "the new harder rungs are guards until proved")
         fun split(id: String) = rungs.first { it.id == id }.split
         assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("aggregate@1#1"), split("aggregate@1#2"), split("aggregate@2#1"), split("aggregate@2#2")))
         assertEquals(listOf("dev", "dev", "holdout", "holdout"), listOf(split("triage@1#1"), split("triage@1#2"), split("triage@2#1"), split("triage@2#2")))
         // a ladder with one rung is split by seed
         assertEquals(listOf("dev", "holdout"), listOf(split("needle-depth@1#1"), split("needle-depth@1#2")))
         assertEquals(setOf("aggregation", "skill-following", "long-context", "multi-step"), rungs.filter { it.tier == EvalTier.HEADLINE }.map { it.axis }.toSet())
+    }
+
+    @Test fun theCodingAgentCasesAreHeadline_askedOnce_withTheirOwnTimeLimits() {
+        // asked `repeat` times as headline cases: once, so the suite costs what `coding-hard` and five `coding` cases cost before it (proposal 0025)
+        val cases = all.getValue("coding-agent")
+        assertTrue(cases.all { it.tier == EvalTier.HEADLINE && it.repeat == 1 }, cases.joinToString { "${it.id} ${it.tier} ${it.repeat}" })
+        assertEquals(mapOf("octopus-pick-labels" to 4, "race-rules" to 8, "mission-timeline" to 8), cases.associate { it.id to it.expect.minutes })
+        assertTrue(all.getValue("coding").all { it.tier == EvalTier.GUARD })
     }
 
     @Test fun theScriptedSkillsAndTheConversationAreGuards() {

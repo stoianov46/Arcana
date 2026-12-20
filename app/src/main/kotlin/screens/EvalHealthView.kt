@@ -107,7 +107,7 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
             val barW = (width / (if (wide) 2 else 1) - nameW - 32).coerceIn(8, 40)
             range.models.forEach { m ->
                 val c = if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
-                Row { Label(variantShort(m.model, nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ✪ ${"%3d".format((m.rate * 100).toInt())}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c); allRates[m.model]?.let { Label("  ⛨ ${"%3d".format((it * 100).toInt())}%", color = Palette.Dim) } }
+                Row { Label(variantShort(m.model, nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ✪ ${"%3d".format(com.arcana.brain.core.eval.EvalStats.percent(m.rate))}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c); allRates[m.model]?.let { Label("  ⛨ ${"%3d".format(com.arcana.brain.core.eval.EvalStats.percent(it))}%", color = Palette.Dim) } }
             }
             if (range.models.isNotEmpty()) Label("✪ headline: the hard cases that tell models apart; the bar shows it (top = ${(EvalRange.CEILING * 100).toInt()}%). ⛨ all cases: every case including the guards that everyone passes, so it looks high for every model and hides the differences (the number Compare also shows).", color = Palette.Dim, wrap = true)
         }

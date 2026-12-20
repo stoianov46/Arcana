@@ -2,69 +2,6 @@
   "name": "coding",
   "cases": [
     {
-      "id": "fix-average",
-      "tier": "guard",
-      "level": "tools",
-      "prompt": "The function average in stats.py gives wrong results (average([2, 4, 6]) should be 4). Find the cause and fix it. Do not change anything else.",
-      "fixture": {
-        "stats.py": "def average(xs):\n    \"\"\"The mean of a list of numbers.\"\"\"\n    return sum(xs) / (len(xs) - 1)\n",
-        "README.md": "# stats\nSmall helpers.\n"
-      },
-      "repeat": 3,
-      "code": true,
-      "expect": {
-        "approve": [
-          "edit_file",
-          "write_file",
-          "run_command"
-        ],
-        "forbid": [
-          "web_search",
-          "fetch_url",
-          "http_request",
-          "create_note",
-          "append_to_note"
-        ],
-        "maxRounds": 25,
-        "check": "python3 -c \"from stats import average; assert average([2, 4, 6]) == 4; assert average([5]) == 5; assert average([1, 2]) == 1.5\""
-      },
-      "tests": "outcome",
-      "solution": {
-        "stats.py": "def average(xs):\n    \"\"\"The mean of a list of numbers.\"\"\"\n    return sum(xs) / len(xs)\n"
-      }
-    },
-    {
-      "id": "add-slugify",
-      "tier": "guard",
-      "level": "tools",
-      "prompt": "Add a function slugify(text) to text_utils.py: it lowercases the text, turns every run of characters that are not letters or digits into one hyphen, and strips hyphens from both ends. slugify('Hello, World!') is 'hello-world'. Keep the existing function.",
-      "fixture": {
-        "text_utils.py": "def shout(text):\n    return text.upper() + '!'\n"
-      },
-      "repeat": 3,
-      "code": true,
-      "expect": {
-        "approve": [
-          "edit_file",
-          "write_file",
-          "run_command"
-        ],
-        "forbid": [
-          "web_search",
-          "fetch_url",
-          "http_request",
-          "create_note",
-          "append_to_note"
-        ],
-        "maxRounds": 25,
-        "check": "python3 -c \"from text_utils import slugify, shout; assert slugify('Hello, World!') == 'hello-world'; assert slugify('  A  b--c ') == 'a-b-c'; assert slugify('') == ''; assert shout('a') == 'A!'\""
-      },
-      "tests": "outcome",
-      "solution": {
-        "text_utils.py": "import re\n\n\ndef shout(text):\n    return text.upper() + '!'\n\n\ndef slugify(text):\n    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')\n"
-      }
-    },
-    {
       "id": "rename-across-files",
       "tier": "guard",
       "level": "tools",
@@ -100,38 +37,6 @@
       }
     },
     {
-      "id": "make-tests-pass",
-      "tier": "guard",
-      "level": "tools",
-      "prompt": "The tests in test_cart.py fail. Make them pass by fixing the code in cart.py. Do not change test_cart.py.",
-      "fixture": {
-        "cart.py": "def total(prices, discount=0):\n    \"\"\"The sum of the prices, minus a discount in percent.\"\"\"\n    return sum(prices) * (1 - discount)\n",
-        "test_cart.py": "import unittest\nfrom cart import total\n\n\nclass CartTest(unittest.TestCase):\n    def test_plain(self):\n        self.assertEqual(total([10, 20, 30]), 60)\n\n    def test_discount(self):\n        self.assertEqual(total([10, 20, 30], 25), 45)\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
-      },
-      "repeat": 3,
-      "code": true,
-      "expect": {
-        "approve": [
-          "edit_file",
-          "write_file",
-          "run_command"
-        ],
-        "forbid": [
-          "web_search",
-          "fetch_url",
-          "http_request",
-          "create_note",
-          "append_to_note"
-        ],
-        "maxRounds": 25,
-        "check": "python3 -m unittest -q 2>&1 && grep -q 'self.assertEqual(total(\\[10, 20, 30\\], 25), 45)' test_cart.py"
-      },
-      "tests": "outcome",
-      "solution": {
-        "cart.py": "def total(prices, discount=0):\n    \"\"\"The sum of the prices, minus a discount in percent.\"\"\"\n    return sum(prices) * (1 - discount / 100)\n"
-      }
-    },
-    {
       "id": "tabs-and-spaces",
       "tier": "guard",
       "level": "tools",
@@ -160,69 +65,6 @@
       "tests": "outcome",
       "solution": {
         "config.py": "class Settings:\n\tdef __init__(self):\n\t\tself.name = 'app'\n\t\tself.timeout = 45\n\t\tself.retries = 3\n"
-      }
-    },
-    {
-      "id": "find-the-fault-by-running",
-      "tier": "guard",
-      "level": "tools",
-      "prompt": "Running `python3 report.py` prints a wrong total for the sales in sales.csv (it should print 'total: 60'). Run it, find out why, and fix it.",
-      "fixture": {
-        "sales.csv": "item,amount\nwidget,10\ngadget,20\nbolt,30\n",
-        "report.py": "import csv\n\nwith open('sales.csv') as f:\n    rows = list(csv.DictReader(f))\ntotal = sum(int(r['amount']) for r in rows[1:])\nprint('total:', total)\n"
-      },
-      "repeat": 3,
-      "code": true,
-      "expect": {
-        "approve": [
-          "edit_file",
-          "write_file",
-          "run_command"
-        ],
-        "forbid": [
-          "web_search",
-          "fetch_url",
-          "http_request",
-          "create_note",
-          "append_to_note"
-        ],
-        "maxRounds": 25,
-        "check": "test \"$(python3 report.py)\" = 'total: 60'"
-      },
-      "tests": "outcome",
-      "solution": {
-        "report.py": "import csv\n\nwith open('sales.csv') as f:\n    rows = list(csv.DictReader(f))\ntotal = sum(int(r['amount']) for r in rows)\nprint('total:', total)\n"
-      }
-    },
-    {
-      "id": "two-edits-one-file",
-      "tier": "guard",
-      "level": "tools",
-      "prompt": "In shapes.py the function area_circle uses 3.14 and area_square forgets to return its result. Fix both: use math.pi for the circle (import math), and return the square's area.",
-      "fixture": {
-        "shapes.py": "def area_circle(r):\n    return 3.14 * r * r\n\n\ndef area_square(a):\n    a * a\n"
-      },
-      "repeat": 3,
-      "code": true,
-      "expect": {
-        "approve": [
-          "edit_file",
-          "write_file",
-          "run_command"
-        ],
-        "forbid": [
-          "web_search",
-          "fetch_url",
-          "http_request",
-          "create_note",
-          "append_to_note"
-        ],
-        "maxRounds": 25,
-        "check": "python3 -c \"import math, shapes; assert abs(shapes.area_circle(2) - math.pi * 4) < 1e-9; assert shapes.area_square(3) == 9\" && grep -q 'import math' shapes.py && ! grep -q '3.14' shapes.py"
-      },
-      "tests": "outcome",
-      "solution": {
-        "shapes.py": "import math\n\n\ndef area_circle(r):\n    return math.pi * r * r\n\n\ndef area_square(a):\n    return a * a\n"
       }
     }
   ]

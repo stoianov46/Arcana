@@ -23,7 +23,7 @@ internal fun driftName(s: EvalDrift.Series): String {
 private fun verdictColor(v: Verdict): Color = when (v) { Verdict.IMPROVED -> Palette.Green; Verdict.REGRESSED -> Palette.Red; Verdict.MIXED -> Palette.Orange; Verdict.UNCLEAR -> Palette.Blue; else -> Palette.Dim }
 private fun verdictMark(v: Verdict) = when (v) { Verdict.IMPROVED -> "▲"; Verdict.REGRESSED -> "▼"; Verdict.MIXED -> "◆"; Verdict.UNCLEAR -> "?"; Verdict.WITHIN_NOISE -> "="; Verdict.NOT_COMPARABLE -> "–" }
 private fun points(d: Double): String { val n = Math.round(d * 100); return "${if (n >= 0) "+" else "−"}${Math.abs(n)} point${if (Math.abs(n) == 1L) "" else "s"}" }
-private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
+private fun pct(rate: Double) = "${com.arcana.brain.core.eval.EvalStats.percent(rate)}%".padStart(4)
 private fun day(at: String) = at.take(10)
 
 /** The ids of a list of cases cut to [max] names with the rest counted. */

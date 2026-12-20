@@ -33,6 +33,22 @@ class EvalFillTest {
         assertNull(p.from); assertEquals(3, p.missing.size)
     }
 
+    /** 2026-12-19: two ladder rungs were removed and skill-long reworded, and Run what is missing then planned no ladders or skills run for any model (the whole-suite hash differed). */
+    @Test fun aRunWithKeyedResults_dropsRemovedCases_andAsksAgainOnlyTheReworded() {
+        val old = cases + EvalCase("gone", EvalLevel.TOOLS, "p", tier = EvalTier.GUARD)
+        val ids = listOf("a", "b", "gone")
+        val saved = EvalRun("s", "m", "2026-12-13T10-00-00", ids.map { id -> res(id).copy(ask = CaseKeys.ask(old.first { it.id == id })) }, setup = setup, suiteHash = EvalSuite.fingerprint(old.filter { it.id in ids }), harness = now)
+        val today = cases.map { if (it.id == "b") it.copy(prompt = "reworded") else it }
+        val p = EvalFill.plan(listOf(saved), "s", today, "m", setup, now)
+        assertEquals("2026-12-13T10-00-00", p.from?.at, p.why)
+        assertEquals(listOf("b", "c"), p.missing.map { it.id }, "the reworded case and the new one; the removed one is not asked")
+        // after the merge the run fits today's cases: nothing is missing, and more attempts may be added to it
+        val extra = EvalRun("s", "m", "2026-12-19T09-00-00", listOf("b", "c").map { id -> res(id).copy(ask = CaseKeys.ask(today.first { it.id == id })) }, setup = setup, harness = now)
+        val merged = EvalFill.merge(saved, extra, today)
+        assertTrue(EvalFill.plan(listOf(merged), "s", today, "m", setup, now).complete)
+        assertEquals(EvalSuite.fingerprint(today.filter { c -> merged.results.any { it.id == c.id } }), merged.suiteHash)
+    }
+
     @Test fun aCompleteRunAsksNothing() {
         assertTrue(EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a", "b", "c"))), "s", cases, "m", setup, now).complete)
     }

@@ -42,6 +42,8 @@ object CaseKeys {
         // these two live in `expect` but change the run itself: the approvals answer the model's questions, the budget takes its tools away
         put("approve", JsonArray(case.expect.approve.sorted().map { JsonPrimitive(it) }))
         put("maxRounds", case.expect.maxRounds)
+        // the time limit cuts the run off too; left out at its default, so the cases without one keep their hash
+        if (case.expect.minutes > 0) put("minutes", case.expect.minutes)
     }.toString())
 
     fun expect(case: EvalCase): String = sha(sparse.encodeToString(EvalExpect.serializer(), case.expect) + "|minCalls ${case.minCalls}|grader $GRADER_VERSION")

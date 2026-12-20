@@ -33,6 +33,26 @@ object EvalRecalibrate {
         return Proposal(changes, undecided, unchecked, baseline.size)
     }
 
+    /**
+     * What [changes] do to the time of every later run, per model: a headline case is asked [EvalCase.repeat] times, a guard once, so a promotion adds the attempts between the two and a
+     * demotion takes them away. One attempt is timed from the baseline models' saved runs of the case (the mean of their time per attempt). [unknown]: cases no saved run has timed.
+     */
+    data class TimeChange(val addedMillis: Long, val removedMillis: Long, val unknown: Int)
+
+    fun timeChange(changes: List<Change>, runs: List<EvalRun>, suites: Map<String, List<EvalCase>>, baseline: Set<String>): TimeChange {
+        val mine = runs.filter { (it.baseModel.ifBlank { it.model.substringBefore(" · ") }) in baseline }
+        var added = 0L; var removed = 0L; var unknown = 0
+        for (ch in changes) for (c in suites[ch.suite].orEmpty().filter { EvalInsight.poolKey(it.id) == ch.pool && it.level != EvalLevel.RETRIEVAL }) {
+            val extra = maxOf(c.repeat, 1) - 1
+            if (extra == 0) continue
+            val perAttempt = mine.filter { it.suite == ch.suite }.flatMap { r -> r.results.filter { it.id == c.id && it.millis > 0 && !it.skipped } }.map { it.millis / it.runs.coerceAtLeast(1) }
+            if (perAttempt.isEmpty()) { unknown++; continue }
+            val ms = perAttempt.average().toLong() * extra
+            if (ch.to == EvalTier.HEADLINE) added += ms else removed += ms
+        }
+        return TimeChange(added, removed, unknown)
+    }
+
     private fun file(vaultRoot: Path): Path = EvalCatalog.userFolder(vaultRoot).resolve("tiers")
 
     /** The owner's labels: `suite/case` (a ladder rung's id without `#seed`) to tier. */

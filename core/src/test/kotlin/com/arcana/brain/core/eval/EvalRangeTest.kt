@@ -99,9 +99,32 @@ class EvalRecalibrateTest {
         dir.toFile().deleteRecursively()
     }
 
+    /** 2026-12-19: the eval may not grow longer, so the dialog says what the changes cost: a headline case is asked [EvalCase.repeat] times, a guard once. */
+    @Test fun theTimeChangeCountsTheAttemptsBetweenHeadlineAndGuard_timedFromTheBaselineRuns() {
+        val three = suites.mapValues { (_, l) -> l.map { it.copy(repeat = 3) } }
+        val base = setOf("a", "b", "c")
+        val t = EvalRecalibrate.timeChange(EvalRecalibrate.propose(runs, three, base).changes, runs, three, base)
+        // each result: 1000 ms over 6 attempts = 166 ms an attempt; promoting c1 adds 2 attempts, demoting c2 takes 2 away
+        assertEquals(332L, t.addedMillis); assertEquals(332L, t.removedMillis); assertEquals(0, t.unknown)
+        // a case asked once either way changes nothing
+        assertEquals(EvalRecalibrate.TimeChange(0, 0, 0), EvalRecalibrate.timeChange(EvalRecalibrate.propose(runs, suites, base).changes, runs, suites, base))
+    }
+
     @Test fun theScreenAdvisesRecalibratingOnlyWhenABaselineIsSetAndSomethingWouldChange() {
         val advice = EvalAdvice.next(runs, suites, null, baseline = setOf("a", "b", "c"))
         assertTrue(advice.any { it.key == "l" && !it.urgent }, advice.toString())
         assertTrue(EvalAdvice.next(runs, suites, null).none { it.key == "l" })
+    }
+}
+
+class PercentRuleTest {
+    @kotlin.test.Test fun aRateIsCutOffNotRounded_andFloatingPointNeverDropsAPoint() {
+        kotlin.test.assertEquals(82, EvalStats.percent(0.827))
+        kotlin.test.assertEquals(89, EvalStats.percent(0.8999))
+        kotlin.test.assertEquals(90, EvalStats.percent(0.90))
+        kotlin.test.assertEquals(29, EvalStats.percent(0.29))
+        kotlin.test.assertEquals(57, EvalStats.percent(0.57))
+        kotlin.test.assertEquals(100, EvalStats.percent(1.0))
+        kotlin.test.assertEquals(0, EvalStats.percent(0.0))
     }
 }

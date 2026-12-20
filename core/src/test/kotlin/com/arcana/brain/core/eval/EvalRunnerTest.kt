@@ -115,6 +115,17 @@ class EvalRunnerTest {
         } finally { EvalRunner.attemptLimitMillis = old }
     }
 
+    @Test fun aCaseCanSetAShorterTimeLimit_neverALongerOne_andOnlyItsAskKeyChanges() {
+        val plain = EvalCase("c", EvalLevel.TOOLS, "go", fixture)
+        val short = plain.copy(expect = plain.expect.copy(minutes = 4))
+        val long = plain.copy(expect = plain.expect.copy(minutes = 60))
+        assertEquals(4 * 60_000L, EvalRunner.attemptLimit(short))
+        assertEquals(EvalRunner.attemptLimitMillis, EvalRunner.attemptLimit(long))
+        assertEquals(EvalRunner.attemptLimitMillis, EvalRunner.attemptLimit(plain))
+        assertTrue(CaseKeys.ask(plain) != CaseKeys.ask(short), "the limit changes the run, so the ask key")
+        assertEquals(CaseKeys.ask(plain), CaseKeys.ask(plain.copy(expect = plain.expect.copy(minutes = 0))))
+    }
+
     @Test fun skippingReachesARequestThatIsStillRunning() {
         val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
         val control = EvalControl()
@@ -268,7 +279,7 @@ class ShippedSuitesTest {
     @Test fun everyShippedSuiteParsesAndNamesRealTools() {
         val box = com.arcana.brain.core.ToolBox(com.arcana.brain.core.Vault(Files.createTempDirectory("vault")), emptyList(), Files.createTempDirectory("bk"), shell = true, web = true)
         val known = box.specs.map { it.name }.toSet() + com.arcana.brain.core.ChatTools.names + "use_skill"
-        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "ladders", "coding", "coding-hard", "skills", "skills-hard", "long-horizon", "abilities"), EvalCatalog.BUILT_IN)
+        assertEquals(listOf("basic", "tools-core", "answers", "retrieval", "mcp-open", "safety", "conversation", "long-context", "empty-replies", "tool-choice", "ladders", "coding", "coding-agent", "skills", "skills-hard", "long-horizon", "abilities"), EvalCatalog.BUILT_IN)
         for (name in EvalCatalog.BUILT_IN) {
             val suite = EvalCatalog.load(name, null)
             assertTrue(suite.cases.isNotEmpty() && suite.cases.map { it.id }.distinct().size == suite.cases.size, "$name: cases and unique ids")

@@ -484,7 +484,8 @@ object EvalRunner {
             val names = box.specs.map { it.name }.toSet()
             val followUps = ArrayDeque(case.then)
             // the attempt's clock: time spent paused does not count against the model
-            var deadline = System.nanoTime() + attemptLimitMillis * 1_000_000
+            val limitMillis = attemptLimit(case)
+            var deadline = System.nanoTime() + limitMillis * 1_000_000
             while (true) {
                 val pausedAt = System.nanoTime()
                 watch?.control?.checkpoint()
@@ -502,7 +503,7 @@ object EvalRunner {
                 val asked = try { ask(attemptModel, messages, if (toolsOff) JsonArray(emptyList()) else box.definitions(), watch?.control, slot, deadline) } catch (e: EvalAttemptStopped) {
                     // the user skipped the case, or the attempt used its time: the model was still going and is cut off
                     return if (!e.tookTooLong) Outcome(false, "skipped by you", 0.0)
-                    else Outcome(false, "took too long: more than ${attemptLimitMillis / 60_000} minutes on one attempt, the model was still going", 0.0, messages = messages.toList(), steps = rounds, calls = calls.size)
+                    else Outcome(false, "took too long: more than ${limitMillis / 60_000} minutes on one attempt, the model was still going", 0.0, messages = messages.toList(), steps = rounds, calls = calls.size)
                 } catch (e: com.arcana.brain.core.OllamaException) {
                     // a tool call the model wrote badly (arguments that are not JSON) is the model's failure, counted as such; any other error is the runtime's and the case could not run
                     if (!com.arcana.brain.core.OllamaProtocol.isMalformedCall(e.message.orEmpty())) throw e
@@ -615,6 +616,8 @@ object EvalRunner {
     /** The most one attempt may take, all its requests together (2026-12-12: a model thought for over an hour on one question and a skip could not reach it). Over it, the attempt is the model's failure: "took too long". */
     const val ATTEMPT_MINUTES = 15L
     @Volatile internal var attemptLimitMillis: Long = ATTEMPT_MINUTES * 60_000
+    /** The limit of one attempt of [case]: its own [EvalExpect.minutes] when set, never more than [attemptLimitMillis]. */
+    internal fun attemptLimit(case: EvalCase): Long = if (case.expect.minutes > 0) minOf(case.expect.minutes * 60_000L, attemptLimitMillis) else attemptLimitMillis
 
     private fun ask(model: EvalModel, messages: List<ChatMessage>, tools: JsonArray, control: EvalControl?, slot: Int = 0, deadlineNanos: Long = Long.MAX_VALUE): EvalReply {
         val started = System.nanoTime()

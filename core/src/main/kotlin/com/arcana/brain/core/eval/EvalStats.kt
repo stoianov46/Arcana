@@ -5,6 +5,9 @@ package com.arcana.brain.core.eval
  * went over time. Pure functions over [EvalRun]s, so they are tested. A run with model `none` searched only (no chat model): it is kept apart from the models.
  */
 object EvalStats {
+    /** A pass rate as whole percent, the one rule of every screen: cut off, never rounded up, so 89.6% reads 89% and "90%" always means the top of the Range
+     *  ([EvalRange.CEILING]); the tiny margin keeps 0.29 from showing as 28% (0.29 × 100 is 28.999… in floating point). */
+    fun percent(rate: Double): Int = kotlin.math.floor(rate * 100 + 1e-9).toInt()
     const val SEARCH_ONLY = "none"
 
     /** Runs that were made together: a sequence (several runs, oldest first) or a run on its own (one run). */

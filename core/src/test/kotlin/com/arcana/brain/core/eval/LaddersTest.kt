@@ -18,8 +18,9 @@ class LaddersTest {
 
     @Test fun aLadderExpandsIntoRungsThatAreOrdinaryCases() {
         val ids = suite.cases.map { it.id }
-        // the rungs that separated the baseline models (collect-status 1, aggregate 1-2, triage 1-2, needle-depth 1) and one harder rung above each (collect-status 2, aggregate 3, triage 3, needle-depth 2, guard until a proving run shows they separate) × 2 seeds: `<id>@<rung>#<seed>`
-        val rungs = linkedMapOf("collect-status" to 2, "aggregate" to 3, "triage" to 3, "needle-depth" to 2)
+        // the rungs that separated the baseline models (collect-status 1, aggregate 1-2, triage 1-2, needle-depth 1) and the harder guard rungs (aggregate 3, triage 3 with traps) × 2 seeds: `<id>@<rung>#<seed>`.
+        // collect-status 2 and needle-depth 2 were removed on 2026-12-19: every top model passed them
+        val rungs = linkedMapOf("collect-status" to 1, "aggregate" to 3, "triage" to 3, "needle-depth" to 1)
         val expected = rungs.flatMap { (l, n) -> (1..n).flatMap { r -> (1..2).map { k -> "$l@$r#$k" } } }
         assertEquals(expected, ids)
         assertTrue(suite.cases.all { it.ladder == null && it.ladderOf in rungs.keys })
@@ -29,8 +30,9 @@ class LaddersTest {
     /** 2026-12-13: the first proving runs showed rungs 3 and 4 of triage that no model could pass: titles repeated by accident (every dup pair "Offsite ideas", "Renew 6" twice), so the models were right and the key was wrong. */
     @Test fun inTriageANoteIsADuplicateExactlyWhenItsTitleRepeatsAnEarlierOne() {
         val base = EvalCase("x", EvalLevel.TOOLS, "(generated)")
-        for (seed in 1..6) for (notes in listOf(8, 14, 22, 30, 45)) for (rules in 3..6) for (dups in listOf(-1, 0, 1, 2, 3)) {
-            val c = Ladders.triage(base, notes, rules, dups, seed)
+        for (seed in 1..6) for (notes in listOf(8, 14, 22, 30, 45)) for (rules in 3..6) for (dups in listOf(-1, 0, 1, 2, 3)) for (traps in listOf(0, 4, 8)) {
+            if (traps > 0 && (rules < 6 || dups == 0 || traps > notes / 2)) continue
+            val c = Ladders.triage(base, notes, rules, dups, seed, traps)
             val expected = String(java.util.Base64.getDecoder().decode(Regex("b64decode\\('([^']+)'\\)").find(c.expect.check)!!.groupValues[1])).lines()
             val label = expected.associate { it.substringBefore(": ") to it.substringAfter(": ") }
             val titles = c.fixture.filterKeys { it.startsWith("Inbox/") }.toSortedMap().map { (path, text) -> path.removePrefix("Inbox/").removeSuffix(".md").lowercase() to text.lineSequence().first().removePrefix("# ").trim().lowercase() }
@@ -39,7 +41,7 @@ class LaddersTest {
                 val repeated = !seen.add(title)
                 val l = label.getValue(name)
                 // finance and meeting come before the duplicate rule, and a note that links takes its target's label
-                if (l == "finance" || l == "meeting" || title == "see also") continue
+                if (l == "finance" || l == "meeting" || title.startsWith("see also")) continue
                 assertEquals(l == "duplicate", repeated, "seed $seed, $notes notes, $rules rules, $dups dups: $name \"$title\" is labelled $l")
             }
         }
@@ -96,7 +98,7 @@ class LaddersTest {
 
     @Test fun trustingTheStaleIndexFails() {
         if (!sandbox) return
-        for (c in suite.cases.filter { it.ladderOf == "collect-status" && it.rung >= 2 }) {
+        for (c in suite.cases.filter { it.ladderOf == "collect-status" }) {
             val index = c.fixture.getValue("Projects/Index.md").lines().filter { it.startsWith("- Project") }.joinToString("\n") { it.removePrefix("- ") }
             val steps = listOf(call("read_note", "path" to "Projects/Index.md"), call("write_file", "path" to "Reports/Status.md", "content" to index))
             var i = 0
@@ -162,7 +164,7 @@ class LaddersTest {
 
     @Test fun theHarderCollectStatusRungsHaveMoreProjectsAndMoreToRead() {
         val rungs = suite.cases.filter { it.ladderOf == "collect-status" && it.id.endsWith("#1") }.sortedBy { it.rung }
-        assertEquals(listOf(90, 99), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
+        assertEquals(listOf(90), rungs.map { it.fixture.keys.count { k -> k.startsWith("Projects/Project ") } })
         assertTrue(rungs.last().expect.maxRounds >= 100)
     }
 
@@ -186,14 +188,36 @@ class LaddersTest {
 
     @Test fun theHarderRungsAreGuardsUntilAProvingRunSaysOtherwise_andAreHarderThanTheOnesBelow() {
         val byRung = suite.cases.groupBy { it.ladderOf to it.rung }
-        for ((family, top) in listOf("collect-status" to 2, "aggregate" to 3, "triage" to 3, "needle-depth" to 2)) {
-            assertTrue(byRung.getValue(family to top).all { it.tier == EvalTier.GUARD && it.axis.isEmpty() }, "$family rung $top is not headline before it is proved")
-            assertTrue(byRung.getValue(family to (top - 1)).any { it.tier == EvalTier.HEADLINE }, "$family keeps its headline rung below the new one")
+        for ((family, rung) in listOf("aggregate" to 3, "triage" to 3)) {
+            assertTrue(byRung.getValue(family to rung).all { it.tier == EvalTier.GUARD && it.axis.isEmpty() }, "$family rung $rung is not headline before it is proved")
         }
+        assertTrue(byRung.getValue("aggregate" to 2).any { it.tier == EvalTier.HEADLINE } && byRung.getValue("triage" to 2).any { it.tier == EvalTier.HEADLINE })
         fun size(c: EvalCase) = c.fixture.values.sumOf { it.length } + c.prompt.length
-        for (family in listOf("collect-status", "aggregate", "triage", "needle-depth")) {
-            val rungs = suite.cases.filter { it.ladderOf == family && it.id.endsWith("#1") }.sortedBy { it.rung }
-            assertTrue(size(rungs.last()) > size(rungs[rungs.size - 2]), "$family: the new rung is bigger than the one below")
+        fun first(family: String, rung: Int) = suite.cases.first { it.ladderOf == family && it.rung == rung && it.id.endsWith("#1") }
+        assertTrue(size(first("aggregate", 3)) > size(first("aggregate", 2)), "aggregate: the new rung is bigger than the one below")
+        assertTrue(size(first("triage", 3)) > size(first("triage", 2)), "triage: rung 3 is bigger than rung 2")
+    }
+
+    /** 2026-12-19: the traps sit in triage 3 (55 notes): at 30 notes (a triage 4 tried that day) every strong model passed them, the top models slip only over a long inbox. The traps replace ordinary notes, so the rung costs what it cost before. */
+    @Test fun triageThreeHasEveryTrapAndItsOldSize() {
+        val base = EvalCase("x", EvalLevel.TOOLS, "(generated)")
+        for (seed in 1..2) {
+            val three = suite.cases.first { it.id == "triage@3#$seed" }
+            val plain = Ladders.triage(base, 55, 6, 6, seed)
+            assertEquals(plain.fixture.keys.count { it.startsWith("Inbox/") }, three.fixture.keys.count { it.startsWith("Inbox/") }, "as many notes as without traps")
+            assertEquals(plain.expect.maxRounds, three.expect.maxRounds, "the same step budget")
+            val text = three.fixture.filterKeys { it.startsWith("Inbox/") }
+            val expected = three.solution.getValue("Reports/Triage.md").lines().filter { it.isNotBlank() }.associate { it.substringBefore(": ") to it.substringAfter(": ") }
+            fun labelOf(p: (String) -> Boolean) = text.entries.filter { p(it.value) }.map { expected.getValue(it.key.removePrefix("Inbox/").removeSuffix(".md")) }
+            // each trap is there and labelled by the rules
+            assertTrue(labelOf { Regex("\\d+ (USD|GBP|CHF)").containsMatchIn(it) }.let { it.isNotEmpty() && it.all { l -> l == "Finance" } }, "an amount above 500 in another currency is Finance")
+            assertTrue(labelOf { "500 EUR." in it }.let { it.isNotEmpty() && it.all { l -> l == "Reference" } }, "exactly 500 is not above 500")
+            assertTrue(labelOf { it.startsWith("# Call ") && "\n\nCall " in it }.let { it.isNotEmpty() && it.all { l -> l == "Task" } }, "a call without a date is a task")
+            assertTrue(labelOf { it.startsWith("# Desk ") }.let { it.isNotEmpty() && it.all { l -> l == "Meeting" } }, "a dated meeting about a small amount is a meeting")
+            val links = text.entries.filter { it.value.startsWith("# See also") }.associate { it.key.removePrefix("Inbox/").removeSuffix(".md") to it.value.substringAfter("[[").substringBefore("]]") }
+            assertTrue(links.any { (_, target) -> target in links }, "a link to a link")
+            assertTrue(links.any { (_, target) -> expected[target] == "Duplicate" && target !in links }, "a link to a duplicate")
+            for ((name, target) in links) assertEquals(expected.getValue(target), expected.getValue(name), "$name takes the category of $target")
         }
     }
 }

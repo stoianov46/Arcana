@@ -37,7 +37,7 @@ object EvalRange {
         val say: String get() = when (level) {
             Level.NO_DATA -> "Needs the headline set run with at least ${EvalStats.SUSPECT_MIN} models before it can say whether the set still fits them."
             Level.IN_RANGE -> "No model is at the top or the bottom of the headline set, and most of its cases still tell your models apart. Nothing to do."
-            Level.LITTLE_ROOM -> "${models.filter { it.atCeiling }.joinToString { it.model.substringBefore(" · ") + " " + (it.rate * 100).toInt() + "%" }} already passes nearly all of the headline set; so there is little room above it: a model that matches it cannot be ranked above it. A new model that reaches the top turns this into NEW LEVEL."
+            Level.LITTLE_ROOM -> "${models.filter { it.atCeiling }.joinToString { it.model.substringBefore(" · ") + " " + EvalStats.percent(it.rate) + "%" }} already passes nearly all of the headline set; so there is little room above it: a model that matches it cannot be ranked above it. A new model that reaches the top turns this into NEW LEVEL."
             Level.NARROWING -> "${outOfRange} of $headline headline cases are now passed by every model or by none (${tooEasy.size} too easy, ${tooHard.size} too hard)" +
                 (models.filter { it.nearCeiling }.takeIf { it.isNotEmpty() }?.let { "; ${it.joinToString { m -> m.model }} is close to the top" } ?: "") + ". The set still works but has less room: new, harder cases are worth preparing."
             Level.CEILING -> "${models.filter { it.atCeiling && !it.known }.joinToString { it.model }} passes at least ${(CEILING * 100).toInt()}% of the headline set: the set cannot rank it against a stronger model. Harder rungs or cases are needed to measure the next level; rankings at the top are not reliable until then."
@@ -68,7 +68,7 @@ object EvalRange {
     fun lines(r: Report): List<String> = buildList {
         add("Range: does the headline set still measure your models? ${r.level.words}")
         add("  ${r.say}")
-        r.models.forEach { m -> add("  ${"%3d".format((m.rate * 100).toInt())}%  ${m.model}" + if (m.atCeiling) "  ← at the top" else if (m.nearCeiling) "  ← close to the top" else if (m.atFloor) "  ← at the bottom" else "") }
+        r.models.forEach { m -> add("  ${"%3d".format(EvalStats.percent(m.rate))}%  ${m.model}" + if (m.atCeiling) "  ← at the top" else if (m.nearCeiling) "  ← close to the top" else if (m.atFloor) "  ← at the bottom" else "") }
         if (r.tooEasy.isNotEmpty()) add("  Too easy now (every model passes): ${r.tooEasy.joinToString { it.key }}")
         if (r.tooHard.isNotEmpty()) add("  Too hard now (no model passes): ${r.tooHard.joinToString { it.key }}")
     }

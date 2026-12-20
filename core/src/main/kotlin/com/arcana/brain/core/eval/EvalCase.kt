@@ -56,6 +56,8 @@ data class EvalExpect(
     val answerContains: List<String> = emptyList(),
     val approve: List<String> = emptyList(),
     val maxRounds: Int = 8,
+    /** The most one attempt of this case may take, in minutes; 0 = the usual [EvalRunner.ATTEMPT_MINUTES]. Set it lower where a model that has not finished by then will not (a long spec a model can think about for the whole 15 minutes): it caps what a stuck model costs the run. */
+    val minutes: Int = 0,
     /** True: needing more than [maxRounds] rounds fails the case (it tests doing the task in few rounds); false: the budget only ends the tool use, as in the chat. */
     val strictRounds: Boolean = false,
     /**

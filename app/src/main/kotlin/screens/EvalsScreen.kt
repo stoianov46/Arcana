@@ -67,11 +67,11 @@ internal fun runSteps(suites: List<String>, models: List<String>, levels: List<S
  * One run of a sequence. Its label always says the model and the reasoning it runs with (`qwen3:8b · off › basic`; [shownModel] and [shownLevel] are the chat's when the step
  * leaves them to it), because reasoning changes the score; a suite that only searches is `search only › retrieval`.
  */
-private class Step(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, val shownModel: String, val shownLevel: String, /** Which pass over the whole setup this run is (1 when the setup is run once), and how many passes there are. */ val round: Int = 1, val rounds: Int = 1, /** More than 0: a rerun of that many cases a saved run did not pass. */ val rerun: Int = 0) {
+private class Step(val suite: String, val model: String?, val thinking: String?, val needsModel: Boolean, val shownModel: String, val shownLevel: String, /** Which pass over the whole setup this run is (1 when the setup is run once), and how many passes there are. */ val round: Int = 1, val rounds: Int = 1, /** More than 0: a rerun of that many cases a saved run did not pass. */ val rerun: Int = 0, /** The rerun asks cases a change touched (`w`), not failed ones. */ val touched: Boolean = false) {
     /** What names this run's model and reasoning in what the setup leaves out ([omittedRun], [omittedCase]). */
     fun key() = if (needsModel) stepKeyOf(shownModel, shownLevel) else "search only"
     fun head() = if (needsModel) "$shownModel · ${levelLabel(shownModel, shownLevel)}" else "search only"
-    fun label() = (if (needsModel) "$shownModel · ${levelLabel(shownModel, shownLevel)} › $suite" else "search only › $suite") + (if (rounds > 1) " · round $round of $rounds" else "") + (if (rerun > 0) " · $rerun failed again" else "")
+    fun label() = (if (needsModel) "$shownModel · ${levelLabel(shownModel, shownLevel)} › $suite" else "search only › $suite") + (if (rounds > 1) " · round $round of $rounds" else "") + (if (rerun > 0) " · $rerun ${if (touched) "changed" else "failed again"}" else "")
 }
 
 /**
@@ -164,7 +164,7 @@ internal fun rangeText(s: EvalStats.ModelSummary): String = s.range.let { (lo, h
 internal fun tpsText(tps: Double): String = if (tps < 0.5) "" else " · ${"%.0f".format(java.util.Locale.ROOT, tps)} tokens/s"
 internal fun tokensText(n: Long): String = if (n >= 10_000) "${n / 1000}k" else if (n >= 1000) "%.1fk".format(java.util.Locale.ROOT, n / 1000.0) else "$n"
 
-private fun pct(rate: Double) = "${Math.round(rate * 100)}%".padStart(4)
+private fun pct(rate: Double) = "${EvalStats.percent(rate)}%".padStart(4)
 private fun clock(millis: Long): String { val s = millis / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 internal fun modelLabel(model: String) = if (model == EvalStats.SEARCH_ONLY) "search only" else model
 
@@ -787,7 +787,7 @@ internal fun helpLines(width: Int): List<List<Run>> {
     para("Setup: reasoning, sampling and context change what a model does; every run keeps them (Details shows them, and warns when two models were set up differently). m on the Ready screen sets the model(s) and reasoning for one run; ticking several models runs them one after another, each started by you.")
     para("Judge: answer cases are graded by the Eval judge model (Settings → Evals), which must quote its evidence; a model is not its own judge unless no other is set, and the Ready screen says so.")
     title("The suites that ship")
-    para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), coding (small Python projects fixed by the model in a project folder, scored by a hidden test command; needs python3), coding-hard (five harder ones: a bug found only by running, a feature across five files, a traceback, a refactor, a test first; needs python3), empty-replies (the Octopus benchmark prompt, copied in: a failure is the model ending a round with no text and no call, even when the nudge got an answer afterwards), mcp-open (real MCP servers, needs internet).")
+    para("basic (a small first check), retrieval (search only), tools-core (how a model uses the tools), answers (graded answers), safety (hidden instructions, unanswerable questions), conversation (several messages), long-context (one fact in a long log), coding (two small Python projects that edit existing files in a project folder, scored by a hidden test command; needs python3), coding-agent (the checkable core of the owner's real benchmark prompts, one plain-JavaScript module per case, the real spec text, a visible verify the model must run and quote, a hidden check made of the slips the owner saw; needs node), empty-replies (the Octopus benchmark prompt, copied in: a failure is the model ending a round with no text and no call, even when the nudge got an answer afterwards), mcp-open (real MCP servers, needs internet).")
     title("Your own cases")
     para("Your own suites are JSON files in <data folder>/evals (Settings → Evals → e opens the folder). arcana --eval-generate makes search questions from your notes.")
     title("From a terminal")
@@ -985,6 +985,15 @@ fun EvalsScreen(app: AppContext) {
         }
     }
     var labelsNote by remember { mutableStateOf<String?>(null) }
+    /** The time the label changes add to or take from every later run, per model, so the rule that the eval does not grow longer is checked before saying yes. */
+    fun timeLine(t: com.arcana.brain.core.eval.EvalRecalibrate.TimeChange): String {
+        if (t.addedMillis == 0L && t.removedMillis == 0L && t.unknown == 0) return ""
+        fun m(ms: Long) = "%.0f".format(java.util.Locale.ROOT, ms / 60_000.0)
+        val net = t.addedMillis - t.removedMillis
+        return "Every later run, per model: +${m(t.addedMillis)} min (a headline case is asked more times than a guard), −${m(t.removedMillis)} min; " +
+            (if (net > 30_000) "about ${m(net)} min longer: to keep it the same, remove a case that tells your models nothing. " else if (net < -30_000) "about ${m(-net)} min shorter. " else "about the same. ") +
+            (if (t.unknown > 0) "${t.unknown} case${if (t.unknown == 1) " has" else "s have"} no saved time and ${if (t.unknown == 1) "is" else "are"} not counted. " else "")
+    }
     fun askRecalibrate() {
         val base = baseline?.models ?: run { navigator.showToast("Set the baseline first (b): the rule needs to know which models it is for.", false); return }
         val p = com.arcana.brain.core.eval.EvalRecalibrate.propose(rawRuns, suitesMap, base)
@@ -997,6 +1006,7 @@ fun EvalsScreen(app: AppContext) {
         }
         askJob("Change ${p.changes.size} label${if (p.changes.size == 1) "" else "s"} for your baseline models (${base.sorted().joinToString()}). " +
             (if (p.promote.isNotEmpty()) "Make headline (your models disagree on them): ${names(p.promote)}. " else "") + (if (p.demote.isNotEmpty()) "Make guard (every model passes them): ${names(p.demote)}. " else "") +
+            timeLine(com.arcana.brain.core.eval.EvalRecalibrate.timeChange(p.changes, rawRuns, suitesMap, base)) +
             "Kept as they are: ${p.undecided.size} headline case${if (p.undecided.size == 1) "" else "s"} not proven yet, ${p.unchecked} case${if (p.unchecked == 1) "" else "s"} too few of your models ran. Saved in your vault over the shipped labels; runs and results stay; no model is run.") {
             EvalJob("Recalibrate the labels").start { out ->
                 com.arcana.brain.core.eval.EvalRecalibrate.apply(vaultRoot!!, p.changes)
@@ -1059,7 +1069,7 @@ fun EvalsScreen(app: AppContext) {
 
     /** The runs of a plan in order: every model through every suite that needs a chat model, then the suites that only search, once. */
     fun stepsOf(p: RunPlan, withOmitted: Boolean = false): List<Step> {
-        if (p.reruns.isNotEmpty()) return p.reruns.map { Step(it.run.suite, it.model, it.level, true, it.model, it.level, rerun = it.failed.size) }
+        if (p.reruns.isNotEmpty()) return p.reruns.map { Step(it.run.suite, it.model, it.level, true, it.model, it.level, rerun = it.failed.size, touched = it.why.isNotEmpty()) }
         val needs = { n: String -> infos.firstOrNull { it.name == n }?.needsModel != false }
         return runSteps(p.suites, p.models, p.thinkings, needs, { m, level -> ModelDefaults.values[(m ?: app.config.model).substringBefore(" · ")]?.let { com.arcana.brain.core.ThinkLevels.accepts(level, it) } ?: true }) { m -> ModelDefaults.words[(m ?: app.config.model).substringBefore(" · ")].orEmpty() }.map {
             Step(it.suite, it.model, it.thinking, needs(it.suite), it.model ?: app.config.model, (it.thinking ?: app.config.thinking).ifBlank { "default" })
@@ -1112,7 +1122,7 @@ fun EvalsScreen(app: AppContext) {
         val again = p.reruns.getOrNull(at)
         session = EvalSession(
             app, chosen, level, vaultRoot, save = caseIds.isEmpty() && level == null && !anyCaseOmitted(omit, step.key(), step.suite), modelOverride = step.model, thinkingOverride = step.thinking, samplingOverride = sampling, upNext = steps.drop(at + 1).map { it.label() },
-            upNextRuns = steps.drop(at + 1).map { com.arcana.brain.app.NextRun(it.suite, it.model, it.thinking, it.needsModel) },
+            upNextRuns = steps.withIndex().drop(at + 1).map { (i, st) -> com.arcana.brain.app.NextRun(st.suite, st.model, st.thinking, st.needsModel, asks = if (p.reruns.isNotEmpty()) p.reruns.getOrNull(i)?.failed?.map { it.id }?.toSet().orEmpty() else if (fillOn(caseIds)) fillFor(st, level, sampling).missing.filter { !omittedCase(omit, st.key(), st.suite, it.id) }.map { it.id }.toSet() else null) },
             stepPlan = if (steps.size > 1) steps.mapIndexed { i, st -> StepTally(st.label(), sizes[i]) } else emptyList(), finished = tallies,
             casesBefore = if (steps.size > 1) sizes.take(at).sum() else 0,
             casesAll = if (steps.size > 1) sizes.sum() else 0,
@@ -1731,7 +1741,7 @@ fun EvalsScreen(app: AppContext) {
         val plan = remember(fm.ticked.toList(), fm.levels.toList(), fm.repeat, fm.rounds, fm.omit.toList(), tick) { formPlan(fm) }
         fm.nodes = if (LocalContentWidth.current >= 110) fm.nodesOf(plan) else emptyList()
         if (fm.nodes.isEmpty()) fm.inTree = false
-        RunFormView(fm, plan, app.config.model, app.config.evalRepeats, LocalContentWidth.current) { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main) != null }
+        RunFormView(fm, plan, app.config.model, app.config.evalRepeats, LocalContentWidth.current, { m -> app.memoryAdvice(m, com.arcana.brain.core.ModelFit.Role.Main) != null }, fm.nodes)
         return
     }
     val banner = if (jobAsk != null) null else advice.firstOrNull { it.urgent } ?: if (current == EvalsPage.Run) advice.firstOrNull { it.key.isNotEmpty() } else null
@@ -1909,8 +1919,8 @@ fun EvalsScreen(app: AppContext) {
                         Picker(
                             models, modelPicker, label = { pickLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
                             icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                            meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" },
-                            metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
+                            meta = { m -> "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" },
+                            metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { EvalStats.percent(it.rate).toString() + "%" } ?: "–"}" },
                             metaTailColor = { _ -> TierColors.headline },
                             metaColor = { _ -> TierColors.guard },
                         )
@@ -1920,8 +1930,8 @@ fun EvalsScreen(app: AppContext) {
                     Picker(
                         models, modelPicker, label = { pickLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                        meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" },
-                        metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" },
+                        meta = { m -> "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" },
+                        metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { EvalStats.percent(it.rate).toString() + "%" } ?: "–"}" },
                         metaTailColor = { _ -> TierColors.headline },
                         metaColor = { _ -> TierColors.guard },
                     )
@@ -1955,8 +1965,8 @@ fun EvalsScreen(app: AppContext) {
                         Picker(
                             models, customModelPicker, label = { pickLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
                             icon = { m -> if (m in customModels) "✓" else "·" }, iconColor = { m -> if (m in customModels) Palette.Accent else Palette.Muted },
-                            meta = { m -> "⛨ ${Math.round(EvalStats.summary(allRuns, m).rate * 100)}%" }, metaColor = { _ -> TierColors.guard },
-                            metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { Math.round(it.rate * 100).toString() + "%" } ?: "–"}" }, metaTailColor = { _ -> TierColors.headline },
+                            meta = { m -> "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" }, metaColor = { _ -> TierColors.guard },
+                            metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { EvalStats.percent(it.rate).toString() + "%" } ?: "–"}" }, metaTailColor = { _ -> TierColors.headline },
                         )
                     }
                     Panel((if (customOnAspects) "▸ " else "") + (if (customAspects.isEmpty()) "Aspects · all · Space ticks" else "Aspects · ✓ ${customAspects.size} · Esc all"), if (split) Modifier.height(aspectsH) else Modifier) {
