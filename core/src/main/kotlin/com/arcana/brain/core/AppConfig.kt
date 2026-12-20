@@ -243,6 +243,8 @@ data class AppConfig(
     val soundWhere: String = "away",
     /** The project the user works on: a folder that is allowed like the vault, where relative paths and commands start, and whose own instructions (ARCANA.md, CLAUDE.md or AGENTS.md) go to the model. Empty = none. */
     val projectFolder: String = "",
+    /** The folders the user agreed to work in when Arcana was started in them ([LaunchFolder]): not asked again. */
+    val trustedFolders: List<String> = emptyList(),
     /** After the model changed files in the Working folder and finished without a passing check, it is sent back once to run the checks ([VerifyGate], proposal 0016). */
     val verifyGate: Boolean = true,
     /** Commands that run without asking in the project (proposal 0016, phase 5): `./gradlew test`, `npm test*` (a trailing `*` is any ending). Only a single simple command can match; the commands Arcana never runs stay blocked. */

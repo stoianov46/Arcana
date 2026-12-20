@@ -493,7 +493,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     // the three parts of a run that is under way; wide windows put the log beside the rest, narrow ones stack them
     fun etaText(t: Long): String? = if (session.topUpTotal > 0) session.topUpRemainingMillis(t)?.let { "Time left: about ${clock(it)} for the ${session.topUpTotal - session.topUpDone} attempt${if (session.topUpTotal - session.topUpDone == 1) "" else "s"} to go, from how long this run took per attempt" } else session.remainingMillis(t)?.let { left ->
         val (next, unknown) = if (session.upNext.isEmpty()) 0L to 0 else session.upNextEstimate
-        "Time left: about ${clock(left)} for this run" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole batch" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
+        "Time left: about ${clock(left)} for this suite" + (if (session.upNext.isNotEmpty()) " · about ${clock(left + next)} for the whole batch" + (if (unknown > 0) " (+ $unknown run${if (unknown == 1) "" else "s"} never run before)" else "") else "") + ", from the last run of this model at this reasoning"
     }
     // the rows the progress bars need (the panel height), and the model panel's: the taller of the two sets both, so the blocks end on the same line
     fun barRows() = (if (session.sequence != null) 1 else 0) + (if (session.topUpTotal > 0) 1 else 3) + (if (session.stepPlan.isNotEmpty()) 2 else 0) + (if (session.running && session.topUpTotal == 0 && session.lastRunNote != null) 2 else 0) + (if (session.running && session.hasEstimate) (if (session.upNext.isNotEmpty()) 3 else 2) else 0)
@@ -505,7 +505,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
         @Composable fun bars() {
             val paused = phase == EvalSession.Phase.Paused
             val tail = (if (session.stopRequested && session.running) "  · will stop after this case" else "") + (if (paused) "  · PAUSED" else "")
-            // one line per level, always the same three (a run on its own is its own model and batch): run, model, whole batch; each bar is 20 cells, the name of what it counts at the right
+            // one line per level, always the same three (a run on its own is its own model and batch): suite, model, whole batch; each bar is 20 cells, the name of what it counts at the right
             @Composable fun line(label: String, fraction: Double, text: String) = Row {
                 Label(label.padEnd(13), color = Palette.Dim); BarText(cellBar(fraction), if (paused) Palette.Orange else BarColors.at(fraction), "  $text", if (paused) Palette.Orange else Palette.Text)
             }
@@ -513,7 +513,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
                 line("this case", session.topUpDone.toDouble() / session.topUpTotal, "${session.topUpDone} of ${session.topUpTotal} attempts (${session.cases.size} case${if (session.cases.size == 1) "" else "s"})$tail")
             } else {
                 val runFrac = if (asked <= 0) 0.0 else done.toDouble() / asked
-                line("this run", runFrac, "$done of $asked cases" + (if (carried > 0) " ($carried carried over)" else "") + (session.stepPlan.takeIf { it.isNotEmpty() }?.let { "  " + session.finished.size.let { n -> session.stepPlan.getOrNull(n)?.label?.substringAfter("› ", "") ?: "" } } ?: "") + tail)
+                line("this suite", runFrac, "$done of $asked cases" + (if (carried > 0) " ($carried carried over)" else "") + (session.stepPlan.takeIf { it.isNotEmpty() }?.let { "  " + session.finished.size.let { n -> session.stepPlan.getOrNull(n)?.label?.substringAfter("› ", "") ?: "" } } ?: "") + tail)
                 val modelFrac = (session.modelSuiteAt + runFrac) / session.modelSuites
                 line("this model", modelFrac, "${session.modelSuiteAt + (if (done >= asked && asked > 0) 1 else 0)} of ${session.modelSuites} suites  ${session.modelName}")
                 val all = (if (session.casesAll > 0) session.casesBefore else 0) + done

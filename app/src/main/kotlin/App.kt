@@ -51,7 +51,7 @@ fun main(args: Array<String>) {
 
 @Composable
 private fun ArcanaApp(onQuit: () -> Unit) {
-    val app = remember { AppContext() }
+    val app = remember { AppContext(launchFolder = com.arcana.brain.core.LaunchFolder.current()) }
     // Replies are generated in the app's own scope, so they keep streaming while another screen is showing.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     remember { app.scope = scope }

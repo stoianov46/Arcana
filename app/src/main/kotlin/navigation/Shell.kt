@@ -16,6 +16,9 @@ import com.arcana.brain.app.Connection
 import com.arcana.brain.app.ResizeSignalGuard
 import com.arcana.brain.app.TerminalSize
 import com.idea.ink.ui.Dimens
+import com.idea.ink.ui.AlertDialog
+import com.idea.ink.ui.ActionItem
+import com.idea.ink.ui.DialogStyle
 import com.idea.ink.ui.HGap
 import com.arcana.brain.app.design.Shortcuts
 import com.arcana.brain.core.UsageStats
@@ -122,6 +125,15 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                 if (app.config.navPosition == "top") navigator.showToast("The top bar has nothing to fold. Switch the navigation in Settings → Appearance.") else app.update(app.config.copy(sidebarCollapsed = !app.config.sidebarCollapsed))
                 true
             }
+            // *Work in …?* takes every key until it is answered: y works there, n or Esc starts without a Working folder
+            folderQuestion(app) -> {
+                navigator.quitPending = false
+                when (e.key.lowercase()) {
+                    "y" -> app.answerFolder(true)
+                    "n", "escape" -> app.answerFolder(false)
+                }
+                true
+            }
             else -> {
                 navigator.quitPending = false // any other key takes the question back
                 e.toKey()?.let(dispatcher::dispatch) ?: false
@@ -179,6 +191,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
     // With an action bar on screen the footer keeps only what the bar does not show: the key map and quitting.
     val hint = when {
         navigator.quitPending -> quitPrompt(size.columns - 4, app.evalRun.session)
+        folderQuestion(app) -> Shortcuts.label("y  work here   n  not here   Esc  not here")
         navigator.overlayOpen -> overlayHint(navigator)
         navigator.actionBars > 0 -> Shortcuts.label("Ctrl+P  commands   Ctrl+N  capture   ?  keys")
         // the two global keys come first, so they are always seen
@@ -215,7 +228,12 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                     ) {
                         // The screen stays on while an overlay is open (so it keeps its state); the overlay hides it.
                         screen(navigator.current)
-                        if (navigator.overlayOpen) {
+                        if (folderQuestion(app)) app.askFolder?.let { folder ->
+                            val rows = LocalContentHeight.current
+                            Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
+                                FolderQuestion(folder)
+                            }
+                        } else if (navigator.overlayOpen) {
                             val rows = LocalContentHeight.current
                             Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
                                 when {
@@ -232,6 +250,22 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
             Footer(app, navigator, hint, size.columns)
         }
     }
+}
+
+/** *Work in …?* is showing: Arcana was started in a folder not asked about before, and the start screen and the setup are closed. */
+private fun folderQuestion(app: AppContext): Boolean = app.askFolder != null && !app.splashOpen && !app.setupOpen
+
+/** Asks once whether to work in the folder Arcana was started in ([com.arcana.brain.core.LaunchFolder]). */
+@Composable
+private fun FolderQuestion(folder: java.nio.file.Path) {
+    val home = System.getProperty("user.home")
+    val shown = folder.toString().let { if (it.startsWith("$home/")) "~" + it.removePrefix(home) else it }
+    AlertDialog(
+        "Work in $shown?",
+        listOf(ActionItem("y", "Work here"), ActionItem("n", "Not here")),
+        style = DialogStyle.Warning,
+        message = "Arcana was started in this folder. Yes makes it the Working folder for this session: the model can read and change its files and run commands in it, and coding mode is on. Asked once: next time it opens here at once. No starts without a Working folder. Settings are not changed.",
+    )
 }
 
 /**

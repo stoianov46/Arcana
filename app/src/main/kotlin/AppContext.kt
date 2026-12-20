@@ -52,12 +52,50 @@ class AppContext(
     private val toolUseStore: ToolUseStore = ToolUseStore(),
     chatStore: ChatStore = ChatStore(),
     private val eventStore: EventStore = EventStore(),
+    /** The folder Arcana was started in ([com.arcana.brain.core.LaunchFolder]): outside the home folder it is this session's Working folder. Null (tests, commands) = the one in Settings. */
+    launchFolder: Path? = null,
 ) {
     /** The eval run under way, kept here so it goes on when the user visits another screen. */
     val evalRun = com.arcana.brain.app.screens.EvalRunHolder()
 
     var config by mutableStateOf(store.load().also { com.arcana.brain.core.PromptCatalog.overrides = it.promptOverrides })
         private set
+
+    /** The Working folder of this session only: the folder Arcana was started in, or `""` after *No*; null = the one in Settings. Never saved ([update] keeps the saved one). */
+    var sessionFolder by mutableStateOf<String?>(null)
+        private set
+
+    /** The Working folder saved in Settings while [sessionFolder] stands in for it. */
+    private var savedFolder: String = ""
+
+    /** The start folder waiting for the answer to *Work in …?* (asked once per folder); null when nothing is asked. */
+    var askFolder by mutableStateOf<Path?>(null)
+        private set
+
+    init {
+        when (val c = com.arcana.brain.core.LaunchFolder.choose(launchFolder, Path.of(System.getProperty("user.home")), config.projectFolder, config.trustedFolders)) {
+            is com.arcana.brain.core.LaunchFolder.Choice.Use -> useSessionFolder(c.folder.toString())
+            is com.arcana.brain.core.LaunchFolder.Choice.Ask -> askFolder = c.folder
+            com.arcana.brain.core.LaunchFolder.Choice.Keep -> Unit
+        }
+    }
+
+    private fun useSessionFolder(folder: String) {
+        if (sessionFolder == null) savedFolder = config.projectFolder
+        sessionFolder = folder
+        config = config.copy(projectFolder = folder)
+    }
+
+    /** The answer to *Work in …?*: yes works in the start folder for this session and remembers it; no starts this session without a Working folder. */
+    fun answerFolder(work: Boolean) {
+        val folder = askFolder ?: return
+        askFolder = null
+        if (work) {
+            config = config.copy(trustedFolders = (config.trustedFolders + folder.toString()).distinct())
+            store.save(config)
+        }
+        useSessionFolder(if (work) folder.toString() else "")
+    }
     var connection by mutableStateOf<Connection>(Connection.Checking)
         private set
 
@@ -358,7 +396,9 @@ class AppContext(
         config = new
         com.arcana.brain.core.ArcanaPaths.configure(store.path, new.dataFolder, new.vaultPath)
         com.arcana.brain.core.PromptCatalog.overrides = new.promptOverrides
-        store.save(new)
+        // the session's Working folder is never written: the file keeps the one of Settings; choosing another one in Settings ends the session's
+        val folder = sessionFolder
+        if (folder != null && new.projectFolder == folder) store.save(new.copy(projectFolder = savedFolder)) else { sessionFolder = null; store.save(new) }
         ScreenOrder.use(new.tabOrder)
     }
 
