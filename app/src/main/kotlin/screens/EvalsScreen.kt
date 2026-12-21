@@ -398,25 +398,6 @@ internal fun compareLines(runs: List<EvalRun>, sizes: Map<String, Int>, width: I
     return out
 }
 
-/** A compact suite by model table for the narrow column of Compare: a row per suite, a short column per model (the first letters of its name), the cells coloured by how much passed. */
-internal fun miniMatrixLines(runs: List<EvalRun>, sizes: Map<String, Int>, models: List<String>, width: Int): List<List<Run>> {
-    val cells = EvalStats.cells(runs.filter { it.model != EvalStats.SEARCH_ONLY }, sizes)
-    val suites = cells.map { it.suite }.distinct().sorted()
-    if (suites.isEmpty() || models.isEmpty()) return emptyList()
-    val colW = ((width - 14) / models.size).coerceIn(6, 12)
-    val out = ArrayList<List<Run>>()
-    // the model on the first header row, its reasoning on the second: a narrow column must never hide which reasoning it is
-    out += listOf(run(" ${"suite".padEnd(13)}" + models.joinToString("") { variantParts(it).first.take(colW - 1).padEnd(colW) }, Palette.Dim))
-    out += listOf(run(" ${"".padEnd(13)}" + models.joinToString("") { levelShort(variantParts(it).second, colW - 1).padEnd(colW) }, Palette.Dim))
-    suites.forEach { s ->
-        out += listOf(run(" ${s.take(12).padEnd(13)}", Palette.Text)) + models.map { m ->
-            val c = cells.firstOrNull { it.suite == s && it.model == m }
-            if (c == null) run("–".padEnd(colW), Palette.Dim) else run("${c.passed}/${c.ran}${if (c.partial) "*" else ""}".padEnd(colW), passColor(c.rate))
-        }
-    }
-    return out
-}
-
 /** The right pane of Compare: one [model] in depth: its totals, each suite with the change since the run before, kinds of case, how it stands against the others, what fails, the slowest cases and its history. */
 internal fun modelDetailLines(runs: List<EvalRun>, sizes: Map<String, Int>, model: String, width: Int): List<List<Run>> {
     val models = EvalStats.models(runs)
@@ -1918,25 +1899,10 @@ fun EvalsScreen(app: AppContext) {
             } else { listPanel(); runPanel() }
         } else if (current == EvalsPage.Compare && chosenModel != null) {
             val rowsOf = outputRows(fixed = if (split || readingNow) 8 else 8 + models.size + 5) - (if (deletingModel != null) 4 else 0)
-            val matrix = miniMatrixLines(runs, sizes, compared, LocalContentWidth.current * listPercent / 100 - 6)
-            // both columns end on the same line: the details are the full output height, the matrix keeps its own, the model list takes the rest
+            // both columns end on the same line: the model list and the details are the full output height (the suite by model table is on Overview)
             val fullH = rowsOf + 2
-            val matrixH = matrix.size + 2
-            val modelsH = (if (matrix.isNotEmpty()) fullH - matrixH else fullH).coerceAtLeast(5)
             val modelPanel: @Composable () -> Unit = {
-                if (split && matrix.isNotEmpty()) Stack {
-                    Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✪ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", Modifier.height(modelsH)) {
-                        Picker(
-                            models, modelPicker, label = { pickLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
-                            icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                            meta = { m -> guardMeta(m) }, labelColor = { m -> modelColor(m) },
-                            metaTail = { m -> headlineTail(m) },
-                            metaTailColor = { _ -> TierColors.headline },
-                            metaColor = { _ -> TierColors.guard },
-                        )
-                    }
-                    Panel("Suite by model", Modifier.height(matrixH)) { matrix.forEach { rs -> Row { rs.forEach { r -> Label(r.text, color = r.color) } } } }
-                } else Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✪ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
+                Panel(if (ticked.isEmpty()) "Models · best first · ⛨ all cases % · ✪ headline % · Space ticks" else "Models · ✓ ${ticked.size} compared · Esc all", if (split) Modifier.height(fullH) else Modifier) {
                     Picker(
                         models, modelPicker, label = { pickLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
