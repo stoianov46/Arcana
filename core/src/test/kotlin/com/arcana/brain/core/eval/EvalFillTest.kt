@@ -23,6 +23,15 @@ class EvalFillTest {
         assertEquals("2026-12-13T10-00-00", p.from?.at); assertEquals(listOf("b", "c"), p.missing.map { it.id })
     }
 
+    /** 2026-12-21: gemma4:31b's needle-depth timed out twice; the Range showed it as not run, but Run what is missing said nothing was missing. */
+    @Test fun aCaseThatCouldNotRunIsMissing_andItsNewResultReplacesTheError() {
+        val saved = EvalRun("s", "m", "2026-12-13T10-00-00", listOf(res("a"), res("b"), res("c").copy(passed = false, error = true)), setup = setup, suiteHash = EvalSuite.fingerprint(cases), harness = now)
+        val p = EvalFill.plan(listOf(saved), "s", cases, "m", setup, now)
+        assertEquals("2026-12-13T10-00-00", p.from?.at); assertEquals(listOf("c"), p.missing.map { it.id })
+        val merged = EvalFill.merge(saved, saved.copy(results = listOf(res("c"))), cases)
+        assertEquals(3, merged.results.size); assertTrue(merged.results.none { it.error })
+    }
+
     @Test fun aRunMadeUnderOtherPromptsIsNotCompleted_andARunOfChangedCasesIsNot() {
         // only a prompt text changed (2026-12-18: the message sent when no tools are left): the saved run cannot be completed, every case is asked again
         val other = EvalFill.plan(listOf(run("2026-12-13T10-00-00", listOf("a"), harness = "tools 07cf01 · prompts 000000 · limits 880a5b · build 1")), "s", cases, "m", setup, now)

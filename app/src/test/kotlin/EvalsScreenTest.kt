@@ -186,7 +186,8 @@ class EvalsScreenTest {
         val values = mapOf("a" to listOf("false", "true"), "b" to listOf("false", "low", "medium"))
         val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default", "medium"), 0, 1, true), { values[it] })
         assertEquals(listOf("default", "off", "on"), f.chips, "only a is ticked: on/off")
-        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
+        // past a's sampling and context rows to b
+        repeat(3) { f.handle(com.idea.ink.input.Key.Down) }; f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("default", "off", "on", "low", "medium"), f.chips, "b adds its levels")
         assertEquals(listOf("default", "medium"), f.chosenLevels())
         assertEquals(listOf("a" to "medium"), f.skipped(), "a does not list medium: it is left out for a, not run as something else")
@@ -225,19 +226,27 @@ class EvalRunFormTest {
 
     @Test fun oneCursorTicksModelsAndLevelsAndChangesOptions() {
         var keptTier = ""
-        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true), onTier = { keptTier = it })
-        // rows: a, b, the levels row, then the six options (cases to run, sampling, attempts, run it n times, cases at once, next run)
-        assertEquals(9, f.rows.size)
+        val remembered = mapOf("b" to com.arcana.brain.core.eval.EvalModelChoice("greedy", 32768))
+        val f = com.arcana.brain.app.screens.RunForm(listOf("basic"), emptyList(), null, "basic", listOf("a", "b"), true, com.arcana.brain.app.screens.RunChoice(listOf("a"), listOf("default"), 0, 1, true), onTier = { keptTier = it },
+            remembered = { m -> remembered[m] ?: com.arcana.brain.core.eval.EvalModelChoice() })
+        // rows: a (ticked, with its sampling and context under it), b, the levels row, then the five options (cases to run, attempts, run it n times, cases at once, next run)
+        assertEquals(10, f.rows.size)
         assertEquals("headline", f.tier, "the headline cases unless chosen")
+        assertEquals(com.arcana.brain.core.eval.EvalModelChoice(), f.choiceOf("a"), "the model's own sampling and 128k unless chosen: never the Chat's")
+        // a's sampling and context: ←→ change them for a alone
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
+        assertEquals("think", f.choiceOf("a").sampling)
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Left)
+        assertEquals(65536, f.choiceOf("a").context)
+        // b ticked: it opens with its own last choice
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("a", "b"), f.chosenModels())
-        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right); f.handle(com.idea.ink.input.Key.Text(' '))
+        assertEquals(12, f.rows.size, "b's sampling and context rows appear under it")
+        assertEquals(com.arcana.brain.core.eval.EvalModelChoice("greedy", 32768), f.choiceOf("b"))
+        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right); f.handle(com.idea.ink.input.Key.Text(' '))
         assertEquals(listOf("default", "off"), f.chosenLevels())
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
         assertEquals("guard", f.tier); assertEquals("guard", keptTier, "the tier is kept where the run is set up, not in Settings")
-        assertEquals("chat", f.sampling, "the Chat's own sampling unless chosen")
-        f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
-        assertEquals("model", f.sampling)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
         assertEquals(1, f.repeat)
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Right)
@@ -245,11 +254,11 @@ class EvalRunFormTest {
         f.handle(com.idea.ink.input.Key.Down); f.handle(com.idea.ink.input.Key.Left)
         assertEquals(4, f.parallel, "Left from one at a time goes round to the most")
         assertEquals(2, f.choice().rounds, "the number of rounds is kept for the next setup")
-        // the choice is kept for the next setup
+        // the choice is kept for the next setup, each model with its own sampling and context
         assertEquals(listOf("a", "b"), f.choice().models)
-        assertEquals("model", f.choice().sampling, "the sampling is kept for the next setup too")
+        assertEquals(mapOf("a" to com.arcana.brain.core.eval.EvalModelChoice("think", 65536), "b" to com.arcana.brain.core.eval.EvalModelChoice("greedy", 32768)), f.choice().choices)
         // a suite that only searches has no model or reasoning rows
-        assertEquals(6, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
+        assertEquals(5, com.arcana.brain.app.screens.RunForm(listOf("retrieval"), emptyList(), null, "retrieval", listOf("a"), false, f.choice()).rows.size)
     }
 }
 

@@ -46,7 +46,7 @@ class EvalSession(
     private val app: AppContext, val suite: EvalSuite, val level: String?, private val vaultRoot: Path?, val save: Boolean,
     /** The model for this run only (the chat model is not changed); null = the chat model. */ private val modelOverride: String? = null,
     /** The reasoning for this run only (`default`, `off`, `on`, `low`, `medium`, `high`); null = as set for the chat. */ private val thinkingOverride: String? = null,
-    /** The sampling for this run only (see [com.arcana.brain.core.eval.EvalSampling]); null or `chat` = as set for the chat. */ samplingOverride: String? = null,
+    /** The sampling and context of this run ([com.arcana.brain.core.eval.EvalModelChoice]); null = the model's last choice, or the defaults. Never the Chat's. */ private val choice: com.arcana.brain.core.eval.EvalModelChoice? = null,
     /** The runs that follow this one in a sequence (`model › suite`). */ val upNext: List<String> = emptyList(),
     /** The same runs as [upNext], as what they will run (to estimate their time from earlier runs of the same model at the same reasoning). */ private val upNextRuns: List<NextRun> = emptyList(),
     /** Which run of a sequence this is (`run 3 of 24 · model › suite`), or null for a run on its own. */ val sequence: String? = null,
@@ -68,15 +68,21 @@ class EvalSession(
     enum class Phase { Ready, Running, Paused, Done, Cancelled, Failed }
 
     companion object {
-        /** The setup text a run of [model] at [thinking] with [sampling] would be saved with (null = as the Chat has it): the Run page uses it to see which saved runs a plan may complete. */
-        fun setupOf(config: com.arcana.brain.core.AppConfig, model: String?, thinking: String?, sampling: String?): String =
-            EvalSetup.describe(com.arcana.brain.core.eval.EvalSampling.apply(config.copy(model = model ?: config.model, thinking = thinking ?: config.thinking), sampling ?: com.arcana.brain.core.eval.EvalSampling.CHAT))
+        /** The setup text a run of [model] at [thinking] with [choice] would be saved with (null choice: the model's last one, or the defaults): the Run page uses it to see which saved runs a plan may complete. */
+        fun setupOf(config: com.arcana.brain.core.AppConfig, model: String?, thinking: String?, choice: com.arcana.brain.core.eval.EvalModelChoice?): String =
+            (model ?: config.model).let { m -> EvalSetup.describe(com.arcana.brain.core.eval.EvalProfile.config(config, m, thinking, choice ?: com.arcana.brain.core.eval.EvalProfile.choice(config, m))) }
     }
 
     /** What Arcana is now ([com.arcana.brain.core.eval.HarnessPrint]); a run keeps it, so a later comparison knows which runs were made under which harness. */
     private val harnessNow: String by lazy { com.arcana.brain.core.eval.HarnessPrint.current().encode() }
-    /** The settings of this run: the chat's, with the model and reasoning of the run when they were chosen. */
-    private val runConfig = app.config.copy(model = modelOverride ?: app.config.model, thinking = thinkingOverride ?: app.config.thinking).let { base -> if (setupFrom != null) com.arcana.brain.core.eval.EvalSetup.restore(base, setupFrom) else com.arcana.brain.core.eval.EvalSampling.apply(base, samplingOverride ?: com.arcana.brain.core.eval.EvalSampling.CHAT) }
+    /**
+     * The settings of this run: Ollama's address and the like from the app, and everything that changes what the model does from the run itself (its reasoning, sampling and
+     * context, and the eval system prompt), never from the Chat; a rerun takes them from the saved run.
+     */
+    private val runConfig = (modelOverride ?: app.config.model).let { m ->
+        val own = com.arcana.brain.core.eval.EvalProfile.config(app.config, m, thinkingOverride, choice ?: com.arcana.brain.core.eval.EvalProfile.choice(app.config, m))
+        if (setupFrom != null) EvalSetup.restore(own, setupFrom) else own
+    }
     val model: String = runConfig.model
     val setup: String = EvalSetup.describe(runConfig) + (if (parallel > 1) " · parallel $parallel" else "")
     /** The cases of [suite] this run is about, whatever the model has (the level of the run applies). */
@@ -87,7 +93,7 @@ class EvalSession(
         com.arcana.brain.core.eval.EvalFill.plan(EvalCatalog.store(vaultRoot)?.runs(suite.name).orEmpty(), suite.name, wanted, if (noModel) "none" else model, if (noModel) "" else setup, harnessNow)
     }
     val cases: List<EvalCase> = fillPlan?.missing ?: wanted.let { c -> if (topUp != null && topUpOnly.isNotEmpty()) c.filter { it.id in topUpOnly } else c }
-    val setupChosen: Boolean = setupFrom != null || modelOverride != null || thinkingOverride != null || (samplingOverride != null && samplingOverride != com.arcana.brain.core.eval.EvalSampling.CHAT)
+    val setupChosen: Boolean = setupFrom != null || modelOverride != null || thinkingOverride != null || choice != null
     val modelChosen: Boolean = modelOverride != null
     private val judgePick = EvalJudges.pick(app.config.evalJudge, app.config.evalJudgeBackup, runConfig.model)
     val judge: String = judgePick.model

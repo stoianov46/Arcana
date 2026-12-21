@@ -16,7 +16,7 @@ internal fun spend(millis: Long): String { val s = millis / 1000; return when { 
 /** `qwen3.5:9b · high`, with the sampling when it was chosen: the model and how it was set up, as the other pages name a variant. */
 internal fun driftName(s: EvalDrift.Series): String {
     val reasoning = EvalSetup.reasoning(s.variant).ifBlank { "default" }
-    val sampling = EvalSetup.samplingTag(s.variant)
+    val sampling = EvalSetup.extraTag(s.variant)
     return "${s.model} · $reasoning" + (sampling?.let { " · $it" } ?: "")
 }
 

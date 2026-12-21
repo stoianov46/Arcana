@@ -63,8 +63,8 @@ object EvalStats {
     /** The reasoning level that makes a run its own variant: blank for the model's default; [NOT_RECORDED] for a run saved without its setup. */
     fun variantLevel(setup: String): String {
         val level = EvalSetup.reasoning(setup).let { if (it == "default") "" else it.ifBlank { NOT_RECORDED } }
-        // chosen sampling makes a variant of its own too (`off · T0.7 P0.8 K20`): the model's own defaults stay the plain name
-        val sampling = EvalSetup.samplingTag(setup) ?: return level
+        // chosen sampling or another context makes a variant of its own too (`off · T0.7 P0.8 K20`, `default · 64k`): the defaults stay the plain name
+        val sampling = EvalSetup.extraTag(setup) ?: return level
         return "${level.ifEmpty { "default" }} · $sampling"
     }
 

@@ -798,7 +798,9 @@ class EvalJudgeAndStatsTest {
         val old = run("2026-11-01T03-00-00", "")
         val other = run("2026-12-01T04-00-00", "reasoning off · sampling model defaults", model = "g")
         val all = listOf(old, off, high, dflt, other)
-        assertEquals(listOf(off), EvalStats.sameVariant(all, "basic", "q", "reasoning off · context 4096"))
+        assertEquals(listOf(off), EvalStats.sameVariant(all, "basic", "q", "reasoning off · context 131072 tokens"))
+        // another context is another variant (21 December 2026): what the model could hold differed
+        assertEquals(emptyList(), EvalStats.sameVariant(all, "basic", "q", "reasoning off · context 65536 tokens"))
         assertEquals(listOf(high), EvalStats.sameVariant(all, "basic", "q", "reasoning high"))
         // a run saved before the setup was kept is not taken for the default: its reasoning is not known
         assertEquals(listOf(dflt), EvalStats.sameVariant(all, "basic", "q", "reasoning default"))

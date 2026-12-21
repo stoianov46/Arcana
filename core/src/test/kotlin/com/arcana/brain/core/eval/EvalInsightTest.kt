@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class EvalInsightTest {
     private fun res(id: String, passes: Int, runs: Int = 3, steps: Int = 0, calls: Int = 0) = CaseResult(id, EvalLevel.TOOLS, passes == runs, passes.toDouble() / runs, "$passes/$runs", runs, passes, millis = 1000, steps = steps, calls = calls)
-    private fun run(model: String, vararg r: CaseResult, suite: String = "s") = EvalRun(suite, model, "2026-12-01T10-00-00", r.toList(), setup = "reasoning default · sampling model defaults · context 8192 tokens · prompt aaaaaa")
+    private fun run(model: String, vararg r: CaseResult, suite: String = "s") = EvalRun(suite, model, "2026-12-01T10-00-00", r.toList(), setup = "reasoning default · sampling model defaults · context 131072 tokens · prompt aaaaaa")
     private val ids = (1..30).map { "c$it" }
 
     @Test fun passAtOneAndPassAllSitSideBySide_andTheInconsistencyIsTheGap() {

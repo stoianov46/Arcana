@@ -11,8 +11,9 @@ class StorageTest {
     fun configRoundTrips() {
         val dir = Files.createTempDirectory("arcana")
         val store = ConfigStore(dir.resolve("nested/config.json"))
-        assertEquals(AppConfig(), store.load())
-        val changed = AppConfig(model = "x", vaultPath = "/v", temperature = 0.1)
+        // a new settings file gets the eval system prompt from the chat's (21 December 2026)
+        assertEquals(AppConfig(evalSystemPrompt = AppConfig().systemPrompt), store.load())
+        val changed = AppConfig(model = "x", vaultPath = "/v", temperature = 0.1, evalSystemPrompt = "evals")
         store.save(changed)
         assertEquals(changed, store.load())
     }

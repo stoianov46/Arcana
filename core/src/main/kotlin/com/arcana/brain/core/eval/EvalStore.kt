@@ -159,7 +159,7 @@ class EvalStore(private val folder: Path) {
 
 /** The sequence a journal's run belongs to (the Run page's plan), so a continued run goes on with the other models and suites too, not alone. [at] is the step the run is. */
 @Serializable
-data class JournalPlan(val suites: List<String>, val caseIds: List<String>, val level: String? = null, val models: List<String>, val thinkings: List<String?>, val auto: Boolean, val at: Int, val repeat: Int = 0, val parallel: Int = 1, val sequenceId: String = "", val sampling: String = "chat", val omit: List<String> = emptyList(), val rounds: Int = 1)
+data class JournalPlan(val suites: List<String>, val caseIds: List<String>, val level: String? = null, val models: List<String>, val thinkings: List<String?>, val auto: Boolean, val at: Int, val repeat: Int = 0, val parallel: Int = 1, val sequenceId: String = "", /** Read only from a journal written before 21 December 2026 (one sampling for every model); [choices] says it now. */ val sampling: String = "chat", val omit: List<String> = emptyList(), val rounds: Int = 1, /** The sampling and context of each model's runs. */ val choices: Map<String, EvalModelChoice> = emptyMap())
 
 /** What a journal says about its run, on its first line. [thinking] is the reasoning chosen for the run (null = as in Chat). */
 @Serializable

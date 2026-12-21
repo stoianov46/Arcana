@@ -44,7 +44,9 @@ Usage:
       --tier headline|guard|all  which cases of the suite (the Cases to run option of the Evals run setup; headline when left out): headline = the cases that
                                  tell models apart, guard = the ones every model passes (a regression check, asked once each), all = both
       --judge <name>             the model that judges the answer level (else Settings → Evals, else the --model one; the result says so)
-      --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else as set for the chat; the run keeps it)
+      --thinking <value>         the reasoning for this run: default, off, on, low, medium or high (else default; the run keeps it)
+      --sampling <choice>        model (the model's own), think, plain or greedy (else the model's last choice in the run setup; never the chat's)
+      --context <tokens>         the context window, such as 131072 or 128k (else the model's last choice, 128k by default; never the chat's)
       --repeat <n>               at least n attempts of every tools and answer case (Settings → Evals → Attempts per case)
       --parallel <n>             ask n cases at the same time (Ollama must allow it: OLLAMA_NUM_PARALLEL); faster, but times per case are not comparable
   arcana --eval-topup <suite> --repeat <n>   add attempts to the latest saved run of the suite (by --model, at --thinking): every tools and answer case
@@ -136,7 +138,7 @@ Usage:
         val flag = if (settle) "--eval-settle" else "--eval-topup"
         val path = option(flag) ?: run { out("$flag needs a suite: arcana $flag tools-core --repeat 5"); return 2 }
         val target = (option("--repeat")?.toIntOrNull() ?: if (settle) 5 else null)?.takeIf { it in 2..10 } ?: run { out("--repeat needs the attempts to end with, 2 to 10: arcana $flag $path --repeat 5"); return 2 }
-        val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
+        val config = evalConfig(store.load(), ::option, out) ?: return 2
         val vaultRoot = config.vaultPath.trim().takeIf { it.isNotEmpty() }?.let { AppContext.expandHome(it) }?.takeIf { Files.isDirectory(it) } ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
         val suite = runCatching { EvalCatalog.load(path, vaultRoot) }.getOrElse { out(it.message ?: "Cannot read the suite $path"); return 1 }
         val runs = EvalCatalog.store(vaultRoot) ?: run { out("No vault is chosen, so there are no saved runs."); return 1 }
@@ -282,6 +284,24 @@ Usage:
         return 0
     }
 
+    /**
+     * The settings an eval from the command line runs with: `--model`, `--thinking` (else `default`), `--sampling` and `--context` (`65536` or `64k`), else the model's last choice
+     * in the run setup, or the defaults; the eval system prompt. Never the Chat's sampling, context, reasoning or system prompt. Null, with the reason said, when an option is wrong.
+     */
+    private fun evalConfig(loaded: com.arcana.brain.core.AppConfig, option: (String) -> String?, out: (String) -> Unit): com.arcana.brain.core.AppConfig? {
+        val model = option("--model") ?: loaded.model
+        var c = com.arcana.brain.core.eval.EvalProfile.choice(loaded, model)
+        option("--sampling")?.let { s ->
+            if (s !in com.arcana.brain.core.eval.EvalSampling.CHOICES) { out("--sampling knows ${com.arcana.brain.core.eval.EvalSampling.CHOICES.joinToString()}, not \"$s\"."); return null }
+            c = c.copy(sampling = s)
+        }
+        option("--context")?.let { t ->
+            val n = (if (t.endsWith("k")) t.dropLast(1).toIntOrNull()?.times(1024) else t.toIntOrNull())?.takeIf { it > 0 } ?: run { out("--context needs a number of tokens, such as 131072 or 128k, not \"$t\"."); return null }
+            c = c.copy(context = n)
+        }
+        return com.arcana.brain.core.eval.EvalProfile.config(loaded, model, option("--thinking"), c)
+    }
+
     /** `--eval <suite>`: [EvalRunner] on the suite, the table printed, the run saved next to the vault's other Arcana files; `--compare` shows the change since the last run. */
     private fun eval(args: Array<String>, store: ConfigStore, out: (String) -> Unit): Int {
         fun option(name: String) = args.indexOf(name).let { i -> if (i < 0) null else args.getOrNull(i + 1)?.takeIf { !it.startsWith("--") } }
@@ -296,7 +316,7 @@ Usage:
         val suite = if (only == null) suite0.copy(cases = com.arcana.brain.core.eval.EvalTier.select(suite0.cases, tier)).also { if (it.cases.isEmpty()) { out("${suite0.name} has no $tier cases (try --tier all)."); return 0 } }
             else suite0.copy(cases = suite0.cases.filter { it.id in only }).also { if (it.cases.isEmpty()) { out("No case of ${suite0.name} is called ${only.joinToString()}."); return 1 } }
         val level = option("--level")?.also { if (it !in listOf(EvalLevel.RETRIEVAL, EvalLevel.TOOLS, EvalLevel.ANSWER)) { out("--level knows retrieval, tools and answer, not \"$it\"."); return 2 } }
-        val config = store.load().let { c -> option("--model")?.let { c.copy(model = it) } ?: c }.let { c -> option("--thinking")?.let { c.copy(thinking = it) } ?: c }
+        val config = evalConfig(store.load(), ::option, out) ?: return 2
         val wantsModel = suite.cases.any { it.level != EvalLevel.RETRIEVAL && (level == null || level == it.level) }
         // the reasoning is checked against the model's own list first: a level it does not take would be dropped, and the saved run would still carry its name
         var thinkSent = ""

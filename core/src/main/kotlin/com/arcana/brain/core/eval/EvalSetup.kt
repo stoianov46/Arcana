@@ -23,6 +23,20 @@ object EvalSetup {
         return tags.joinToString(" ").ifEmpty { null }
     }
 
+    /**
+     * The context in a run's setup text as a short tag (`64k`), or null for the default ([EvalModelChoice.CONTEXT], what every run before 21 December 2026 used) or a setup that
+     * does not say. The context changes what a model can hold, so a run at another context is its own row, as sampling makes one.
+     */
+    fun contextTag(setup: String): String? {
+        val text = parts(setup)["context"]?.trim() ?: return null
+        if (text == "model default") return "model context"
+        val tokens = text.removeSuffix(" tokens").trim().toIntOrNull() ?: return null
+        return if (tokens == EvalModelChoice.CONTEXT) null else EvalModelChoice.short(tokens)
+    }
+
+    /** What sets a run apart besides its reasoning, in short (`T1.0 P0.95 K20 · 64k`), or null when it used the defaults. */
+    fun extraTag(setup: String): String? = listOfNotNull(samplingTag(setup), contextTag(setup)).joinToString(" · ").ifEmpty { null }
+
     /** The pieces of a setup text: `reasoning high · sampling temperature 1.0 top_k 20 · context 8192 tokens · prompt 1a2b3c` as name to value. */
     fun parts(setup: String): Map<String, String> = setup.split(" · ").mapNotNull { p -> p.trim().takeIf { it.isNotEmpty() }?.let { it.substringBefore(' ') to it.substringAfter(' ', "") } }.toMap()
 
@@ -67,35 +81,75 @@ object EvalSetup {
 }
 
 /**
- * The sampling a single eval run can be made with, besides the Chat's own: the model's defaults, the values the Qwen cards recommend for each mode, or greedy.
- * Sampling changes the score, so it is chosen per run and kept in the run's setup.
+ * The sampling an eval run is made with, chosen per model in the run setup: the model's own (the default, what every run before 21 December 2026 used), the values the Qwen
+ * cards recommend for each mode, or greedy. Sampling changes the score, so it is kept in the run's setup and a run with chosen values is its own row. The Chat's sampling is
+ * never used: an eval must not change when the chat does.
  */
 object EvalSampling {
+    /** The default: nothing is sent, the model's own values apply. */
+    const val DEFAULT = "model"
+    /** Only in a plan or journal saved before 21 December 2026 ("as in the Chat"): read as [DEFAULT]. */
     const val CHAT = "chat"
-    val CHOICES = listOf(CHAT, "model", "think", "plain", "greedy")
+    val CHOICES = listOf(DEFAULT, "think", "plain", "greedy")
 
-    fun label(choice: String): String = when (choice) {
-        "model" -> "the model's own"
+    /** [choice] as one of [CHOICES]; anything else (an old `chat`, a typo) is the default. */
+    fun known(choice: String): String = choice.takeIf { it in CHOICES } ?: DEFAULT
+
+    fun label(choice: String): String = when (known(choice)) {
         "think" -> "recommended, thinking (T1.0 · P0.95 · K20)"
         "plain" -> "recommended, no thinking (T0.7 · P0.8 · K20 · presence 1.5)"
         "greedy" -> "greedy (T0, no randomness)"
-        else -> "as in the Chat"
+        else -> "the model's own"
     }
 
-    fun note(choice: String): String = when (choice) {
-        "model" -> "nothing is sent: the values the model's own Modelfile carries (ollama show), or Ollama's general ones when it has none"
+    fun note(choice: String): String = when (known(choice)) {
         "think" -> "temperature 1.0, top_p 0.95, top_k 20, min_p 0, presence 0: what the Qwen cards recommend with thinking on"
         "plain" -> "temperature 0.7, top_p 0.8, top_k 20, min_p 0, presence 1.5: what the Qwen cards recommend with thinking off"
         "greedy" -> "temperature 0: the same answer every time, so runs repeat exactly; a model can loop"
-        else -> "whatever the Chat uses now (Settings → Ollama → Sampling)"
+        else -> "nothing is sent: the values the model's own Modelfile carries (ollama show), or Ollama's general ones when it has none"
     }
 
-    /** [cfg] with the sampling of [choice]; the Chat's own is left alone. */
-    fun apply(cfg: AppConfig, choice: String): AppConfig = when (choice) {
-        "model" -> cfg.copy(samplingMode = Sampling.MODEL)
+    /** [cfg] with the sampling of [choice]. */
+    fun apply(cfg: AppConfig, choice: String): AppConfig = when (known(choice)) {
         "think" -> cfg.copy(samplingMode = Sampling.CUSTOM, temperature = 1.0, topP = 0.95, topK = 20, minP = 0.0, presencePenalty = 0.0, repeatPenalty = null)
         "plain" -> cfg.copy(samplingMode = Sampling.CUSTOM, temperature = 0.7, topP = 0.8, topK = 20, minP = 0.0, presencePenalty = 1.5, repeatPenalty = null)
         "greedy" -> cfg.copy(samplingMode = Sampling.CUSTOM, temperature = 0.0, topP = null, topK = null, minP = null, presencePenalty = null, repeatPenalty = null)
-        else -> cfg
+        else -> cfg.copy(samplingMode = Sampling.MODEL)
+    }
+}
+
+/**
+ * How one model is set up for its eval runs besides the reasoning: the [sampling] ([EvalSampling]) and the [context] window in tokens. Chosen per model in the run setup, with
+ * these defaults, and kept per model in the settings ([AppConfig.evalModelChoices]) so the next setup opens the same way. The defaults are what every saved run before
+ * 21 December 2026 was made with, so those runs stay comparable with new ones.
+ */
+@kotlinx.serialization.Serializable
+data class EvalModelChoice(val sampling: String = EvalSampling.DEFAULT, val context: Int = CONTEXT) {
+    /** A choice read from the settings, with anything unknown set back to the default. */
+    fun known(): EvalModelChoice = EvalModelChoice(EvalSampling.known(sampling), context.takeIf { it > 0 } ?: CONTEXT)
+
+    companion object {
+        const val CONTEXT = 131072
+        /** The context sizes offered in the run setup. */
+        val CONTEXTS = listOf(8192, 16384, 32768, 65536, 131072, 262144)
+        /** `128k`. */
+        fun short(tokens: Int): String = if (tokens % 1024 == 0) "${tokens / 1024}k" else "$tokens"
+    }
+}
+
+/**
+ * What an eval run is made with: the reasoning, sampling and context chosen for it and the eval's own system prompt ([AppConfig.evalSystemPrompt]). Nothing comes from the
+ * Chat's settings (its context window, sampling, reasoning or system prompt), so a change in the chat never cuts the runs off from the saved ones.
+ */
+object EvalProfile {
+    /** The eval system prompt: its own text; a settings file from before it existed still has none until it is loaded once ([ConfigStore] fills it). */
+    fun prompt(cfg: AppConfig): String = cfg.evalSystemPrompt ?: cfg.systemPrompt
+
+    /** The sampling and context [model] runs with when nothing else is chosen: its last choice, or the defaults. */
+    fun choice(cfg: AppConfig, model: String): EvalModelChoice = cfg.evalModelChoices[model]?.known() ?: EvalModelChoice()
+
+    /** [base] (for Ollama's address, the timeout and the like) set up for an eval run of [model] at [thinking] (blank or null: `default`, the model decides) with [choice]. */
+    fun config(base: AppConfig, model: String, thinking: String?, choice: EvalModelChoice): AppConfig = choice.known().let { c ->
+        EvalSampling.apply(base.copy(model = model, thinking = thinking?.takeIf { it.isNotBlank() } ?: "default", systemPrompt = prompt(base), contextTokens = c.context), c.sampling)
     }
 }

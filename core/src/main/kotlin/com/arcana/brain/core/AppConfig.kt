@@ -245,6 +245,13 @@ data class AppConfig(
     val projectFolder: String = "",
     /** The folders the user agreed to work in when Arcana was started in them ([LaunchFolder]): not asked again. */
     val trustedFolders: List<String> = emptyList(),
+    /**
+     * The start of the system prompt of every eval run (Settings → Prompts → Eval system prompt): its own text, so changing the chat's system prompt never changes what evals
+     * measure. Null only in a settings file from before 21 December 2026: loading fills it with that file's chat system prompt, the one every saved run was made with.
+     */
+    val evalSystemPrompt: String? = null,
+    /** Per model, the sampling and context its eval runs use, as last chosen in the run setup ([com.arcana.brain.core.eval.EvalModelChoice]); a model not here gets the defaults. */
+    val evalModelChoices: Map<String, com.arcana.brain.core.eval.EvalModelChoice> = emptyMap(),
     /** After the model changed files in the Working folder and finished without a passing check, it is sent back once to run the checks ([VerifyGate], proposal 0016). */
     val verifyGate: Boolean = true,
     /** Commands that run without asking in the project (proposal 0016, phase 5): `./gradlew test`, `npm test*` (a trailing `*` is any ending). Only a single simple command can match; the commands Arcana never runs stay blocked. */
@@ -384,8 +391,12 @@ class ConfigStore(val path: Path = defaultPath()) {
         private set
 
     fun load(): AppConfig {
-        val base = if (!Files.exists(path)) AppConfig() else runCatching { json.decodeFromString<AppConfig>(Files.readString(path)) }.map(::migrated).getOrElse { AppConfig() }
-        return base.copy(mcpServers = loadMcp(base.mcpServers))
+        val read = if (!Files.exists(path)) null else runCatching { json.decodeFromString<AppConfig>(Files.readString(path)) }.getOrNull()
+        val base = migrated(read ?: AppConfig())
+        val loaded = base.copy(mcpServers = loadMcp(base.mcpServers))
+        // the eval system prompt was filled from the chat's just now: written at once, so a later change of the chat's prompt cannot reach it (21 December 2026)
+        if (read != null && read.evalSystemPrompt == null) runCatching { save(loaded) }
+        return loaded
     }
 
     /**
@@ -410,6 +421,8 @@ class ConfigStore(val path: Path = defaultPath()) {
         if (c.dailyFormat == "YYYY-MM-DD") c = c.copy(dailyFormat = AppConfig().dailyFormat)
         // and one saved when thought files lay in the vault root: they now get a folder of their own
         if (c.dailyFolder.isEmpty()) c = c.copy(dailyFolder = AppConfig().dailyFolder)
+        // evals got their own system prompt (21 December 2026): it starts as the chat's, the one every saved run was made with, so those runs keep matching new ones
+        if (c.evalSystemPrompt == null) c = c.copy(evalSystemPrompt = c.systemPrompt)
         return c
     }
 

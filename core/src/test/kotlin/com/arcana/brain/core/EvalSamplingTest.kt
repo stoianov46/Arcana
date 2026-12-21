@@ -9,11 +9,14 @@ import kotlin.test.assertNull
 
 /** Sampling is chosen per eval run and is part of what makes a run its own row in a comparison. */
 class EvalSamplingTest {
-    private fun setupOf(choice: String, thinking: String = "off") = EvalSetup.describe(EvalSampling.apply(AppConfig(thinking = thinking), choice))
+    private fun setupOf(choice: String, thinking: String = "off") = EvalSetup.describe(EvalSampling.apply(AppConfig(thinking = thinking, contextTokens = 131072), choice))
 
-    @Test fun theChatsOwnSamplingIsLeftAlone() {
+    /** 21 December 2026: evals never take the Chat's sampling; `chat`, kept only in old plans and journals, is read as the model's own. */
+    @Test fun theChatsSamplingIsNeverUsed_anOldChatChoiceIsTheModelsOwn() {
         val chat = AppConfig(samplingMode = Sampling.CUSTOM, temperature = 0.3, topK = 10)
-        assertEquals(chat, EvalSampling.apply(chat, EvalSampling.CHAT))
+        assertEquals(Sampling.MODEL, EvalSampling.apply(chat, EvalSampling.CHAT).samplingMode)
+        assertEquals(EvalSampling.DEFAULT, EvalSampling.known(EvalSampling.CHAT))
+        assertEquals(false, EvalSampling.CHAT in EvalSampling.CHOICES)
     }
 
     @Test fun theRecommendedSetsAreWhatTheCardsSay() {

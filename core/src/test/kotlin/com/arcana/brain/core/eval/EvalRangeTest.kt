@@ -11,7 +11,7 @@ class EvalRangeTest {
     private fun res(id: String, passes: Int, runs: Int = 3) = CaseResult(id, EvalLevel.TOOLS, passes == runs, passes.toDouble() / runs, "$passes/$runs", runs, passes, millis = 1000)
     /** A model that passes the first [n] of the 10 cases fully. */
     private fun model(name: String, n: Int) = model(name, (0 until n).toSet())
-    private fun model(name: String, passed: Set<Int>) = EvalRun("s", name, "2026-12-01T10-00-00", ids.mapIndexed { i, id -> res(id, if (i in passed) 3 else 0) }, setup = "reasoning default · sampling model defaults · context 8192 tokens · prompt aaaaaa", harness = "")
+    private fun model(name: String, passed: Set<Int>) = EvalRun("s", name, "2026-12-01T10-00-00", ids.mapIndexed { i, id -> res(id, if (i in passed) 3 else 0) }, setup = "reasoning default · sampling model defaults · context 131072 tokens · prompt aaaaaa", harness = "")
 
     @Test fun aModelRunAtAChosenTemperatureCountsOnceWithItsOwnSamplingTwin() {
         val runs = listOf(model("a · default (high)", 10), model("a · default (high) · T0.5", 10), model("b", 5), model("c", 2))
@@ -90,7 +90,7 @@ class EvalRangeTest {
 class EvalRecalibrateTest {
     private val ids = (1..4).map { "c$it" }
     private fun res(id: String, passes: Int, runs: Int = 6) = CaseResult(id, EvalLevel.TOOLS, passes == runs, passes.toDouble() / runs, "$passes/$runs", runs, passes, millis = 1000)
-    private fun run(model: String, vararg passes: Int) = EvalRun("s", model, "2026-12-01T10-00-00", ids.mapIndexed { i, id -> res(id, passes[i]) }, setup = "reasoning default · sampling model defaults · context 8192 tokens · prompt aaaaaa", harness = "")
+    private fun run(model: String, vararg passes: Int) = EvalRun("s", model, "2026-12-01T10-00-00", ids.mapIndexed { i, id -> res(id, passes[i]) }, setup = "reasoning default · sampling model defaults · context 131072 tokens · prompt aaaaaa", harness = "")
     // c1: strong 6/6, mid 3/6, weak 0/6 (tells apart); c2: everybody 6/6; c3: 4/6, 3/6, 3/6 (not proven); c4: nobody
     private val runs = listOf(run("a", 6, 6, 4, 0), run("b", 3, 6, 3, 0), run("c", 0, 6, 3, 0), run("outside", 6, 0, 0, 6))
     private val suites = mapOf("s" to listOf(

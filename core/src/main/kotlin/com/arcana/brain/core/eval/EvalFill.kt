@@ -26,6 +26,8 @@ object EvalFill {
         val current = cases.associateBy { it.id }
         for (r in mine.asReversed()) {
             val ids = r.results.map { it.id }.toSet()
+            // a case that could not run (a time-out, Ollama gone) has no result: it is missing, as the Range counts it, and its answer replaces the error when the run is completed (2026-12-21)
+            val got = r.results.filter { !it.error }.map { it.id }.toSet()
             // a run whose results carry their own question key is judged case by case (2026-12-19): a case removed from the suite is left out, a case whose question changed is asked
             // again, the rest is kept; before, one removed or reworded case made the whole suite's hash differ and every case of every model was asked again
             val keyed = model != EvalStats.SEARCH_ONLY && r.results.isNotEmpty() && r.results.all { it.ask.isNotEmpty() }
@@ -33,7 +35,7 @@ object EvalFill {
             val hash = if (keyed) r.suiteHash else EvalSuite.fingerprint(cases.filter { it.id in ids })
             val why = if (model == EvalStats.SEARCH_ONLY) (if (r.suiteHash != hash) "the cases of the suite changed since" else null)
             else EvalTopUp.mismatch(r.copy(model = model, baseModel = ""), model, setup, hash, harness)
-            if (why == null) return Plan(r, cases.filter { it.id !in ids || it.id in changed })
+            if (why == null) return Plan(r, cases.filter { it.id !in got || it.id in changed })
             if (newest.isEmpty()) newest = "the run of ${r.at.take(10)} cannot be completed: $why"
         }
         return Plan(null, cases, newest)
