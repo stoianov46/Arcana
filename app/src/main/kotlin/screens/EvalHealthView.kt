@@ -103,13 +103,37 @@ internal fun HealthView(actions: List<HealthAction>, at: Int, health: List<EvalI
         Panel("Range · does the headline set still fit your models?", mod, accent = lc) {
             Row { Label(when (range.level) { EvalRange.Level.CEILING -> "▲ NEW LEVEL  "; EvalRange.Level.NARROWING -> "◆ NARROWING  "; EvalRange.Level.LITTLE_ROOM -> "◆ LITTLE ROOM  "; EvalRange.Level.IN_RANGE -> "● IN RANGE  "; EvalRange.Level.NO_DATA -> "○ NO DATA  " }, color = lc); Label(range.level.words.substringAfter(": ", range.level.words), color = Palette.Muted) }
             Label(range.say, color = Palette.Text, wrap = true)
-            val nameW = (range.models.maxOfOrNull { variantLabel(it.model).length } ?: 0).coerceIn(10, 56)
-            val barW = (width / (if (wide) 2 else 1) - nameW - 32).coerceIn(8, 40)
-            range.models.forEach { m ->
-                val c = if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
-                Row { Label(variantShort(m.model, nameW).padEnd(nameW) + " ", color = Palette.Text); rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }; Label(" ✪ ${"%3d".format(com.arcana.brain.core.eval.EvalStats.percent(m.rate))}%" + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else ""), color = c); allRates[m.model]?.let { Label("  ⛨ ${"%3d".format(com.arcana.brain.core.eval.EvalStats.percent(it))}%", color = Palette.Dim) } }
+            // after the bar: ✪ and ⛨, each with `n/N` only when the model has not run every case, so a part run stands out and a complete one stays short
+            val pct = { r: Double -> "%3d".format(com.arcana.brain.core.eval.EvalStats.percent(r)) + "%" }
+            var partial = false
+            val tails = range.models.associate { m ->
+                val full = range.complete(m)
+                if (!full || m.guards == 0 || m.allCases < range.cases) partial = true
+                val head = " ✪ ${pct(m.rate)}" + (if (full) "" else " ${m.cases}/${range.headline}") + (if (m.atCeiling) " top" else if (m.atFloor) " bottom" else "")
+                val all = if (m.guards == 0) "  ⛨  —  no guards" else allRates[m.model]?.let { "  ⛨ ${pct(it)}" + if (m.allCases < range.cases) " ${m.allCases}/${range.cases}" else "" }.orEmpty()
+                m.model to (head to all)
             }
-            if (range.models.isNotEmpty()) Label("✪ headline: the hard cases that tell models apart; the bar shows it (top = ${(EvalRange.CEILING * 100).toInt()}%). ⛨ all cases: every case including the guards that everyone passes, so it looks high for every model and hides the differences (the number Compare also shows).", color = Palette.Dim, wrap = true)
+            // the name gives way first, then the bar: the numbers are never cut (inside the frame: 1 border and 2 padding on each side)
+            val inner = LocalContentWidth.current - 6
+            // ⛨ starts in one column on every row
+            val headW = tails.values.maxOfOrNull { it.first.length } ?: 0
+            val tailW = headW + (tails.values.maxOfOrNull { it.second.length } ?: 0)
+            val nameW = (range.models.maxOfOrNull { variantLabel(it.model).length } ?: 0).coerceIn(10, 56).coerceAtMost((inner - tailW - 9).coerceAtLeast(10))
+            val barW = (inner - nameW - 1 - tailW).coerceIn(8, 40)
+            range.models.forEach { m ->
+                val full = range.complete(m)
+                val c = if (!full) Palette.Dim else if (m.atCeiling && !m.known) Palette.Orange else if (m.atCeiling) Palette.Blue else if (m.nearCeiling) Palette.Blue else if (m.atFloor) Palette.Dim else Palette.Green
+                val (head, all) = tails.getValue(m.model)
+                Row {
+                    Label(variantShort(m.model, nameW).padEnd(nameW) + " ", color = if (full) Palette.Text else Palette.Dim)
+                    rateBar(m.rate, barW, c).forEach { Label(it.text, color = it.color) }
+                    Label(head.padEnd(headW), color = c)
+                    Label(all, color = Palette.Dim)
+                }
+            }
+            // short on purpose: the panel's height is fixed, and the note on part runs must not be pushed out by the legend
+            if (partial) Label("A case not run is left out, not failed. Dim: not every headline case ran, so its ✪ is over fewer cases (Run → missing fills it).", color = Palette.Muted, wrap = true)
+            if (range.models.isNotEmpty()) Label("✪ headline, the cases that tell models apart (bar, top = ${(EvalRange.CEILING * 100).toInt()}%) · ⛨ all cases with the guards, as Compare shows · n/N: a model has not run every case", color = Palette.Dim, wrap = true)
         }
     }
     val evidenceBox: @androidx.compose.runtime.Composable (Modifier, Int) -> Unit = { mod, inner ->

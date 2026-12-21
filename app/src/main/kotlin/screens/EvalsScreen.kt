@@ -1372,6 +1372,16 @@ fun EvalsScreen(app: AppContext) {
         val trait = traits[name]?.label()?.takeIf { it.isNotEmpty() } ?: return variantLabel(m)
         return if (rest.isEmpty()) "$name · $trait" else "$name · ${rest.substringBefore(" · ")} · $trait" + rest.substringAfter(" · ", "").let { if (it.isEmpty()) "" else " · $it" }
     }
+    // the two figures of a model list row, as on Health: `−n` (n cases not run) only when the model has not run every case (a case not run is left out, never counted as failed), `⛨ —` when it ran no guard
+    fun guardMeta(m: String): String {
+        val row = healthRange.models.firstOrNull { it.model == m }
+        if (row != null && row.guards == 0) return "⛨ —"
+        return "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" + if (row != null && row.allCases < healthRange.cases) " −${healthRange.cases - row.allCases}" else ""
+    }
+    // `−1`: one case not run (a list row has little room; Health spells it out as `14/15`)
+    fun headlineTail(m: String): String = " · ✪ " + (healthRange.models.firstOrNull { it.model == m }?.let { r -> "${EvalStats.percent(r.rate)}%" + if (healthRange.complete(r)) "" else " −${healthRange.headline - r.cases}" } ?: "–")
+    /** A model that has not run every headline case is dim: its ✪ is over fewer cases than the others'. */
+    fun modelColor(m: String): Color = healthRange.models.firstOrNull { it.model == m }?.takeIf { !healthRange.complete(it) }?.let { Palette.Dim } ?: Palette.Text
     remember(models) { ticked.retainAll(models.toSet()); true }
     val compared = if (ticked.isEmpty()) models else models.filter { it in ticked }
     val chosenModel = modelPicker.selected(models) { it }
@@ -1919,8 +1929,8 @@ fun EvalsScreen(app: AppContext) {
                         Picker(
                             models, modelPicker, label = { pickLabel(it) }, rows = (modelsH - 3).coerceAtLeast(2),
                             icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                            meta = { m -> "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" },
-                            metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { EvalStats.percent(it.rate).toString() + "%" } ?: "–"}" },
+                            meta = { m -> guardMeta(m) }, labelColor = { m -> modelColor(m) },
+                            metaTail = { m -> headlineTail(m) },
                             metaTailColor = { _ -> TierColors.headline },
                             metaColor = { _ -> TierColors.guard },
                         )
@@ -1930,8 +1940,8 @@ fun EvalsScreen(app: AppContext) {
                     Picker(
                         models, modelPicker, label = { pickLabel(it) }, rows = if (split) (fullH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 12),
                         icon = { m -> if (m in ticked) "✓" else "${models.indexOf(m) + 1}" }, iconColor = { m -> if (m in ticked) Palette.Accent else Palette.Muted },
-                        meta = { m -> "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" },
-                        metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { EvalStats.percent(it.rate).toString() + "%" } ?: "–"}" },
+                        meta = { m -> guardMeta(m) }, labelColor = { m -> modelColor(m) },
+                        metaTail = { m -> headlineTail(m) },
                         metaTailColor = { _ -> TierColors.headline },
                         metaColor = { _ -> TierColors.guard },
                     )
@@ -1965,8 +1975,8 @@ fun EvalsScreen(app: AppContext) {
                         Picker(
                             models, customModelPicker, label = { pickLabel(it) }, rows = if (split) (modelsH - 3).coerceAtLeast(2) else models.size.coerceIn(2, 8),
                             icon = { m -> if (m in customModels) "✓" else "·" }, iconColor = { m -> if (m in customModels) Palette.Accent else Palette.Muted },
-                            meta = { m -> "⛨ ${EvalStats.percent(EvalStats.summary(allRuns, m).rate)}%" }, metaColor = { _ -> TierColors.guard },
-                            metaTail = { m -> " · ✪ ${healthRange.models.firstOrNull { it.model == m }?.let { EvalStats.percent(it.rate).toString() + "%" } ?: "–"}" }, metaTailColor = { _ -> TierColors.headline },
+                            meta = { m -> guardMeta(m) }, labelColor = { m -> modelColor(m) }, metaColor = { _ -> TierColors.guard },
+                            metaTail = { m -> headlineTail(m) }, metaTailColor = { _ -> TierColors.headline },
                         )
                     }
                     Panel((if (customOnAspects) "▸ " else "") + (if (customAspects.isEmpty()) "Aspects · all · Space ticks" else "Aspects · ✓ ${customAspects.size} · Esc all"), if (split) Modifier.height(aspectsH) else Modifier) {

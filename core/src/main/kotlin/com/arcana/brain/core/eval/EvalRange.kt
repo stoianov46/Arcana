@@ -25,14 +25,17 @@ object EvalRange {
     }
 
     /** One model variant: [rate] is its mean pass rate over the headline cases (each case counts once, an area with more cases does not weigh more). */
-    data class ModelRow(val model: String, val rate: Double, /** In the owner's baseline (the models the set is calibrated for), or no baseline is set: then every model counts as known. */ val known: Boolean = true) {
+    data class ModelRow(val model: String, val rate: Double, /** In the owner's baseline (the models the set is calibrated for), or no baseline is set: then every model counts as known. */ val known: Boolean = true, /** The headline cases it has a result for: a case it has not run is left out of [rate], not counted as failed. */ val cases: Int = 0,
+        /** All the cases it has a result for (headline and guard) and the guards among them: the ⛨ number stands on these. */ val allCases: Int = 0, val guards: Int = 0) {
         val atCeiling: Boolean get() = rate >= CEILING
         val nearCeiling: Boolean get() = rate >= NEAR && !atCeiling
         val atFloor: Boolean get() = rate <= FLOOR
     }
 
-    data class Report(val level: Level, val models: List<ModelRow>, val headline: Int, val tooEasy: List<EvalInsight.CaseHealth>, val tooHard: List<EvalInsight.CaseHealth>) {
+    data class Report(val level: Level, val models: List<ModelRow>, val headline: Int, val tooEasy: List<EvalInsight.CaseHealth>, val tooHard: List<EvalInsight.CaseHealth>, /** Every case some model has a result for, headline and guard: what ⛨'s coverage is out of. */ val cases: Int = 0) {
         val outOfRange: Int get() = tooEasy.size + tooHard.size
+        /** [m] has a result for every headline case the models were asked: only then is its [ModelRow.rate] over the same cases as the others'. */
+        fun complete(m: ModelRow): Boolean = m.cases >= headline
         /** One sentence that says what the level means and what to do. */
         val say: String get() = when (level) {
             Level.NO_DATA -> "Needs the headline set run with at least ${EvalStats.SUSPECT_MIN} models before it can say whether the set still fits them."
@@ -50,9 +53,12 @@ object EvalRange {
         // a model run at a chosen temperature (`m · default (on) · T0.5`) is a variant of its own, but counts once with its own-sampling twin: the twin stands for the model, so the set is not read as having more models than it has
         val plain = named.map { it.model }.toSet()
         val modelRuns = named.filter { r -> SAMPLED.find(r.model)?.let { m -> r.model.removeSuffix(m.value) !in plain } ?: true }
-        val head = EvalInsight.health(modelRuns, suites).filter { it.tier == EvalTier.HEADLINE && it.rates.isNotEmpty() }
-        val models = head.flatMap { it.rates.keys }.distinct().map { m -> ModelRow(m, head.mapNotNull { it.rates[m] }.average(), baseline == null || m.substringBefore(" · ") in baseline) }.sortedByDescending { it.rate }
-        if (models.size < EvalStats.SUSPECT_MIN || head.isEmpty()) return Report(Level.NO_DATA, models, head.size, emptyList(), emptyList())
+        val all = EvalInsight.health(modelRuns, suites).filter { it.rates.isNotEmpty() }
+        val head = all.filter { it.tier == EvalTier.HEADLINE }
+        val models = head.flatMap { it.rates.keys }.distinct().map { m ->
+            ModelRow(m, head.mapNotNull { it.rates[m] }.average(), baseline == null || m.substringBefore(" · ") in baseline, head.count { m in it.rates }, all.count { m in it.rates }, all.count { it.tier == EvalTier.GUARD && m in it.rates })
+        }.sortedByDescending { it.rate }
+        if (models.size < EvalStats.SUSPECT_MIN || head.isEmpty()) return Report(Level.NO_DATA, models, head.size, emptyList(), emptyList(), all.size)
         val easy = head.filter { it.health == EvalInsight.Health.ALWAYS }
         val hard = head.filter { it.health == EvalInsight.Health.NEVER }
         val level = when {
@@ -61,14 +67,14 @@ object EvalRange {
             models.any { it.nearCeiling } || (easy.size + hard.size).toDouble() / head.size >= NARROW_SHARE -> Level.NARROWING
             else -> Level.IN_RANGE
         }
-        return Report(level, models, head.size, easy, hard)
+        return Report(level, models, head.size, easy, hard, all.size)
     }
 
     /** The text lines of the report (the Health page's full text and `--eval-health`). */
     fun lines(r: Report): List<String> = buildList {
         add("Range: does the headline set still measure your models? ${r.level.words}")
         add("  ${r.say}")
-        r.models.forEach { m -> add("  ${"%3d".format(EvalStats.percent(m.rate))}%  ${m.model}" + if (m.atCeiling) "  ← at the top" else if (m.nearCeiling) "  ← close to the top" else if (m.atFloor) "  ← at the bottom" else "") }
+        r.models.forEach { m -> add("  ${"%3d".format(EvalStats.percent(m.rate))}%  ${m.model}" + (if (r.complete(m)) "" else "  (${m.cases} of ${r.headline} headline cases: a case not run is left out)") + if (m.atCeiling) "  ← at the top" else if (m.nearCeiling) "  ← close to the top" else if (m.atFloor) "  ← at the bottom" else "") }
         if (r.tooEasy.isNotEmpty()) add("  Too easy now (every model passes): ${r.tooEasy.joinToString { it.key }}")
         if (r.tooHard.isNotEmpty()) add("  Too hard now (no model passes): ${r.tooHard.joinToString { it.key }}")
     }

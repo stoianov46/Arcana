@@ -21,6 +21,23 @@ class EvalRangeTest {
         assertEquals(listOf("a · default (high) · T0.5", "b", "c"), EvalRange.report(listOf(model("a · default (high) · T0.5", 10), model("b", 5), model("c", 2)), suites).models.map { it.model })
     }
 
+    @Test fun eachModelSaysHowManyCasesItsNumbersStandOn_aCaseNotRunIsLeftOutNotFailed() {
+        val withGuards = mapOf("s" to suites.getValue("s") + EvalCase("g1", EvalLevel.TOOLS, "p", tier = EvalTier.GUARD))
+        val full = model("full", 5).let { it.copy(results = it.results + res("g1", 3)) }
+        val headOnly = model("head-only", 5)
+        val part = model("part", 5).let { it.copy(results = it.results.drop(1) + res("g1", 3)) }
+        val r = EvalRange.report(listOf(full, headOnly, part), withGuards)
+        assertEquals(10, r.headline); assertEquals(11, r.cases)
+        val by = r.models.associateBy { it.model }
+        assertEquals(Triple(10, 11, 1), by.getValue("full").let { Triple(it.cases, it.allCases, it.guards) })
+        assertEquals(Triple(10, 10, 0), by.getValue("head-only").let { Triple(it.cases, it.allCases, it.guards) })
+        assertEquals(Triple(9, 10, 1), by.getValue("part").let { Triple(it.cases, it.allCases, it.guards) })
+        assertTrue(r.complete(by.getValue("full")) && r.complete(by.getValue("head-only")) && !r.complete(by.getValue("part")))
+        // the missing case does not count as failed: 4 of the 9 it ran
+        assertEquals(4.0 / 9, by.getValue("part").rate, 1e-9)
+        assertTrue(EvalRange.lines(r).any { "9 of 10 headline cases" in it && "part" in it })
+    }
+
     @Test fun withFewerThanThreeModelsItSaysItCannotTellYet() {
         val r = EvalRange.report(listOf(model("a", 9), model("b", 2)), suites)
         assertEquals(EvalRange.Level.NO_DATA, r.level)

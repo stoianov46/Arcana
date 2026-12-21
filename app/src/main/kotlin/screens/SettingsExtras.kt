@@ -93,8 +93,10 @@ internal fun BarText(bar: String, fill: Color, text: String = "", textColor: Col
 @Composable
 private fun CaseLine(session: EvalSession, i: Int, indent: String) {
     val c = session.cases[i]
-    val r = session.results.firstOrNull { it.id == c.id }
     val now = if (session.judgingNow != null) c.id == session.current?.id else if (session.parallel > 1) c.id in session.inFlight else i == session.caseIndex
+    // a case that could not run is asked once more at the end of the run: while it is, it is the case under way (▶ and its live bars), not its first try's ⚠
+    val retrying = session.running && now && session.judgingNow == null && session.results.firstOrNull { it.id == c.id }?.error == true
+    val r = if (retrying) null else session.results.firstOrNull { it.id == c.id }
     // more attempts for a saved run: the case's own progress in new attempts (the saved result is only replaced when all are done)
     val more = session.topUp != null && session.running
     val need = if (more) session.topUpNeed(c) else 0
@@ -110,7 +112,7 @@ private fun CaseLine(session: EvalSession, i: Int, indent: String) {
     // a finished case: what it cost in steps and calls (read from its detail), so a pass says how it went without opening it
     val spent = r?.takeIf { it.passed && !it.skipped }?.let { x -> Regex("(\\d+) steps?, (\\d+) calls?").find(x.detail)?.let { (it.groupValues[1].toInt().let { n -> "  $n step${if (n == 1) "" else "s"}" } + if (it.groupValues[2] == "0") " · answered directly, no tools used" else " · ${it.groupValues[2]} call${if (it.groupValues[2] == "1") "" else "s"}") } }.orEmpty()
     val tail = if (r == null) (if (c.id in session.awaitingJudge && !(session.running && now)) "  asked · the judge grades it at the end" else "") else "  ${"%.2f".format(java.util.Locale.ROOT, r.score)}${if (r.runs > 1) "  ${r.passes}/${r.runs} runs" else ""}$spent  ${clock(r.millis)}" + if (r.error) "  ${r.detail}" else if (!r.passed && !r.skipped) "  ${r.detail}" else ""
-    val head = "$indent$mark ${c.id}$tail" + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else "")
+    val head = "$indent$mark ${c.id}$tail" + (if (retrying) "  · asked once more (it could not run the first time)" else "") + (if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && r != null) "  · search only, no model" else if (c.level == com.arcana.brain.core.eval.EvalLevel.RETRIEVAL && i == session.caseIndex) "  · search only" else "")
     val live = r == null && session.running && now && session.parallel <= 1 && session.judgingNow == null && c.level != com.arcana.brain.core.eval.EvalLevel.RETRIEVAL
     if (!live) { NameAndNote("$indent$mark ${c.id}", head.removePrefix("$indent$mark ${c.id}"), color, if (r != null && r.passed) Palette.Dim else color); return }
     LiveBars(session, c, head, color)
