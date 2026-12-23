@@ -111,7 +111,13 @@ internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
     val nameColor = if (r.kind == TraceKind.ROUND) Palette.Text else Palette.Muted
     val runs = ArrayList<Run>()
     runs += Run("  ".repeat(r.depth) + branch, Palette.Dim)
-    runs += Run("$mark ", if (mark == "⧉" && r.status == TraceStatus.OK) com.arcana.brain.app.design.McpColor else accent)
+    // a call that went well has the colour of what the tool does; any other state keeps the state's colour
+    val markColor = when {
+        r.kind != TraceKind.TOOL || r.status != TraceStatus.OK -> accent
+        r.text.startsWith("mcp:") -> com.arcana.brain.app.design.McpColor
+        else -> com.arcana.brain.app.design.toolColor(name)
+    }
+    runs += Run("$mark ", markColor)
     runs += Run(name, if (r.kind == TraceKind.GUARD) accent else nameColor)
     for (p in parts.drop(1)) {
         runs += Run("  ", Palette.Dim)

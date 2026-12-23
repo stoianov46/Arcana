@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **New colours in Chat (23 December 2026):** MCP calls are deep emerald and the task list is acid yellow, with the step under way brighter. In a trace every tool mark is coloured by what the tool does: read blue, change violet, command yellow, web cyan, a question pink, `todo` pale acid yellow, MCP emerald.
+- **Allow an MCP tool for the chat (23 December 2026):** the question before an MCP call has `a` *Allow in this chat*, so a skill that reads many mail threads asks once. It covers that one tool in that chat, also after web pages; nothing is saved.
 - **`/mcp` is a panel (23 December 2026):** switch servers and tools without leaving Chat: each tool asks, allowed or hidden with its token cost, `w` hides every writing tool, `c` connects.
 - **MCP calls stand out (23 December 2026):** in Chat an MCP call, its result and the tools line are marked `⧉ mcp:server › tool` in their own colour, apart from the built-in `⚙` tools, with `◎ read` or `✎ write` as the server describes the tool; a result shows its content instead of the `<untrusted>` wrapper, and an MCP error is marked as failed.
 - **Sign in to MCP servers, such as Gmail (22 December 2026):** an HTTP MCP server with an `oauth` block in `mcp.json` can use your account. A dialog asks before the browser opens; after that the tokens are kept owner-only and refreshed silently, and a token is only ever sent to the address it was signed in for. The Guide has the Gmail setup.

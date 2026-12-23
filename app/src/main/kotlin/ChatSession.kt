@@ -449,6 +449,9 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** Tools the user allowed "always" for this session. */
     internal val alwaysAllowed = mutableSetOf<String>()
+
+    /** Outside (MCP) tools the user allowed for one chat, as `chat id/tool`: another chat asks again, and nothing is saved. */
+    internal val allowedInChat = mutableSetOf<String>()
     internal var toolbox: ToolBox? = null
 
     fun answer(choice: ApprovalChoice) {

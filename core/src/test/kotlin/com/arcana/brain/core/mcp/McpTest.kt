@@ -97,7 +97,7 @@ class McpTest {
         assertTrue(ApprovalPolicy.mustAsk(spec, Actor.Oracul, settings))
         assertTrue(ApprovalPolicy.mustAsk(spec, Actor.Worker, ApprovalSettings(mode = "auto", autoRead = true, autoShell = true, autoSearch = true)))
         assertEquals("Use this outside tool?", ApprovalPolicy.heading(spec))
-        assertFalse(ApprovalPolicy.offersAlways(spec, tainted = false))
+        assertTrue(ApprovalPolicy.offersAlways(spec, tainted = false), "offered for this chat only")
         // the dialog says whose tool it is, what runs, and the server's own claim
         val preview = box.find("mcp__fake__wipe")!!.preview(args("path" to "/x"))
         assertTrue(preview.any { "may destroy data" in it && "not checked by Arcana" in it } && preview.any { it.startsWith("The server runs as: ") && "FakeMcpServer" in it } && "path: /x" in preview)

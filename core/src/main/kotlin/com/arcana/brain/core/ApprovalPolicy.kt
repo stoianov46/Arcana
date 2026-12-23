@@ -25,11 +25,12 @@ object ApprovalPolicy {
 
     /**
      * True when [spec] must ask before it runs. [allowedAlways]: the user said "always" for this tool in this session; [tainted]: a web page is in this turn and the
-     * call changes, runs or reaches something new (it asks even in Auto mode); [command]: a shell command's text (a safe one runs with *Read without asking*).
+     * call changes, runs or reaches something new (it asks even in Auto mode); [allowedInChat]: the user allowed this outside tool for the current chat, which covers a tainted turn too; [command]: a shell command's text (a safe one runs with *Read without asking*).
      */
-    fun mustAsk(spec: ToolSpec, actor: Actor, settings: ApprovalSettings, allowedAlways: Boolean = false, tainted: Boolean = false, command: String = ""): Boolean {
+    fun mustAsk(spec: ToolSpec, actor: Actor, settings: ApprovalSettings, allowedAlways: Boolean = false, tainted: Boolean = false, command: String = "", allowedInChat: Boolean = false): Boolean {
         // the Oracul reads like the worker; changes, commands and the web always ask, in every mode
         if (actor == Actor.Oracul) return if (spec.risk == ToolRisk.Read) !settings.autoRead else true
+        if (spec.risk == ToolRisk.Outside && allowedInChat) return false
         if (tainted) return true
         if (allowedAlways) return false
         return when (spec.risk) {
@@ -49,6 +50,10 @@ object ApprovalPolicy {
         else -> spec.confirmHeading ?: if (spec.risk == ToolRisk.Read) "Allow this read?" else "Allow this change?"
     }
 
-    /** Whether the question may offer "always this session": never for commands, the web, the tools that always ask, or a call made after a web page. */
-    fun offersAlways(spec: ToolSpec, tainted: Boolean): Boolean = spec.risk != ToolRisk.Shell && spec.risk != ToolRisk.Web && spec.risk != ToolRisk.Outside && !spec.alwaysAsk && !tainted
+    /**
+     * Whether the question may offer to stop asking. An outside tool: yes, for this chat, also after a web page (a skill can call one many times). The others
+     * ("always this session"): never for commands, the web, the tools that always ask, or a call made after a web page.
+     */
+    fun offersAlways(spec: ToolSpec, tainted: Boolean): Boolean =
+        spec.risk == ToolRisk.Outside || (spec.risk != ToolRisk.Shell && spec.risk != ToolRisk.Web && !spec.alwaysAsk && !tainted)
 }

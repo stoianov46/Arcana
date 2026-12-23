@@ -146,7 +146,7 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                 val outside = mcpName(call.name)
                 val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} ${call.name}"
                 val text = "$head  ${sanitizeForTerminal(callSummary(call, config))}".take(width)
-                val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> Palette.Todo; else -> Palette.ConsoleTool }
+                val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> TodoDone; else -> Palette.ConsoleTool }
                 add(Line(text, color, bold = outside == null, entry = entry + blocks + i, runs = outside?.let { mcpRuns(text, config.plainGlyphs, color) }))
             }
             // the notes the answer was built from, when the vault was searched
@@ -334,8 +334,8 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     if (message.toolName == com.arcana.brain.core.TODO && !text.startsWith("Error:")) {
         val items = text.lineSequence().takeWhile { it.firstOrNull()?.isDigit() == true }.map { sanitizeForTerminal(it) }.toList()
         val summary = text.lineSequence().drop(items.size).firstOrNull().orEmpty()
-        return items.map { l -> Line("    ${if (plain) l else l.replace("[x]", "☑").replace("[~]", "▸").replace("[ ]", "☐")}".take(width), Palette.Todo, bold = "[~]" in l, entry = entry) } +
-            listOf(Line("    ${sanitizeForTerminal(summary)}".take(width), Palette.Todo, entry = entry), Line(""))
+        return items.map { l -> Line("    ${if (plain) l else l.replace("[x]", "☑").replace("[~]", "▸").replace("[ ]", "☐")}".take(width), if ("[~]" in l) TodoActive else if ("[x]" in l) TodoDone else TodoOpen, bold = "[~]" in l, entry = entry) } +
+            listOf(Line("    ${sanitizeForTerminal(summary)}".take(width), TodoDone, entry = entry), Line(""))
     }
     val failed = text.startsWith("Error:") || text.startsWith("The user denied") || text.startsWith("The user did not allow") ||
         text.startsWith("Timed out") || (text.startsWith("exit code ") && !text.startsWith("exit code 0"))

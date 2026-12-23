@@ -36,6 +36,17 @@ class ApprovalPolicyTest {
     }
 
     @Test
+    fun anOutsideToolAllowedForTheChatStopsAskingEvenAfterAWebPage() {
+        val outside = spec("mcp__gmail__get_thread", ToolRisk.Outside)
+        val ask = ApprovalSettings()
+        assertTrue(ApprovalPolicy.offersAlways(outside, tainted = true))
+        assertTrue(ApprovalPolicy.mustAsk(outside, Actor.Worker, ask, tainted = true))
+        assertFalse(ApprovalPolicy.mustAsk(outside, Actor.Worker, ask, tainted = true, allowedInChat = true))
+        assertTrue(ApprovalPolicy.mustAsk(outside, Actor.Oracul, ask, allowedInChat = true), "the Oracul still asks")
+        assertTrue(ApprovalPolicy.mustAsk(write, Actor.Worker, ask, tainted = true, allowedInChat = true), "only outside tools")
+    }
+
+    @Test
     fun theOraculOnlyReadsWithoutAsking() {
         val auto = ApprovalSettings(mode = "auto", autoShell = true, autoSearch = true)
         assertFalse(ApprovalPolicy.mustAsk(read, Actor.Oracul, auto))
