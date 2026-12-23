@@ -381,7 +381,7 @@ private fun NoteComposerContent(app: AppContext, vault: Vault) {
             return@KeyHandler true
         }
         if (key == Key.PasteImage && (mode == Mode.Input || mode == Mode.Follow)) {
-            attachments.pasteImage { text, error -> notice = Notice(text, isError = error) }
+            attachments.paste(if (mode == Mode.Follow) followUp else input) { text, error -> notice = Notice(text, isError = error) }
             return@KeyHandler true
         }
         when (mode) {

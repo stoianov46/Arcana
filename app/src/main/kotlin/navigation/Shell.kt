@@ -623,7 +623,7 @@ private const val FOOTER_ROWS = 2
 /** What the footer says while an overlay is open. */
 private fun overlayHint(navigator: Navigator): String = when {
     navigator.paletteOpen -> "↑↓  choose   Enter  run   Esc  close"
-    navigator.captureOpen -> Shortcuts.label("Enter  save the thought   Tab  choose where   Ctrl+O  attach a file   Ctrl+V  paste a picture   Esc  cancel")
+    navigator.captureOpen -> Shortcuts.label("Enter  save the thought   Tab  choose where   Ctrl+O  attach a file   Ctrl+V  paste   Esc  cancel")
     else -> "any key  close"
 }
 

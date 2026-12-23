@@ -154,6 +154,7 @@ Talk to the model (Gemma, Qwen… whichever you chose). The message field **alwa
 
 ## Giving it context
 - `@` attaches a **note** (type to search, `Enter`). Its text goes with your next message.
+- **Long text: paste it with `Ctrl+V`.** `Cmd+V` hands text over key by key and only the last 64 characters survive; `Ctrl+V` reads the clipboard itself and puts all of it at the caret.
 - `Ctrl+V` attaches the **picture on the clipboard**: copy a screenshot (on a Mac Cmd+Ctrl+Shift+4 copies an area) or an image, press `Ctrl+V` in the Chat, AI notes or Capture, and it goes out with your next message like a chosen picture (same limits, and the model must be able to see). `Cmd+V` pastes text only: a terminal cannot paste a picture.
 - `Ctrl+O` attaches **files**, in every field that has one (Chat, AI notes, Capture): pictures (PNG, JPEG, WebP; up to 5; Gemma 4 can see them), **PDFs** (text layer, up to 20 MB) and text files (JSON, CSV, code, logs, Markdown; up to 5, 2 MB each). Their text goes to the model with your message. In Capture any file is copied into the vault and embedded.
 - **Tool results unfolded:** a tool's result is one line in the conversation (`↳ ✓ … (20092 characters)`). `Esc` leaves the field, then `e` unfolds every result (up to 40 lines each, the rest counted) and `e` folds them again. `/traces` has a turn whole.

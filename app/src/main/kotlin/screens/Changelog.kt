@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **`Ctrl+V` pastes text too (23 December 2026):** `Cmd+V` hands text to the app key by key and only the last 64 characters survive, so a long paste arrived cut. `Ctrl+V` reads the clipboard itself: all of the text, at the caret (a picture is attached, as before).
+- **Pasting text with `@` (23 December 2026):** an `@` inside pasted text opened *Attach a note* and the rest of the text was lost. The picker now opens only for a typed `@`.
 - **Deep thinking has its own look (23 December 2026):** at `high`, `xhigh` or `max` (also `auto (high)`) the `✦ think` label in the message field and the status bar is a colour sweep from pink to gold.
 - **Tool colours say what a tool does (23 December 2026):** read water blue, change fire orange, delete ember coral, command lightning yellow, web sea teal, `remember` amber, and `ask_user` in every colour; the `⚙` takes the same colour, `tool:` stays slate. This replaces the earlier colours listed below.
 - **Tool lines in Chat match Traces (23 December 2026):** a call is coloured by what the tool does: read blue, change orange, command yellow, web cyan, a question white. A built-in call reads `⚙ tool:read_file`, as an MCP one reads `⧉ mcp:gmail › …`, in Chat and in traces. In Chat `⚙ tool:` is always slate and only the name carries the colour.

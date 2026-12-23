@@ -46,6 +46,8 @@ class Attachments(
     val forModel: Boolean = true,
     /** The picture on the clipboard as PNG bytes, or null; tests give their own so the real clipboard is never read. */
     private val clipboardPicture: () -> ByteArray? = { Clipboard.readImage() },
+    /** The text on the clipboard, or null; tests give their own, like [clipboardPicture]. */
+    private val clipboardText: () -> String? = { Clipboard.readText() },
     /** Where a pasted picture is written, so it has a file name and (for capture) a file to copy; tests give a folder of their own. */
     private val pasteDir: () -> Path = { com.arcana.brain.core.PasteTemp.sweep(); com.arcana.brain.core.PasteTemp.newDir().also { d -> d.toFile().deleteOnExit() } },
 ) {
@@ -159,10 +161,17 @@ class Attachments(
      * never brings a picture in; this asks the system for it. The picture is written as `clipboard-<time>.png` and attached like a chosen file, so the same
      * limits and the "this model cannot look at pictures" refusal apply. [notify] is told the outcome (text, isError).
      */
-    fun pasteImage(notify: (String, Boolean) -> Unit) {
+    fun paste(field: TextFieldState, notify: (String, Boolean) -> Unit) {
+        val picture = clipboardPicture()
+        if (picture != null) return pasteImage({ picture }, notify)
+        val text = clipboardText()?.takeIf { it.isNotEmpty() } ?: return notify("Nothing to paste: the clipboard holds no text or picture.", true)
+        if (!insertPasted(field, text)) notify("Only part of the text fits in this field. Save it to a file and attach it with Ctrl+O.", true)
+    }
+
+    fun pasteImage(picture: () -> ByteArray? = clipboardPicture, notify: (String, Boolean) -> Unit) {
         if (room <= 0) return notify(if (forModel) "A message can carry at most ${ImageFiles.MAX_COUNT} pictures and ${TextFiles.MAX_COUNT} files." else "At most $PLAIN_MAX files at once.", true)
         if (forModel && !modelCanSee()) return notify("This model cannot look at pictures. Choose a vision model in Settings → Ollama → Model, then paste again.", true)
-        val png = clipboardPicture() ?: return notify("No picture on the clipboard. Copy one first (on a Mac, Cmd+Ctrl+Shift+4 copies a screenshot of an area); Cmd+V pastes text only.", true)
+        val png = picture() ?: return notify("No picture on the clipboard. Copy one first (on a Mac, Cmd+Ctrl+Shift+4 copies a screenshot of an area); Cmd+V pastes text only.", true)
         val dir = pastedFolder
         val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))
         val file = generateSequence(0) { it + 1 }.map { n -> dir.resolve("clipboard-$stamp${if (n == 0) "" else "-$n"}.png") }.first { !Files.exists(it) }
@@ -222,3 +231,17 @@ fun attachBrowserHints(attachments: Attachments): List<String> =
 fun attachmentLine(attachments: Attachments?): (@androidx.compose.runtime.Composable () -> Unit)? = attachments?.let { a -> { AttachmentLine(a) } }
 
 
+
+/**
+ * Puts [text] into [field] at the caret. The app reads the clipboard itself (Ctrl+V) because a terminal hands Cmd+V over key by key, and the terminal library keeps only
+ * the last 64 of them: a longer paste arrives cut. Line ends become line breaks, tabs spaces, other control characters are dropped. False when the field filled up.
+ */
+internal fun insertPasted(field: TextFieldState, text: String): Boolean {
+    for (c in text.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ")) {
+        if (c != '\n' && c.isISOControl()) continue
+        val before = field.text.length
+        field.onKey(if (c == '\n') Key.PastedNewline else Key.Text(c))
+        if (field.text.length == before) return false
+    }
+    return true
+}

@@ -787,7 +787,7 @@ fun ChatScreen(app: AppContext) {
             Command("Save chat to the vault…", "Chat", "Ctrl+S") { openSave(null) },
             Command("Attach a note…", "Chat", "@") { openNotePick() },
             Command("Attach a file or picture…", "Chat", "Ctrl+O") { openAttach() },
-            Command("Paste a picture from the clipboard", "Chat", "Ctrl+V") { chat.attachments.pasteImage { text, error -> toast(text, error) } },
+            Command("Paste from the clipboard", "Chat", "Ctrl+V") { chat.attachments.paste(input) { text, error -> toast(text, error) } },
             Command("Memory file (ARCANA.md): open and edit", "Chat", "/memory") { openMemory() },
             Command("Skills: list them (what each does, how to use it)", "Chat", "/skills") { openSkills() },
             Command("MCP servers: status and what their tools cost in context", "Chat", "/mcp", app.config.mcpServers.isNotEmpty()) { mcpCommand("") },
@@ -899,7 +899,7 @@ fun ChatScreen(app: AppContext) {
             gen.state == GenState.Running -> Hints("Enter  ${if (browsing) "type a message" else "queue a message"}", *(if (chat.queued.isNotEmpty()) arrayOf("Backspace  remove queued") else emptyArray()), if (browsing) "Esc  cancel reply" else "Esc  leave the field", "↑↓  scroll", *paneHints())
             browsing -> Hints("Enter  type a message", "e  expand tool results", "s  select & copy", "↑↓/Space  scroll", "1-9  screens", *paneHints())
             slashMatches.isNotEmpty() -> Hints("↑↓  choose", "Tab  complete", "Enter  run", "Esc  close")
-            else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+V  paste a picture", "Ctrl+S  save", "↑↓  scroll", *paneHints())
+            else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+V  paste", "Ctrl+S  save", "↑↓  scroll", *paneHints())
         }
     }
 
@@ -921,7 +921,9 @@ fun ChatScreen(app: AppContext) {
         if (gen.state == GenState.Failed && com.arcana.brain.core.Oracul.model(app.config).isNotEmpty() && app.config.oraculAuto != "off") toast("The model failed this turn. Type /takeover to let ${com.arcana.brain.core.Oracul.model(app.config)} finish it.")
     }
 
+    val pace = remember { KeyPace() }
     KeyHandler { key ->
+        val pasted = pace.next()
         if (question != null) {
             // a question from the model owns the keys: digits pick, t types an answer, Esc skips; other keys (Ctrl+C, screen numbers) still work
             if (question.typing) {
@@ -931,6 +933,7 @@ fun ChatScreen(app: AppContext) {
                     key == Key.Enter -> { chat.activate(); true }
                     key == Key.Up && question.options.isNotEmpty() -> { chat.move(-1); true }
                     key == Key.Down && question.options.isNotEmpty() -> { chat.move(1); true }
+                    key == Key.PasteImage -> { com.idea.ink.input.Clipboard.readText()?.let { com.arcana.brain.app.design.insertPasted(question.field, it) }; true }
                     else -> question.field.onKey(key)
                 }
             }
@@ -1135,7 +1138,7 @@ fun ChatScreen(app: AppContext) {
                 key == Key.Sampling -> { openSampling(); true }
                 key == Key.Save -> { openSave(null); true }
                 key == Key.Browse -> { openAttach(); true }
-                key == Key.PasteImage -> { chat.attachments.pasteImage { text, error -> toast(text, error) }; true }
+                key == Key.PasteImage -> { chat.attachments.paste(input) { text, error -> toast(text, error) }; true }
                 output.selecting -> output.handle(key, entries, onNotice = { toast(it.text) })
                 slashMatches.isNotEmpty() && key == Key.Escape -> { input.clear(); true }
                 slashMatches.isNotEmpty() && key == Key.Up -> { slashIndex = (slashIndex - 1).mod(slashMatches.size); true }
@@ -1165,8 +1168,8 @@ fun ChatScreen(app: AppContext) {
                 (key == Key.Up || key == Key.Down) && input.text.contains('\n') && input.onKey(key) -> true
                 // Up/Down and PageUp/PageDown scroll while typing; letters and Space always type.
                 output.handle(key, entries, letters = false, onNotice = { toast(it.text) }) -> true
-                // `@` picks a note unless it follows a letter or digit (`name@`: an address is typed as it is); it looks at the character before the caret, so it also works after a full stop or a bracket, and in the middle of a text
-                key.char == '@' && input.text.getOrNull(input.caretAt - 1).let { before -> before == null || !before.isLetterOrDigit() } -> { openNotePick(); true }
+                // `@` picks a note when typed (in pasted text it is just text) unless it follows a letter or digit (`name@`: an address is typed as it is); it looks at the character before the caret, so it also works after a full stop or a bracket, and in the middle of a text
+                key.char == '@' && !pasted && input.text.getOrNull(input.caretAt - 1).let { before -> before == null || !before.isLetterOrDigit() } -> { openNotePick(); true }
                 // a backslash right before the caret turns Enter into a line break: works in every terminal (Alt+Enter too, where Option sends Esc)
                 key == Key.Enter && endsWithBackslash(input) -> { input.onKey(Key.Backspace); input.onKey(Key.PastedNewline); true }
                 key == Key.Enter -> { send(); true }
@@ -1391,3 +1394,18 @@ internal fun chatActions(browsing: Boolean, hasEntries: Boolean, hasChanges: Boo
             ActionItem("Ctrl+P", "Commands", accent = Palette.Cta),
         )
     }
+
+/** Tells pasted keys from typed ones: a terminal hands a paste over key by key, far faster than anyone types. */
+internal class KeyPace(private val now: () -> Long = System::nanoTime) {
+    private var last: Long? = null
+
+    /** Call once for each key: true when it came right on the heels of the one before. */
+    fun next(): Boolean {
+        val time = now()
+        val fast = last?.let { time - it < PASTE_GAP_NANOS } == true
+        last = time
+        return fast
+    }
+
+    private companion object { const val PASTE_GAP_NANOS = 30_000_000L }
+}
