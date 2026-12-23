@@ -74,6 +74,7 @@ import com.jakewharton.mosaic.modifier.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import java.nio.file.Path
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -145,9 +146,14 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                 // a call that leaves Arcana for an MCP server has its own mark and colour, so it is never taken for a built-in tool
                 val outside = mcpName(call.name)
                 val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} tool:${call.name}"
-                val text = "$head  ${sanitizeForTerminal(callSummary(call, config))}".take(width)
+                // one argument sits on the call's line as `name: value`; two or more hang under it, one a line (the TODO and consult lines say what they do in words)
+                val words = call.name == com.arcana.brain.core.TODO || call.name == com.arcana.brain.core.CONSULT
+                val args = if (words) emptyList() else callArgs(call)
+                val inline = args.singleOrNull()?.let { "${it.first}: " to it.second }
+                val after = when { words -> "  " + sanitizeForTerminal(callSummary(call, config)); inline != null -> "  " + inline.first + inline.second; else -> "" }
+                val text = cut("$head$after", width)
                 val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> TodoDone; else -> toolColor(call.name) }
-                val runs = if (outside != null) mcpRuns(text, config.plainGlyphs, color)
+                val headRuns = if (outside != null) mcpRuns(text.take(head.length), config.plainGlyphs, color)
                     else {
                         val tag = (head.length - call.name.length).coerceAtMost(text.length)
                         val end = head.length.coerceAtMost(text.length)
@@ -155,9 +161,23 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                             else listOf(Run(text.substring(tag, end), color, style = TextStyle.Bold))
                         // the icon takes the tool's colour (cyan, the first of them, for `ask_user`); only `tool:` stays slate
                         val icon = (tag - "tool:".length).coerceAtLeast(0)
-                        listOf(Run(text.take(icon), color, style = TextStyle.Bold), Run(text.substring(icon, tag), ToolTag, style = TextStyle.Bold)) + name + Run(text.drop(end), Palette.Muted)
+                        listOf(Run(text.take(icon), color, style = TextStyle.Bold), Run(text.substring(icon, tag), ToolTag, style = TextStyle.Bold)) + name
                     }
-                add(Line(text, color, entry = entry + blocks + i, runs = runs))
+                val rest = text.drop(head.length)
+                val restRuns = if (inline == null) listOf(Run(rest, Palette.Muted))
+                    else listOf(Run(rest.take(2 + inline.first.length), Palette.Dim), Run(rest.drop(2 + inline.first.length), Palette.Text))
+                add(Line(text, color, entry = entry + blocks + i, runs = headRuns + restRuns))
+                if (args.size > 1) {
+                    val shown = args.take(MAX_ARGS)
+                    val pad = shown.maxOf { it.first.length }
+                    shown.forEachIndexed { n, (key, value) ->
+                        val last = n == shown.lastIndex && args.size <= MAX_ARGS
+                        val branch = "  " + (if (config.plainGlyphs) (if (last) "`-" else "|-") else if (last) "└" else "├") + " " + key.padEnd(pad) + "  "
+                        val line = cut(branch + value, width)
+                        add(Line(line, Palette.Muted, entry = entry + blocks + i, runs = listOf(Run(line.take(branch.length), Palette.Dim), Run(line.drop(branch.length), Palette.Text))))
+                    }
+                    if (args.size > MAX_ARGS) add(Line("  ${if (config.plainGlyphs) "`-" else "└"} ${args.size - MAX_ARGS} more", Palette.Dim, entry = entry + blocks + i))
+                }
             }
             // the notes the answer was built from, when the vault was searched
             if (message.sources.isNotEmpty()) {
@@ -298,11 +318,33 @@ internal fun callSummary(call: ToolCall, config: AppConfig? = null): String {
         val list = com.arcana.brain.core.Todos.parse(com.arcana.brain.core.Todos.text(args["items"]))
         return if (list.isEmpty()) (if (com.arcana.brain.core.Todos.clears(args["items"])) "clear the list" else "update the list") else "${list.size} items, ${com.arcana.brain.core.Todos.doneCount(list)} done"
     }
-    val key = listOf("command", "url", "question", "from", "path", "query", "pattern", "name", "glob", "title", "folder", "reason", "seconds").filter { args[it] != null }
+    val key = ARG_ORDER.filter { args[it] != null }
     if (key.isEmpty()) return ""
     // a search names what it looks for and where; the others have one subject
     return key.take(2).joinToString("  ") { (args[it] as? JsonPrimitive)?.contentOrNull.orEmpty().replace('\n', ' ') }.trim()
 }
+
+/** The arguments that say most about a call, first; any other follows in the order the model gave. */
+private val ARG_ORDER = listOf("command", "url", "question", "from", "path", "query", "pattern", "name", "glob", "title", "folder", "reason", "seconds")
+
+/** Arguments that carry a whole text: a long one is counted, not quoted. */
+private val TEXT_ARGS = setOf("content", "text", "body", "old_text", "new_text", "markdown", "code")
+
+private const val MAX_ARGS = 5
+
+/** A call's arguments as name and one-line value, for its lines in the chat; an empty one is left out. */
+internal fun callArgs(call: ToolCall): List<Pair<String, String>> =
+    call.arguments.entries.sortedBy { e -> ARG_ORDER.indexOf(e.key).let { if (it < 0) ARG_ORDER.size else it } }.mapNotNull { (key, element) ->
+        val raw = when (element) {
+            is JsonPrimitive -> element.contentOrNull.orEmpty()
+            is JsonArray -> element.joinToString(", ") { (it as? JsonPrimitive)?.contentOrNull ?: it.toString() }
+            else -> element.toString()
+        }.trim()
+        val value = if (key in TEXT_ARGS && (raw.length > 80 || '\n' in raw)) "${raw.length} characters" else raw.replace(Regex("\\s+"), " ")
+        if (value.isEmpty()) null else sanitizeForTerminal(key) to sanitizeForTerminal(value)
+    }
+
+private fun cut(text: String, width: Int): String = if (text.length <= width) text else text.take((width - 1).coerceAtLeast(0)) + "…"
 
 /** [text] with every `⧉ mcp:server ›` in bold MCP colour, the indicator of a call that leaves Arcana, and the rest in [rest]. */
 private fun mcpRuns(text: String, plain: Boolean, rest: com.jakewharton.mosaic.ui.Color): List<Run> {

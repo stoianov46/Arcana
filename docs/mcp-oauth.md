@@ -53,7 +53,7 @@ Only for streamable HTTP servers (`url`, not `"type": "sse"`).
 
 - **Asking:** with no usable token a warning dialog appears on any screen: open the browser, copy the link, or not now. Nothing opens unasked. `c` on the MCP page or `/mcp connect` asks again.
 - **The sign-in:** authorization code with PKCE (S256), redirected to a free port on `127.0.0.1`, so the browser must be on the computer Arcana runs on. It waits 5 minutes.
-- **Tokens:** `mcp-oauth.json` in the data folder (`~/.local/share/arcana`), owner-only, one entry per server, used only for the `url` and `clientId` they were issued for. Expired ones are refreshed silently; a refused request is posted once more, never in a loop. Delete the file to sign out; to revoke access, use your Google account's security page.
+- **Tokens:** `mcp-oauth.json` in the data folder (`~/.local/share/arcana`), owner-only, one entry per server, used only for the `url` and `clientId` they were issued for. Expired ones are refreshed silently; a refused request is posted once more, never in a loop. **Sign out or change account:** `s` on the server in *Settings → Tools → MCP servers* or `/mcp`, then `c` (Google shows its account chooser). Signing out forgets the token here; to revoke the access itself, use your Google account's security page.
 - **Without a screen:** `arcana --mcp` uses and refreshes stored tokens but never asks. Evals do not use OAuth.
 
 ## When it fails

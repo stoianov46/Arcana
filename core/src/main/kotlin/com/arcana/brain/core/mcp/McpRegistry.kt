@@ -113,6 +113,18 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         signIn?.reset()
     }
 
+    /** True when a sign-in is stored for this server (its address and client); false for a server without one. */
+    fun signedIn(config: McpServerConfig): Boolean = tokenFile != null && McpOAuth.load(tokenFile, config) != null
+
+    /** Forgets the stored sign-in of the server [name] and drops its connection, so the next connect asks to sign in again. False when it was not signed in. */
+    @Synchronized fun signOut(name: String): Boolean {
+        val file = tokenFile ?: return false
+        if (!McpOAuth.forget(file, name)) return false
+        entries.entries.removeIf { e -> (e.value.config.name == name).also { if (it) e.value.client?.close() } }
+        signIn?.reset()
+        return true
+    }
+
     /** Where a started server's own messages (its stderr) are kept, for the screens that say where to look when it fails. */
     fun logFileFor(name: String): Path? = logDir?.resolve("mcp-${name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log")
 

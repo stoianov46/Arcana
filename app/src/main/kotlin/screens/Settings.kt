@@ -632,7 +632,8 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
     return config.mcpServers.map { s ->
         val st = status[s.name]
         val err = st?.error
-        val meta = when {
+        val account = if (s.oauth.clientId.isBlank()) "" else if (com.arcana.brain.core.mcp.McpRegistry.shared.signedIn(s)) "✓ signed in · " else "signed out · "
+        val meta = account + when {
             !s.enabled -> "off"
             err != null -> "⚠ ${err.take(70)}"
             st?.changed == true -> "⚠ its tools changed since it was first seen: each one asks until you accept them (T)"
@@ -991,7 +992,7 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EditList -> Hints("↑↓  move", "Enter / Space  switch on or off · remove · add", "x  remove a folder", "e  edit as text", "Esc  done")
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
-        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "t  tools", "T  accept changed tools", "x  remove", "Esc  done")
+        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "s  sign out", "t  tools", "T  accept changed tools", "x  remove", "Esc  done")
         Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "K  keep failed cases as regressions", "e  open your suites folder", "Esc  back")
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
@@ -1152,6 +1153,11 @@ fun SettingsScreen(app: AppContext) {
                     }
                     row != null && row.server == null && (key == Key.Enter || key.char == ' ') -> { add(); true }
                     row?.server != null && (key == Key.Enter || key.char == ' ') -> { save(app.config.mcpServers.map { if (it.name == row.server.name) it.copy(enabled = !it.enabled) else it }, "MCP server ${row.server.name}"); true }
+                    row?.server != null && key.char == 's' && com.arcana.brain.core.mcp.McpRegistry.shared.signedIn(row.server) -> {
+                        com.arcana.brain.core.mcp.McpRegistry.shared.signOut(row.server.name); mcpTick++
+                        notice = Notice("Signed out of ${row.server.name}. c signs in again: you can choose another account.")
+                        true
+                    }
                     row?.server != null && key.char == 'T' -> {
                         val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(listOf(row.server)).single()
                         if (!st.changed) notice = Notice("${row.server.name}: its tools are the ones first seen; nothing to accept.")
@@ -1398,7 +1404,16 @@ fun SettingsScreen(app: AppContext) {
                         iconColor = { r -> if (r.server == null) Palette.Cta else if (r.problem) Palette.Orange else if (r.server.enabled) Palette.Green else Palette.Muted },
                         meta = { it.meta },
                     )
-                    Label("a add · e edit mcp.json here · o open it in another editor · r reload · c connect · t tools · Space on/off · x remove", color = Palette.Dim, wrap = true)
+                    val selected = picker.selected(rows) { it.label }?.server
+                    ActionBar(
+                        listOfNotNull(
+                            ActionItem("Space", "On / off", accent = Palette.Cta), ActionItem("c", "Connect"),
+                            ActionItem("s", "Sign out", accent = Palette.Orange).takeIf { selected != null && com.arcana.brain.core.mcp.McpRegistry.shared.signedIn(selected) },
+                            ActionItem("t", "Tools"), ActionItem("a", "Add"), ActionItem("e", "Edit mcp.json"), ActionItem("o", "Open elsewhere"),
+                            ActionItem("r", "Reload"), ActionItem("x", "Remove"),
+                        ),
+                        style = ActionStyle.Button,
+                    )
                     NoticeLine(notice)
                 }
                 // the file itself, highlighted, when the window has room (e edits it)

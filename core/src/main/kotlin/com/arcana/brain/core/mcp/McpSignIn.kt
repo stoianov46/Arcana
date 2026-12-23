@@ -88,7 +88,7 @@ class McpSignIn(private val waitMillis: Long = 5 * 60_000L) {
                 "code_challenge_method" to "S256",
                 o.resource.takeIf { it.isNotBlank() }?.let { "resource" to it },
                 // Google gives a refresh token only for offline access with a fresh consent; other services name what they need in the scopes
-                if (google) "access_type" to "offline" else null, if (google) "prompt" to "consent" else null,
+                if (google) "access_type" to "offline" else null, if (google) "prompt" to "select_account consent" else null,
             ),
         )
         Thread { Thread.sleep(waitMillis); synchronized(this) { if (p.listener === listener && pending[server] === p && p.state == State.Waiting) { listener.stop(0); fail(p, "no answer from the browser in ${waitMillis / 60_000} minutes") } } }.apply { isDaemon = true }.start()

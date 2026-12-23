@@ -70,6 +70,14 @@ object McpOAuth {
         McpFile.writeText(file, Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), JsonObject(all)) + "\n")
     }
 
+    /** Removes the sign-in saved for the server [name], keeping every other entry. True when there was one. */
+    @Synchronized fun forget(file: Path, name: String): Boolean {
+        val all = root(file).toMutableMap()
+        if (all.remove(name) == null) return false
+        McpFile.writeText(file, Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), JsonObject(all)) + "\n")
+        return true
+    }
+
     internal fun form(pairs: List<Pair<String, String>>): String = pairs.joinToString("&") { (k, v) -> URLEncoder.encode(k, Charsets.UTF_8) + "=" + URLEncoder.encode(v, Charsets.UTF_8) }
 
     /** One token request: a form-encoded POST with the client id, the secret when there is one, and `resource` when one is named (RFC 8707). */

@@ -9,6 +9,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.assertFalse
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +51,17 @@ class McpOAuthTest {
         assertNull(McpOAuth.load(file, server().copy(oauth = McpOAuthConfig("c2"))))
     }
 
+    @Test fun signingOutForgetsOnlyThatServer() {
+        McpOAuth.save(file, server(), McpOAuth.Tokens("a1"))
+        McpOAuth.save(file, server().copy(name = "other"), McpOAuth.Tokens("a2"))
+        val registry = McpRegistry(tokenFile = file)
+        assertTrue(registry.signedIn(server()))
+        assertTrue(registry.signOut("gmail"))
+        assertFalse(registry.signedIn(server()))
+        assertFalse(registry.signOut("gmail"))
+        assertEquals("a2", McpOAuth.load(file, server().copy(name = "other"))!!.access)
+    }
+
     @Test fun aRefreshThatNamesNoNewRefreshTokenKeepsTheOldOne() {
         reply = 200 to """{"access_token":"a2","expires_in":3600}"""
         McpOAuth.refresh(file, server("s1"), McpOAuth.Tokens("a1", "r1"))
@@ -65,7 +77,7 @@ class McpOAuthTest {
             signIn.request(server(secret), file, "")
             assertEquals(McpSignIn.State.Asking, signIn.current()!!.state)
             val q = query(signIn.start("gmail")!!)
-            assertEquals("S256", q["code_challenge_method"]); assertEquals("offline", q["access_type"]); assertEquals("consent", q["prompt"]); assertEquals("mail.read", q["scope"])
+            assertEquals("S256", q["code_challenge_method"]); assertEquals("offline", q["access_type"]); assertEquals("select_account consent", q["prompt"]); assertEquals("mail.read", q["scope"])
             // a request with another state does not end the wait
             URI("${q["redirect_uri"]}?code=bad&state=nope").toURL().readText()
             assertEquals(McpSignIn.State.Waiting, signIn.current()!!.state)

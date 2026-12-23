@@ -169,6 +169,7 @@ internal fun mcpListHelp(): List<KeySection> = listOf(
         "o" to "open mcp.json in another editor",
         "r" to "reload the file",
         "c" to "connect and list its tools",
+        "s" to "sign out of the server (c signs in again, with any account)",
         "t" to "set each tool: asks / allowed / hidden",
         "x" to "remove the server",
         "Esc" to "done",

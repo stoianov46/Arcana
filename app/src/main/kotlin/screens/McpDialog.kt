@@ -72,6 +72,10 @@ class McpDialog {
                 key == Key.Enter && row != null -> { server = row.name; notice = null; tools.reset() }
                 key.char == 'a' -> app.update(app.config.copy(mcpEnabled = !app.config.mcpEnabled))
                 key.char == 'c' -> connect(app)
+                key.char == 's' && row != null && McpRegistry.shared.signedIn(row) -> {
+                    McpRegistry.shared.signOut(row.name)
+                    notice = Notice("Signed out of ${row.name}. c signs in again: you can choose another account.")
+                }
                 key.char == 'e' -> edit()
             }
             return
@@ -96,7 +100,7 @@ class McpDialog {
         }
     }
 
-    fun hints(): Array<String> = if (server == null) arrayOf("↑↓  move", "Space  on/off", "Enter  tools", "c  connect", "a  all on/off", "e  mcp.json", "Esc  back")
+    fun hints(): Array<String> = if (server == null) arrayOf("↑↓  move", "Space  on/off", "Enter  tools", "c  connect", "s  sign out", "a  all on/off", "e  mcp.json", "Esc  back")
     else arrayOf("↑↓  move", "Space  asks → allowed → hidden", "w  hide/show writing tools", "/  filter", "Esc  servers")
 }
 
@@ -125,7 +129,8 @@ fun McpPanel(app: AppContext, d: McpDialog) {
                 iconColor = { s -> if (!on || !s.enabled) Palette.Muted else if (d.statuses[s.name]?.error != null) Palette.Red else McpColor },
                 meta = { s ->
                     val st = d.statuses[s.name]
-                    when {
+                    val account = if (s.oauth.clientId.isBlank()) "" else if (McpRegistry.shared.signedIn(s)) "✓ signed in · " else "signed out · "
+                    account + when {
                         !s.enabled -> "off"
                         st?.error != null -> "⚠ ${st.error}"
                         st?.running != true -> "not connected · c"
@@ -135,9 +140,11 @@ fun McpPanel(app: AppContext, d: McpDialog) {
             )
             NoticeLine(d.notice)
         }
+        val signedIn = d.servers.selected(all) { it.name }?.let { McpRegistry.shared.signedIn(it) } == true
         ActionBar(
-            listOf(
+            listOfNotNull(
                 ActionItem("Space", "On / off", accent = Palette.Cta), ActionItem("Enter", "Tools"), ActionItem("c", "Connect"),
+                ActionItem("s", "Sign out", accent = Palette.Orange).takeIf { signedIn },
                 ActionItem("a", if (on) "All off" else "All on"), ActionItem("e", "mcp.json"), ActionItem("Esc", "Back to chat"),
             ),
             style = ActionStyle.Button,

@@ -21,7 +21,7 @@ Arcana writes. The vault holds only your notes. Point *Settings → Storage → 
 | Token usage | `<data>/usage.jsonl`, `<data>/tool-usage.jsonl`, `<data>/events.jsonl` | one record per line | `UsageStore`, `ToolUseStore`, `EventStore` |
 | Tool backups | `<data>/backups/` | copies of replaced/edited files | `ToolBox` |
 | Tool trash | `<data>/trash/` | files deleted by `delete_path` outside the vault (inside the vault: `<vault>/.trash`) | `ToolBox` |
-| Caches | `<data>/embeddings/`, `<data>/model-profiles.json`, `<data>/logs/` (MCP), `<data>/mcp-pins.json`, `<data>/mcp-oauth.json` (MCP OAuth tokens, owner-only, `McpOAuth`; delete it to sign out) | | |
+| Caches | `<data>/embeddings/`, `<data>/model-profiles.json`, `<data>/logs/` (MCP), `<data>/mcp-pins.json`, `<data>/mcp-oauth.json` (MCP OAuth tokens, owner-only, `McpOAuth`; `s` on a server in Settings or `/mcp` removes its entry) | | |
 | Work log | `<data>/work/items.jsonl` (+ `runs.jsonl`): todos, questions, research; the only truth, shown on the Brain screen; a note answers an item with `work_item: <id>` | append-only JSONL | `WorkStore`, `WorkLinks` |
 | Evals | `<data>/evals/` (your suites, runs, attempts, replies, traces, journal, tiers, baseline) | see below | `EvalCatalog`, `EvalStore` |
 | Your notes | the vault folder (`vaultPath`) | Markdown | `Vault` |

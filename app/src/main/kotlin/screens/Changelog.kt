@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Tool arguments are named (23 December 2026):** a call with one argument shows `name: value` on its line; with two or more, each hangs under it on its own line. Long note text is shown as its length.
+- **Sign out of an MCP server (23 December 2026):** Settings → Tools → MCP servers and `/mcp` show whether each OAuth server is signed in; `s` signs out, `c` signs in again, and Google now shows its account chooser.
 - **`Ctrl+V` pastes text too (23 December 2026):** `Cmd+V` hands text to the app key by key and only the last 64 characters survive, so a long paste arrived cut. `Ctrl+V` reads the clipboard itself: all of the text, at the caret (a picture is attached, as before).
 - **Pasting text with `@` (23 December 2026):** an `@` inside pasted text opened *Attach a note* and the rest of the text was lost. The picker now opens only for a typed `@`.
 - **Deep thinking has its own look (23 December 2026):** at `high`, `xhigh` or `max` (also `auto (high)`) the `✦ think` label in the message field and the status bar is a colour sweep from pink to gold.
