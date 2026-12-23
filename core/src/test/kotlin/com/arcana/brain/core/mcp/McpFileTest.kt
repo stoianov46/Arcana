@@ -58,6 +58,33 @@ class McpFileTest {
         assertFalse(Files.exists(dir.resolve("mcp.json.tmp")))
         assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
     }
+
+    @Test fun theOauthBlockRoundTrips_andAFileWithoutItStaysWithoutIt() {
+        val gmail = McpServerConfig("gmail", url = "https://gmailmcp.googleapis.com/mcp/v1self", oauth = McpOAuthConfig(clientId = "c1", scopes = "https://www.googleapis.com/auth/gmail.readonly", resource = "https://gmailmcp.googleapis.com/mcp/v1self"))
+        val text = McpFile.toJson(listOf(gmail))
+        assertTrue("\"oauth\":" in text && "\"clientId\": \"c1\"" in text, text)
+        assertEquals(listOf(gmail), McpFile.parse(text))
+        // a server without an oauth block writes none, byte for byte as before
+        val plain = McpFile.toJson(listOf(files, docs))
+        assertFalse("oauth" in plain, plain)
+        assertEquals(listOf(files, docs), McpFile.parse(plain))
+        // snake_case names a copied entry may use are read too
+        val other = McpFile.parse("""{"mcpServers": {"g": {"url": "https://h/mcp", "oauth": {"client_id": "c", "client_secret": "s", "token_url": "https://h/token", "authorization_url": "https://h/auth", "scopes": "a b", "resource": "https://h/mcp"}}}}""")
+        assertEquals(McpOAuthConfig("c", "s", "https://h/auth", "https://h/token", "a b", "https://h/mcp"), other.single().oauth)
+    }
+
+    @Test fun aBadOauthBlockIsNamed_andTheEditorCanLocateIt() {
+        fun why(text: String) = assertFailsWith<IllegalArgumentException> { McpFile.parse(text) }.message!!
+        assertTrue("gmail" in why("""{"mcpServers": {"gmail": {"url": "https://h/mcp", "oauth": {"clientId": ""}}}}"""), why("""{"mcpServers": {"gmail": {"url": "https://h/mcp", "oauth": {"clientId": ""}}}}"""))
+        assertTrue("must be an object" in why("""{"mcpServers": {"g": {"url": "https://h/mcp", "oauth": 3}}}"""))
+        assertTrue("needs a \"url\"" in why("""{"mcpServers": {"g": {"command": "x", "oauth": {"clientId": "c"}}}}"""))
+        assertTrue("streamable HTTP" in why("""{"mcpServers": {"g": {"url": "https://h/mcp", "type": "sse", "oauth": {"clientId": "c"}}}}"""))
+        // check() marks the line of the server whose oauth block is wrong
+        val text = "{\n  \"mcpServers\": {\n    \"good\": {\"url\": \"https://h/mcp\", \"oauth\": {\"clientId\": \"c\"}},\n    \"bad\": {\"url\": \"https://h/mcp\", \"oauth\": {}}\n  }\n}"
+        val p = McpFile.check(text)!!
+        assertTrue("bad" in p.message && "clientId" in p.message, p.message)
+        assertEquals(3, p.line, "the line of the server whose oauth block is wrong")
+    }
 }
 
 class McpStoreTest {

@@ -163,6 +163,9 @@ object ArcanaPaths {
     /** The tools each MCP server first listed. */
     fun mcpPins(data: Path = dataDir()): Path = data.resolve("mcp-pins.json")
 
+    /** The OAuth tokens the MCP servers signed in with (`mcp-oauth.json`, owner-only; one entry per server name). */
+    fun mcpOAuth(data: Path = dataDir()): Path = data.resolve("mcp-oauth.json")
+
     // ---- evals and the work log ----
 
     /** The vault's hidden folder of an older layout (and of a folder that is not the user's vault). */

@@ -2,6 +2,7 @@ package com.arcana.brain.core.mcp
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -74,6 +75,61 @@ class McpHttpTest {
         server.stop(0)
         assertTrue("cannot reach" in assertFailsWith<McpException> { McpClient(McpServerConfig("web", url = url), null, 2_000, 2_000).start() }.message!!)
         assertTrue("not an http(s) address" in assertFailsWith<McpException> { McpClient(McpServerConfig("x", url = "ftp://host/x")).start() }.message!!)
+    }
+
+    @Test fun a401IsAnErrorWithoutATokenFile_andOneRetryWithARefreshToken() {
+        // the same server: the first request of a session answers 401 with a challenge, then (after a refresh) answers normally
+        var asked = 0
+        val sessions = CopyOnWriteArrayList<String>()
+        val tokens = CopyOnWriteArrayList<String>()
+        val auth = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/token") { ex ->
+                val body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+                val ok = body.contains("refresh_token=r1")
+                val text = if (ok) """{"access_token":"a2","expires_in":3600}""" else """{"error":"invalid_grant"}"""
+                val b = text.toByteArray(); ex.responseHeaders.add("Content-Type", "application/json"); ex.sendResponseHeaders(if (ok) 200 else 400, b.size.toLong()); ex.responseBody.use { it.write(b) }
+            }
+            createContext("/mcp") { ex ->
+                val msg = Json.parseToJsonElement(ex.requestBody.readBytes().toString(Charsets.UTF_8)) as JsonObject
+                val method = (msg["method"] as JsonPrimitive).content
+                val auth = ex.requestHeaders.getFirst("Authorization")
+                if (auth != null) tokens += auth
+                asked += 1
+                fun json(body: String) { val b = body.toByteArray(); ex.responseHeaders.add("Content-Type", "application/json"); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
+                fun challenge() { ex.responseHeaders.add("WWW-Authenticate", """Bearer scope="gmail.readonly", resource="https://gmail.example/mcp""""); ex.sendResponseHeaders(401, -1); ex.close() }
+                if (method != "initialize") sessions += ex.requestHeaders.getFirst("Mcp-Session-Id").orEmpty()
+                when (method) {
+                    // the stored token is stale (a1): a refused request carries a challenge; the retry with the refreshed token (a2) is answered
+                    "initialize" -> if (auth == "Bearer a2") { ex.responseHeaders.add("Mcp-Session-Id", "s-1"); json("""{"jsonrpc":"2.0","id":${msg["id"]},"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"web","version":"2"}}}""") } else challenge()
+                    "notifications/initialized" -> if (auth == "Bearer a2") { ex.sendResponseHeaders(202, -1); ex.close() } else challenge()
+                    "tools/list" -> if (auth == "Bearer a2") json("""{"jsonrpc":"2.0","id":${msg["id"]},"result":{"tools":[{"name":"ping","description":"d","inputSchema":{"type":"object"}}]}}""") else challenge()
+                    else -> json("""{"jsonrpc":"2.0","id":${msg["id"]},"error":{"code":-32601,"message":"no $method"}}""")
+                }
+            }
+            start()
+        }
+        val dir = Files.createTempDirectory("mcpoauth")
+        val file = dir.resolve("mcp-oauth.json")
+        try {
+            val config = McpServerConfig("gmail", url = "http://127.0.0.1:${auth.address.port}/mcp", oauth = McpOAuthConfig(clientId = "c1", tokenUrl = "http://127.0.0.1:${auth.address.port}/token"))
+            // no token file: the 401 is just an error, nothing is opened (it surfaces from start, which posts initialize first)
+            val noFile = McpClient(config, null, 5_000, 5_000)
+            assertTrue("HTTP 401" in assertFailsWith<McpException> { noFile.start() }.message!!)
+            // with a stored refresh token: the client refreshes silently and retries once; the retry carries the new bearer
+            val fresh = System.currentTimeMillis() / 1000 + 3600
+            McpOAuth.save(file, config, McpOAuth.Tokens("a1", "r1", fresh))
+            val c = McpClient(config, null, 5_000, 5_000, tokenFile = file)
+            c.start(); assertTrue(c.alive)
+            assertEquals(listOf("ping"), c.listTools().map { it.name })
+            assertTrue(tokens.first() == "Bearer a1" && tokens.last() == "Bearer a2", "the first request carries the stale token, the retry the refreshed one: $tokens")
+            assertTrue(tokens.filter { it == "Bearer a2" }.size == 3, "the retried initialize, its notification and tools/list all carry the refreshed token: $tokens")
+            assertTrue(asked == 5, "initialize refused once, its retry answered, the notification and tools/list: $asked")
+            assertEquals(listOf("s-1", "s-1"), sessions, "the session of the retried initialize is kept")
+            val stored = McpOAuth.load(file, config)!!
+            assertEquals("r1", stored.refresh, "the refresh token survives a refresh")
+            assertEquals("a2", stored.access, "the fresh tokens replaced the stored ones")
+            c.close()
+        } finally { auth.stop(0) }
     }
 
     @Test fun aServerOnAnotherComputerNeedsTheWebSwitch_aLocalOneDoesNot() {

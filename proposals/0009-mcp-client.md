@@ -1,6 +1,6 @@
 # 0009 · MCP client
 
-**Status:** accepted; all phases built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this), except OAuth for HTTP servers. Judged with the evals against two open servers on the internet (DeepWiki, Microsoft Learn) on 2026-11-30: connect, list, call, refusal and picking the right server all work (the `mcp-open` suite, qwen3.5:9b, 4/4). Not yet tried against a production server that needs OAuth.
+**Status:** accepted; all phases built 2026-11-30 (the earlier skips of R10 and proposal 0008 are reversed for this), and OAuth for HTTP servers built 2026-12-21 (`McpOAuth`: a sign-in dialog, PKCE, silent refresh, the owner-only `mcp-oauth.json` store; no Gmail-specific code; tried with a real Google account on 2026-12-23, see [mcp-oauth.md](../docs/mcp-oauth.md)). Judged with the evals against two open servers on the internet (DeepWiki, Microsoft Learn) on 2026-11-30: connect, list, call, refusal and picking the right server all work (the `mcp-open` suite, qwen3.5:9b, 4/4).
 
 ## Problem
 
@@ -60,7 +60,7 @@ Option A, in phases. Stdio first, HTTP after. Own small client unless phase 1 sh
 3. **Settings and `/mcp`** *(built 2026-11-30: *Settings → Tools → MCP servers* with add, on/off, remove, connect and per-tool asks / allowed / hidden; `/mcp` and `/mcp connect` in Chat; `arcana --mcp`)*. The page, the allow list, per-tool switches, a *Test connection* action that lists the tools. Tested with the pty harness (snapshots).
 4. **Real servers.** A filesystem server limited to one folder, then one outside the file world (a browser or database one); judged with the evals of proposal 0010 (does the model use them, and right).
 5. **Arcana as an MCP server** *(built 2026-11-30: `arcana --mcp-serve`, read-only, four tools, the vault only)*. Expose `search_vault` and `read_note` (read-only) so other programs can use the second brain. Its own decision; it must respect the same allowed-folders rules.
-6. **HTTP transport** *(built 2026-11-30; a server on another computer needs the web switch, a local one does not; no OAuth, only fixed `headers`)*. Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
+6. **HTTP transport** *(built 2026-11-30; a server on another computer needs the web switch, a local one does not; OAuth added 2026-12-21, see `McpOAuth`)*. Streamable HTTP with a bearer key; remote servers are *web* in risk and need the web switch.
 
 Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-module.md`), the Guide, the Changelog, the vault reference notes and `ARCANA.md`, and removes the "MCP skipped" lines from `roadmap.md`, `plan-next.md` (R10) and `tools-and-agent.md`.
 
@@ -68,7 +68,7 @@ Each phase updates `docs/` (`tools-and-agent.md`, `data-and-config.md`, `app-mod
 
 - Own client (no SDK): about 150 lines for `initialize`, `tools/list`, `tools/call`.
 - The *Test connection* action is `c` on the Settings page, `/mcp connect` and `arcana --mcp`.
-- HTTP servers take a fixed `headers` map (a bearer key); there is no OAuth flow (browser sign-in, token storage and refresh): a server that needs it cannot be used yet.
+- HTTP servers take a fixed `headers` map (a bearer key). OAuth *(built 2026-12-21, reworked 2026-12-22)*: an `oauth` block in `mcp.json`; the user is asked in a dialog and signs in through the browser (`McpSignIn`), tokens are refreshed silently (`McpOAuth`); streamable HTTP only.
 - Tests use a fake server run as a child process (`FakeMcpServer`) through the real client, the real toolbox and the real approval rule; the real tool loop of the chat session (`ChatSession`) is not driven by a test. Not tried yet against a real third-party server.
 - A result from an outside tool also makes the turn "tainted" (changes and commands ask even in Auto mode), as a web page does.
 - The registry starts a server when a message builds its tools, on the thread that builds them (up to 15 s for a slow start, once; a failed start is not retried for 60 s).

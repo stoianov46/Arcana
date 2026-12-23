@@ -1,5 +1,9 @@
 package com.arcana.brain.app.navigation
 
+import com.arcana.brain.core.mcp.McpRegistry
+import com.arcana.brain.core.mcp.McpSignIn
+import com.arcana.brain.app.SystemOpen
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +100,24 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
         }
     }
 
+    // an MCP server waiting for a browser sign-in is asked about on every screen
+    var signIn by remember { mutableStateOf<McpSignIn.Prompt?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            signIn = McpSignIn.shared.current()
+            McpSignIn.shared.takeCompleted().forEach { name ->
+                navigator.showToast("Signed in to $name.")
+                val servers = app.config.mcpServers.takeIf { app.config.mcpEnabled } ?: emptyList()
+                val web = app.config.toolWeb
+                app.scope.launch(Dispatchers.IO) {
+                    McpRegistry.shared.retryFailed()
+                    runCatching { McpRegistry.shared.tools(servers, web = web) }
+                }
+            }
+            delay(300)
+        }
+    }
+
     // Quitting for real also closes the session file.
     val quit = onQuit
     // The overlays (key map, command palette, capture) take every key while one is open.
@@ -132,6 +154,13 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                     "y" -> app.answerFolder(true)
                     "n", "escape" -> app.answerFolder(false)
                 }
+                true
+            }
+            // a sign-in takes every key until it is answered or cancelled
+            signIn != null && !app.splashOpen && !app.setupOpen -> {
+                navigator.quitPending = false
+                signInKey(e.key.lowercase(), signIn!!, navigator)
+                signIn = McpSignIn.shared.current()
                 true
             }
             else -> {
@@ -192,6 +221,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
     val hint = when {
         navigator.quitPending -> quitPrompt(size.columns - 4, app.evalRun.session)
         folderQuestion(app) -> Shortcuts.label("y  work here   n  not here   Esc  not here")
+        signIn != null -> Shortcuts.label(signInActions(signIn!!.state).joinToString("   ") { "${it.first}  ${it.second.lowercase()}" })
         navigator.overlayOpen -> overlayHint(navigator)
         navigator.actionBars > 0 -> Shortcuts.label("Ctrl+P  commands   Ctrl+N  capture   ?  keys")
         // the two global keys come first, so they are always seen
@@ -233,6 +263,11 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                             Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
                                 FolderQuestion(folder)
                             }
+                        } else if (signIn != null) signIn?.let { prompt ->
+                            val rows = LocalContentHeight.current
+                            Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
+                                SignInDialog(prompt)
+                            }
                         } else if (navigator.overlayOpen) {
                             val rows = LocalContentHeight.current
                             Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
@@ -249,6 +284,33 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
             }
             Footer(app, navigator, hint, size.columns)
         }
+    }
+}
+
+private fun signInActions(state: McpSignIn.State): List<Pair<String, String>> = when (state) {
+    McpSignIn.State.Asking -> listOf("y" to "Open the browser", "c" to "Copy the link", "n" to "Not now")
+    McpSignIn.State.Waiting -> listOf("y" to "Open again", "c" to "Copy the link", "n" to "Cancel")
+    McpSignIn.State.Failed -> listOf("y" to "Try again", "n" to "Close")
+}
+
+private fun signInKey(key: String, prompt: McpSignIn.Prompt, navigator: Navigator) {
+    when {
+        key == "y" -> McpSignIn.shared.start(prompt.server)?.let { if (!SystemOpen.open(it)) navigator.showToast("No browser could be opened: press c to copy the link.", false) }
+        key == "c" && prompt.state != McpSignIn.State.Failed -> McpSignIn.shared.start(prompt.server)?.let { navigator.showToast(if (Clipboard.writeText(it)) "Link copied: open it in a browser on this computer." else "Could not reach the clipboard.", false) }
+        key == "n" || key == "escape" -> McpSignIn.shared.cancel(prompt.server)
+    }
+}
+
+@Composable
+private fun SignInDialog(prompt: McpSignIn.Prompt) {
+    val actions = signInActions(prompt.state).map { ActionItem(it.first, it.second) }
+    val title = "MCP · ${prompt.server}"
+    val host = runCatching { java.net.URI(prompt.address.trim()).authority }.getOrNull() ?: prompt.address
+    val where = "⚙ 8 Settings → Tools → MCP servers"
+    when (prompt.state) {
+        McpSignIn.State.Asking -> AlertDialog("$title · sign in?", actions, style = DialogStyle.Warning, message = "⚠ Chat has no ${prompt.server} tools until you sign in\n↗ $host (opens the browser)\n$where")
+        McpSignIn.State.Waiting -> AlertDialog("$title · waiting for browser…", actions, style = DialogStyle.Warning, message = "⚠ Chat has no ${prompt.server} tools until you finish\n↗ Sign in to $host\n$where")
+        McpSignIn.State.Failed -> AlertDialog("$title · sign-in failed", actions, style = DialogStyle.Danger, message = "✕ ${prompt.error}\n$where → e edit")
     }
 }
 

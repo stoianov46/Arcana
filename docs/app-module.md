@@ -31,7 +31,7 @@ Tests: `app/src/test/kotlin/` (`DesignTest`, `InputTest`, `KeyMappingTest`, `Fil
     cross-screen requests (`libraryFilter`, `libraryNote`, `libraryTag`, `noteRequest` to open AI notes with a note), `focusMode`, `actionBars`.
   - Screen-side API (composable effects): `Hints(vararg)` footer hints, `FocusMode(active)` (true while typing: global letter keys
     off), `Commands(list)` extra palette entries. `Command(label, group, keys, enabled, run)`.
-- `Shell.kt`: layout (left/right sidebar or `TopBar`), `Sidebar` with badges and an icon rail under 90 columns, the logo
+- `Shell.kt`: the MCP sign-in dialog (polls `McpSignIn.shared`; y / c / n), layout (left/right sidebar or `TopBar`), `Sidebar` with badges and an icon rail under 90 columns, the logo
   animation (colour sweep while `app.busy > 0`), `Footer` with toast and the session token badge (`⚡ N tok`, solid `Palette.Blue`, like the model pill), global key map (`Ctrl+C` flow, `Ctrl+B`, number keys,
   `?`), `LocalContentWidth/Height` providers. Dispatch order: overlay → screen `KeyHandler` → global.
 - `Overlays.kt`: `paletteCommands` (every screen jump, navigation position switches, session actions, quit, plus the screen's own

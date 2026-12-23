@@ -7,7 +7,7 @@ import java.nio.file.Path
  * The MCP servers of a session: started the first time their tools are wanted (not at app start), kept while their settings stay the same, restarted when one died (a server that
  * failed to start is not tried again for [RETRY_MILLIS]), and stopped when Arcana quits. [tools] is what a toolbox adds to its own list.
  */
-class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS, /** Where the tools each server listed the first time are pinned ([McpPins]); null = not pinned. */ private val pins: McpPins? = null) {
+class McpRegistry(private val logDir: Path? = null, private val startMillis: Long = 15_000, private val callMillis: Long = 60_000, private val retryMillis: Long = RETRY_MILLIS, /** Where the tools each server listed the first time are pinned ([McpPins]); null = not pinned. */ private val pins: McpPins? = null, /** Where a server with an `oauth` block keeps its tokens (`mcp-oauth.json`); null = OAuth is not used. */ private val tokenFile: Path? = null, /** Who asks the user to sign in; null = nobody is asked. */ private val signIn: McpSignIn? = null) {
     private class Entry(val config: McpServerConfig, val client: McpClient?, val specs: List<ToolSpec>, val error: String?, val at: Long, val listed: List<McpTool> = emptyList(), /** Failed starts in a row: each one waits longer before the next try. */ val failures: Int = 0, /** Its tools differ from the ones pinned when it was first seen: every tool asks until the user accepts them. */ val changed: Boolean = false)
 
     private val entries = LinkedHashMap<String, Entry>()
@@ -72,7 +72,7 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
     }
 
     private fun start(config: McpServerConfig, taken: Set<String>, old: Entry? = null): Entry {
-        val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, if (config.timeoutSeconds > 0) config.timeoutSeconds * 1000L else callMillis)
+        val client = McpClient(config, logDir?.resolve("mcp-${config.name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log"), startMillis, if (config.timeoutSeconds > 0) config.timeoutSeconds * 1000L else callMillis, tokenFile, signIn)
         return try {
             client.start()
             wrapped(config, client, client.listTools(), taken, System.currentTimeMillis())
@@ -107,6 +107,12 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         Status(c.name, c.enabled, e?.client?.alive == true, e?.specs?.map { it.name }.orEmpty(), e?.error, e?.client?.serverInfo.orEmpty(), e?.listed.orEmpty(), e?.specs?.sumOf { McpTools.tokens(it) } ?: 0, e?.changed == true)
     }
 
+    /** The user asked to connect: servers that failed are tried again at once, and a sign-in put aside is offered again. */
+    @Synchronized fun retryFailed() {
+        entries.entries.removeIf { it.value.client == null }
+        signIn?.reset()
+    }
+
     /** Where a started server's own messages (its stderr) are kept, for the screens that say where to look when it fails. */
     fun logFileFor(name: String): Path? = logDir?.resolve("mcp-${name.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.log")
 
@@ -116,6 +122,6 @@ class McpRegistry(private val logDir: Path? = null, private val startMillis: Lon
         const val RETRY_MILLIS = 60_000L
 
         /** The registry the app shares; its servers die with the app. */
-        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.ArcanaPaths.mcpLogs(), pins = McpPins(com.arcana.brain.core.ArcanaPaths.mcpPins())).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
+        val shared: McpRegistry by lazy { McpRegistry(com.arcana.brain.core.ArcanaPaths.mcpLogs(), pins = McpPins(com.arcana.brain.core.ArcanaPaths.mcpPins()), tokenFile = com.arcana.brain.core.ArcanaPaths.mcpOAuth(), signIn = McpSignIn.shared).also { r -> Runtime.getRuntime().addShutdownHook(Thread { r.stopAll() }) } }
     }
 }

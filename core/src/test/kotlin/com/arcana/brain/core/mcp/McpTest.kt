@@ -122,8 +122,9 @@ class McpTest {
         val long = McpTools.specName("s".repeat(50), "t".repeat(50))
         assertEquals(64, long.length); assertTrue(long.startsWith("mcp__" + "s".repeat(20) + "__t"), long)
         // how the screens show it
-        assertEquals("files › read_file (MCP)", McpTools.display("mcp__files__read_file"))
-        assertEquals("my_server › do-it_now (MCP)", McpTools.display("mcp__my_server__do-it_now"))
+        assertEquals("mcp:files › read_file", McpTools.display("mcp__files__read_file"))
+        assertEquals("mcp:my_server › do-it_now", McpTools.display("mcp__my_server__do-it_now"))
+        assertEquals("mcp:never › wrapped", McpTools.label("mcp__never__wrapped"), "nothing is claimed for a tool no server has described")
         assertEquals(null, McpTools.display("read_file")); assertEquals(null, McpTools.display("mcp__broken"))
     }
 

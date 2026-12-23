@@ -120,7 +120,8 @@ Usage:
     private fun mcp(store: ConfigStore, out: (String) -> Unit): Int {
         val servers = store.load().mcpServers
         if (servers.isEmpty()) { out("No MCP servers are set up. Add them in Settings → Tools → MCP servers, or in mcp.json beside config.json: {\"mcpServers\": {\"files\": {\"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/some/folder\"]}}}."); return 1 }
-        val registry = com.arcana.brain.core.mcp.McpRegistry()
+        // stored sign-ins are used and refreshed; a new one needs the app
+        val registry = com.arcana.brain.core.mcp.McpRegistry(tokenFile = com.arcana.brain.core.ArcanaPaths.mcpOAuth())
         try {
             registry.tools(servers, web = store.load().toolWeb)
             var failed = false

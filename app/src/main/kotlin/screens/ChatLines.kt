@@ -141,7 +141,13 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             addAll(thinkingLines(message.thinking, config.thinkingView, config.plainGlyphs, width))
             addAll(renderMarkdown(parseMarkdown(message.content), width, entry = { entry + it }, rich = config.renderMarkdown, plainGlyphs = config.plainGlyphs))
             // the tools it asked for, one line and one select entry each
-            message.toolCalls.forEachIndexed { i, call -> add(Line("${if (config.plainGlyphs) "[tool]" else "⚙"} ${com.arcana.brain.core.mcp.McpTools.display(call.name) ?: call.name}  ${sanitizeForTerminal(callSummary(call, config))}".take(width), if (call.name == com.arcana.brain.core.TODO) Palette.Todo else Palette.ConsoleTool, bold = true, entry = entry + blocks + i)) }
+            message.toolCalls.forEachIndexed { i, call ->
+                // a call that leaves Arcana for an MCP server has its own mark and colour, so it is never taken for a built-in tool
+                val outside = mcpName(call.name)
+                val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} ${call.name}"
+                val color = when { outside != null -> Palette.Green; call.name == com.arcana.brain.core.TODO -> Palette.Todo; else -> Palette.ConsoleTool }
+                add(Line("$head  ${sanitizeForTerminal(callSummary(call, config))}".take(width), color, bold = true, entry = entry + blocks + i))
+            }
             // the notes the answer was built from, when the vault was searched
             if (message.sources.isNotEmpty()) {
                 addAll(sourceLines(message, config.plainGlyphs, width))
@@ -149,7 +155,9 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                 if (message.sourcesCut.isNotEmpty()) wrapText("${if (config.plainGlyphs) "!" else "⚠"} Only the start was read of: " + message.sourcesCut.joinToString(", ") { sanitizeForTerminal(it.removeSuffix(".md")) } + " (Settings → Search → Chars per note)", width).forEach { add(Line(it, Palette.Warn)) }
             }
             // the tools the model used for this answer, so it is plain which instruments were at work
-            if (message.toolsUsed.isNotEmpty()) add(Line("${if (config.plainGlyphs) "tools" else "⚙ tools"}: ${message.toolsUsed.joinToString(" · ")}".take(width), Palette.ConsoleTool))
+            val (outside, own) = message.toolsUsed.partition { it.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX) }
+            if (own.isNotEmpty()) add(Line("${if (config.plainGlyphs) "tools" else "⚙ tools"}: ${own.joinToString(" · ")}".take(width), Palette.ConsoleTool))
+            if (outside.isNotEmpty()) add(Line("${mcpMark(config.plainGlyphs)} ${outside.joinToString(" · ") { mcpName(it.substringBefore(" (")) + it.substring(it.substringBefore(" (").length) }}".take(width), Palette.Green))
             // the closing line of a finished reply: Done, time, tokens, speed
             message.stats?.let { add(replyFooter(it, config.plainGlyphs, step = message.toolCalls.isNotEmpty())) }
         }
@@ -282,12 +290,21 @@ internal fun callSummary(call: ToolCall, config: AppConfig? = null): String {
     return key.take(2).joinToString("  ") { (args[it] as? JsonPrimitive)?.contentOrNull.orEmpty().replace('\n', ' ') }.trim()
 }
 
+/** `mcp:server › tool` for a tool of an MCP server, null for a built-in one. */
+private fun mcpName(tool: String): String? = com.arcana.brain.core.mcp.McpTools.label(tool)
+
+/** The mark of everything that comes from an MCP server (the same as in the "/" menu). */
+private fun mcpMark(plain: Boolean): String = if (plain) "[mcp]" else "⧉"
+
 /** The result of a tool, as a quiet line (or two) under the call: ✓ with what happened, ✕ with why not. */
 /** Lines of one result shown when the results are expanded (`e` while browsing); the rest is counted. */
 internal const val EXPANDED_RESULT_LINES = 40
 
 internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, entry: Int = -1, expand: Boolean = false): List<Line> {
-    val text = message.content.trim()
+    // outside material is wrapped in <untrusted> tags for the model: the user is shown what is inside them
+    val raw = message.content.trim()
+    val text = if (raw.startsWith("<untrusted source=") && raw.endsWith("</untrusted>")) raw.substringAfter("\n").removeSuffix("</untrusted>").trim() else raw
+    val mcp = message.toolName?.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX) == true
     // the task list is shown whole: it is the plan the user follows along
     if (message.toolName == com.arcana.brain.core.TODO && !text.startsWith("Error:")) {
         val items = text.lineSequence().takeWhile { it.firstOrNull()?.isDigit() == true }.map { sanitizeForTerminal(it) }.toList()
@@ -297,13 +314,14 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     }
     val failed = text.startsWith("Error:") || text.startsWith("The user denied") || text.startsWith("The user did not allow") ||
         text.startsWith("Timed out") || (text.startsWith("exit code ") && !text.startsWith("exit code 0"))
-    val first = sanitizeForTerminal(text.lineSequence().firstOrNull().orEmpty())
+    val first = sanitizeForTerminal(if (mcp) text.take(400).replace(Regex("\\s+"), " ") else text.lineSequence().firstOrNull().orEmpty())
     val size = if (text.length > 80 || '\n' in text) "  (${text.length} characters · ${if (expand) "e folds" else "Esc, e unfolds"})" else ""
     val mark = if (plain) (if (failed) "x" else "ok") else if (failed) "✕" else "✓"
-    val body = "  ${if (plain) "->" else "↳"} $mark ${first.take((width - 8 - size.length).coerceAtLeast(10))}$size"
+    val from = if (mcp) "${mcpMark(plain)} " else ""
+    val body = "  ${if (plain) "->" else "↳"} $mark $from${first.take((width - 8 - from.length - size.length).coerceAtLeast(10))}$size"
     // what the tool left out, said plainly: the model was not given it, and a character count hides that
     val cut = com.arcana.brain.core.ToolCuts.marker(text)
-    val lines = mutableListOf(Line(body.take(width), if (failed) Palette.Red else Palette.Muted, entry = entry))
+    val lines = mutableListOf(Line(body.take(width), if (failed) Palette.Red else if (mcp) Palette.Green else Palette.Muted, entry = entry))
     if (expand && (text.length > 80 || '\n' in text)) {
         val all = text.lines().flatMap { l -> wrapText(sanitizeForTerminal(l), (width - 6).coerceAtLeast(10)).ifEmpty { listOf("") } }
         all.take(EXPANDED_RESULT_LINES).forEach { lines += Line("    $it".take(width), Palette.Dim, entry = entry) }

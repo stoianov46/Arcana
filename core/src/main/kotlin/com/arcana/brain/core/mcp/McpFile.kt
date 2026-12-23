@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -31,7 +32,7 @@ object McpFile {
         put("mcpServers", buildJsonObject {
             servers.forEach { s ->
                 put(s.name, buildJsonObject {
-                    if (s.remote) { if (s.transport.isNotBlank()) put("type", s.transport); put("url", s.url); if (s.headers.isNotEmpty()) put("headers", strings(s.headers)) }
+                    if (s.remote) { if (s.transport.isNotBlank()) put("type", s.transport); put("url", s.url); if (s.headers.isNotEmpty()) put("headers", strings(s.headers)); if (s.oauth.clientId.isNotBlank()) put("oauth", oauth(s.oauth)) }
                     else { put("command", s.command); if (s.args.isNotEmpty()) put("args", buildJsonArray { s.args.forEach { add(JsonPrimitive(it)) } }); if (s.env.isNotEmpty()) put("env", strings(s.env)) }
                     if (!s.enabled) put("enabled", false)
                     if (s.allow.isNotEmpty()) put("allow", buildJsonArray { s.allow.forEach { add(JsonPrimitive(it)) } })
@@ -43,6 +44,16 @@ object McpFile {
     }) + "\n"
 
     private fun strings(map: Map<String, String>) = buildJsonObject { map.forEach { (k, v) -> put(k, v) } }
+
+    /** The `oauth` block as written: only what is set, so a file without it stays without it. */
+    private fun oauth(o: McpOAuthConfig) = buildJsonObject {
+        put("clientId", o.clientId)
+        if (o.clientSecret.isNotEmpty()) put("clientSecret", o.clientSecret)
+        if (o.authorizationUrl.isNotEmpty()) put("authorizationUrl", o.authorizationUrl)
+        if (o.tokenUrl.isNotEmpty()) put("tokenUrl", o.tokenUrl)
+        if (o.scopes.isNotEmpty()) put("scopes", o.scopes)
+        if (o.resource.isNotEmpty()) put("resource", o.resource)
+    }
 
     /** The servers in [text]. Throws [IllegalArgumentException] saying what is wrong and where (a name, a missing command or address, broken JSON), so a hand edit can be corrected. */
     fun parse(text: String): List<McpServerConfig> {
@@ -59,10 +70,14 @@ object McpFile {
             val transport = when (type) { "", "stdio" -> ""; "sse" -> "sse"; "http", "streamable-http", "streamablehttp", "streamable_http" -> "http"; else -> throw IllegalArgumentException("$name: the type \"$type\" is not known (use \"sse\", \"http\" or leave it out)") }
             require(transport.isEmpty() || url.isNotBlank()) { "$name: type \"$type\" needs a \"url\"" }
             val disabled = (e["disabled"] as? JsonPrimitive)?.booleanOrNull == true
+            val oauth = parseOAuth(e["oauth"], name)
+            if (oauth != null && url.isBlank()) throw IllegalArgumentException("$name: an \"oauth\" block needs a \"url\" (OAuth is for a server reached over HTTP)")
+            if (oauth != null && transport == "sse") throw IllegalArgumentException("$name: an \"oauth\" block works only with the streamable HTTP transport (drop \"type\": \"sse\")")
             McpServerConfig(
                 name, command = if (url.isNotBlank()) "" else command, args = list(e["args"], "$name args"), url = url, transport = transport, headers = map(e["headers"], "$name headers"), env = map(e["env"], "$name env"),
                 enabled = (e["enabled"] as? JsonPrimitive)?.booleanOrNull ?: !disabled, allow = list(e["allow"], "$name allow"), off = list(e["off"], "$name off"),
                 timeoutSeconds = (e["timeout"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.coerceIn(0, 3600) ?: 0,
+                oauth = oauth ?: McpOAuthConfig(),
             )
         }
     }
@@ -81,6 +96,16 @@ object McpFile {
         else -> throw IllegalArgumentException("$what must be texts by name")
     }
 
+    /** The `oauth` block of a server entry, or null when it is not there; a block that is not an object, or names no client, says which server it is in. */
+    private fun parseOAuth(v: JsonElement?, name: String): McpOAuthConfig? {
+        if (v == null || v is JsonNull) return null
+        val o = v as? JsonObject ?: throw IllegalArgumentException("$name: the \"oauth\" block must be an object")
+        fun f(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val clientId = f("clientId").ifBlank { f("client_id") }
+        if (clientId.isBlank()) throw IllegalArgumentException("The server \"$name\" needs a \"clientId\" in its oauth block (an OAuth client of the *Use this client for an AI-powered agent* kind)")
+        return McpOAuthConfig(clientId, f("clientSecret").ifBlank { f("client_secret") }, f("authorizationUrl").ifBlank { f("authorization_url") }, f("tokenUrl").ifBlank { f("token_url") }, f("scopes"), f("resource"))
+    }
+
     /** Writes [servers] to [file] without a half-written file ever being seen (a temporary file, then a move); the file is readable by its owner only, because a header may hold a key. */
     fun write(file: Path, servers: List<McpServerConfig>) = writeText(file, toJson(servers))
 
@@ -91,8 +116,8 @@ object McpFile {
         val message = try { parse(text); return null } catch (e: IllegalArgumentException) { e.message ?: "invalid" }
         fun lineOf(offset: Int) = text.take(offset.coerceIn(0, text.length)).count { it == '\n' }
         Regex("offset (\\d+)").find(message)?.let { return Problem(message, lineOf(it.groupValues[1].toInt())) }
-        // a mistake about one server names it: mark the line that holds its name
-        Regex("\"([^\"]+)\"|^([A-Za-z0-9_-]+) ").find(message)?.let { m ->
+        // a mistake about one server names it: mark the first line that holds one of the words the message quotes or leads with
+        Regex("\"([^\"]+)\"|^([A-Za-z0-9_-]+) ").findAll(message).forEach { m ->
             val name = m.groupValues[1].ifEmpty { m.groupValues[2] }
             val at = text.indexOf("\"$name\"")
             if (at >= 0) return Problem(message, lineOf(at))

@@ -126,7 +126,7 @@ Bigger lines of improvement that are planned in `proposals/` (index: [proposals/
 | [0006](../proposals/0006-task-based-tool-sets.md) | A smaller tool set per task, judged by the tool-use evals | proposed (**next**: the evals it needs now exist) |
 | [0007](../proposals/0007-architecture-cleanup.md) | Smaller units with one job each | done |
 | [0008](../proposals/0008-turn-trace-and-docked-panes.md) | Turn trace, argument check, docked panes | done |
-| [0009](../proposals/0009-mcp-client.md) | MCP client (and Arcana as a read-only MCP server) | done (OAuth for HTTP servers not built) |
+| [0009](../proposals/0009-mcp-client.md) | MCP client (and Arcana as a read-only MCP server) | done (OAuth for HTTP servers built 2026-12-21) |
 | [0010](../proposals/0010-evals.md) | Evals: retrieval, tool use, answers; the Evals screen | done |
 | [0011](../proposals/0011-storage-layout.md) | One place for every path, atomic private writes, secrets out of `config.json`, XDG layout | proposed |
 

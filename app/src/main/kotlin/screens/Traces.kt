@@ -103,7 +103,7 @@ internal fun traceRowLines(r: TraceRow, width: Int, plain: Boolean): List<List<R
  */
 internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
     val accent = traceColor(r.status, r.kind)
-    val mark = if (r.kind == TraceKind.ROUND) com.arcana.brain.app.design.ModelIcon.of(r.model, plain) else TraceFormat.glyph(r.kind, plain)
+    val mark = if (r.kind == TraceKind.ROUND) com.arcana.brain.app.design.ModelIcon.of(r.model, plain) else if (r.kind == TraceKind.TOOL && r.text.startsWith("mcp:")) (if (plain) "@" else "⧉") else TraceFormat.glyph(r.kind, plain)
     val branch = if (r.depth == 0) "" else if (plain) "- " else "└ "
     // TraceFormat.line separates its parts with two spaces: the name first, then model, length, tokens, outcome, detail
     val parts = sanitizeForTerminal(r.text).replace('\n', ' ').split("  ")
@@ -111,7 +111,7 @@ internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
     val nameColor = if (r.kind == TraceKind.ROUND) Palette.Text else Palette.Muted
     val runs = ArrayList<Run>()
     runs += Run("  ".repeat(r.depth) + branch, Palette.Dim)
-    runs += Run("$mark ", accent)
+    runs += Run("$mark ", if (mark == "⧉" && r.status == TraceStatus.OK) Palette.Green else accent)
     runs += Run(name, if (r.kind == TraceKind.GUARD) accent else nameColor)
     for (p in parts.drop(1)) {
         runs += Run("  ", Palette.Dim)

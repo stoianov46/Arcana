@@ -476,6 +476,7 @@ fun ChatScreen(app: AppContext) {
                 toast("Connecting to ${servers.count { it.enabled }} server(s)…")
                 val web = app.config.toolWeb
                 app.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    com.arcana.brain.core.mcp.McpRegistry.shared.retryFailed()
                     runCatching { com.arcana.brain.core.mcp.McpRegistry.shared.tools(servers, web = web) }
                     toast(report(), error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
                 }

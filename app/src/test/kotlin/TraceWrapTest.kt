@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 /** A step whose detail does not fit the pane: the detail goes on its own indented lines, so a narrow pane still shows the important words. */
 class TraceWrapTest {
     private val detail = "Error processing question: Repository not found. Visit https://deepwiki.com to index it. Requested repos: stoianov46/Arcana"
-    private val failed = TraceRow(1, "deepwiki › ask_wiki_question (MCP)  1.0s (+3.8s waiting for you)  error  $detail", TraceStatus.ERROR, TraceKind.TOOL, "m", detail)
+    private val failed = TraceRow(1, "mcp:deepwiki › ask_wiki_question  1.0s (+3.8s waiting for you)  error  $detail", TraceStatus.ERROR, TraceKind.TOOL, "m", detail)
     private fun text(lines: List<List<com.idea.ink.ui.Run>>) = lines.map { l -> l.joinToString("") { it.text } }
 
     @Test fun aRowThatFitsStaysOneLine_aRowWithoutDetailToo() {
@@ -24,7 +24,7 @@ class TraceWrapTest {
     @Test fun aNarrowPaneGetsTheDetailOnItsOwnLinesUnderTheStep() {
         val lines = text(traceRowLines(failed, 52, false))
         assertTrue(lines.size in 3..6, lines.toString())
-        assertTrue(lines.first().contains("deepwiki › ask_wiki_question (MCP)") && "Repository" !in lines.first(), "the first line is the step: ${lines.first()}")
+        assertTrue(lines.first().contains("mcp:deepwiki › ask_wiki_question") && "Repository" !in lines.first(), "the first line is the step: ${lines.first()}")
         assertTrue(lines.any { "error" in it && "Repository" !in it }, "its time and outcome are not lost in a narrow pane: $lines")
         assertTrue(lines.drop(1).all { it.length <= 52 && it.startsWith("      ") }, "everything under the step is wrapped to the width and indented under its name: $lines")
         assertTrue(lines.drop(1).joinToString(" ") { it.trim() }.contains("Repository not found. Visit https://deepwiki.com"), "the important words are all there: $lines")

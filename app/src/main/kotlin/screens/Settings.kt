@@ -1142,6 +1142,7 @@ fun SettingsScreen(app: AppContext) {
                         val servers = app.config.mcpServers; val web = app.config.toolWeb
                         notice = Notice("Connecting to ${servers.count { it.enabled }} server(s)…")
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            com.arcana.brain.core.mcp.McpRegistry.shared.retryFailed()
                             runCatching { com.arcana.brain.core.mcp.McpRegistry.shared.tools(servers, web = web) }
                             val st = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers)
                             mcpTick++

@@ -28,6 +28,7 @@ no marketing. Read this page, then open only the file you need.
 | [core-module.md](core-module.md) | change Ollama/vault/index/chat-store/usage logic |
 | [app-module.md](app-module.md) | find the right file in the UI layer; state holders; navigation; design system; input |
 | [tools-and-agent.md](tools-and-agent.md) | work on the tool-calling loop, dialogs, shell/web/questions, or add a tool |
+| [mcp-oauth.md](mcp-oauth.md) | connect an MCP server that needs your account (Gmail), or change the sign-in |
 | [development.md](development.md) | set up a dev environment, run without touching real data, where to change what, the definition of done (code, tests, docs, vault notes) and the release checklist |
 | [distribution.md](distribution.md) | build `arcana.zip`, install, the first-run setup, `arcana --init`, where files live and how to move them |
 | [oracul.md](oracul.md) | work on anything that asks another model than the chat model: second opinions, `/compare`, `/takeover`, skill roles, the second Ollama server, the split view: principles, flow, message conventions, safety, decisions |

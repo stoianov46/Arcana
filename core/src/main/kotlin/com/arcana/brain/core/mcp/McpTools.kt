@@ -26,17 +26,25 @@ object McpTools {
         return ("$PREFIX$shortServer" + "__" + t).take(MAX_NAME)
     }
 
-    /** How the screens show an outside tool's name: `server › tool (MCP)`; null for a name that is not one (a built-in tool keeps its own). */
+    /** How the screens show an outside tool's name: `mcp:server › tool`; null for a name that is not one (a built-in tool keeps its own). */
     fun display(name: String): String? {
         if (!name.startsWith(PREFIX)) return null
         val rest = name.removePrefix(PREFIX)
         val at = rest.indexOf("__")
-        return if (at > 0 && at + 2 < rest.length) "${rest.take(at)} › ${rest.drop(at + 2)} (MCP)" else null
+        return if (at > 0 && at + 2 < rest.length) "mcp:${rest.take(at)} › ${rest.drop(at + 2)}" else null
     }
+
+    /** What each wrapped tool's server says it does: true = only reads. A tool whose server says nothing is not in it. */
+    private val readOnly = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** [display] with what the server says the tool does (`◎ read` / `✎ write`, the marks of the "/" menu); no mark when it says nothing or is not connected yet. */
+    fun label(name: String): String? = display(name)?.let { shown -> shown + when (readOnly[name]) { true -> " ◎ read"; false -> " ✎ write"; null -> "" } }
 
     /** The tools of [client] that are not switched off ([McpServerConfig.off]) and whose names are free ([taken] are the built-in names; the built-in wins). */
     fun wrap(client: McpClient, tools: List<McpTool>, taken: Set<String> = emptySet(), server: McpServerConfig = client.config): List<ToolSpec> {
         return tools.filter { it.name !in server.off }.map { it to specName(server.name, it.name) }.filter { it.second !in taken }.distinctBy { it.second }.map { (tool, name) ->
+            val reads = if (tool.destructiveHint == true) false else tool.readOnlyHint
+            if (reads == null) readOnly.remove(name) else readOnly[name] = reads
             val schema = if (tool.inputSchema["properties"] is JsonObject) tool.inputSchema else buildJsonObject { put("type", "object"); put("properties", JsonObject(emptyMap())) }
             ToolSpec(
                 name, describe(server, tool), schema, ToolRisk.Outside,
