@@ -21,7 +21,7 @@ import com.jakewharton.mosaic.ui.Color
  * | Danger | red | deletes or moves (`delete_path`, `move_path`: ask every time, even in Auto mode) |
  * | Web | blue | reaches the internet (asks every time) |
  * | Ask | muted | talks to you (a question, a request) |
- * | Mcp | chart blue-green | a tool of an MCP server (asks every time unless you allowed it) |
+ * | Mcp | emerald ([McpColor]) | a tool of an MCP server (asks every time unless you allowed it) |
  */
 enum class SlashKind(val glyph: String, val badge: String?) {
     Command("", null),
@@ -51,7 +51,7 @@ enum class SlashKind(val glyph: String, val badge: String?) {
             Shell, Danger -> Palette.Red
             Web -> Palette.Blue
             Ask -> Palette.Muted
-            Mcp -> Palette.ChartB
+            Mcp -> McpColor
         }
 
     companion object {

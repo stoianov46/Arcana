@@ -135,7 +135,7 @@ internal val SlashCommands = listOf(
     SlashItem("/memory", "Open ARCANA.md (your standing instructions) in your editor; /memory check audits it", false, usage = "e.g. /memory check   (finds repeated lines and dead note paths, asks before removing)"),
     SlashItem("/skills", "List your skills: what each does and how to run it; on / off switches skills", false, usage = "/skills   or   /skills off   or   /skills on   (to run one: type / and its name)"),
     SlashItem("/reindex", "Build or refresh the meaning-search index of the vault (needs an embedding model)", false),
-    SlashItem("/mcp", "MCP servers: status and token cost; off / on for all or one server; connect; edit the file", false, usage = "/mcp   or   /mcp off  (all)   or   /mcp off files  (one server)   or   /mcp connect   or   /mcp edit  (the mcp.json file)   or   /mcp reload"),
+    SlashItem("/mcp", "MCP servers: a panel to switch servers and tools on the spot; also off / on, connect, edit", false, usage = "/mcp   or   /mcp off  (all)   or   /mcp off files  (one server)   or   /mcp connect   or   /mcp edit  (the mcp.json file)   or   /mcp reload"),
     SlashItem("/eval", "Open an eval suite ready on Settings → Evals: you start it, watch it live, can pause or cancel", false, usage = "/eval  (lists the suites)   or   /eval tools-core   or   /eval answers answer  (one level)"),
     SlashItem("/helpers", "On/off: all helper models (Oracul, judge, flow, specialists, router); off = only the chat model works", false),
     SlashItem("/roles", "On/off: the worker, planner and reviewer roles a skill names; off = the chat model runs the skill alone", false),

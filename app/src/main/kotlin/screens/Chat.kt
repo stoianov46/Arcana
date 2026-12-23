@@ -118,7 +118,7 @@ internal const val MaxNotes = 5
 /** How many queued messages are listed above the message field; the rest are counted. */
 internal const val QUEUE_SHOWN = 3
 
-internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model, Skills }
+internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model, Skills, Mcp }
 
 /** What happens to the last answer when it is sent to an existing note. */
 internal enum class Target(val verb: String) { Append("Append"), Replace("Replace") }
@@ -144,6 +144,7 @@ fun ChatScreen(app: AppContext) {
     val thinkPicker = remember { PickerState() }
     val modelPicker = remember { ModelPickerState() }
     val sampling = remember { SamplingDialog() }
+    val mcp = remember { McpDialog() }
     val paneEditor = remember { PaneEditor() }
     // with the status pane on screen, Ctrl+R edits the sampling in the pane itself instead of opening the full dialog
     val contentWidth = LocalContentWidth.current
@@ -470,7 +471,7 @@ fun ChatScreen(app: AppContext) {
             return head + body + (if (app.config.mcpEnabled) " · each tool offered costs context on every request: /mcp off [server] to save it" else "")
         }
         when (args.trim().lowercase()) {
-            "" -> toast(report(), error = com.arcana.brain.core.mcp.McpRegistry.shared.status(servers).any { it.enabled && it.error != null })
+            "" -> { mcp.open(); mode = ChatMode.Mcp }
             "connect" -> {
                 if (!app.config.mcpEnabled) return toast("MCP tools are off: /mcp on first.", error = true)
                 toast("Connecting to ${servers.count { it.enabled }} server(s)…")
@@ -866,6 +867,7 @@ fun ChatScreen(app: AppContext) {
             ChatMode.Think -> thinkPicker.filtering
             ChatMode.Model -> modelPicker.picker.filtering
             ChatMode.Sampling -> sampling.typing
+            ChatMode.Mcp -> if (mcp.server == null) mcp.servers.filtering else mcp.tools.filtering
             ChatMode.Status -> paneEditor.typing
             ChatMode.PickNote, ChatMode.PickTarget -> notePicker.filtering
             else -> true
@@ -887,6 +889,7 @@ fun ChatScreen(app: AppContext) {
         ChatMode.Think -> Hints("↑↓  move", "Enter  use for the next message", "d  make it the Settings value", "Esc  back")
         ChatMode.Model -> if (modelPicker.retry) Hints("↑↓  move", "Enter  switch and run the last message again", "/  filter", "Esc  back") else Hints("↑↓  move", "Enter  switch", "r  switch and run the last message again", "/  filter", "Esc  back")
         ChatMode.Sampling -> if (sampling.typing) Hints("Enter  save", "blank  the model's own", "Ctrl+U  clear line", "Esc  cancel") else Hints("↑↓  move", "←→  change", "Enter  type a value", "m  mode", "r  model defaults", "Esc  back")
+        ChatMode.Mcp -> Hints(*mcp.hints())
         ChatMode.Status -> if (paneEditor.typing) Hints("Enter  save", "Ctrl+U  clear line", "Esc  cancel") else Hints("↑↓  move", "←→  change", "Enter  type or next", "m  sampling mode", "r  model defaults", "Esc  done")
         ChatMode.PickNote -> Hints("type  search", "↑↓  move", "Enter  attach", "Esc  cancel")
         ChatMode.PickTarget -> Hints("type  search", "↑↓  move", "Enter  ${target.verb.lowercase()}", "Esc  cancel")
@@ -1064,6 +1067,7 @@ fun ChatScreen(app: AppContext) {
                 else -> false
             }
             ChatMode.Sampling -> sampling.handle(key, app, { toast(it) }) { mode = ChatMode.Chat }
+            ChatMode.Mcp -> { mcp.handle(key, app, { mode = ChatMode.Chat; mcpCommand("edit") }) { mode = ChatMode.Chat }; true }
             ChatMode.Status -> paneEditor.handle(key, app) { mode = ChatMode.Chat }
             ChatMode.Model -> modelPicker.handle(key, ::switchModel) { mode = ChatMode.Chat }
             ChatMode.Think -> when {
@@ -1193,6 +1197,7 @@ fun ChatScreen(app: AppContext) {
             ChatMode.ConfirmReplace -> ConfirmReplaceDialog(replaceTarget, overwriting == null || overwriting?.lastAnswerOnly == true)
             ChatMode.History -> HistoryDialog(past, historyPicker, chat.id)
             ChatMode.Sampling -> SamplingPanel(app, sampling)
+            ChatMode.Mcp -> McpPanel(app, mcp)
             ChatMode.Model -> ModelPickerView(modelPicker, app.config.model, app.config.ollamaUrl, bodyRows(extra = 4))
             ChatMode.Think -> {
                 ScreenHeader("Reasoning effort", "${app.config.model}: what Ollama lists · Enter next message only · d Settings value")

@@ -111,7 +111,7 @@ internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
     val nameColor = if (r.kind == TraceKind.ROUND) Palette.Text else Palette.Muted
     val runs = ArrayList<Run>()
     runs += Run("  ".repeat(r.depth) + branch, Palette.Dim)
-    runs += Run("$mark ", if (mark == "⧉" && r.status == TraceStatus.OK) Palette.Green else accent)
+    runs += Run("$mark ", if (mark == "⧉" && r.status == TraceStatus.OK) com.arcana.brain.app.design.McpColor else accent)
     runs += Run(name, if (r.kind == TraceKind.GUARD) accent else nameColor)
     for (p in parts.drop(1)) {
         runs += Run("  ", Palette.Dim)

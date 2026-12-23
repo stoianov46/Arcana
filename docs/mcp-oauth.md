@@ -35,7 +35,7 @@ An *External* app left in *Testing* asks for a new sign-in about every 7 days. A
 
 3. Save, `c`, then `y` in the dialog and approve in the browser.
 
-`off` is optional. All 25 tools cost about 15k tokens on every request (estimate, 2026-12-23); the four left here (search, thread, message, labels) about 3.7k. With a read-only scope the writing tools cannot work anyway. `/mcp off gmail` removes all of it for a while.
+`off` is optional. All 25 tools cost about 15k tokens on every request (estimate, 2026-12-23); the four left here (search, thread, message, labels) about 3.7k. With a read-only scope the writing tools cannot work anyway. Instead of editing the list, type `/mcp` in Chat, open `gmail` and press `w` (hides every writing tool). `/mcp off gmail` removes all of it for a while.
 
 ## The `oauth` block
 

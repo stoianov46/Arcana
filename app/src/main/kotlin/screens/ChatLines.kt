@@ -145,8 +145,9 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                 // a call that leaves Arcana for an MCP server has its own mark and colour, so it is never taken for a built-in tool
                 val outside = mcpName(call.name)
                 val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} ${call.name}"
-                val color = when { outside != null -> Palette.Green; call.name == com.arcana.brain.core.TODO -> Palette.Todo; else -> Palette.ConsoleTool }
-                add(Line("$head  ${sanitizeForTerminal(callSummary(call, config))}".take(width), color, bold = true, entry = entry + blocks + i))
+                val text = "$head  ${sanitizeForTerminal(callSummary(call, config))}".take(width)
+                val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> Palette.Todo; else -> Palette.ConsoleTool }
+                add(Line(text, color, bold = outside == null, entry = entry + blocks + i, runs = outside?.let { mcpRuns(text, config.plainGlyphs, color) }))
             }
             // the notes the answer was built from, when the vault was searched
             if (message.sources.isNotEmpty()) {
@@ -157,7 +158,10 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             // the tools the model used for this answer, so it is plain which instruments were at work
             val (outside, own) = message.toolsUsed.partition { it.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX) }
             if (own.isNotEmpty()) add(Line("${if (config.plainGlyphs) "tools" else "⚙ tools"}: ${own.joinToString(" · ")}".take(width), Palette.ConsoleTool))
-            if (outside.isNotEmpty()) add(Line("${mcpMark(config.plainGlyphs)} ${outside.joinToString(" · ") { mcpName(it.substringBefore(" (")) + it.substring(it.substringBefore(" (").length) }}".take(width), Palette.Green))
+            if (outside.isNotEmpty()) {
+                val text = "${mcpMark(config.plainGlyphs)} ${outside.joinToString(" · ") { mcpName(it.substringBefore(" (")) + it.substring(it.substringBefore(" (").length) }}".take(width)
+                add(Line(text, Palette.Muted, runs = mcpRuns(text, config.plainGlyphs, Palette.Muted)))
+            }
             // the closing line of a finished reply: Done, time, tokens, speed
             message.stats?.let { add(replyFooter(it, config.plainGlyphs, step = message.toolCalls.isNotEmpty())) }
         }
@@ -290,6 +294,27 @@ internal fun callSummary(call: ToolCall, config: AppConfig? = null): String {
     return key.take(2).joinToString("  ") { (args[it] as? JsonPrimitive)?.contentOrNull.orEmpty().replace('\n', ' ') }.trim()
 }
 
+/** [text] with every `⧉ mcp:server ›` in bold MCP colour, the indicator of a call that leaves Arcana, and the rest in [rest]. */
+private fun mcpRuns(text: String, plain: Boolean, rest: com.jakewharton.mosaic.ui.Color): List<Run> {
+    val indicator = Regex("(?:${Regex.escape(mcpMark(plain))} )?mcp:\\S+ ›")
+    val runs = mutableListOf<Run>()
+    var at = 0
+    indicator.findAll(text).forEach { m ->
+        if (m.range.first > at) runs += quiet(text.substring(at, m.range.first), rest)
+        runs += Run(m.value, McpColor, style = TextStyle.Bold)
+        at = m.range.last + 1
+    }
+    // a line cut before its "›" still starts with the mark in colour
+    if (runs.isEmpty()) return listOf(Run(text, McpColor, style = TextStyle.Bold))
+    return runs + if (at < text.length) quiet(text.substring(at), rest) else emptyList()
+}
+
+/** [text] in [color], with the server's `◎ read` / `✎ write` dimmer than the words around it. */
+private fun quiet(text: String, color: com.jakewharton.mosaic.ui.Color): List<Run> {
+    val mark = listOf(" ◎ read", " ✎ write").firstOrNull { it in text } ?: return listOf(Run(text, color))
+    return listOf(Run(text.substringBefore(mark), color), Run(mark, Palette.Dim), Run(text.substringAfter(mark), color))
+}
+
 /** `mcp:server › tool` for a tool of an MCP server, null for a built-in one. */
 private fun mcpName(tool: String): String? = com.arcana.brain.core.mcp.McpTools.label(tool)
 
@@ -321,7 +346,11 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     val body = "  ${if (plain) "->" else "↳"} $mark $from${first.take((width - 8 - from.length - size.length).coerceAtLeast(10))}$size"
     // what the tool left out, said plainly: the model was not given it, and a character count hides that
     val cut = com.arcana.brain.core.ToolCuts.marker(text)
-    val lines = mutableListOf(Line(body.take(width), if (failed) Palette.Red else if (mcp) Palette.Green else Palette.Muted, entry = entry))
+    // a result of an MCP server carries only its mark in colour; a failure stays red as a whole
+    val shown = body.take(width)
+    val at = if (mcp && !failed) shown.indexOf(from) else -1
+    val runs = if (at < 0) null else listOf(Run(shown.take(at), Palette.Muted), Run(mcpMark(plain), McpColor), Run(shown.drop(at + mcpMark(plain).length), Palette.Muted))
+    val lines = mutableListOf(Line(shown, if (failed) Palette.Red else Palette.Muted, entry = entry, runs = runs))
     if (expand && (text.length > 80 || '\n' in text)) {
         val all = text.lines().flatMap { l -> wrapText(sanitizeForTerminal(l), (width - 6).coerceAtLeast(10)).ifEmpty { listOf("") } }
         all.take(EXPANDED_RESULT_LINES).forEach { lines += Line("    $it".take(width), Palette.Dim, entry = entry) }

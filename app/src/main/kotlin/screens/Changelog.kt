@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **`/mcp` is a panel (23 December 2026):** switch servers and tools without leaving Chat: each tool asks, allowed or hidden with its token cost, `w` hides every writing tool, `c` connects.
 - **MCP calls stand out (23 December 2026):** in Chat an MCP call, its result and the tools line are marked `⧉ mcp:server › tool` in their own colour, apart from the built-in `⚙` tools, with `◎ read` or `✎ write` as the server describes the tool; a result shows its content instead of the `<untrusted>` wrapper, and an MCP error is marked as failed.
 - **Sign in to MCP servers, such as Gmail (22 December 2026):** an HTTP MCP server with an `oauth` block in `mcp.json` can use your account. A dialog asks before the browser opens; after that the tokens are kept owner-only and refreshed silently, and a token is only ever sent to the address it was signed in for. The Guide has the Gmail setup.
 - **Drift ignores the build (17 December 2026):** any commit or edit used to turn every result "outdated" on Drift, even when nothing the model sees had changed. Drift now compares only the harness: tools, prompts, limits and the system prompt. The build is still kept and shown, as information.
