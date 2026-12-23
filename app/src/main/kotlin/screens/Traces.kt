@@ -118,7 +118,9 @@ internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
         else -> com.arcana.brain.app.design.toolColor(name)
     }
     runs += Run("$mark ", markColor)
-    runs += Run(name, if (r.kind == TraceKind.GUARD) accent else nameColor)
+    // a built-in tool is named `tool:…`, as an MCP one is `mcp:server › …`
+    val shownName = if (r.kind == TraceKind.TOOL && !name.startsWith("mcp:")) "tool:$name" else name
+    runs += Run(shownName, if (r.kind == TraceKind.GUARD) accent else nameColor)
     for (p in parts.drop(1)) {
         runs += Run("  ", Palette.Dim)
         runs += Run(p, if (p == r.status) accent else Palette.Dim)

@@ -44,6 +44,7 @@ data class TodoItem(val state: Char, val text: String) {
 object Todos {
     const val MAX_ITEMS = 20
     private const val MAX_TEXT = 120
+    private val BODY_KEYS = listOf("text", "task", "title", "item", "step", "content")
     private val line = Regex("""^\s*(?:[-*]|\d+[.)])?\s*(?:\[\s*([^\]]?)\s*\]|\(\s*([^)]?)\s*\)|([□☐◻○⬜▸▶►☑✓✔✅■▪●◉]))?\s*(.+?)\s*$""")
 
     /**
@@ -53,11 +54,8 @@ object Todos {
     fun text(argument: JsonElement?): String {
         fun one(e: JsonElement): String = when (e) {
             is JsonObject -> {
-                val body = listOf("text", "task", "title", "item", "step").firstNotNullOfOrNull { k -> (e[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } }.orEmpty()
-                val status = (e["status"] as? JsonPrimitive)?.content.orEmpty().lowercase()
-                val done = (e["done"] as? JsonPrimitive)?.content == "true" || (e["completed"] as? JsonPrimitive)?.content == "true"
-                val mark = when { done || status in setOf("done", "completed", "x") -> "[x]"; status in setOf("doing", "in_progress", "in progress", "active", "~") -> "[~]"; else -> "[ ]" }
-                if (body.isEmpty()) "" else "$mark $body"
+                val body = BODY_KEYS.firstNotNullOfOrNull { k -> (e[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } }.orEmpty()
+                if (body.isEmpty()) "" else "[${state(e)}] $body"
             }
             is JsonPrimitive -> e.content
             else -> ""
@@ -83,10 +81,44 @@ object Todos {
         TodoItem(when (mark) { "x", "✓", "✔", "done", "☑", "✅", "■" -> 'x'; "~", ">", "-", "*", "doing", "▸", "▶", "►" -> '~'; else -> ' ' }, body)
     }.take(MAX_ITEMS).toList()
 
-    /** The list from the latest `todo` call among [messages] (empty when there was none, or when it cleared the list). */
-    fun last(messages: List<ChatMessage>): List<TodoItem> {
-        val call = messages.asReversed().firstNotNullOfOrNull { m -> m.toolCalls.lastOrNull { it.name == TODO } } ?: return emptyList()
-        return parse(text(call.arguments["items"]))
+    /** The list as the `todo` calls among [messages] leave it (empty when there was none, or when the last one cleared the list). */
+    fun last(messages: List<ChatMessage>): List<TodoItem> =
+        messages.flatMap { m -> m.toolCalls.filter { it.name == TODO } }.fold(emptyList()) { list, call -> apply(list, call.arguments["items"]) }
+
+    /** The argument says "no list": nothing, an empty text or an empty array. Only this clears the list. */
+    fun clears(argument: JsonElement?): Boolean =
+        argument == null || array(argument)?.isEmpty() == true || (argument as? JsonPrimitive)?.content?.isBlank() == true
+
+    /**
+     * [previous] after one `todo` call. Usually the argument is the whole new list. A model may also send only what changed (`{"id": "3", "status": "done"}`, no text):
+     * the text is then the one of the item with that number, and items not named stay as they are. Something that cannot be read leaves the list alone.
+     */
+    fun apply(previous: List<TodoItem>, argument: JsonElement?): List<TodoItem> {
+        if (clears(argument)) return emptyList()
+        val objects = array(argument)?.filterIsInstance<JsonObject>().orEmpty()
+        fun body(o: JsonObject) = BODY_KEYS.firstNotNullOfOrNull { k -> (o[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } }
+        fun number(o: JsonObject) = (o["id"] as? JsonPrimitive)?.content?.trim()?.toIntOrNull()?.takeIf { it in 1..previous.size }
+        if (objects.isEmpty() || objects.all { body(it) != null }) return parse(text(argument)).ifEmpty { previous }
+        val changed = objects.mapNotNull { o ->
+            val n = number(o)
+            val words = body(o)?.take(MAX_TEXT) ?: n?.let { previous[it - 1].text } ?: return@mapNotNull null
+            val state = if (o["status"] == null && o["done"] == null && o["completed"] == null) n?.let { previous[it - 1].state } ?: ' ' else state(o)
+            n to TodoItem(state, words)
+        }
+        // some text given: a new list; none: an update of the items named
+        if (objects.any { body(it) != null }) return changed.map { it.second }.take(MAX_ITEMS).ifEmpty { previous }
+        val byNumber = changed.mapNotNull { (n, item) -> n?.let { it to item } }.toMap()
+        return previous.mapIndexed { i, item -> byNumber[i + 1] ?: item }
+    }
+
+    /** The argument as a JSON array, whether it came as one or as a string holding one. */
+    private fun array(argument: JsonElement?): JsonArray? = argument as? JsonArray
+        ?: (argument as? JsonPrimitive)?.content?.trim()?.takeIf { it.startsWith("[") && it.endsWith("]") }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() as? JsonArray }
+
+    private fun state(o: JsonObject): Char {
+        val status = (o["status"] as? JsonPrimitive)?.content.orEmpty().lowercase()
+        val done = (o["done"] as? JsonPrimitive)?.content == "true" || (o["completed"] as? JsonPrimitive)?.content == "true"
+        return when { done || status in setOf("done", "completed", "x") -> 'x'; status in setOf("doing", "in_progress", "in progress", "active", "~") -> '~'; else -> ' ' }
     }
 
     fun doneCount(items: List<TodoItem>) = items.count { it.done }

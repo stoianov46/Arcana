@@ -136,6 +136,24 @@ internal fun thinkColor(value: String, options: List<String>, defaultWord: Strin
     }
 }
 
+/** The levels deep enough to be shown in many colours, not one. */
+private val DeepLevels = setOf("high", "xhigh", "max")
+
+/** The colours of a deep level, a sunrise from pink to gold: full strength, and unlike the cyan-to-orange of `ask_user`. */
+private val deepSweep = listOf(
+    com.jakewharton.mosaic.ui.Color(0xFF, 0x5F, 0xA8), com.jakewharton.mosaic.ui.Color(0xFF, 0x6F, 0x91), com.jakewharton.mosaic.ui.Color(0xFF, 0x7F, 0x73), com.jakewharton.mosaic.ui.Color(0xFF, 0x92, 0x55), com.jakewharton.mosaic.ui.Color(0xFF, 0xA8, 0x3D), com.jakewharton.mosaic.ui.Color(0xFF, 0xC2, 0x33), com.jakewharton.mosaic.ui.Color(0xFF, 0xDC, 0x3A),
+)
+
+/** Whether [value] thinks deeply: named so itself, or `auto` / `on` standing for such a level. A theme with its own think shades keeps them. */
+internal fun isDeep(value: String, defaultWord: String): Boolean {
+    val level = when (value) { "default" -> defaultWord; "on" -> ThinkLevels.onLevel; else -> value }
+    return level in DeepLevels && Palette.thinkShade(0.5) == null
+}
+
+/** [text] cut into coloured pieces, the sweep spread once over its whole length. */
+internal fun sweep(text: String): List<Pair<String, com.jakewharton.mosaic.ui.Color>> =
+    text.indices.groupBy { it * deepSweep.size / text.length }.map { (colour, at) -> text.substring(at.first(), at.last() + 1) to deepSweep[colour] }
+
 /** `auto (medium)`: the model default with what it really is, so "auto" is never a mystery; just `auto` when Ollama does not say. */
 internal fun autoWord(defaultWord: String): String = if (defaultWord.isEmpty()) "auto" else "auto ($defaultWord)"
 
@@ -147,7 +165,7 @@ internal fun onSuffix(): String = ThinkLevels.onLevel.takeIf { it.isNotEmpty() }
 internal fun thinkText(setting: String): String = if (setting == "default") "MODEL DEFAULT" else setting.uppercase() + if (setting == "on") onSuffix() else ""
 
 /** What the reasoning-effort control says and how it looks: [text] is `✦ think xhigh`, [width] the columns it takes with its key hint and a gap before it. */
-internal class EffortView(val text: String, val color: com.jakewharton.mosaic.ui.Color, val width: Int)
+internal class EffortView(val text: String, val color: com.jakewharton.mosaic.ui.Color, val width: Int, val deep: Boolean = false)
 
 /**
  * The reasoning-effort control at the right end of the message field's first row: `Ctrl+G ✦ think xhigh`. Its colour says the level at a glance, calm to hot ([thinkColor]: off blue,
@@ -169,14 +187,14 @@ internal fun effortView(app: AppContext, thinkingNow: Boolean, fieldWidth: Int):
     val width = Shortcuts.label("Ctrl+G").length + 1 + text.length + 2
     // the typed text keeps at least this much of the row
     if (fieldWidth < width + 30) return null
-    return EffortView(text, color, width)
+    return EffortView(text, color, width, isDeep(effective, thinkDefaultWord(app.thinkingDefault)))
 }
 
 @Composable
 internal fun EffortInline(view: EffortView) {
     Row {
         Label("  " + Shortcuts.label("Ctrl+G") + " ", color = Palette.Hint)
-        Label(view.text, color = view.color, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
+        for ((piece, color) in if (view.deep) sweep(view.text) else listOf(view.text to view.color)) Label(piece, color = color, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
     }
 }
 
@@ -192,7 +210,9 @@ internal fun thinkingSegment(app: AppContext, plain: Boolean): StatusSegment {
     val effective = if (setting in thinkOptions(app.thinkingValues)) setting else "default"
     val word = (if (effective == "default") autoWord(thinkDefaultWord(app.thinkingDefault)) else effective) + if (next.isNotEmpty()) " · next message" else if (inUse.isNotEmpty()) " · this message" else ""
     val glyph = if (plain) "" else if (effective == "off") "◌ " else "✦ "
-    return statusSegment("", "${glyph}think $word", thinkColor(effective, options, thinkDefaultWord(app.thinkingDefault)), 8, bold = true)
+    val text = "${glyph}think $word"
+    if (isDeep(effective, thinkDefaultWord(app.thinkingDefault))) return StatusSegment(sweep(text).map { (piece, color) -> com.idea.ink.ui.StatusPart(piece, color, true) }, 8)
+    return statusSegment("", text, thinkColor(effective, options, thinkDefaultWord(app.thinkingDefault)), 8, bold = true)
 }
 
 /** The most rows (frame included) the thinking strip takes while a dialog is open; the dialog gives up as many lines. */

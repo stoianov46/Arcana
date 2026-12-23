@@ -553,7 +553,11 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         REQUEST_MODE to { call, _ -> requestMode(call) },
         CONSULT to { call, _ -> consult(call) },
         com.arcana.brain.core.EXPLORE to { call, _ -> exploreCall(call) },
-        TODO to { call, _ -> Todos.describe(Todos.parse(Todos.text(call.arguments["items"]))) },
+        TODO to { call, _ ->
+            val list = todos
+            if (list.isEmpty() && !Todos.clears(call.arguments["items"])) "Error: the list could not be read. Send the WHOLE list again, one item per line with its text, each starting with [ ], [~] or [x]."
+            else Todos.describe(list)
+        },
         CHAT_STATS to { _, _ -> ChatStats.describe(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
         CHAT_STATS_JSON to { _, _ -> ChatStats.describeJson(messages.toList(), app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), app.config.estPriceIn, app.config.estPriceOut, System.currentTimeMillis() - app.sessionStart, Oracul.setupLine(app.config), app.usage.filter { it.time >= app.sessionStart }, app.usage.toList(), compactionState()) },
     )
@@ -607,10 +611,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         // a path to a picture in the text (pasted, or dropped into the terminal) is attached as the picture itself: a model cannot open a path
         val text = attachments.takePastedPictures(typed)
         val sent = attachments.drain()
-        val body = text.ifEmpty {
-            if (sent.pictures.isEmpty() && sent.files.isNotEmpty()) "Explain the attached file${if (sent.files.size == 1) "" else "s"}."
-            else "Describe the attached image${if (sent.pictures.size == 1) "" else "s"}."
-        }
+        val body = text.ifEmpty { requestFor(sent.pictures.size, sent.files.size, sent.notes) }
         // an automatic opinion on the previous answer, still being written, is out of date now: the user has moved on (and it must not keep the Oracul pill lit through the new turn)
         autoConsult?.cancel()
         // a level picked with /effort counts for this message only, and only when the model lists it (the model may have been changed since)
@@ -901,5 +902,17 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         /** A result that looks like a failure (including a web service's own refusal) is not remembered. */
         val FAILURE_LOOK = Regex("""(?i)^error:|\bHTTP (4|5)\d\d\b|rate.?limit|too many requests|timed out|temporarily unavailable|try again""")
 
+    }
+}
+
+/** What is asked when a message is sent with attachments and no words: by what is attached, so a skill alone is run, not taken for a picture. */
+internal fun requestFor(pictures: Int, files: Int, notes: List<String>): String {
+    fun s(n: Int) = if (n == 1) "" else "s"
+    val skills = notes.filter { Skills.isEntry(it) }
+    return when {
+        pictures > 0 -> "Describe the attached image${s(pictures)}."
+        files > 0 -> "Explain the attached file${s(files)}."
+        skills.isNotEmpty() -> "Run the attached skill${s(skills.size)}."
+        else -> "Summarize the attached note${s(notes.size)}."
     }
 }

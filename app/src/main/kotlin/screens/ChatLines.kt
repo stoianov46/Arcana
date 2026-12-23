@@ -144,10 +144,20 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             message.toolCalls.forEachIndexed { i, call ->
                 // a call that leaves Arcana for an MCP server has its own mark and colour, so it is never taken for a built-in tool
                 val outside = mcpName(call.name)
-                val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} ${call.name}"
+                val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} tool:${call.name}"
                 val text = "$head  ${sanitizeForTerminal(callSummary(call, config))}".take(width)
-                val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> TodoDone; else -> Palette.ConsoleTool }
-                add(Line(text, color, bold = outside == null, entry = entry + blocks + i, runs = outside?.let { mcpRuns(text, config.plainGlyphs, color) }))
+                val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> TodoDone; else -> toolColor(call.name) }
+                val runs = if (outside != null) mcpRuns(text, config.plainGlyphs, color)
+                    else {
+                        val tag = (head.length - call.name.length).coerceAtMost(text.length)
+                        val end = head.length.coerceAtMost(text.length)
+                        val name = if (call.name == com.arcana.brain.core.ASK_USER) text.substring(tag, end).mapIndexed { n, ch -> Run(ch.toString(), askColors[n % askColors.size], style = TextStyle.Bold) }
+                            else listOf(Run(text.substring(tag, end), color, style = TextStyle.Bold))
+                        // the icon takes the tool's colour (cyan, the first of them, for `ask_user`); only `tool:` stays slate
+                        val icon = (tag - "tool:".length).coerceAtLeast(0)
+                        listOf(Run(text.take(icon), color, style = TextStyle.Bold), Run(text.substring(icon, tag), ToolTag, style = TextStyle.Bold)) + name + Run(text.drop(end), Palette.Muted)
+                    }
+                add(Line(text, color, entry = entry + blocks + i, runs = runs))
             }
             // the notes the answer was built from, when the vault was searched
             if (message.sources.isNotEmpty()) {
@@ -286,7 +296,7 @@ internal fun callSummary(call: ToolCall, config: AppConfig? = null): String {
     }
     if (call.name == com.arcana.brain.core.TODO) {
         val list = com.arcana.brain.core.Todos.parse(com.arcana.brain.core.Todos.text(args["items"]))
-        return if (list.isEmpty()) "clear the list" else "${list.size} items, ${com.arcana.brain.core.Todos.doneCount(list)} done"
+        return if (list.isEmpty()) (if (com.arcana.brain.core.Todos.clears(args["items"])) "clear the list" else "update the list") else "${list.size} items, ${com.arcana.brain.core.Todos.doneCount(list)} done"
     }
     val key = listOf("command", "url", "question", "from", "path", "query", "pattern", "name", "glob", "title", "folder", "reason", "seconds").filter { args[it] != null }
     if (key.isEmpty()) return ""
