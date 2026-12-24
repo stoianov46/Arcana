@@ -219,7 +219,7 @@ fun Vault.capture(text: String, daily: DailyNotes, now: LocalDateTime = LocalDat
     val file = root.resolve(path)
     if (!Files.exists(file)) {
         Files.createDirectories(file.parent)
-        Files.writeString(file, line + "\n")
+        Files.writeString(file, "---\nup: \"[[$THOUGHTS_INDEX]]\"\n---\n\n$line\n")
         listThoughtDay(file)
     } else {
         val existing = Files.readString(file)

@@ -65,7 +65,7 @@ Work through the picked kinds in this order, one note at a time:
 
 | Kind | How to fix it |
 |---|---|
-| missingtype | read the note, choose one type (index, reference, analysis, comparison, checklist, template, article, guide, report, thought), `set_properties` with `type:` and, if it has none, `add_tags` |
+| missingtype | read the note, choose one type (index, reference, exploration, analysis, adr, plan, comparison, checklist, template, article, guide, thought), `set_properties` with `type:` and, if it has none, `add_tags` |
 | island | find the index of its folder (`list_notes` on the folder: a note named `… Index`; a note in a `Reports` folder belongs to the `<Domain> Reports Index` beside it), then `set_properties` with `up: "[[<that index>]]"` on the island; no index in the folder or above: ask the user which index it belongs to |
 | dead_links | `search_notes` the missing title; one clear match: `edit_file` the link to it; no match: tell the user, do not invent a note |
 | reportnotdone | read it: finished in substance → `set_properties` `status: done`; not finished → list it for the user |
@@ -80,6 +80,76 @@ Call `vault_health` again. `append_to_note` a section `## Result` to the report:
 
 ## 6. Answer
 In the chat: what was fixed, what is left, and the report as `[[Vault Health <YYYY-MM-DD>]]`.
+""".trimStart(),
+        ),
+        StarterSkill(
+            "save-note",
+            """
+---
+name: save-note
+description: "Save what was explored, learned or decided in this chat as an ordinary vault note (exploration, analysis, comparison, adr, plan, guide, checklist, reference or article), updating an existing note when there is one. Use it when the user says save this, write this down, make a note, keep this for later or for future exploration. Not for reports: those come from the report skills."
+usage: "[what to keep, or where]"
+version: 1
+type: skill
+tags: [skill, vault, note]
+needs: [search_notes, read_note, list_notes, ask_user, create_note, append_to_note]
+requires:
+  - "search_notes | step 1: look for a note on this subject first"
+  - "ask_user ~ Save | step 3: ask the user before writing"
+---
+
+# Save a note
+
+Turns an exploration into knowledge that stays. A report is a dated snapshot made by a report skill; this is a note the user keeps updating.
+
+## Rules
+
+- Never `type: report`, never a `Reports/` folder.
+- Write only what this chat found or the user said. Mark what was not checked as "unverified".
+- No `## Related` or `## See also` list. A `[[link]]` only inside a sentence that needs it, and never to a note of another domain or project: name that one in backticks.
+- Do not set `up`: `create_note` sets it.
+
+## 1. Look first
+`search_notes` with 2 or 3 key words; `read_note` the best hit. A note on the same subject exists: propose adding to it instead of making a second one.
+
+## 2. Choose type and place
+- Choose the type that fits: `exploration`: a broad look at a subject, ideas and options still open. `analysis`: a question examined, with findings. `comparison`: options side by side with a verdict. `adr`: what was decided, and why. `plan`: what will be done. `guide`: how to do something. `checklist`: steps to tick. `reference`: facts to look up. `article`: something read elsewhere, summed up. If two fit, offer both in step 3.
+- Folder: the subject decides, not the type (a software decision is the one exception). Take the first line that fits:
+  1. A note on this subject exists: add to it.
+  2. An `adr` about software, the user's own projects included: `Research/Dev/Architecture/`, when the vault has it.
+  3. About one of the user's projects: `Projects/<name>/`.
+  4. About a domain the vault already has: `Research/<Domain>/`. `Research/Vault/` is the vault's upkeep, not a subject: a note about Obsidian or a tool goes to `Explore/Technology/`.
+  5. Anything else: `Explore/<Area>/`, Area one of History, Science, Technology, Culture, Nature, Places (reading about a city or country; a trip being planned is `Research/Travel/`), Common (none fits). Never an `Explore/` folder named like a research domain.
+- Inside that folder use the area where such notes already are (`list_notes` to see, for example `Architecture` or `Concepts`). Apart from a missing `Explore/<Area>`, do not make a new folder unless the user asks for one.
+- A missing `Explore/<Area>`: after the user agrees, first `create_note` its index (title `<Area> Index`, that folder, properties `type: index` and `up: "[[Explore Index]]"`, one line saying what it holds), `append_to_note` `- [[<Area> Index]]` to `Explore/Explore Index.md`, then write the note.
+- Title: plain words that name the subject; no date, no emoji.
+
+## 3. Ask
+Call `ask_user` with a question starting with **Save**: the action (new note or add to `[[Note]]`), the full path, the type, and why that folder (for example `Save to Research/LLM/Concepts/Prompt caching.md as exploration, because it is about LLMs?`). Options: `Save it`, `Another folder`, `Do not save`.
+
+## 4. Write
+New: `create_note` with these properties and then the sections that have content:
+
+```
+---
+type: <exploration | analysis | comparison | adr | plan | guide | checklist | reference | article>
+date: <YYYY-MM-DD>
+tags: [<lower-case words>]
+---
+
+# <Title>
+
+## Question
+## Findings
+## Decisions
+## Open
+## Sources
+```
+
+Existing: `append_to_note` a section `## <YYYY-MM-DD> <what changed>`.
+
+## 5. Answer
+The note as `[[Title]]` and one line on what is in it.
 """.trimStart(),
         ),
         StarterSkill(

@@ -187,7 +187,7 @@ class VaultTest {
         val at = java.time.LocalDateTime.of(2026, 10, 25, 9, 5)
         assertEquals("Journal/2026-10-25 Sunday.md", vault.capture("first thought", daily, at))
         vault.capture("second thought", daily, at.plusMinutes(10))
-        assertEquals("- 09:05 first thought\n- 09:15 second thought\n", vault.read("Journal/2026-10-25 Sunday.md"))
+        assertEquals("---\nup: \"[[Thoughts Index]]\"\n---\n\n- 09:05 first thought\n- 09:15 second thought\n", vault.read("Journal/2026-10-25 Sunday.md"))
         assertEquals(DailyNotes("Daily", "YYYY-MM-DD"), DailyNotes.detect(Vault(Files.createTempDirectory("none")), "Daily"), "defaults when the vault has no settings")
     }
 

@@ -76,8 +76,8 @@ fun overlayKey(key: Key, app: AppContext, navigator: Navigator, commands: List<C
                 key == Key.Escape -> { navigator.captureOpen = false; files.clear() }
                 key == Key.Tab || key == Key.BackTab -> {
                     val places = listOf("") + (app.openVault().getOrNull()?.rootFolders().orEmpty())
-                    val at = places.indexOf(app.config.captureFolder).coerceAtLeast(0)
-                    app.update(app.config.copy(captureFolder = places[Math.floorMod(at + if (key == Key.Tab) 1 else -1, places.size)]))
+                    val at = places.indexOf(navigator.captureFolder).coerceAtLeast(0)
+                    navigator.captureFolder = places[Math.floorMod(at + if (key == Key.Tab) 1 else -1, places.size)]
                 }
                 // ↑ ↓ choose what the thought is: the field is one line, so they are free
                 key == Key.Up || key == Key.Down -> {
@@ -88,7 +88,7 @@ fun overlayKey(key: Key, app: AppContext, navigator: Navigator, commands: List<C
                 key == Key.Enter -> {
                     val text = captureText(navigator.captureField.text.trim(), navigator.captureKind)
                     if (text.isNotEmpty() || !files.isEmpty) {
-                        app.capture(text, files.plain.toList(), captureFolderNow(app))
+                        app.capture(text, files.plain.toList(), navigator.captureFolder)
                             .onSuccess { path ->
                                 navigator.captureField.clear()
                                 navigator.captureOpen = false
@@ -129,7 +129,6 @@ fun PaletteOverlay(navigator: Navigator, commands: List<Command>) {
     }
 }
 
-/** The folder a thought goes to: the remembered one while it still exists at the top of the vault, else "" (today's daily note). */
 /** The kinds Capture offers, in the order ↑↓ steps through them: a plain thought first (the default). */
 internal val CAPTURE_KINDS = listOf(com.arcana.brain.core.WorkKind.Thought, com.arcana.brain.core.WorkKind.Question, com.arcana.brain.core.WorkKind.Research, com.arcana.brain.core.WorkKind.Todo)
 
@@ -142,9 +141,6 @@ internal fun captureText(text: String, kind: com.arcana.brain.core.WorkKind): St
     val prefix = when (kind) { com.arcana.brain.core.WorkKind.Question -> "question: "; com.arcana.brain.core.WorkKind.Research -> "research: "; com.arcana.brain.core.WorkKind.Todo -> "todo: "; else -> "" }
     return prefix + text
 }
-
-internal fun captureFolderNow(app: AppContext): String =
-    app.config.captureFolder.takeIf { f -> f.isNotBlank() && app.openVault().getOrNull()?.rootFolders()?.contains(f) == true }.orEmpty()
 
 /** Quick capture: a thought that becomes a timestamped bullet in today's daily note, or a note of its own in a folder of the vault (Tab chooses). */
 @Composable
@@ -166,13 +162,13 @@ fun CaptureOverlay(app: AppContext, navigator: Navigator) {
                 Label("  ↑↓ change", color = Palette.Dim)
             }
             VGap()
-            val folder = captureFolderNow(app)
+            val folder = navigator.captureFolder
             if (target == null) {
                 Warning("No vault is set. Choose your vault folder in Settings first.")
             } else {
                 Label("Save to  ◂ ${if (folder.isEmpty()) "Daily note" else "$folder/"} ▸", color = Palette.Cta)
-                Hint(if (folder.isEmpty()) "Enter adds it to today's daily note, “$target”, with the time. Tab saves it to a folder of your vault instead."
-                else "Enter saves it as a new note in “$folder/”, named after its first line. Tab chooses another folder, or the daily note.")
+                Hint(if (folder.isEmpty()) "Enter adds it to today's daily note, “$target”, with the time. Tab saves this one to a folder of your vault instead."
+                else "Enter saves it as a new note in “$folder/”, named after its first line. Only this capture: the next one opens on the daily note.")
                 Hint("Ctrl+O attaches a file, Ctrl+V pastes a picture from the clipboard: it is copied into the vault and embedded. Esc cancels.")
                 Hint("Kind: a plain thought stays a note; Question, Research and Todo also become an item of that kind (Brain, key b). You can also type “todo: ”, “question: ” or “research: ” (or “? ”) yourself.")
             }

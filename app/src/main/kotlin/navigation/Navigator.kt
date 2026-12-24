@@ -101,6 +101,8 @@ class Navigator {
 
     /** What the thought being captured will be: a plain thought (the default), or a question, research or todo that also becomes an item of that kind. */
     var captureKind by mutableStateOf(com.arcana.brain.core.WorkKind.Thought)
+    /** Where Capture saves this thought: blank = today's daily note, else a top folder of the vault (Tab). Every Capture opens on the daily note. */
+    var captureFolder by mutableStateOf("")
     val overlayOpen: Boolean get() = helpOpen || paletteOpen || captureOpen
 
     /** Actions the current screen adds to the palette (published with [Commands]). */
@@ -123,6 +125,7 @@ class Navigator {
 
     fun openCapture() {
         captureKind = com.arcana.brain.core.WorkKind.Thought
+        captureFolder = ""
         helpOpen = false
         paletteOpen = false
         captureOpen = true

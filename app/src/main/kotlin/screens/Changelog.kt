@@ -26,6 +26,9 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **`/save-note`, and reports only from report skills (24 December 2026):** keep what a chat found as an ordinary note (exploration, analysis, comparison, adr, plan, guide, checklist, reference, article). The subject chooses its folder: a project, a research domain, else an `Explore/<Area>/`; a software decision goes to `Research/Dev/Architecture/`. A plain request can no longer create a `type: report` note or write into `Reports/`.
+- **Harness findings live with the dev notes (24 December 2026):** `/create-harness-findings-report` writes its report to `Research/Dev/Reports/` and its handoff ADR to `Research/Dev/Architecture/`; `Projects/Arcana/Harness Findings/` is gone.
+- **Capture always opens on the daily note (24 December 2026):** `Tab` picks a folder for that one thought only; it used to be remembered. A new daily thought file gets `up: [[Thoughts Index]]`.
 - **No more false “cache lost” (24 December 2026):** a chat's first long prompt, a round that read a lot of new text (large tool results) and the first round after compaction were called a lost cache. It is now said only when a round is slow and the new text cannot explain it.
 - **Traces full screen, live (24 December 2026):** `/traces` (and Usage → Traces) now lists the running turn on top, marked `live`; Enter follows its tree as it grows. Buttons under the view say what can be done, `?` explains it, and the screen numbers and `Ctrl+P` work there. A question or approval that arrives while you watch takes you to Chat and brings you back.
 - **A running tool is shown (24 December 2026):** under its call Chat says `running`, for how long, and the last line a command printed; the bottom line says which tool runs instead of *is thinking*.

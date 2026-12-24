@@ -272,6 +272,8 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
                 else app.update(app.config.copy(toolWeb = true))
             }
         }
+        // only a report skill makes a report (see ReportRule): refused before anyone is asked
+        if (refusal == null) refusal = reportRefusal(call, box)
         // a web page or search result is in this turn: it may try to steer the model into sending the user's data out, so the calls that can do that ask even in Auto mode
         // (Settings → Tools → Ask after web): an address with a query and an outside tool. Everything else runs as the mode says, so a long task in Auto mode is not stopped:
         // writing and editing, searches and plain pages, shell commands (a dangerous one is blocked or asks in every mode, see ShellPolicy); a delete or a move always asks.
@@ -521,3 +523,14 @@ internal suspend fun ChatSession.stepLimit(used: Int): Int {
 
 /** What may be answered from [turnCalls]: tools that only look (and the web reads, which would ask the user again for the same address). */
 internal fun ChatSession.repeatable(spec: com.arcana.brain.core.ToolSpec) = spec.name !in NEVER_REMEMBERED && (spec.risk == ToolRisk.Read || spec.name == "fetch_url" || spec.name == "web_search")
+
+/** [com.arcana.brain.core.ReportRule] for [call], unless a report skill was attached or loaded in this chat. */
+internal fun ChatSession.reportRefusal(call: ToolCall, box: ToolBox): String? {
+    val root = app.openVault().getOrNull()?.root ?: return null
+    fun read(path: String) = runCatching { java.nio.file.Files.readString(root.resolve(path)) }.getOrDefault("")
+    val refusal = com.arcana.brain.core.ReportRule.refusal(call.name, call.arguments) { path -> com.arcana.brain.core.ReportRule.isReportSkill(com.arcana.brain.core.Vault.splitFrontmatter(read(path)).first) } ?: return null
+    val attached = messages.flatMap { it.noteNames }.filter { Skills.isEntry(it) }
+    val loaded = messages.flatMap { it.toolCalls }.filter { it.name == "use_skill" }
+        .mapNotNull { Skills.find(box.skills, (it.arguments["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty())?.path }
+    return refusal.takeIf { (attached + loaded).none { com.arcana.brain.core.ReportRule.isReportSkill(read(it)) } }
+}

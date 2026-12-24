@@ -121,7 +121,7 @@ backup), or copy. Leaving with an unapplied draft asks first (the only leave gua
 
 ## Capture (`Ctrl+N`)
 
-One line becomes `- HH:mm text` at the end of today's daily note. **`Tab` / `Shift+Tab` in the dialog choose where** (`AppConfig.captureFolder`, remembered; blank = daily note, else one of `Vault.rootFolders()`: the folders at the top of the vault, no hidden ones and no `attachments`): in a folder the thought is a new note of its own (`Vault.captureNote`: named after its first line, cut at 60 characters, a number when the name is taken, only a `created` property; attachments are embedded under the text). A remembered folder that no longer exists falls back to the daily note (`captureFolderNow`). The daily note path/format comes from Obsidian's
+One line becomes `- HH:mm text` at the end of today's daily note. **`Tab` / `Shift+Tab` in the dialog choose where** (`Navigator.captureFolder`, for that one capture: every Capture opens on the daily note; else one of `Vault.rootFolders()`: the folders at the top of the vault, no hidden ones and no `attachments`): in a folder the thought is a new note of its own (`Vault.captureNote`: named after its first line, cut at 60 characters, a number when the name is taken, only a `created` property; attachments are embedded under the text). A daily note Capture creates has `up: "[[Thoughts Index]]"`. The daily note path/format comes from Obsidian's
 `.obsidian/daily-notes.json` when present, else Settings (`dailyFolder`, `dailyFormat`). `Ctrl+O` attaches any file(s): copied into
 `<outputFolder>/attachments/` and embedded as `![[name]]`.
 

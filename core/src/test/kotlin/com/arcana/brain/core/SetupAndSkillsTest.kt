@@ -44,7 +44,7 @@ class SetupAndSkillsTest {
         Files.writeString(vaultDir.resolve("ARCANA.md"), "my own rules")
         val made = Bootstrap.create(vault, config, Bootstrap.items(vault, config).map { it.id }.toSet())
         assertEquals("my own rules", Files.readString(vaultDir.resolve("ARCANA.md")))
-        assertEquals(listOf(".arcana/skills/", ".arcana/skills/Skills Guide.md", ".arcana/skills/obsidian-doctor/obsidian-doctor.skill.md", ".arcana/skills/decompose/decompose.skill.md", "Arcana/"), made)
+        assertEquals(listOf(".arcana/skills/", ".arcana/skills/Skills Guide.md", ".arcana/skills/obsidian-doctor/obsidian-doctor.skill.md", ".arcana/skills/save-note/save-note.skill.md", ".arcana/skills/decompose/decompose.skill.md", "Arcana/"), made)
         assertTrue(Bootstrap.items(vault, config).all { it.done })
         assertEquals(emptyList(), Bootstrap.create(vault, config, Bootstrap.items(vault, config).map { it.id }.toSet()), "a second run creates nothing")
         // only what was asked for
@@ -154,7 +154,7 @@ class SetupAndSkillsTest {
         val vault = Vault(Files.createDirectories(root.resolve("vault")))
         Bootstrap.create(vault, AppConfig(), setOf(Bootstrap.SKILLS_GUIDE, Bootstrap.STARTER_SKILLS))
         val found = Skills.discover(vault, ".arcana/skills").sortedBy { it.name }
-        assertEquals(listOf("decompose", "obsidian-doctor"), found.map { it.name }, "the guide is a note, not a skill")
+        assertEquals(listOf("decompose", "obsidian-doctor", "save-note"), found.map { it.name }, "the guide is a note, not a skill")
         found.forEach { skill -> assertTrue(skill.description.isNotBlank() && skill.problems.isEmpty(), "${skill.name}: ${skill.problems}") }
         assertEquals(listOf("ask_user", "create_note"), Skills.requirementsOf(vault, found[0].path).map { it.tool })
         assertEquals(listOf("vault_health", "ask_user", "create_note", "vault_health"), Skills.requirementsOf(vault, found[1].path).map { it.tool })

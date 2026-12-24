@@ -119,8 +119,6 @@ data class AppConfig(
     val dailyFolder: String = "Thoughts",
     /** `thought-2026-11-02.md`: the prefix keeps the thought files apart from other date-named notes; `[text]` is literal (Obsidian's syntax). */
     val dailyFormat: String = "[thought-]YYYY-MM-DD",
-    /** Where capture (Ctrl+N) saves a thought: empty = a line in today's daily note, else a folder at the top of the vault (each thought becomes a note there). Remembered from the last capture. */
-    val captureFolder: String = "",
     /** A note counts as stale after this many days without a change. */
     val staleDays: Int = 90,
     val keepChats: Boolean = true,

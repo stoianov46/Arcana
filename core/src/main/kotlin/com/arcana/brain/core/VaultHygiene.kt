@@ -68,7 +68,7 @@ object VaultHygiene {
             // 1. every note has a type (a thought file is a log and has none)
             if (!thought && props["type"].isNullOrBlank()) {
                 out += HygieneIssue(HygieneKind.MissingType, path, "has no `type` property",
-                    "add `type:` to its properties (index, reference, analysis, comparison, checklist, template, article, benchmark-prompt, guide, report or thought) and `tags:`")
+                    "add `type:` to its properties (index, reference, exploration, analysis, adr, plan, comparison, checklist, template, article, benchmark-prompt, guide, report or thought) and `tags:`")
             }
             // 2. plain names: nothing in front of the first letter
             if (SymbolStart.containsMatchIn(name)) {
