@@ -10,7 +10,7 @@ Code: `core/.../VaultHygiene.kt` (`HygieneKind`, `HygieneIssue`, `HygieneReport`
 
 | Kind | Symbol | The rule | Suggested fix (also what `c` sends to the model) |
 |---|---|---|---|
-| `MissingType` | ◇ | the note has no `type:` property (empty counts as missing); `thought-*` files are logs and are skipped | add `type:` (index, reference, analysis, comparison, checklist, template, article, benchmark-prompt, guide, report, thought) and `tags:` |
+| `MissingType` | ◇ | the note has no `type:` property (empty counts as missing); `thought-*` files are logs and are skipped | add `type:` (index, reference, exploration, analysis, adr, plan, comparison, checklist, template, article, benchmark-prompt, guide, report, thought) and `tags:` |
 | `SymbolName` | ☺ | the file name's first character is not a letter, a digit, `(` or `[` (emoji, symbols) | rename it without the prefix (the message names the clean name) and update the links |
 | `GenericName` | ≈ | the whole name is `Index`, `Note(s)`, `Untitled [n]`, `README` or `New note [n]` (case-insensitive); `Dev Index` is fine | rename it after its subject |
 | `DuplicateName` | ⧉ | two notes whose names are equal when only letters and digits are kept, lower-cased ("🐍 Phi Reference" = "phi reference"), in any folders; both are listed | merge them (keep the newer, trash the older) or rename |

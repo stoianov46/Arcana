@@ -237,6 +237,8 @@ requires:                       # optional: steps that must happen before the ru
 
 A required step is `tool`, then optionally `~ text` (the call must contain it), `=> text` (the result must contain it), `x3` (three times) and `| what to tell the model when it is missing`.
 
+A skill may create a report only when its own text has a `type: report` line: without such a skill in use, Arcana refuses a `type: report` note and a new note in a `Reports/` folder.
+
 ## Writing one
 
 - Number the steps. One action per step, naming the tool to use (`read_note`, `create_note`, `run_command`, `ask_user`).
