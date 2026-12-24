@@ -85,7 +85,8 @@ fun GenerationView(app: AppContext, gen: Generation, output: OutputState, rows: 
 fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null, compactingAuto: Boolean = false, compactingPart: String = "", consulting: String? = null, consultingSince: Long = 0L, consultingStage: String? = null) {
     // why nothing has come yet: asked of Ollama and the machine every few seconds while we wait for a model (loading, reading the prompt, memory tight)
     val target = consulting ?: app.chat.workerModel
-    val waiting = consulting != null || (gen.state == GenState.Running && gen.text.isEmpty() && !(gen.thinking && app.config.showThinking))
+    val busy = app.chat.runningTool
+    val waiting = consulting != null || (busy == null && gen.state == GenState.Running && gen.text.isEmpty() && !(gen.thinking && app.config.showThinking))
     var why by remember { mutableStateOf("") }
     LaunchedEffect(waiting, target, gen.startedAt, consultingSince) {
         why = ""
@@ -119,6 +120,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
             // a later round of a tool loop starts silent: the model reads the whole conversation again before its first piece, so the token count cannot move yet
             val reading = consulting == null && gen.streamed > 0 && gen.roundPieces == 0
             val seconds = (System.currentTimeMillis() - if (consulting != null) consultingSince else if (reading) gen.roundStartedAt else gen.startedAt) / 1000
+            if (busy != null && consulting == null) return@Spinner "Running ${busy.name}… ${(System.currentTimeMillis() - busy.since) / 1000}s · Esc to cancel"
             val what = when {
                 reading -> "${app.config.model} is reading the conversation again…"
                 consulting != null -> {

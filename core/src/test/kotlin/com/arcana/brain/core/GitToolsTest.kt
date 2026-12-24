@@ -74,4 +74,12 @@ class GitToolsTest {
         assertTrue("changed since" in report, report)
         assertEquals("typed by the user\n", Files.readString(d.resolve("a.txt")))
     }
+
+    @Test fun theCoAuthorLineEndsTheMessageOnce() {
+        val line = "Co-authored-by: Arcana <arcana@local>"
+        assertEquals("fix: a\n\n$line", withTrailer("fix: a", line))
+        assertEquals("a\n\nbody", withTrailer("a\n\nbody", ""))
+        assertEquals("a\n\nSigned-off-by: K <k@x>\n$line", withTrailer("a\n\nSigned-off-by: K <k@x>", line))
+        assertEquals("a\n\n$line", withTrailer("a\n\n$line", line.lowercase()).replace(line.lowercase(), line))
+    }
 }

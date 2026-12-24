@@ -61,7 +61,7 @@ internal fun traceRowLines(r: TraceRow, width: Int, plain: Boolean): List<List<R
     if (r.detail.isBlank() || whole.sumOf { it.text.length } <= width) return listOf(traceRuns(r, width, plain))
     val indent = "  ".repeat(r.depth) + (if (r.depth == 0) "" else "  ") + "  "
     val head = r.text.removeSuffix(r.detail).trimEnd()
-    val headRuns = traceRuns(r.copy(text = head), Int.MAX_VALUE, plain)
+    val headRuns = traceRuns(r.copy(text = head, detail = ""), Int.MAX_VALUE, plain)
     // the step itself may not fit either: then its name has a line of its own, and the times and the outcome the next
     val first: List<List<Run>> = if (headRuns.sumOf { it.text.length } <= width) listOf(headRuns) else {
         val parts = sanitizeForTerminal(head).replace('\n', ' ').split("  ")
@@ -70,7 +70,9 @@ internal fun traceRowLines(r: TraceRow, width: Int, plain: Boolean): List<List<R
         listOf(traceRuns(r.copy(text = parts.first()), width, plain)) + (if (meta.isEmpty()) emptyList() else listOf(fitRuns(
             listOf(Run(indent, Palette.Dim)) + meta.flatMap { p -> listOf(Run(p, if (p == r.status) accent else Palette.Dim), Run("  ", Palette.Dim)) }.dropLast(1), width)))
     }
-    val room = (width - indent.length).coerceAtLeast(10)
+    // a call's argument gets a branch in front; an error keeps the whole width (it is in the state's colour already)
+    val argument = r.kind == TraceKind.TOOL && r.status == TraceStatus.OK
+    val room = (width - indent.length - if (argument) 2 else 0).coerceAtLeast(10)
     val words = sanitizeForTerminal(r.detail).replace('\n', ' ').split(' ').filter { it.isNotEmpty() }
     val wrapped = ArrayList<String>()
     var current = StringBuilder()
@@ -94,7 +96,16 @@ internal fun traceRowLines(r: TraceRow, width: Int, plain: Boolean): List<List<R
     val shown = wrapped.take(limit).toMutableList()
     if (wrapped.size > limit) shown[limit - 1] = shown.last().take((room - 1).coerceAtLeast(1)).trimEnd() + "…"
     val color = if (r.status == TraceStatus.OK) Palette.Dim else traceColor(r.status, r.kind)
-    return first + shown.map { listOf(Run(indent, Palette.Dim), Run(it, color)) }
+    val prompt = if (argument) promptRun(r, plain) else Run("", Palette.Muted)
+    val mark = prompt.text
+    return first + shown.mapIndexed { n, line -> listOf(Run(indent, Palette.Dim), if (n == 0) prompt else Run(" ".repeat(mark.length), Palette.Muted), Run(line, color)) }
+}
+
+/** A call's argument as a line typed at a prompt, in the tool's colour: `$` before a shell command, `›` before anything else. */
+private fun promptRun(r: TraceRow, plain: Boolean): Run {
+    val name = r.text.substringBefore("  ")
+    val color = if (name.startsWith("mcp:")) com.arcana.brain.app.design.McpColor else com.arcana.brain.app.design.toolColor(name)
+    return Run(if (name == "run_command") "$ " else if (plain) "> " else "› ", color)
 }
 
 /**
@@ -123,6 +134,7 @@ internal fun traceRuns(r: TraceRow, width: Int, plain: Boolean): List<Run> {
     runs += Run(shownName, if (r.kind == TraceKind.GUARD) accent else nameColor)
     for (p in parts.drop(1)) {
         runs += Run("  ", Palette.Dim)
+        if (r.kind == TraceKind.TOOL && r.status == TraceStatus.OK && r.detail.isNotBlank() && p == parts.last()) runs += promptRun(r, plain)
         runs += Run(p, if (p == r.status) accent else Palette.Dim)
     }
     return fitRuns(runs, width)

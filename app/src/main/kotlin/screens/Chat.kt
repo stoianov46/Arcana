@@ -778,7 +778,10 @@ fun ChatScreen(app: AppContext) {
     // Select mode walks entries: each of your messages is one, and a reply is split into its Markdown blocks.
     val shownMessages = chat.messages.toList() + if (gen.text.isNotEmpty()) listOf(ChatMessage.assistant(gen.text)) else emptyList()
     val hideSystem = app.config.systemMessages == "hidden"
-    val entries = shownMessages.flatMap { entriesOf(it, hideSystem) }
+    val drawn = inOrder(shownMessages)
+    var runningTick by remember { mutableStateOf(0) }
+    LaunchedEffect(chat.runningTool) { while (chat.runningTool != null) { kotlinx.coroutines.delay(500); runningTick++ } }
+    val entries = drawn.flatMap { entriesOf(it.message, hideSystem) }
 
     Commands(
         listOf(
@@ -1282,10 +1285,17 @@ fun ChatScreen(app: AppContext) {
                                 if (!app.config.toolsEnabled) add(Line("› Tools are off: type /tools so the model can read and write your notes and files (it asks before changing anything).", Palette.Hint))
                             }
                             var next = 0
+                            // a running tool is shown under its call: the last reply drawn holds the calls still unanswered, the first of them the one under way
+                            val busy = chat.runningTool
+                            // read so the time and the mark move while the tool works
+                            @Suppress("UNUSED_VARIABLE") val redraw = runningTick
+                            val last = drawn.lastOrNull()
+                            val running = busy?.let { runningLine((System.currentTimeMillis() - it.since) / 1000, System.currentTimeMillis(), if (it.name == "run_command") chat.jobs.liveLine else "", app.config.plainGlyphs) }
                             // the opinion nobody has answered yet says how to use it
                             val openOpinion = if (Oracul.hasOpenOpinion(shownMessages)) shownMessages.last { Oracul.isReview(it) } else null
-                            shownMessages.forEach { m ->
-                                addAll(messageLines(app, m, next, width, applyHint = m === openOpinion, expandTools = expandTools))
+                            drawn.forEach { d ->
+                                val m = d.message
+                                addAll(messageLines(app, m, next, width, applyHint = m === openOpinion, expandTools = expandTools, continued = d.continued, running = running.takeIf { d === last }))
                                 next += entriesOf(m, hideSystem).size
                             }
                         }

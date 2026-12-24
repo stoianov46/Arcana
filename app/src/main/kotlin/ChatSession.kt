@@ -98,6 +98,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** A tool under way: its [name] and when it started. */
+data class RunningTool(val name: String, val since: Long)
+
 /**
  * The conversation on the Chat screen. It lives here, not in the screen, so it survives switching to another screen, and
  * so does the reply being written: it keeps streaming while you look at something else. With [AppConfig.keepChats] on it
@@ -107,6 +110,9 @@ import kotlinx.coroutines.withContext
  * [AppConfig.chatUseVault] on, the vault is searched for each question and the answer cites the notes it used.
  */
 class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
+    /** The tool being run right now and since when (null = none): Chat says so under the call, so a long command is not taken for the model thinking. */
+    var runningTool by mutableStateOf<RunningTool?>(null)
+
     val messages = mutableStateListOf<ChatMessage>()
 
     /** The chat's system prompt, kept the same from message to message (see [SystemFreeze]). */

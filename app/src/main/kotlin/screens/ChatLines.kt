@@ -101,8 +101,35 @@ internal fun wrapWords(text: String, width: Int): List<String> {
     return rows
 }
 
+/** A message as Chat draws it; [continued] is a further call of the reply above, drawn without the model's name again. */
+internal class Shown(val message: ChatMessage, val continued: Boolean = false)
+
+/**
+ * [messages] in the order they are drawn: each result right under its call. A reply that asked for several tools is stored as the reply and then the results (that is what
+ * the model reads), which on screen looks shuffled, so it is drawn call by call. Calls still waiting for their results stay together under the last one.
+ */
+internal fun inOrder(messages: List<ChatMessage>): List<Shown> = buildList {
+    var i = 0
+    while (i < messages.size) {
+        val m = messages[i++]
+        if (m.toolCalls.size < 2) { add(Shown(m)); continue }
+        var n = 0
+        while (n < m.toolCalls.size && messages.getOrNull(i + n)?.role == "tool") n++
+        // one piece per answered call, and one for those not answered yet; the closing line (and the sources) go with the last
+        val pieces = (0 until n).map { listOf(m.toolCalls[it]) } + listOfNotNull(m.toolCalls.drop(n).takeIf { it.isNotEmpty() })
+        pieces.forEachIndexed { p, calls ->
+            var piece = m.copy(toolCalls = calls)
+            if (p > 0) piece = piece.copy(content = "", thinking = "")
+            if (p < pieces.lastIndex) piece = piece.copy(stats = null, sources = emptyList(), sourcesCut = emptyList(), toolsUsed = emptyList())
+            add(Shown(piece, continued = p > 0))
+            if (p < n) add(Shown(messages[i + p]))
+        }
+        i += n
+    }
+}
+
 /** The lines of one message; [entry] is the number of its first select-mode entry (a reply uses one per Markdown block). */
-internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, width: Int, applyHint: Boolean = false, expandTools: Boolean = false): List<Line> {
+internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, width: Int, applyHint: Boolean = false, expandTools: Boolean = false, continued: Boolean = false, /** What to say under the first call while it runs; null = none is running. */ running: String? = null): List<Line> {
     if (Compaction.isSummary(message)) return summaryLines(message, entry, app.config.plainGlyphs, width)
     OraculSteps.parse(message)?.let { return oraculStepLines(it, entry, app.config.plainGlyphs, width) }
     if (Oracul.isOpinion(message)) return opinionLines(message, entry, app.config, width, applyHint)
@@ -138,7 +165,7 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
         } else {
             // the header belongs to the reply's first entry (its first block, else its first tool call); a reply with neither has none, so it never borrows the next message's entry
             val blocks = parseMarkdown(message.content).size
-            add(Line(ModelIcon.label(message.model.ifEmpty { config.model }, config.plainGlyphs), Palette.Accent, bold = true, entry = if (blocks > 0 || message.toolCalls.isNotEmpty()) entry else -1))
+            if (!continued) add(Line(ModelIcon.label(message.model.ifEmpty { config.model }, config.plainGlyphs), Palette.Accent, bold = true, entry = if (blocks > 0 || message.toolCalls.isNotEmpty()) entry else -1))
             addAll(thinkingLines(message.thinking, config.thinkingView, config.plainGlyphs, width))
             addAll(renderMarkdown(parseMarkdown(message.content), width, entry = { entry + it }, rich = config.renderMarkdown, plainGlyphs = config.plainGlyphs))
             // the tools it asked for, one line and one select entry each
@@ -146,11 +173,10 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                 // a call that leaves Arcana for an MCP server has its own mark and colour, so it is never taken for a built-in tool
                 val outside = mcpName(call.name)
                 val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} tool:${call.name}"
-                // one argument sits on the call's line as `name: value`; two or more hang under it, one a line (the TODO and consult lines say what they do in words)
+                // the arguments hang under the call behind a bar, one a line (the TODO and consult lines say what they do in words instead)
                 val words = call.name == com.arcana.brain.core.TODO || call.name == com.arcana.brain.core.CONSULT
                 val args = if (words) emptyList() else callArgs(call)
-                val inline = args.singleOrNull()?.let { "${it.first}: " to it.second }
-                val after = when { words -> "  " + sanitizeForTerminal(callSummary(call, config)); inline != null -> "  " + inline.first + inline.second; else -> "" }
+                val after = if (words) "  " + sanitizeForTerminal(callSummary(call, config)) else ""
                 val text = cut("$head$after", width)
                 val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> TodoDone; else -> toolColor(call.name) }
                 val headRuns = if (outside != null) mcpRuns(text.take(head.length), config.plainGlyphs, color)
@@ -163,21 +189,22 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                         val icon = (tag - "tool:".length).coerceAtLeast(0)
                         listOf(Run(text.take(icon), color, style = TextStyle.Bold), Run(text.substring(icon, tag), ToolTag, style = TextStyle.Bold)) + name
                     }
-                val rest = text.drop(head.length)
-                val restRuns = if (inline == null) listOf(Run(rest, Palette.Muted))
-                    else listOf(Run(rest.take(2 + inline.first.length), Palette.Dim), Run(rest.drop(2 + inline.first.length), Palette.Text))
-                add(Line(text, color, entry = entry + blocks + i, runs = headRuns + restRuns))
-                if (args.size > 1) {
+                add(Line(text, color, entry = entry + blocks + i, runs = headRuns + Run(text.drop(head.length), Palette.Muted)))
+                if (args.isNotEmpty()) {
                     val shown = args.take(MAX_ARGS)
-                    val pad = shown.maxOf { it.first.length }
-                    shown.forEachIndexed { n, (key, value) ->
-                        val last = n == shown.lastIndex && args.size <= MAX_ARGS
-                        val branch = "  " + (if (config.plainGlyphs) (if (last) "`-" else "|-") else if (last) "└" else "├") + " " + key.padEnd(pad) + "  "
-                        val line = cut(branch + value, width)
-                        add(Line(line, Palette.Muted, entry = entry + blocks + i, runs = listOf(Run(line.take(branch.length), Palette.Dim), Run(line.drop(branch.length), Palette.Text))))
+                    // each argument is a line at a prompt in the tool's colour: `› name  value`, a shell command as `$ …`
+                    val pad = shown.filter { it.first != "command" }.maxOfOrNull { it.first.length } ?: 0
+                    val prompt = if (config.plainGlyphs) ">" else "›"
+                    val promptColor = if (outside != null) McpColor else color
+                    fun row(mark: String, name: String, value: String) {
+                        val head = "    $mark "
+                        val line = cut(head + name + value, width)
+                        add(Line(line, Palette.Muted, entry = entry + blocks + i, runs = listOf(Run(line.take(head.length), promptColor), Run(line.drop(head.length).take(name.length), ToolTag), Run(line.drop(head.length + name.length), Palette.Text))))
                     }
-                    if (args.size > MAX_ARGS) add(Line("  ${if (config.plainGlyphs) "`-" else "└"} ${args.size - MAX_ARGS} more", Palette.Dim, entry = entry + blocks + i))
+                    shown.forEach { (key, value) -> if (key == "command") row("$", "", value) else row(prompt, key.padEnd(pad) + "  ", quoted(key, value)) }
+                    if (args.size > MAX_ARGS) row(prompt, "… ${args.size - MAX_ARGS} more", "")
                 }
+                if (i == 0 && running != null) add(Line(cut("    $running", width), Palette.Cta, entry = entry + blocks + i))
             }
             // the notes the answer was built from, when the vault was searched
             if (message.sources.isNotEmpty()) {
@@ -343,6 +370,10 @@ internal fun callArgs(call: ToolCall): List<Pair<String, String>> =
         val value = if (key in TEXT_ARGS && (raw.length > 80 || '\n' in raw)) "${raw.length} characters" else raw.replace(Regex("\\s+"), " ")
         if (value.isEmpty()) null else sanitizeForTerminal(key) to sanitizeForTerminal(value)
     }
+
+/** A value with spaces in quotes, as a shell would want it; a command and a counted text stay as they are. */
+internal fun quoted(key: String, value: String): String =
+    if (key == "command" || ' ' !in value || (key in TEXT_ARGS && value.endsWith(" characters"))) value else "\"$value\""
 
 private fun cut(text: String, width: Int): String = if (text.length <= width) text else text.take((width - 1).coerceAtLeast(0)) + "…"
 
@@ -519,4 +550,11 @@ internal fun sideBySide(comparison: Oracul.Comparison, entry: Int, config: AppCo
     val verdictLabel = sanitizeForTerminal("${if (plain) "=" else "⚖"} Verdict · ${comparison.judge}").take(width - 2)
     add(Line(verdictLabel, Palette.Orange, bold = true, entry = entry, runs = listOf(pill(verdictLabel, Palette.Orange))))
     addAll(renderMarkdown(parseMarkdown(comparison.verdict), width, entry = { entry }, rich = config.renderMarkdown, plainGlyphs = plain))
+}
+
+/** The line under a call that is running: a turning mark, how long it has run, and the last line it printed. */
+internal fun runningLine(seconds: Long, millis: Long, last: String, plain: Boolean): String {
+    val mark = if (plain) "..." else "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[((millis / 500) % 10).toInt()].toString()
+    val time = if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${(seconds % 60).toString().padStart(2, '0')}s"
+    return "$mark running · $time" + if (last.isBlank()) "" else " · ${sanitizeForTerminal(last.trim())}"
 }

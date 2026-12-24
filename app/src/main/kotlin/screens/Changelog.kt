@@ -26,7 +26,11 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
-- **Tool arguments are named (23 December 2026):** a call with one argument shows `name: value` on its line; with two or more, each hangs under it on its own line. Long note text is shown as its length.
+- **A running tool is shown (24 December 2026):** under its call Chat says `running`, for how long, and the last line a command printed; the bottom line says which tool runs instead of *is thinking*.
+- **Arcana signs its commits (24 December 2026):** `git_commit` ends each message with a co-author line. The new **Settings → Git** tab switches it off or changes its text; the approval question shows it.
+- **Command-line style for tool arguments (24 December 2026):** Chat shows each argument on its own line after `›` (a shell command after a dollar sign); the trace shows an argument after `›`, or after a dollar sign for a command.
+- **Each result under its call (24 December 2026):** when a reply asked for several tools, Chat showed all the calls and then all the results. In the trace pane a call's argument now has a `└` (or `›` on the same line) in front.
+- **Tool arguments are named (23 December 2026):** each argument of a call is shown with its name. Long note text is shown as its length.
 - **Sign out of an MCP server (23 December 2026):** Settings → Tools → MCP servers and `/mcp` show whether each OAuth server is signed in; `s` signs out, `c` signs in again, and Google now shows its account chooser.
 - **`Ctrl+V` pastes text too (23 December 2026):** `Cmd+V` hands text to the app key by key and only the last 64 characters survive, so a long paste arrived cut. `Ctrl+V` reads the clipboard itself: all of the text, at the caret (a picture is attached, as before).
 - **Pasting text with `@` (23 December 2026):** an `@` inside pasted text opened *Attach a note* and the rest of the text was lost. The picker now opens only for a typed `@`.

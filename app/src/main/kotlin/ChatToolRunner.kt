@@ -303,7 +303,10 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         }
         val startedAt = System.currentTimeMillis()
         val result = when {
-            allowed -> runInterruptible(Dispatchers.IO) { box.execute(call) }
+            allowed -> {
+                runningTool = RunningTool(com.arcana.brain.core.mcp.McpTools.label(call.name) ?: call.name, startedAt)
+                try { runInterruptible(Dispatchers.IO) { box.execute(call) } } finally { runningTool = null }
+            }
             refusal != null -> refusal
             else -> "The user denied this action. Do not try it again; ask what they want instead."
         }

@@ -14,8 +14,11 @@ macOS claim them).
 | 5 | **Templates** (`Prompts`) | prompts you wrote once, picked and run: a new chat that sends them, `{{blanks}}` asked first |
 | 6 | **Usage** | dashboard of tokens, speed, estimated price, habits |
 | 7 | **Settings** | tabbed settings (each tab's list scrolls with the cursor in a short window) |
+
 | 8 | **Guide** | in-app tutorial pages (12, incl. Skills and Templates) |
 | 9 | **Changelog** | what has been built, by theme |
+
+**Settings → Git:** *Co-author line* (on) and *Co-author text*, the last line of every message `git_commit` writes.
 
 Global keys: `Ctrl+P` command palette · `Ctrl+N` quick capture · `?` key map for the screen (long texts wrap; groups that do not fit go to further pages: `←` `→` or `Space`, `Navigator.helpPage`) · `Ctrl+B` fold the sidebar ·
 `Ctrl+C` ×2 quit · `0`-`9` screens (when not typing). Navigation can be a left sidebar, right sidebar or top bar (Settings → Appearance →

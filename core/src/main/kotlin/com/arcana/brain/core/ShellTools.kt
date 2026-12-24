@@ -154,7 +154,8 @@ internal fun ToolBox.gitCommitTool() = ToolSpec(
         val dir = runCatching { access.resolve(a.str("cwd").ifBlank { "." }, base) }.getOrNull()
         val files = filesOf(a)
         val status = dir?.let { Git.run(it, listOf("status", "--short") + if (files.isEmpty()) emptyList() else listOf("--") + files, 10)?.second }.orEmpty().lines().filter { it.isNotBlank() }
-        listOf("Commit: ${a.str("message").lineSequence().firstOrNull().orEmpty()}", if (files.isEmpty()) "All changed files:" else "Files: ${files.joinToString(", ")}") + status.take(15)
+        listOf("Commit: ${a.str("message").lineSequence().firstOrNull().orEmpty()}") + listOfNotNull(trailerLine().takeIf { it.isNotEmpty() }?.let { "Adds:   $it" }) +
+            (if (files.isEmpty()) "All changed files:" else "Files: ${files.joinToString(", ")}") + status.take(15)
     },
     alwaysAsk = true, confirmHeading = "Commit this?",
 ) { a ->
@@ -171,10 +172,22 @@ internal fun ToolBox.gitCommitTool() = ToolSpec(
     val secret = changed.filter { SecretFiles.isSecret(java.nio.file.Path.of(it)) }
     val add = if (files.isEmpty()) Git.run(repo, listOf("add", "-A", "--") + listOf(".") + secret.map { ":(exclude)$it" }) else Git.run(repo, listOf("add", "--") + files)
     require(add != null && add.first == 0) { "git add failed: ${add?.second?.trim()?.take(300)}" }
-    val commit = Git.run(repo, listOf("commit", "-m", message), 60) ?: throw IllegalArgumentException("git commit did not finish.")
+    val commit = Git.run(repo, listOf("commit", "-m", withTrailer(message, trailerLine())), 60) ?: throw IllegalArgumentException("git commit did not finish.")
     if (commit.first != 0) return@ToolSpec "git commit failed (exit code ${commit.first}):\n" + OutputDigest.cut(commit.second.trim(), 1500) + (if ("nothing to commit" in commit.second) "" else "\nNothing was pushed. Fix the cause and commit again.")
     val head = Git.run(repo, listOf("log", "-1", "--pretty=format:%h %s"), 5)?.second?.trim().orEmpty()
     "Committed $head" + (if (secret.isNotEmpty()) "\n(left out, secret files: ${secret.joinToString(", ")})" else "") + "\nNot pushed."
+}
+
+/** The co-author line of this run, on one line, with `{model}` filled in. */
+private fun ToolBox.trailerLine(): String = commitTrailer.replace("{model}", model).replace(Regex("\\s*\\n\\s*"), " ").trim()
+
+/** [message] with [trailer] as its last line: nothing added when it is blank or already there, and no blank line between it and other trailers. */
+internal fun withTrailer(message: String, trailer: String): String {
+    val text = message.trimEnd()
+    if (trailer.isEmpty() || text.lines().any { it.trim().equals(trailer, ignoreCase = true) }) return text
+    val last = text.split(Regex("\n\\s*\n"))
+    val joins = last.size > 1 && last.last().lines().all { it.matches(Regex("[A-Za-z][A-Za-z-]*: .+")) }
+    return text + (if (joins) "\n" else "\n\n") + trailer
 }
 
 private fun filesOf(a: JsonObject): List<String> =

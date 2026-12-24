@@ -8,6 +8,9 @@ import kotlinx.serialization.json.Json
 /** With `stepLimit = "auto"`: how many times one question may be given more steps without asking. */
 const val STEP_LIMIT_AUTO_ROUNDS = 3
 
+/** The co-author line Arcana adds to its commits until the user writes their own. */
+const val DEFAULT_GIT_TRAILER = "Co-authored-by: Arcana <arcana@local>"
+
 /** Steps per question by default, and what it becomes while a Working folder is set and nobody changed it (a coding task takes dozens of rounds). */
 const val DEFAULT_TOOL_STEPS = 8
 const val CODING_TOOL_STEPS = 40
@@ -271,6 +274,10 @@ data class AppConfig(
     val askAfterWeb: Boolean = true,
     /** The model may ask to run shell commands (every one needs approval unless a rule allows it). On by default: coding needs builds and tests (proposal 0016). */
     val toolShell: Boolean = true,
+    /** `git_commit` ends each commit message with [gitTrailerText] (Settings → Git). */
+    val gitTrailer: Boolean = true,
+    /** The co-author line added to a commit; `{model}` is the chat model's name. */
+    val gitTrailerText: String = DEFAULT_GIT_TRAILER,
     /** Shell commands run without asking (those [ShellPolicy] refuses never run). Off by default; the Chat status bar shows `▶ auto-run` while it is on. */
     val toolAutoShell: Boolean = false,
     /** In each request, the text of a file the model wrote earlier in the chat is replaced by a one-line stub ([WriteStubs]): far fewer tokens to read again; the saved chat keeps everything. */

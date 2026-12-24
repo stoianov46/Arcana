@@ -45,6 +45,15 @@ class TraceWrapTest {
         assertTrue("Requested repos: stoianov46/Arcana" in real, real)
     }
 
+    @Test fun theArgumentIsMarkedAndTheTimeIsNot() {
+        val path = "Research/Travel/Reports/Flight Price History - All routes 2026-12-24.md"
+        val row = TraceRow(1, "set_properties  1ms  $path", TraceStatus.OK, TraceKind.TOOL, "m", path)
+        val wrapped = text(traceRowLines(row, 60, false))
+        assertTrue("›" !in wrapped.first() && wrapped[1].trim().startsWith("› Research"), wrapped.toString())
+        val whole = text(traceRowLines(row, 200, false)).single()
+        assertTrue("› Research" in whole && "› 1ms" !in whole, whole)
+    }
+
     @Test fun aLongPathIsBrokenIntoLines_notCutOff() {
         val path = "/Users/stoianovk/ArcanaRuns/qwen4_35b-a3b-iq3_xxs_default/AgentMissionControl/index.html"
         val row = TraceRow(1, "write_file  20ms  $path", TraceStatus.OK, TraceKind.TOOL, "m", path)

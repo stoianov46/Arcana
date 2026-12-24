@@ -95,6 +95,7 @@ then removed; a conflict is reported and left; running it again finishes an inte
 | `mcpServers` | (in `mcp.json`) | not in `config.json` any more: the MCP servers live in `~/.config/arcana/mcp.json` (`{"mcpServers": {"name": {"command": …, "args": […], "env": {…}}}}`, or `"url"` and `"headers"`; Arcana's `enabled`, `allow`, `off`), written owner-only; an older settings file is migrated at the first start; see [tools-and-agent.md](tools-and-agent.md) |
 | `mcp-pins.json` | (file) | beside `mcp.json`: a fingerprint of each MCP server's tools from the first time it was seen (`McpPins`); a server whose list changed gets no allowed tool until the user accepts it (`T` on the MCP page). In `mcp.json` an entry may also say `"timeout": seconds` (one tool call's limit). |
 | `toolShell` / `toolWeb` | true / false | `run_command` / `fetch_url` and `web_search` may be used (each call still asks) |
+| `gitTrailer` / `gitTrailerText` | true / `Co-authored-by: Arcana <arcana@local>` | `git_commit` ends each message with this line (Settings → Git); `{model}` is the chat model; an empty text restores the default |
 | `embedModel` | `""` | the Ollama embedding model of the semantic search (`semantic_search` tool, `/reindex`); blank = off. The index is the file `~/.config/arcana/embeddings/<hash of vault and model>/index.bin`; see [semantic-search.md](semantic-search.md) |
 | `searchBackend` | `duckduckgo` | `duckduckgo` / `ollama` / `searxng` / `brave`: where `web_search` looks |
 | `searchUrl` | `""` | address of the user's SearXNG server (used only by that backend) |
