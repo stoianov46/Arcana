@@ -260,6 +260,12 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     /** The stats of the latest reply of this chat (a round that ended in a tool call counts), or null. */
     fun lastRoundStats(): com.arcana.brain.core.ReplyStats? = messages.lastOrNull { it.role == "assistant" && it.stats != null }?.stats
 
+    /** The stats of the reply before the latest one, when the same model wrote both: what [com.arcana.brain.core.ModelStatus.cacheLost] compares with; else null. */
+    fun previousRoundStats(): com.arcana.brain.core.ReplyStats? {
+        val (before, last) = messages.filter { it.role == "assistant" && it.stats != null }.takeLast(2).takeIf { it.size == 2 } ?: return null
+        return before.stats.takeIf { before.model == last.model }
+    }
+
     /** About how many tokens the request being written is (characters / 4): for the waiting line, since Ollama does not say how far it has read. */
     var promptEstimate = 0
         internal set

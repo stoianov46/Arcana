@@ -276,11 +276,16 @@ class ChatStatsTest {
     @Test fun aSlowReadOfALongPromptSaysTheCacheWasLost() {
         val lost = ReplyStats(74_000, 70, 190_000, 1000, 188_000)
         val cached = ReplyStats(74_000, 70, 8_000, 1000, 3_000)
-        assertTrue(ModelStatus.cacheLost(lost))
-        assertTrue(!ModelStatus.cacheLost(cached) && !ModelStatus.cacheLost(null) && !ModelStatus.cacheLost(ReplyStats(2_000, 5, 40_000, 1000, 35_000)))
+        val before = ReplyStats(73_500, 70, 8_000, 1000, 3_000)
+        assertTrue(ModelStatus.cacheLost(lost, before))
+        assertTrue(!ModelStatus.cacheLost(cached, before) && !ModelStatus.cacheLost(null, before) && !ModelStatus.cacheLost(ReplyStats(2_000, 5, 40_000, 1000, 35_000), before))
+        // a chat's first prompt, a slow read of much new text, and a prompt made smaller by compaction are not a lost cache
+        assertTrue(!ModelStatus.cacheLost(ReplyStats(33_610, 70, 95_000, 1000, 94_000), null))
+        assertTrue(!ModelStatus.cacheLost(ReplyStats(46_670, 70, 36_000, 1000, 35_102), ReplyStats(35_847, 70, 18_000, 1000, 17_731)))
+        assertTrue(!ModelStatus.cacheLost(ReplyStats(21_863, 70, 54_000, 1000, 53_210), ReplyStats(104_314, 70, 2_000, 1000, 427)))
         val m = listOf(LoadedModel("m", 1, 1, 8192))
-        val text = ModelStatus.describe("m", m, 12_400, null, lost)
+        val text = ModelStatus.describe("m", m, 12_400, null, lost, before)
         assertTrue("cache lost" in text && "74" in text && "188 s" in text, text)
-        assertTrue("reading about 12" in ModelStatus.describe("m", m, 12_400, null, cached))
+        assertTrue("reading about 12" in ModelStatus.describe("m", m, 12_400, null, cached, before))
     }
 }

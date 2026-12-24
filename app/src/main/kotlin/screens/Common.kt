@@ -98,7 +98,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
                 val loaded = runCatching { app.client.loadedModels() }.getOrNull()
                 val swap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.SystemMemory.swapPercent() }
                 if (loaded != null) app.loaded = loaded
-                why = com.arcana.brain.core.ModelStatus.describe(target, loaded, if (consulting == null) app.chat.promptEstimate else 0, swap, if (consulting == null) app.chat.lastRoundStats() else null)
+                why = com.arcana.brain.core.ModelStatus.describe(target, loaded, if (consulting == null) app.chat.promptEstimate else 0, swap, if (consulting == null) app.chat.lastRoundStats() else null, app.chat.previousRoundStats())
                 app.modelWhy = why
                 kotlinx.coroutines.delay(4_000)
             }

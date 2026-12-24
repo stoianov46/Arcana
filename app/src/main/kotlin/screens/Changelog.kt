@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **No more false “cache lost” (24 December 2026):** a chat's first long prompt, a round that read a lot of new text (large tool results) and the first round after compaction were called a lost cache. It is now said only when a round is slow and the new text cannot explain it.
+- **Traces full screen, live (24 December 2026):** `/traces` (and Usage → Traces) now lists the running turn on top, marked `live`; Enter follows its tree as it grows. Buttons under the view say what can be done, `?` explains it, and the screen numbers and `Ctrl+P` work there. A question or approval that arrives while you watch takes you to Chat and brings you back.
 - **A running tool is shown (24 December 2026):** under its call Chat says `running`, for how long, and the last line a command printed; the bottom line says which tool runs instead of *is thinking*.
 - **Arcana signs its commits (24 December 2026):** `git_commit` ends each message with a co-author line. The new **Settings → Git** tab switches it off or changes its text; the approval question shows it.
 - **Command-line style for tool arguments (24 December 2026):** Chat shows each argument on its own line after `›` (a shell command after a dollar sign); the trace shows an argument after `›`, or after a dollar sign for a command.

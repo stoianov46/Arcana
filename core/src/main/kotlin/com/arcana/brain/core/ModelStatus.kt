@@ -86,13 +86,21 @@ object ModelStatus {
     /** A swap file this full means the machine is short of memory. */
     const val TIGHT_SWAP = 80
 
-    /**
-     * The last round read most of its prompt again instead of taking it from Ollama's cache (the cache is dropped when memory is tight, or when another request got in): a long
-     * prompt (8k tokens or more) whose reading took 30 s or more. A cached round reads a few thousand tokens in seconds, so this is what Ollama measured, not a guess.
-     */
-    fun cacheLost(last: ReplyStats?): Boolean = last != null && last.promptTokens >= 8_000 && last.promptMillis >= 30_000
+    /** The slowest speed new text is taken to be read at (tokens a second): a read that new text explains even at this speed is not a lost cache. */
+    private const val SLOW_READ = 100
 
-    fun describe(model: String, loaded: List<LoadedModel>?, promptTokens: Int, swapPercent: Int?, last: ReplyStats? = null): String {
+    /**
+     * The [last] round read most of its prompt again instead of taking it from Ollama's cache (the cache is dropped when memory is tight, or when another request got in): a long
+     * prompt (8k tokens or more) whose reading took 30 s or more, and longer than the text added since the round [before] it (same chat, same model) would take. Without a round
+     * before, the prompt was never cached; a smaller prompt than before (compaction) is new text too: neither is a loss.
+     */
+    fun cacheLost(last: ReplyStats?, before: ReplyStats?): Boolean {
+        if (last == null || before == null || last.promptTokens < 8_000 || last.promptMillis < 30_000) return false
+        val added = last.promptTokens - before.promptTokens
+        return added >= 0 && last.promptMillis > added * 1000L / SLOW_READ
+    }
+
+    fun describe(model: String, loaded: List<LoadedModel>?, promptTokens: Int, swapPercent: Int?, last: ReplyStats? = null, before: ReplyStats? = null): String {
         val parts = ArrayList<String>()
         if (loaded == null) parts += "Ollama does not answer the status question"
         else {
@@ -101,7 +109,7 @@ object ModelStatus {
                 val others = loaded.map { it.name }
                 parts += "loading $model into memory" + if (others.isEmpty()) "" else " (${others.joinToString(", ")} ${if (others.size == 1) "is" else "are"} loaded and may be unloaded first)"
             } else {
-                parts += if (cacheLost(last)) "loaded, cache lost: reading all ~${UsageStats.compact(last!!.promptTokens.toLong())} tokens again (the last read took ${last.promptMillis / 1000} s)"
+                parts += if (cacheLost(last, before)) "loaded, cache lost: reading all ~${UsageStats.compact(last!!.promptTokens.toLong())} tokens again (the last read took ${last.promptMillis / 1000} s)"
                     else if (promptTokens > 0) "loaded, reading about ${UsageStats.compact(promptTokens.toLong())} tokens of conversation" else "loaded, reading the prompt"
                 if (mine.cpuPercent >= 10) parts += "${mine.cpuPercent}% of it runs on the CPU, so slowly"
                 if (loaded.size > 1) parts += "${loaded.size - 1} other model${if (loaded.size == 2) "" else "s"} also in memory"

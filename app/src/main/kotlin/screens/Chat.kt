@@ -44,6 +44,7 @@ import com.arcana.brain.app.navigation.Command
 import com.arcana.brain.app.navigation.Commands
 import com.arcana.brain.app.navigation.FocusMode
 import com.arcana.brain.app.navigation.Hints
+import com.arcana.brain.app.navigation.KeyHelp
 import com.arcana.brain.app.navigation.LocalNavigator
 import com.arcana.brain.app.navigation.Screen
 import com.arcana.brain.core.ChatMessage
@@ -864,6 +865,8 @@ fun ChatScreen(app: AppContext) {
     val question = chat.question
     FocusMode(
         if (approval != null || question != null) true else when (mode) {
+            // no field here: the screen numbers, ? and Ctrl+P keep working
+            ChatMode.Traces -> false
             // while a reply runs and the field is empty, the number keys switch screens (the reply keeps going); the first letter typed brings the field back
             ChatMode.Chat -> if (attachments.browsing) attachments.filtering else !browsing && !(gen.state == GenState.Running && input.text.isEmpty())
             ChatMode.History -> historyPicker.filtering
@@ -883,7 +886,7 @@ fun ChatScreen(app: AppContext) {
         ChatMode.ConfirmClear -> Hints("y  erase this chat", "any other key  keep")
         ChatMode.Artifacts -> Hints("↑↓  choose", "Enter  open the note in the Library", "1-9  open that one", "any other key  back")
         ChatMode.Skills -> Hints("↑↓  choose", "Enter  use it", "o  open the skill note", "s  skills ${if (app.config.skillsEnabled) "off" else "on"}", "any other key  back")
-        ChatMode.Traces -> if (tracesView.reading) Hints("↑↓  scroll", "c  copy as Markdown", "e  write to a file", "Esc  back to the turns") else Hints("↑↓  choose", "Enter  the turn's tree", "c  copy", "e  write to a file", "Esc  back")
+        ChatMode.Traces -> {} // its buttons are on the screen
         ChatMode.Context -> if (inspector.reading) Hints("↑↓  scroll", "PgUp/PgDn  page", "c  copy it", "Esc  back to the parts") else Hints("↑↓  choose", "Enter  read the part as sent", "c  copy it", "Esc  back")
         ChatMode.ConfirmMemory -> Hints("y  remove the repeated lines", "any other key  leave it as it is")
         ChatMode.ConfirmCancel -> Hints("Enter  cancel it", "y  cancel it", "any other key  keep going")
@@ -904,6 +907,15 @@ fun ChatScreen(app: AppContext) {
             slashMatches.isNotEmpty() -> Hints("↑↓  choose", "Tab  complete", "Enter  run", "Esc  close")
             else -> Hints("Enter  send", "Alt+Enter  new line", "/  commands", "@  note", "Ctrl+O  attach", "Ctrl+V  paste", "Ctrl+S  save", "↑↓  scroll", *paneHints())
         }
+    }
+
+    KeyHelp(if (mode == ChatMode.Traces) traceKeySections(app.config.plainGlyphs) else null)
+    // the question and approval dialogs are drawn in the chat only: a turn watched in /traces goes back there to ask, and returns once answered
+    var backToTraces by remember { mutableStateOf(false) }
+    val waiting = question != null || approval != null
+    androidx.compose.runtime.LaunchedEffect(waiting) {
+        if (waiting && mode == ChatMode.Traces) { backToTraces = true; mode = ChatMode.Chat }
+        else if (!waiting && backToTraces) { backToTraces = false; if (mode == ChatMode.Chat) mode = ChatMode.Traces }
     }
 
     // a vault without ARCANA.md gets one, with an offer to fill it in
@@ -994,12 +1006,12 @@ fun ChatScreen(app: AppContext) {
             }
             ChatMode.Traces -> {
                 val title = chat.title
-                val used = tracesView.handle(key, chat.traces.reversed()) { t, what ->
+                val used = tracesView.handle(key, chatTurns(chat)) { t, what ->
                         if (what == 'c') toast(if (com.idea.ink.input.Clipboard.writeText(com.arcana.brain.core.TraceFormat.markdown(t, title))) "Copied turn ${t.turn} as Markdown." else "Could not reach the clipboard.")
                         else runCatching { exportTrace(t, title) }.onSuccess { toast("Turn ${t.turn} written to ${it.toString().replace(System.getProperty("user.home"), "~")}") }.onFailure { toast("Could not write the trace: ${it.message}", error = true) }
                     }
-                if (!used && key == Key.Escape) mode = ChatMode.Chat
-                true
+                // a key the view has no use for goes on to the shell (screen numbers, ?, Ctrl+P)
+                if (!used && key == Key.Escape) { mode = ChatMode.Chat; true } else used
             }
             ChatMode.Context -> {
                 if (!inspector.handle(key, chat.lastContext) { part, ok -> toast(if (ok) "Copied “${part.title}” (~${part.tokens} tokens)." else "Could not reach the clipboard.") }) mode = ChatMode.Chat

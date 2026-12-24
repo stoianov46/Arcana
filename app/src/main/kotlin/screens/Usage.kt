@@ -15,6 +15,7 @@ import com.idea.ink.ui.KeyHandler
 import com.idea.ink.ui.char
 import com.arcana.brain.app.navigation.FocusMode
 import com.arcana.brain.app.navigation.Hints
+import com.arcana.brain.app.navigation.KeyHelp
 import com.arcana.brain.core.TeamStatsBuilder
 import com.arcana.brain.core.ToolStats
 import com.arcana.brain.core.ToolUseRecord
@@ -58,16 +59,22 @@ fun UsageScreen(app: AppContext) {
     var notice by remember { mutableStateOf<Notice?>(null) }
     // the Traces page: the turns of every kept chat (newest first), and one turn's tree after Enter
     val tracesView = remember { TracesState() }
-    val traceList = remember(page, period, app.chat.traces.size) {
+    val savedTraces = remember(page, period, app.chat.traces.size) {
         if (page != Page.Traces) emptyList()
         else runCatching { com.arcana.brain.core.TraceStore(app.chat.store.dir.resolve(com.arcana.brain.core.TraceStore.FOLDER)).recent(500) }.getOrDefault(emptyList())
             .filter { it.start >= periodStart(period, app.sessionStart) }
     }
-    val chatTitles = remember(page) { if (page != Page.Traces) emptyMap() else runCatching { app.chat.store.list().associate { it.id to it.title } }.getOrDefault(emptyMap()) }
+    val savedTitles = remember(page) { if (page != Page.Traces) emptyMap() else runCatching { app.chat.store.list().associate { it.id to it.title } }.getOrDefault(emptyMap()) }
 
+    // the turn under way is listed too, as in /traces; its chat may not be saved yet, so it brings its title
+    val live = if (page == Page.Traces) liveTurn(app.chat)?.takeIf { it.start >= periodStart(period, app.sessionStart) } else null
+    val traceList = withLive(savedTraces, live)
+    val chatTitles = if (live == null) savedTitles else savedTitles + (live.chat to app.chat.title)
+
+    KeyHelp(if (page == Page.Traces) traceKeySections(app.config.plainGlyphs) else null)
     FocusMode(confirmClear)
     if (confirmClear) Hints("y  clear history", "any other key  keep")
-    else if (page == Page.Traces) (if (tracesView.reading) Hints("↑↓  scroll", "c  copy as Markdown", "e  write to a file", "Esc  back to the turns") else Hints("←→  period", "Tab  page", "↑↓  choose", "Enter  the turn's tree", "c  copy", "e  write to a file"))
+    else if (page == Page.Traces) Hints("?  keys") // its buttons are on the screen
     else Hints("←→  period", "Tab  page", "↑↓  scroll", "c  clear history")
 
     KeyHandler { key ->
@@ -152,11 +159,15 @@ fun UsageScreen(app: AppContext) {
             when (page) {
                 Page.Traces -> {
                     val t = tracesView.picked(traceList)
+                    val actions = traceActions(tracesView.reading && t != null, traceList.isNotEmpty(), back = null, extra = if (tracesView.reading) emptyList() else listOf(ActionItem("←→", "Period"), ActionItem("Tab", "Page")))
+                    val left = room - actionBarRows(actions) - 1
                     if (tracesView.reading && t != null) Panel("Turn ${t.turn} · ${chatTitles[t.chat] ?: "a deleted chat"} · ${relativeTime(t.start)}", accent = Palette.Blue) {
-                        TraceTreeView(t, tracesView.output, room - 2, app.config.plainGlyphs)
+                        TraceTreeView(t, tracesView.output, left - 2, app.config.plainGlyphs)
                     } else Panel("${traceList.size} turns · every kept chat · newest first · r rounds · t tool calls · ! problems", accent = Palette.Blue) {
-                        TracesList(traceList, tracesView.index, (room - 4).coerceAtLeast(3)) { chatTitles[it.chat]?.take(24) ?: "deleted chat" }
+                        TracesList(traceList, tracesView.indexIn(traceList), (left - 4).coerceAtLeast(3)) { chatTitles[it.chat]?.take(24) ?: "deleted chat" }
                     }
+                    VGap()
+                    ActionBar(actions)
                 }
                 Page.Tools -> ToolsPanel(toolRecords, scroll)
                 Page.Team -> TeamPage(TeamStatsBuilder.build(records, TeamStatsBuilder.since(app.events.toList(), since), app.config.estPriceIn, app.config.estPriceOut), teamOutput, room, app.config.plainGlyphs, app.config.estPriceIn, app.config.estPriceOut)

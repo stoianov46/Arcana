@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.arcana.brain.app.AppContext
 import com.arcana.brain.app.ChatSession
+import com.arcana.brain.app.navigation.KeySection
 import com.arcana.brain.core.ConfigStore
 import com.arcana.brain.core.TraceFormat
 import com.arcana.brain.core.TraceKind
@@ -217,14 +218,21 @@ internal fun exportTrace(t: TurnTrace, chatTitle: String): java.nio.file.Path {
 
 /** The list of turns (newest first) and, after Enter, one turn's tree: `/traces` in Chat and Usage → Traces. */
 internal class TracesState {
-    var index by mutableIntStateOf(0)
+    /** The chosen turn by name, not by row: a turn that starts while the list is open adds a row above. Null = the top one, whichever is newest. */
+    private var chosen by mutableStateOf<Pair<String, Int>?>(null)
     var reading by mutableStateOf(false)
         private set
     val output = OutputState()
 
-    fun open() { index = 0; reading = false }
+    fun open() { chosen = null; reading = false }
 
-    fun picked(list: List<TurnTrace>): TurnTrace? = list.getOrNull(index.coerceIn(0, (list.size - 1).coerceAtLeast(0)))
+    fun indexIn(list: List<TurnTrace>): Int = list.indexOfFirst { it.chat to it.turn == chosen }.coerceAtLeast(0)
+
+    fun picked(list: List<TurnTrace>): TurnTrace? = list.getOrNull(indexIn(list))
+
+    private fun choose(list: List<TurnTrace>, i: Int) {
+        chosen = if (i <= 0) null else list.getOrNull(i.coerceAtMost(list.lastIndex))?.let { it.chat to it.turn }
+    }
 
     /**
      * ↑↓ choose, Enter / → read the tree, Esc / ← back to the list; `c` copies the turn as Markdown, `e` writes it to a file ([act] gets the turn and the letter).
@@ -235,17 +243,81 @@ internal class TracesState {
         if (reading) return when {
             key == Key.Escape || key == Key.Left -> { reading = false; true }
             key.char == 'c' || key.char == 'e' -> { if (t != null) act(t, key.char!!); true }
-            else -> output.handle(key, letters = false)
+            else -> output.handle(key)
         }
         return when {
-            key == Key.Up -> { index = (index - 1).coerceAtLeast(0); true }
-            key == Key.Down -> { index = (index + 1).coerceAtMost((list.size - 1).coerceAtLeast(0)); true }
-            key == Key.Enter || key == Key.Right -> { if (t != null) { output.showTop(); reading = true }; true }
+            key == Key.Up -> { choose(list, indexIn(list) - 1); true }
+            key == Key.Down -> { choose(list, indexIn(list) + 1); true }
+            key == Key.Enter || key == Key.Right -> {
+                if (t != null) {
+                    // a running turn is followed at its end, like the pane; a finished one is read from the top
+                    if (t.status == TraceStatus.RUNNING) output.reset() else output.showTop()
+                    chosen = t.chat to t.turn
+                    reading = true
+                }
+                true
+            }
             key.char == 'c' || key.char == 'e' -> { if (t != null) act(t, key.char!!); true }
             else -> false
         }
     }
 }
+
+/** [finished] turns (newest first) with the [live] one, when there is one, on top. */
+internal fun withLive(finished: List<TurnTrace>, live: TurnTrace?): List<TurnTrace> =
+    if (live == null) finished else listOf(live) + finished.filterNot { it.chat == live.chat && it.turn == live.turn }
+
+/** The turns of the chat now open, newest first, the running one included: what `/traces` lists. */
+internal fun chatTurns(chat: ChatSession): List<TurnTrace> =
+    withLive(chat.traces.reversed(), chat.trace.snapshot()?.takeIf { it.chat == chat.id })
+
+/** The turn under way, or null. Reading it here redraws the caller with every step and twice a second, so times grow and rows appear as in the pane. */
+@Composable
+internal fun liveTurn(chat: ChatSession): TurnTrace? {
+    val tick = chat.traceTick
+    var clock by remember { mutableIntStateOf(0) }
+    val live = chat.trace.snapshot()
+    LaunchedEffect(live != null) { while (chat.trace.active) { delay(500); clock++ } }
+    return if (tick < 0 || clock < 0) null else live
+}
+
+/** The buttons under the list of turns and under one turn's tree. [extra] are the keys of the screen around them. */
+internal fun traceActions(reading: Boolean, hasTurns: Boolean, back: String?, extra: List<ActionItem> = emptyList()): List<ActionItem> = buildList {
+    if (reading) add(ActionItem("Esc", "Back to the list", accent = Palette.Cta))
+    else add(ActionItem("Enter", "Open the turn", hasTurns, Palette.Cta))
+    add(ActionItem("↑↓", if (reading) "Scroll" else "Choose"))
+    if (reading) add(ActionItem("PgUp/PgDn", "Page"))
+    add(ActionItem("c", "Copy as Markdown", hasTurns))
+    add(ActionItem("e", "Export to a file", hasTurns))
+    addAll(extra)
+    if (!reading && back != null) add(ActionItem("Esc", back))
+    add(ActionItem("?", "Help"))
+}
+
+/** What `?` shows while traces are on screen. */
+internal fun traceKeySections(plain: Boolean): List<KeySection> = listOf(
+    KeySection("The list of turns", listOf(
+        "↑↓" to "choose a turn (one message of yours is one turn)",
+        "Enter, →" to "open it: every model round and tool call",
+        "c" to "copy the turn as Markdown",
+        "e" to "write it to a file",
+        "Esc" to "back",
+    )),
+    KeySection("One turn", listOf(
+        "↑↓ PgUp PgDn" to "scroll; a running turn follows its newest step",
+        "g / G" to "top / end",
+        "Esc, ←" to "back to the list",
+    )),
+    KeySection("What a row says", listOf(
+        "live" to "the turn is still running",
+        "r, t" to "model rounds, tool calls",
+        "!" to "problems: errors, denied or blocked calls",
+        "yours" to "time spent waiting for your answer",
+        TraceFormat.glyph(TraceKind.TOOL, plain) to "a tool call",
+        TraceFormat.glyph(TraceKind.WAIT, plain) to "a wait for you",
+        TraceFormat.glyph(TraceKind.GUARD, plain) to "Arcana stepped in",
+    )),
+)
 
 /** The turns, newest first, one row each: number, when, length, steps, problems, and what was asked; [chatTitle] names a turn's chat when the list spans chats. */
 @Composable
@@ -259,11 +331,13 @@ internal fun TracesList(list: List<TurnTrace>, selected: Int, rows: Int, chatTit
         val i = first + j
         // the chat's name, unless it only repeats what was asked (a chat is named after its first message)
         val where = chatTitle?.invoke(t)?.takeIf { !t.prompt.startsWith(it.removeSuffix("…")) }?.let { " · $it" }.orEmpty()
-        val head = "${if (i == sel) "›" else " "} ${t.turn.toString().padStart(3)}  ${relativeTime(t.start).padEnd(9)} ${traceSummary(t)}$where  "
+        val running = t.status == TraceStatus.RUNNING
+        val head = "${if (i == sel) "›" else " "} ${t.turn.toString().padStart(3)}  ${(if (running) "live" else relativeTime(t.start)).padEnd(9)} ${traceSummary(t)}$where  "
         val prompt = sanitizeForTerminal(t.prompt)
         val line = (head + prompt).let { if (it.length > width) it.take(width - 1) + "…" else it }
         val color = when {
             i == sel -> Palette.Cta
+            running -> Palette.Blue
             t.status == TraceStatus.ERROR -> Palette.Red
             t.status == TraceStatus.CANCELLED -> Palette.Muted
             t.problems > 0 -> Palette.Warn
@@ -284,20 +358,26 @@ internal fun TraceTreeView(t: TurnTrace, output: OutputState, rows: Int, plain: 
     ScrollView(traceLines(t, width, plain), (rows - 3).coerceAtLeast(3), output)
 }
 
-/** `/traces`: every turn of the chat now open, newest first; Enter reads a turn's tree. */
+/** `/traces`: every turn of the chat now open, newest first, the running one included; Enter reads a turn's tree. */
 @Composable
 internal fun TracesView(chat: ChatSession, state: TracesState, plain: Boolean) {
-    val list = chat.traces.reversed()
+    val list = withLive(chat.traces.reversed(), liveTurn(chat)?.takeIf { it.chat == chat.id })
     val t = state.picked(list)
+    val reading = state.reading && t != null
+    val actions = traceActions(reading, list.isNotEmpty(), back = "Back to chat")
     if (state.reading && t != null) {
-        ScreenHeader("Trace", "turn ${t.turn} of “${chat.title}” · ${relativeTime(t.start)}")
+        val running = t.status == TraceStatus.RUNNING
+        ScreenHeader("Trace", "turn ${t.turn} of “${chat.title}” · ${if (running) "live, still running" else relativeTime(t.start)}")
         VGap()
-        TraceTreeView(t, state.output, outputRows(fixed = 4), plain)
-        return
+        TraceTreeView(t, state.output, outputRows(fixed = 5, actions = actions), plain)
+    } else {
+        ScreenHeader("Traces", "${list.size} turn${if (list.size == 1) "" else "s"} of “${chat.title}” · newest first · kept with the chat (at most ${com.arcana.brain.core.TraceStore.KEEP})")
+        VGap()
+        Panel("r rounds · t tool calls · ! problems · yours = waiting for your answer", accent = Palette.Blue) {
+            TracesList(list, state.indexIn(list), outputRows(fixed = 9, actions = actions))
+        }
+        Hint("One row is one message of yours. Enter opens it: every model round and tool call, full screen.")
     }
-    ScreenHeader("Traces", "${list.size} turn${if (list.size == 1) "" else "s"} of “${chat.title}” · newest first · kept with the chat (at most ${com.arcana.brain.core.TraceStore.KEEP})")
     VGap()
-    Panel("r rounds · t tool calls · ! problems · yours = waiting for your answer", accent = Palette.Blue) {
-        TracesList(list, state.index, (outputRows(fixed = 8)).coerceAtLeast(3))
-    }
+    ActionBar(actions)
 }

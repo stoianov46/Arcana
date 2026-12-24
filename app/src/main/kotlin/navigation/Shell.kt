@@ -272,7 +272,7 @@ fun Shell(app: AppContext, navigator: Navigator, onQuit: () -> Unit, screen: @Co
                             val rows = LocalContentHeight.current
                             Box(Modifier.fillMaxWidth().fillMaxHeight().drawBehind { for (row in 0 until rows) drawText(row, 0, " ".repeat(width), Palette.Background, Palette.Background) }) {
                                 when {
-                                    navigator.helpOpen -> KeyMap(navigator.current.title, navigator.helpHint, if (navigator.current == Screen.Chat) com.arcana.brain.app.screens.chatKeySections() else navigator.helpSections)
+                                    navigator.helpOpen -> KeyMap(navigator.current.title, navigator.helpHint, navigator.helpSections ?: if (navigator.current == Screen.Chat) com.arcana.brain.app.screens.chatKeySections() else null)
                                     navigator.paletteOpen -> PaletteOverlay(navigator, latestCommands)
                                     navigator.captureOpen -> CaptureOverlay(app, navigator)
                                 }
