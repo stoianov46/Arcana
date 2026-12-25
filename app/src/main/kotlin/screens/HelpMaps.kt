@@ -9,7 +9,7 @@ private fun about(title: String, vararg lines: String) = KeySection(title, lines
 
 /** The Evals screen (key 7), all of its pages. */
 internal fun evalsScreenHelp(): List<KeySection> = listOf(
-    about("What this is", "Every saved eval run side by side:", "which model is better, and where.", "Pages: Run, Compare (a model in depth), Drift (what", "changed when Arcana changed), Overview, Cases,", "Why it fails, History, Help."),
+    about("What this is", "Every saved eval run side by side:", "which model is better, and where.", "Pages: Run, Compare (a model in depth), Drift (what", "changed when Arcana changed), Overview, Cases,", "Context (what each case read), Why it fails,", "History, Help."),
     KeySection("Keys", listOf(
         "← → Tab" to "next / previous page",
         "↑ ↓ PgUp PgDn" to "scroll the page",
@@ -29,6 +29,13 @@ internal fun evalCompareHelp(): List<KeySection> = listOf(
     about("What this is", "The models ranked best first (left), each with its size and", "quantization (56.4B · IQ2_XS) after its pass rate. The one you pick", "is shown in depth (right): its totals, each suite and", "the change since the run before, kinds of case, how it", "stands against the others, what fails, the slowest cases", "and its history."),
     KeySection("Keys", listOf("↑ ↓" to "choose a model", "Space" to "tick it: compare only the ticked models", "Esc" to "show all models again", "f" to "ask the failed cases of its newest runs again (opens the plan on Results)", "[ ]" to "models list narrower / wider (5 %)", "Enter" to "read the model's details full screen (↑ ↓ scroll; Enter or Esc go back)", "PgUp PgDn" to "scroll the details", "x" to "delete every saved run of this model and reasoning (asks y first): for a model that failed and whose results are not valid", "← → Tab" to "other pages: Overview has the matrix", "n" to "the Run page", "K" to "keep failed cases as regressions", "r" to "reload the saved runs")),
     about("Reading it", "▲ ▼: pass-rate change since the run before.", "* after a count: only part of the suite ran.", "95% range: where the true pass rate probably lies.", "vs X: cases this model passes and X fails, and back."),
+)
+
+/** The Context page of the Evals screen: what each case cost in context. */
+internal fun evalContextHelp(): List<KeySection> = listOf(
+    about("What this is", "For every model and case, from its newest saved", "run: how much the model had to read."),
+    KeySection("Keys", listOf("↑ ↓ PgUp PgDn" to "choose a row", "o" to "order by: average context, peak, requests, total tokens, name", "O" to "reverse the order", "m" to "one model at a time", "s" to "one suite at a time", "p" to "all, failed or passed cases", "/" to "search", "Esc" to "clear the search and the filters", "← → Tab" to "other pages")),
+    about("Reading it", "avg/req: tokens read by one request, on average.", "peak: by the largest request (runs from now on).", "req: requests per attempt.", "total: every request added up, so the history", "counts again each round. It is the cost, not the", "size of the context.", "Compare models on the same cases."),
 )
 
 /** The Drift page of the Evals screen: what changed in the results when Arcana changed. */

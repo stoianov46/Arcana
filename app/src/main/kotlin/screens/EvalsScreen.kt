@@ -16,6 +16,7 @@ import com.arcana.brain.app.AppContext
 import com.arcana.brain.app.EvalSession
 import com.arcana.brain.app.StepTally
 import com.arcana.brain.app.design.*
+import com.arcana.brain.app.navigation.FocusMode
 import com.arcana.brain.app.navigation.Hints
 import com.arcana.brain.core.UsageStats
 import com.arcana.brain.core.eval.CustomCompare
@@ -141,6 +142,7 @@ private enum class EvalsPage(val title: String, val about: String) {
     Custom("Custom", "Your own comparison: tick models and aspects, read a verdict in words, bars per aspect and the speed."),
     Overview("Overview", "Each model over the latest run of every suite, the suite by model matrix, speed and search quality."),
     Cases("Cases", "Every case of one suite across the models: where they agree and where they differ."),
+    Context("Context", "How much context every case costs every model: order it and filter it."),
     Health("Health", "What to do next, and what the saved runs say about the cases: which tell models apart, which always pass, which carry the ranking."),
     Failures("Why it fails", "What went wrong in the cases that failed, by kind and model."),
     History("History", "How each suite went over time, and the saved runs."),
@@ -836,6 +838,7 @@ fun EvalsScreen(app: AppContext) {
     val customModelPicker = remember { PickerState() }
     val customAspectPicker = remember { PickerState() }
     var customOnAspects by remember { mutableStateOf(false) }
+    val context = remember { ContextState() }
     // reading mode (Enter on Custom, or on a model on Compare): the report fills the screen and ↑↓ scroll it, instead of PgUp/PgDn on a narrow panel
     var readingOn by remember { mutableStateOf(false) }
     val runPicker = remember { PickerState() }
@@ -869,6 +872,8 @@ fun EvalsScreen(app: AppContext) {
     var moreQueue by remember { mutableStateOf<List<MoreForm>>(emptyList()) }
     val pages = EvalsPage.entries
     val current = pages[page]
+    val contextRows = remember(runs) { com.arcana.brain.core.eval.EvalContext.rows(runs) }
+    FocusMode(current == EvalsPage.Context && context.picker.filtering)
     val suites = runs.map { it.suite }.distinct().sorted()
     val suite = suites.getOrNull(suiteAt.coerceIn(0, (suites.size - 1).coerceAtLeast(0)))
     val width = outputWidth()
@@ -1413,6 +1418,7 @@ fun EvalsScreen(app: AppContext) {
             EvalsPage.Custom -> customLines(customTable, detailWidth)
             EvalsPage.Overview -> compareLines(runs, sizes, width, healthRange.models.associate { it.model to it.rate })
             EvalsPage.Cases -> casesLines(runs, suite, width)
+            EvalsPage.Context -> emptyList()
             EvalsPage.Health -> healthLines(allRuns, suitesMap, advice, width)
             EvalsPage.Failures -> failureLines(runs, width)
             EvalsPage.History -> historyLines(runs, width)
@@ -1443,6 +1449,7 @@ fun EvalsScreen(app: AppContext) {
         current == EvalsPage.Compare && chosenModel != null -> evalCompareHelp()
         current == EvalsPage.Drift -> evalDriftHelp()
         current == EvalsPage.Custom -> evalCustomHelp()
+        current == EvalsPage.Context -> evalContextHelp()
         current == EvalsPage.Results && chosenRow != null -> evalResultsHelp()
         else -> evalsScreenHelp()
     })
@@ -1465,6 +1472,7 @@ fun EvalsScreen(app: AppContext) {
         current == EvalsPage.Drift -> Hints("↑↓ PgUp PgDn  scroll", "w  rerun what the change touched", "f  check failed again", "v  verify all", ".  ,  pick a test", "a  ${if (driftAll) "only tests that need a look" else "list every test"}", *(if (driftFocus >= 0) arrayOf("Enter  run its whole suite", "Esc  let go") else emptyArray()), "←→  page", "n  run a suite", "r  reload the runs")
         current == EvalsPage.Results && chosenRow != null -> if (deleting != null) Hints("y  delete ${if ((deleting?.size ?: 1) > 1) "these ${deleting?.size} runs" else "this run"}", "any other key  keep ${if ((deleting?.size ?: 1) > 1) "them" else "it"}") else if (chosenGroup != null) Hints("↑↓  choose", "Space  tick its failed runs", "f  ask failed again", "F  all failed", "x  delete the whole batch", "Enter  ${if (chosenGroup.id in openSequences) "close" else "open"} the batch", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "←→  page") else Hints("↑↓  choose a run", "Space  tick", "a  tick all failed", "f  ask failed again", "F  all failed", "x  delete this run", "t  more attempts (close cases)", "T  more attempts (all below 6)", *(if (runTicks.isNotEmpty()) arrayOf("Esc  untick") else emptyArray()), "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete it", "←→  page", "n  run a suite")
         readingNow -> Hints("↑↓  scroll", "PgUp PgDn  a page", "Home End  top / bottom", *(if (current == EvalsPage.Custom) arrayOf("d  discuss in the Chat", "y  copy it") else emptyArray()), "←→  page", "Enter / Esc  back to the lists")
+        current == EvalsPage.Context -> if (context.picker.filtering) Hints("↑↓  move", "Esc  clear the search") else Hints("↑↓  choose", "o  sort", "m  model", "s  suite", "/  search", "←→  page")
         current == EvalsPage.Custom -> Hints("Enter  read the report full screen", "Tab  models / aspects", "Space  tick", "?  all keys", "[ ]  list width", "a  all", "c  clear", "d  discuss in the Chat", "y  copy", "←→  page")
         current == EvalsPage.Compare && deletingModel != null -> Hints("y  delete all its runs for good", "any other key  keep them")
         current == EvalsPage.Compare && chosenModel != null -> Hints("↑↓  choose a model", "Enter  read its details full screen", "Space  tick to compare", *(if (ticked.isNotEmpty()) arrayOf("Esc  show all") else emptyArray()), "f  ask its failed cases again", "[ ]  list width", "PgUp PgDn  scroll the details", "x  delete this model's runs", "←→  page", "n  run a suite", "K  keep failed cases", "r  reload the runs")
@@ -1594,15 +1602,17 @@ fun EvalsScreen(app: AppContext) {
             labelsNote != null -> { labelsNote = null; true }
             confirmDropJournal -> { confirmDropJournal = false; val e = unfinished.firstOrNull(); if (key.char == 'y' && e != null) { EvalCatalog.journal(vaultRoot)?.delete(e.file); tick++; navigator.showToast("Thrown away: that unfinished run is gone.") }; true }
             // u and U are on every page (the banner offering them is): not while a list is being filtered, where they are letters of the filter
-            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'u' -> { continueRun(unfinished.first()); true }
-            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'U' -> {
+            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering || context.picker.filtering) && key.char == 'u' -> { continueRun(unfinished.first()); true }
+            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering || context.picker.filtering) && key.char == 'U' -> {
                 val e = unfinished.first(); val j = EvalCatalog.journal(vaultRoot)
                 if (e.results.isEmpty()) navigator.showToast("Nothing finished in that run: there is nothing to save.", true)
                 else { EvalCatalog.store(vaultRoot)?.save(j!!.asRun(e)); j!!.delete(e.file); tick++; navigator.showToast("Saved as it is: ${e.results.size} cases of ${e.head.suite} (marked * as a part of the suite).") }
                 true
             }
-            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering) && key.char == 'X' -> { confirmDropJournal = true; true }
+            unfinished.isNotEmpty() && !readingNow && !(picker.filtering || modelPicker.filtering || runPicker.filtering || customModelPicker.filtering || customAspectPicker.filtering || context.picker.filtering) && key.char == 'X' -> { confirmDropJournal = true; true }
             current == EvalsPage.Run && listKey(key) -> true
+            // before the other keys of the screen: j, k, s and the rest belong to this list here, and while its search is open so does every key
+            current == EvalsPage.Context && context.handle(key, contextRows) -> true
             readingNow && (key == Key.Escape || key == Key.Enter || key.char == 'q') -> { readingOn = false; true }
             readingNow && output.handle(key, emptyList()) -> true
             readingNow && (key == Key.Tab || key.char in setOf('a', 'c', '[', ']', 'x', 'n', 'K', 'r', 's')) -> true
@@ -1982,6 +1992,10 @@ fun EvalsScreen(app: AppContext) {
                 healthMax[0] = (n - (lay.bottomH - 3)).coerceAtLeast(0)
             }
             HealthView(healthActs, healthAt, healthRows, healthCoverage, healthRange, healthRange.models.associate { it.model to EvalStats.summary(allRuns, it.model).rate }, LocalContentWidth.current, (LocalContentHeight.current - 4 - topRows).coerceAtLeast(20), healthFocus, healthScroll)
+        } else if (current == EvalsPage.Context) {
+            val actions = contextActions(context)
+            ContextPage(contextRows, context, LocalContentWidth.current - 4, (LocalContentHeight.current - 16 - topRows - actionBarRows(actions)).coerceAtLeast(4))
+            ActionBar(actions)
         } else Panel(current.title) {
             ScrollView(lines, outputRows(fixed = 8), output)
         }

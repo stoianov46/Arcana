@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Evals → Context (25 December 2026):** a page with what every case costs every model in context: average tokens a request, requests and total per attempt, from the runs you already have. Order with `o` and `O`, filter with `m`, `s`, `p`, search with `/`. New runs also keep the largest request (*peak*).
 - **Compaction counter in the status column (25 December 2026):** the *Context* section always shows `compacted ×N`, how many times this chat has been compacted, also in a short window (`/status`).
 - **`/save-note`, and reports only from report skills (24 December 2026):** keep what a chat found as an ordinary note (exploration, analysis, comparison, adr, plan, guide, checklist, reference, article). The subject chooses its folder: a project, a research domain, else an `Explore/<Area>/`; a software decision goes to `Research/Dev/Architecture/`. A plain request can no longer create a `type: report` note or write into `Reports/`.
 - **Harness findings live with the dev notes (24 December 2026):** `/create-harness-findings-report` writes its report to `Research/Dev/Reports/` and its handoff ADR to `Research/Dev/Architecture/`; `Projects/Arcana/Harness Findings/` is gone.

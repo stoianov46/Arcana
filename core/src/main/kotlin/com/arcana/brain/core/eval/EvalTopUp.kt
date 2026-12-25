@@ -34,7 +34,7 @@ object EvalTopUp {
             passed = passes == runs, score = (old.score * old.runs + extra.score * extra.runs) / runs, detail = "$passes/$runs: $shown", runs = runs, passes = passes,
             millis = old.millis + extra.millis, tokens = old.tokens + extra.tokens, genTokens = old.genTokens + extra.genTokens, genMillis = old.genMillis + extra.genMillis,
             judgeMillis = old.judgeMillis + extra.judgeMillis, trace = old.trace.ifBlank { extra.trace }, steps = old.steps + extra.steps, calls = old.calls + extra.calls, thinkChars = old.thinkChars + extra.thinkChars, malformedCalls = old.malformedCalls + extra.malformedCalls,
-            attempts = old.attempts + extra.attempts, modelMillis = old.modelMillis + extra.modelMillis, requests = old.requests + extra.requests, replayed = old.replayed + extra.replayed,
+            attempts = old.attempts + extra.attempts, modelMillis = old.modelMillis + extra.modelMillis, requests = old.requests + extra.requests, replayed = old.replayed + extra.replayed, peakPrompt = maxOf(old.peakPrompt, extra.peakPrompt),
         )
     }
 
