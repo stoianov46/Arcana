@@ -1,5 +1,6 @@
 package com.arcana.brain.app.screens
 
+import com.arcana.brain.app.design.logoColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,7 +133,7 @@ private val WORDMARK = listOf(
 private val WORDMARK_WIDTH = WORDMARK.maxOf { it.length }
 
 /**
- * The ARCANA wordmark, shaded left to right with the theme's logo colours ([Palette.logoShade], as the sidebar logo); with [animate] the colours sweep along it
+ * The ARCANA wordmark, shaded left to right with the logo colours ([logoColor], as the sidebar logo); with [animate] the colours sweep along it
  * while the checks run. Drawn only when it fits; otherwise it takes no room.
  */
 @Composable
@@ -144,7 +145,7 @@ private fun Wordmark(animate: Boolean) {
         modifier = Modifier.drawBehind {
             WORDMARK.forEachIndexed { row, line ->
                 line.forEachIndexed { col, ch ->
-                    if (ch != ' ') drawText(row, col, ch.toString(), Palette.logoShade(col.toDouble() / (WORDMARK_WIDTH - 1) - tick / 40.0))
+                    if (ch != ' ') drawText(row, col, ch.toString(), logoColor(col.toDouble() / (WORDMARK_WIDTH - 1) - tick / 40.0))
                 }
             }
         },

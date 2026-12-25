@@ -1,5 +1,6 @@
 package com.arcana.brain.app.navigation
 
+import com.arcana.brain.app.design.LogoText
 import com.arcana.brain.core.mcp.McpRegistry
 import com.arcana.brain.core.mcp.McpSignIn
 import com.arcana.brain.app.SystemOpen
@@ -33,7 +34,6 @@ import com.idea.ink.ui.LocalContentWidth
 import com.idea.ink.ui.LocalPlainGlyphs
 import com.idea.ink.ui.LocalUiScale
 import com.idea.ink.ui.Palette
-import com.idea.ink.ui.RainbowText
 import com.idea.ink.ui.Panel
 import com.idea.ink.ui.StatusPart
 import com.idea.ink.ui.StatusSegment
@@ -433,11 +433,10 @@ private fun Sidebar(navigator: Navigator, width: Int, collapsed: Boolean, rows: 
 }
 
 /**
- * The app name in the brand colour. While [busy] (a reply is being generated) a rainbow flows along it: the colour wheel
- * is laid over the letters twice and moves, so every colour appears two times in the word.
+ * The app name in the brand colour. While [busy] (a reply is being generated) the emerald-gold logo colours flow along it (see [LogoText]).
  */
 @Composable
-private fun Logo(text: String, busy: Boolean) = RainbowText(text, busy, Palette.Accent)
+private fun Logo(text: String, busy: Boolean) = LogoText(text, busy, Palette.Accent)
 
 /**
  * What the bottom bar says, as plain coloured text (no blocks of colour): the model and its connection, the Oracul, the tokens used since Arcana started, then everything about the

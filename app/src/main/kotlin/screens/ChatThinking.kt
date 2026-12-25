@@ -139,9 +139,9 @@ internal fun thinkColor(value: String, options: List<String>, defaultWord: Strin
 /** The levels deep enough to be shown in many colours, not one. */
 private val DeepLevels = setOf("high", "xhigh", "max")
 
-/** The colours of a deep level, a sunrise from pink to gold: full strength, and unlike the cyan-to-orange of `ask_user`. */
+/** The colours of a deep level, an emerald dawn, emerald through gold to pink: full strength, and unlike the cyan-to-orange of `ask_user`. */
 private val deepSweep = listOf(
-    com.jakewharton.mosaic.ui.Color(0xFF, 0x5F, 0xA8), com.jakewharton.mosaic.ui.Color(0xFF, 0x6F, 0x91), com.jakewharton.mosaic.ui.Color(0xFF, 0x7F, 0x73), com.jakewharton.mosaic.ui.Color(0xFF, 0x92, 0x55), com.jakewharton.mosaic.ui.Color(0xFF, 0xA8, 0x3D), com.jakewharton.mosaic.ui.Color(0xFF, 0xC2, 0x33), com.jakewharton.mosaic.ui.Color(0xFF, 0xDC, 0x3A),
+    com.jakewharton.mosaic.ui.Color(0x10, 0xB9, 0x81), com.jakewharton.mosaic.ui.Color(0x5C, 0xC4, 0x66), com.jakewharton.mosaic.ui.Color(0xA3, 0xCC, 0x4C), com.jakewharton.mosaic.ui.Color(0xE6, 0xCC, 0x3C), com.jakewharton.mosaic.ui.Color(0xFF, 0xA8, 0x4A), com.jakewharton.mosaic.ui.Color(0xFF, 0x82, 0x70), com.jakewharton.mosaic.ui.Color(0xFF, 0x5F, 0xA8),
 )
 
 /** Whether [value] thinks deeply: named so itself, or `auto` / `on` standing for such a level. A theme with its own think shades keeps them. */
@@ -164,11 +164,11 @@ internal fun onSuffix(): String = ThinkLevels.onLevel.takeIf { it.isNotEmpty() }
 
 internal fun thinkText(setting: String): String = if (setting == "default") "MODEL DEFAULT" else setting.uppercase() + if (setting == "on") onSuffix() else ""
 
-/** What the reasoning-effort control says and how it looks: [text] is `✦ think xhigh`, [width] the columns it takes with its key hint and a gap before it. */
+/** What the reasoning-effort control says and how it looks: [text] is `✦ xhigh`, [width] the columns it takes with a gap before it. */
 internal class EffortView(val text: String, val color: com.jakewharton.mosaic.ui.Color, val width: Int, val deep: Boolean = false)
 
 /**
- * The reasoning-effort control at the right end of the message field's first row: `Ctrl+G ✦ think xhigh`. Its colour says the level at a glance, calm to hot ([thinkColor]: off blue,
+ * The reasoning-effort control at the right end of the message field's first row: `✦ xhigh`, or `✦ auto high` when the model decides (kept short, so it takes about as much room as a status bar value). Its colour says the level at a glance, calm to hot ([thinkColor]: off blue,
  * lowest level green, middle orange, highest purple), and it does not move. A level picked for the next message says so. Null for a model that cannot think, or when the field is too
  * narrow to share its row.
  */
@@ -181,10 +181,11 @@ internal fun effortView(app: AppContext, thinkingNow: Boolean, fieldWidth: Int):
     val inUse = if (next.isEmpty() && thinkingNow || next.isEmpty() && app.chat.gen.state == GenState.Running) app.chat.thinkNow() else ""
     val setting = next.ifEmpty { inUse.ifEmpty { app.config.thinking } }
     val effective = if (setting in options) setting else "default"
-    val word = (if (effective == "default") autoWord(thinkDefaultWord(app.thinkingDefault)) else effective) + if (next.isNotEmpty()) " · next" else if (inUse.isNotEmpty()) " · this" else ""
-    val text = "${if (effective == "off") (if (plain) "" else "◌ ") else (if (plain) "" else "✦ ")}think $word"
+    val word = (if (effective == "default") "auto ${thinkDefaultWord(app.thinkingDefault)}".trim() else effective) + if (next.isNotEmpty()) " · next" else if (inUse.isNotEmpty()) " · this" else ""
+    // without the glyph the word `think` says what the value is
+    val text = (if (plain) "think " else if (effective == "off") "◌ " else "✦ ") + word
     val color = thinkColor(effective, options, thinkDefaultWord(app.thinkingDefault))
-    val width = Shortcuts.label("Ctrl+G").length + 1 + text.length + 2
+    val width = text.length + 2
     // the typed text keeps at least this much of the row
     if (fieldWidth < width + 30) return null
     return EffortView(text, color, width, isDeep(effective, thinkDefaultWord(app.thinkingDefault)))
@@ -193,8 +194,8 @@ internal fun effortView(app: AppContext, thinkingNow: Boolean, fieldWidth: Int):
 @Composable
 internal fun EffortInline(view: EffortView) {
     Row {
-        Label("  " + Shortcuts.label("Ctrl+G") + " ", color = Palette.Hint)
-        for ((piece, color) in if (view.deep) sweep(view.text) else listOf(view.text to view.color)) Label(piece, color = color, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
+        Label("  ")
+        for ((piece, color) in if (view.deep) sweep(view.text) else listOf(view.text to view.color)) Label(piece, color = color)
     }
 }
 

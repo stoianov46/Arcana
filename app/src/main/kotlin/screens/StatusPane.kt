@@ -128,6 +128,24 @@ internal fun pickRows(budget: Int, rows: List<Int> = PaneRows.OPTIONAL): Set<Int
     return out
 }
 
+/** What a short pane draws: the optional rows that fit, and whether the sampling options are folded into one line to make room for them. */
+internal class ShortPane(val folded: Boolean, val rows: Set<Int>)
+
+/**
+ * The layout of a short pane ([avail] rows inside its frame) with the cursor on [selected] (null while the pane is not being edited). The cursor can reach every row: once it is past the sampling
+ * options they fold into one line, and the row it is on is always among the drawn ones (in the Context section, the three context settings come first).
+ */
+internal fun shortPane(avail: Int, selected: Int?): ShortPane {
+    val folded = selected != null && selected >= PaneRows.EFFORT
+    if (selected == null || !folded) return ShortPane(false, pickRows(avail - 15))
+    val first = if (selected >= PaneRows.WINDOW) listOf(PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP) else listOf(selected)
+    val order = (first + PaneRows.OPTIONAL).distinct()
+    // the folded options give back all their rows but one
+    val budget = avail - 15 + Sampling.params.size - 1
+    val rows = pickRows(budget, order)
+    return ShortPane(true, if (selected in rows) rows else pickRows(budget.coerceAtLeast(3), listOf(selected) + order).ifEmpty { setOf(selected) })
+}
+
 /**
  * How many of [cells] the effort bar fills. One step per level the model lists (`low · medium · high`; `off` is the empty bar, `on` for a model with a switch only is the full one). A value of
  * `default` is drawn as the level the model really uses ([defaultWord]), so the bar always says where the reasoning stands; 0 when that is not known.
@@ -165,14 +183,13 @@ internal fun autoCompactLabel(percent: Int): String = if (percent <= 0) "Off" el
 
 /**
  * What is edited in the status pane: the model, the sampling options and the context settings, one row each, saved at once like Settings (and used from the next message). The sampling rows do what the
- * `Ctrl+R` dialog does; the model and the context rows step through the same choices as Settings. [visible] is set by the pane: the rows that fit on screen, so the cursor never moves onto a row
- * that is cut off.
+ * `Ctrl+R` dialog does; the model and the context rows step through the same choices as Settings. [visible] is set by the pane: the rows the cursor can move between.
  */
 class PaneEditor {
     var index by mutableIntStateOf(PaneRows.MODE)
     var typing by mutableStateOf(false)
     var notice by mutableStateOf<Notice?>(null)
-    /** The rows on screen, in order, set by the pane: the cursor moves only between them, so a short window never puts it on a row that is cut off. */
+    /** The rows the cursor can move between, in order, set by the pane: all of them, a short pane brings the selected one into view (see [shortPane]). */
     var visible: List<Int> = (0..PaneRows.KEEP).toList()
     val field = TextFieldState()
 
@@ -353,9 +370,11 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
     val avail = rows - 2
     val roomy = avail >= 37
     val tight = avail < 28
-    // in a tight column only as many of the optional rows (effort, window, auto-compact, keep, the thinking display) as fit are drawn; the cursor moves between the drawn rows only
-    val shown: Set<Int> = if (tight) pickRows(avail - 13 - 2) else PaneRows.OPTIONAL.toSet()
-    SideEffect { d.visible = (0 until PaneRows.EFFORT).toList() + shown.sorted() }
+    // in a tight column only as many of the optional rows (effort, window, auto-compact, keep, the thinking display) as fit are drawn; moving the cursor to one of the others folds the sampling options to make room
+    val short = if (tight) shortPane(avail, d.index.takeIf { focused }) else null
+    val shown: Set<Int> = short?.rows ?: PaneRows.OPTIONAL.toSet()
+    val folded = short?.folded == true
+    SideEffect { d.visible = (0..PaneRows.KEEP).toList() }
     Panel(if (focused) "Status · editing" else "Status", modifier.height(rows), accent = if (focused) Palette.Accent else Palette.Muted) {
         // Model: selectable, ←→ step through the installed models
         SectionRule("Model")
@@ -376,7 +395,8 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
         val modeText = Sampling.modeLabel(c.samplingMode).let { if (width - "Sampling".length - 3 >= it.length) it else Sampling.modeShort(c.samplingMode) }
         SectionRule("Sampling", modeText, if (custom) Palette.Accent else Palette.Green, selected = focused && d.index == PaneRows.MODE)
         val cells = (width - 2).coerceIn(8, 20)
-        Sampling.params.forEachIndexed { i, p ->
+        if (folded) Label("  ↑ shows the ${Sampling.params.size} options", color = Palette.Dim)
+        else Sampling.params.forEachIndexed { i, p ->
             val selected = focused && d.index == PaneRows.FIRST_PARAM + i
             val set = if (custom) Sampling.get(c, p.key) else null
             val ownValue = own[p.key]?.toDoubleOrNull()
@@ -438,7 +458,8 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
         }
 
         // Context: the bar, a key to it, and the three settings that decide it
-        SectionRule("Context")
+        // a short pane says that there are rows it does not draw
+        SectionRule("Context", if (tight && shown.size < PaneRows.OPTIONAL.size) (if (focused) "↓ more" else "Ctrl+R more") else "")
         val window = effectiveContext(c.contextTokens, app.modelContext, app.loadedContext)
         val usage = contextTokens(chat.messages, chat.overheadTokens)
         val view = compactionView(usage?.first?.toLong(), usage?.second ?: false, window, c.autoCompactPercent)

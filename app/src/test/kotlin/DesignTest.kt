@@ -461,7 +461,7 @@ class DesignTest {
         val all = com.arcana.brain.app.screens.slashMatches(items, "")
         assertEquals(items.size, all.size)
         // a name that starts with the text comes first; /pane only contains it
-        assertEquals(listOf("/new", "/pane"), com.arcana.brain.app.screens.slashMatches(items, "ne").map { it.name })
+        assertEquals(listOf("/new", "/context-pane", "/pane"), com.arcana.brain.app.screens.slashMatches(items, "ne").map { it.name })
         assertEquals(listOf("search_notes"), com.arcana.brain.app.screens.slashMatches(items, "search").map { it.name })
         // names that start with the text come before names that only contain it
         assertEquals(listOf("/note", "search_notes"), com.arcana.brain.app.screens.slashMatches(items, "not").map { it.name })

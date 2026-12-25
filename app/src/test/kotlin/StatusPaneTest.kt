@@ -7,6 +7,7 @@ import com.arcana.brain.app.screens.effortCells
 import com.arcana.brain.app.screens.nextChoice
 import com.arcana.brain.app.screens.nextModel
 import com.arcana.brain.app.screens.pickRows
+import com.arcana.brain.app.screens.shortPane
 import com.arcana.brain.app.screens.windowLabel
 import com.arcana.brain.core.Sampling
 import com.arcana.brain.app.screens.sliderCells
@@ -102,5 +103,15 @@ class StatusPaneTest {
         val onOff = listOf("default", "off", "on")
         assertEquals(10, effortCells(onOff, "on", "", 10)); assertEquals(0, effortCells(onOff, "off", "", 10))
         assertEquals(1, effortCells(opts, "low", "", 3), "a level always shows at least one cell")
+    }
+
+    @Test
+    fun aShortPaneBringsTheRowUnderTheCursorIntoView() {
+        val avail = 15 // no optional row fits under the sampling options
+        assertTrue(shortPane(avail, null).rows.isEmpty())
+        assertTrue(!shortPane(avail, PaneRows.FIRST_PARAM).folded)
+        for (row in PaneRows.OPTIONAL) assertTrue(row in shortPane(avail, row).rows, "row $row is drawn when the cursor is on it")
+        assertTrue(shortPane(avail, PaneRows.WINDOW).rows.containsAll(listOf(PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP)))
+        assertTrue(shortPane(8, PaneRows.KEEP).rows.contains(PaneRows.KEEP), "even a tiny pane draws the selected row")
     }
 }

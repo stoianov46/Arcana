@@ -142,8 +142,9 @@ internal val SlashCommands = listOf(
     SlashItem("/flow", "Flow: every message goes analyst, planner, worker, reviewer, controller (toggle)", false, usage = "e.g. /flow careful   or   /flow off   (without a name it switches)"),
     SlashItem("/goal", "Set a goal: Arcana keeps working until a checker says it is met", false, usage = "e.g. /goal all notes in Inbox are tagged   (/goal alone shows it, /goal clear removes it)"),
     SlashItem("/artifacts", "List the files and notes the model wrote or changed in this chat (also f in browse mode)", false),
-    SlashItem("/changes", "A pane with the files the model changed (what /undo takes back) and its background commands", false),
-    SlashItem("/context", "What the model was sent with the last request, part by part; /context pane keeps it in a pane", false, usage = "/context   or   /context pane (a pane that follows every request)"),
+    SlashItem("/changes", "On/off: pane with the files the model changed (what /undo takes back) and its background commands", false),
+    SlashItem("/context", "What the model was sent with the last request, part by part (/context-pane keeps it in a pane)", false, usage = "/context   or   /context pane (a pane that follows every request)"),
+    SlashItem("/context-pane", "On/off: pane with what the model is sent, part by part, after every request", false),
     SlashItem("/thinking", "On/off: pane with the model's live thoughts (the effort is /effort)", false),
     SlashItem("/status", "On/off: pane with the model, sampling and context window ({ } resize its side)", false),
     SlashItem("/trace", "On/off: pane showing the turn under way as a tree (rounds, tools, waits) with times and tokens", false),
@@ -176,8 +177,8 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/thinking" -> if (config.thinkingPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
-    "/changes" -> if (config.changesPane) "PANE" to Palette.Green else null
-    "/context" -> if (config.contextPane) "PANE" to Palette.Green else null
+    "/changes" -> if (config.changesPane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/context-pane" -> if (config.contextPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/mcp" -> if (config.mcpServers.isEmpty()) null else if (!config.mcpEnabled) "OFF" to Palette.Dim else "${config.mcpServers.count { it.enabled }} ON" to Palette.Green
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/roles" -> if (config.skillRolesEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim

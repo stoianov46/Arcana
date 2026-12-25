@@ -26,6 +26,13 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Quieter effort label (25 December 2026):** the effort at the end of the message field is no longer bold.
+- **Emerald gold logo (25 December 2026):** the `⟐ arcana` sweep and the start-screen wordmark now flow from dark emerald through lime to gold, in place of the pastel rainbow.
+- **Emerald dawn (25 December 2026):** the label for high, xhigh and max effort now shades from emerald through gold to pink.
+- **Shorter effort label (25 December 2026):** the message field now ends with `✦ auto high` instead of `Ctrl+G ✦ think auto (high)`. `Ctrl+G` still picks the level.
+- **A command for every pane (25 December 2026):** `/thinking`, `/status`, `/trace`, `/context-pane` and `/changes` each turn their pane on or off, and the `/` menu shows **ON** or **OFF** next to them. `/context pane` still works.
+- **Context settings reachable in a short Status pane (25 December 2026):** press `↓` past the sampling options and they fold into one line, showing **Window**, **Auto-compact** and **Keep**. The Context heading says `more` when rows are not drawn.
+- **Queued messages inside the conversation (25 December 2026):** messages typed while the model works are now listed at the bottom of the Conversation box, each marked `◷ queued`, so the message field and the panes no longer move when you queue one.
 - **Evals → Context (25 December 2026):** a page with what every case costs every model in context: average tokens a request, requests and total per attempt, from the runs you already have. Order with `o` and `O`, filter with `m`, `s`, `p`, search with `/`. New runs also keep the largest request (*peak*).
 - **Calmer `ask_user` (25 December 2026):** its letters now shade from lime to teal instead of every colour, so the call that waits for you still stands out without glaring.
 - **Finer pane sizes (25 December 2026):** the size keys and *Settings → Console → side sizes* now move a side by about 1.5 % (1 and 2 in turn) instead of 5 %; so do the list widths in the Library, Evals and Prompts.

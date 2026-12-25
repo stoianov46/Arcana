@@ -116,7 +116,7 @@ internal fun endsWithBackslash(field: com.idea.ink.ui.TextFieldState): Boolean {
 internal fun maxInputRows(): Int = (LocalContentHeight.current / 4).coerceIn(3, 8)
 internal const val MaxNotes = 5
 
-/** How many queued messages are listed above the message field; the rest are counted. */
+/** How many queued messages are listed at the bottom of the conversation; the rest are counted. */
 internal const val QUEUE_SHOWN = 3
 
 internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model, Skills, Mcp }
@@ -717,6 +717,7 @@ fun ChatScreen(app: AppContext) {
                 "pane" -> toggleContextPane()
                 else -> toast("/context alone opens the inspector; /context pane keeps it in a pane that follows every request.", error = true)
             }
+            "/context-pane" -> toggleContextPane()
             "/changes" -> toggleChangesPane()
             "/trace" -> toggleTracePane()
             "/pane" -> runPane(args)
@@ -816,7 +817,7 @@ fun ChatScreen(app: AppContext) {
             Command(if (app.config.chatUseVault) "Answer from my vault: turn off" else "Answer from my vault: turn on", "Chat", "/vault") { toggleVault() },
             Command("Files and notes changed in this chat", "Chat", "Esc then f", chat.artifacts.isNotEmpty()) { artifactsDialog.index = 0; mode = ChatMode.Artifacts },
             Command("What the model was sent (context inspector)", "Chat", "/context", chat.lastContext != null) { openContext() },
-            Command(if (app.config.contextPane) "Context pane: turn off" else "Context pane: follow what the model is sent, part by part", "Chat", "/context pane") { toggleContextPane() },
+            Command(if (app.config.contextPane) "Context pane: turn off" else "Context pane: follow what the model is sent, part by part", "Chat", "/context-pane") { toggleContextPane() },
             Command(if (app.config.tracePane) "Trace pane: turn off" else "Trace pane: follow the turn (rounds, tools, waits, times)", "Chat", "/trace") { toggleTracePane() },
             Command("Traces: every turn of this chat as a tree with times", "Chat", "/traces") { tracesView.open(); mode = ChatMode.Traces },
             Command("Move the last used pane to its next slot", "Chat", Shortcuts.label("Ctrl+L"), PaneId.entries.any { Docks.enabled(app.config, it) }) { movePane() },
@@ -1279,14 +1280,15 @@ fun ChatScreen(app: AppContext) {
                 // while a dialog is open the docked panes stay (a short strip, or their column): the dialog gives up a few lines for a strip instead of pushing it out
                 val dialogOpen = question != null || approval != null
                 val paneReserve = if (dialogOpen && Docks.anyStrip(app.config)) DIALOG_STRIP_MAX else 0
-                val queuedRows = if (question == null && approval == null) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) else 0
-                val below = queuedRows + (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else 2 + inputRows + pendingRow + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
+                val below = (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else 2 + inputRows + pendingRow + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
                 // the docked panes (thinking, status, trace): columns beside the conversation at its full height, strips above and below it, tabs where panes share a slot (see Docks)
                 val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap, actions = actions)
                 val blockRows = freeRows + statusRow + 2
                 val plan = Docks.plan(app.config, LocalContentWidth.current, blockRows, LocalContentHeight.current, app.paneTabs, stripMax = if (dialogOpen) DIALOG_STRIP_MAX else Int.MAX_VALUE)
                 app.shownPlan = plan
-                val scrollRows = (plan.mainHeight - statusRow - 2).coerceAtLeast(3)
+                // queued messages are listed inside the conversation box, so queuing one never moves the field or the panes
+                val queuedRows = if (question == null && approval == null) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) else 0
+                val scrollRows = (plan.mainHeight - statusRow - queuedRows - 2).coerceAtLeast(3)
                 val conversation: @Composable () -> Unit = {
                     Panel(conversationTitle) {
                         val width = outputWidth()
@@ -1315,6 +1317,7 @@ fun ChatScreen(app: AppContext) {
                         ScrollView(lines, scrollRows, output)
                         ReplyStatus(app, gen, compactingSince = chat.compactingSince.takeIf { chat.compacting }, compactingAuto = chat.compactingAuto, compactingPart = chat.compactingPart, consulting = chat.consulting, consultingSince = chat.consultingSince, consultingStage = chat.consultingStage)
                         chat.semantic.indexing?.let { Label((if (app.config.plainGlyphs) "" else "◌ ") + it, color = Palette.Blue) }
+                        if (queuedRows > 0) QueuedMessages(chat.queued, width, app.config.plainGlyphs)
                     }
                 }
                 if (plan.boxes.isEmpty()) conversation()
@@ -1381,14 +1384,6 @@ fun ChatScreen(app: AppContext) {
                             Label(" " + fit(slashUsage, (LocalContentWidth.current - 30).coerceAtLeast(10)), color = Palette.Hint)
                         }
                     }
-                    // messages waiting for the model, above the field they were typed in
-                    val queueHint = if (app.config.plainGlyphs) "   Backspace on an empty field removes the newest" else "   ⌫ on an empty field removes the newest"
-                    chat.queued.take(QUEUE_SHOWN).forEachIndexed { i, q ->
-                        val lastShown = i == chat.queued.lastIndex.coerceAtMost(QUEUE_SHOWN - 1) && chat.queued.size <= QUEUE_SHOWN
-                        val room = LocalContentWidth.current - (if (lastShown) queueHint.length else 0)
-                        Label(fit("  ⏳ queued  " + q.replace('\n', ' '), room.coerceAtLeast(20)) + (if (lastShown) queueHint else ""), color = Palette.Muted)
-                    }
-                    if (chat.queued.size > QUEUE_SHOWN) Label("  ⏳ … and ${chat.queued.size - QUEUE_SHOWN} more queued", color = Palette.Muted)
                     TextInput("Message", input, !browsing, if (browsing) "Press Enter to type" else "Ask, think, or give an instruction…", maxRows = maxInputRows(), above = attachmentLine(chat.attachments), trailing = effort?.let { v -> { EffortInline(v) } })
                     StatusBar(statusSegments)
                     ActionBar(chatActions(browsing, entries.isNotEmpty(), chat.artifacts.isNotEmpty()))
@@ -1397,6 +1392,24 @@ fun ChatScreen(app: AppContext) {
                 if (bottomGap > 0) Label(" ")
             }
         }
+    }
+}
+
+/** Messages waiting for the model, pinned under the reply line: a clock marks each, the newest says how to remove it. */
+@Composable
+private fun QueuedMessages(queued: List<String>, width: Int, plain: Boolean) {
+    val icon = if (plain) "~ " else "◷ "
+    val hint = if (plain) "   Backspace on an empty field removes the newest" else "   ⌫ on an empty field removes the newest"
+    queued.take(QUEUE_SHOWN).forEachIndexed { i, q ->
+        val tail = if (i == queued.lastIndex) hint else ""
+        Row {
+            Label(icon + "queued  ", color = Palette.Warn)
+            Label(fit(q.replace('\n', ' '), (width - icon.length - 8 - tail.length).coerceAtLeast(10)).trimEnd() + tail, color = Palette.Muted)
+        }
+    }
+    if (queued.size > QUEUE_SHOWN) Row {
+        Label(icon, color = Palette.Warn)
+        Label("… and ${queued.size - QUEUE_SHOWN} more queued" + hint, color = Palette.Muted)
     }
 }
 
