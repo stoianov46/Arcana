@@ -1400,10 +1400,10 @@ fun EvalsScreen(app: AppContext) {
     val listPercent = app.config.evalsListPercent.coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
     val readingNow = readingOn && (current == EvalsPage.Custom || (current == EvalsPage.Compare && chosenModel != null))
     val detailWidth = if (split && !readingNow) (LocalContentWidth.current * (100 - listPercent) / 100 - 7).coerceAtLeast(40) else width
-    fun resizeList(delta: Int) {
+    fun resizeList(dir: Int) {
         if (!split) return navigator.showToast("The models and the details share the window only when it is at least 100 columns wide.", false)
-        val next = (listPercent + delta).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
-        if (next == listPercent) return navigator.showToast("The list is already at its ${if (delta < 0) "narrowest" else "widest"}: $listPercent %.", false)
+        val next = sizeStep(listPercent, dir).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
+        if (next == listPercent) return navigator.showToast("The list is already at its ${if (dir < 0) "narrowest" else "widest"}: $listPercent %.", false)
         app.update(app.config.copy(evalsListPercent = next))
         navigator.showToast("List $next %, details ${100 - next} % ([ narrower, ] wider; Settings → Evals → Compare list width sets it too).", false)
     }
@@ -1694,12 +1694,12 @@ fun EvalsScreen(app: AppContext) {
                 true
             }
             current == EvalsPage.Results && chosenGroup != null && key == Key.Enter -> { if (!openSequences.remove(chosenGroup.id)) openSequences += chosenGroup.id; true }
-            current == EvalsPage.Results && resultRows.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+            current == EvalsPage.Results && resultRows.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 1 else -1); true }
             current == EvalsPage.Results && resultRows.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
             current == EvalsPage.Results && chosenRun != null && key.char == 'x' -> { deleting = listOf(chosenRun); true }
             current == EvalsPage.Results && chosenGroup != null && key.char == 'x' -> { deleting = chosenGroup.runs; true }
             current == EvalsPage.Results && resultRows.isNotEmpty() && runPicker.handle(key, resultRows) { it.key } -> true
-            current == EvalsPage.Custom && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+            current == EvalsPage.Custom && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 1 else -1); true }
             current == EvalsPage.Custom && key == Key.Tab -> { customOnAspects = !customOnAspects; true }
             current == EvalsPage.Custom && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
             current == EvalsPage.Custom && key.char == ' ' -> {
@@ -1723,7 +1723,7 @@ fun EvalsScreen(app: AppContext) {
             current == EvalsPage.Custom && key == Key.Escape && (customModels.isNotEmpty() || customAspects.isNotEmpty()) -> { customModels.clear(); customAspects.clear(); true }
             current == EvalsPage.Custom && (if (customOnAspects) aspectList else models).isNotEmpty() && (if (customOnAspects) customAspectPicker.handle(key, aspectList) { it } else customModelPicker.handle(key, models) { it }) -> true
             current == EvalsPage.Compare && chosenModel != null && key.char == 'x' -> { deletingModel = chosenModel; true }
-            current == EvalsPage.Compare && models.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+            current == EvalsPage.Compare && models.isNotEmpty() && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 1 else -1); true }
             // paging keys scroll the details only: the list takes the arrows, so the two never move together
             current == EvalsPage.Compare && models.isNotEmpty() && (key == Key.PageUp || key == Key.PageDown || key == Key.Home || key == Key.End) -> { output.handle(key, emptyList(), letters = false); true }
             current == EvalsPage.Compare && chosenModel != null && key.char == ' ' -> {

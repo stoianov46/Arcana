@@ -5,7 +5,7 @@ import com.jakewharton.mosaic.ui.Color
 // none of these is purple or pink: the model's name above the calls is
 /**
  * The colour of a built-in tool, its call line in Chat and its mark in a trace. The owner's "elements": water only looks, fire reshapes, ember burns away, lightning acts,
- * sea goes far, amber is kept for good, and a question to you has every colour ([askColors]). MCP tools have [McpColor].
+ * sea goes far, amber is kept for good, and a question to you shades from lime to teal ([askColors]). MCP tools have [McpColor].
  */
 internal fun toolColor(name: String): Color = when (name) {
     "todo" -> TodoOpen
@@ -29,8 +29,8 @@ private val ToolWeb = Color(0x2D, 0xD4, 0xBF)
 private val ToolMemory = Color(0xE0, 0xB9, 0x73)
 private val ToolAsk = Color(0x22, 0xD3, 0xEE)
 
-/** The letters of `ask_user` in Chat, cool to warm: the one call that waits for you. */
+/** The letters of `ask_user` in Chat, lime to teal: the one call that waits for you. */
 internal val askColors = listOf(
-    Color(0x22, 0xD3, 0xEE), Color(0x2D, 0xE5, 0xB5), Color(0x5E, 0xF0, 0x82), Color(0xA8, 0xF0, 0x55),
-    Color(0xE6, 0xF2, 0x3A), Color(0xFF, 0xD2, 0x3F), Color(0xFF, 0xAE, 0x42), Color(0xFF, 0x8A, 0x4C),
+    Color(0xD4, 0xE8, 0x6A), Color(0xC0, 0xE5, 0x78), Color(0xAC, 0xE1, 0x85), Color(0x98, 0xDE, 0x93),
+    Color(0x85, 0xD9, 0x9F), Color(0x73, 0xD4, 0xAA), Color(0x61, 0xCE, 0xB5), Color(0x4F, 0xC9, 0xC0),
 )

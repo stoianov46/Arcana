@@ -208,12 +208,12 @@ fun PromptsScreen(app: AppContext) {
         if (blanks.isNotEmpty()) navigator.showToast("Fill in " + blanks.joinToString(", ") { "{{$it}}" } + " before you send it.")
     }
 
-    /** `[` / `]`: the list takes 5 % less / more of a wide Templates tab (`promptsListPercent`, 20 to 60, like the Library's list). */
-    fun resizeList(delta: Int) {
+    /** `[` / `]`: the list takes one step ([sizeStep]) less / more of a wide Templates tab (`promptsListPercent`, 20 to 60, like the Library's list). */
+    fun resizeList(dir: Int) {
         if (!wide) return navigator.showToast("The list and the preview share the window only when it is at least 90 columns wide.")
         val now = app.config.promptsListPercent.coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
-        val next = (now + delta).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
-        if (next == now) return navigator.showToast("The list is already at its ${if (delta < 0) "narrowest" else "widest"}: $now %.")
+        val next = sizeStep(now, dir).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
+        if (next == now) return navigator.showToast("The list is already at its ${if (dir < 0) "narrowest" else "widest"}: $now %.")
         app.update(app.config.copy(promptsListPercent = next))
         navigator.showToast("List $next %, preview ${100 - next} % ([ narrower, ] wider).")
     }
@@ -373,7 +373,7 @@ fun PromptsScreen(app: AppContext) {
             }
             PromptMode.List -> when {
                 picker.handle(key, templates, label = { it.name }) -> true
-                !picker.filtering && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 5 else -5); true }
+                !picker.filtering && (key.char == '[' || key.char == ']') -> { resizeList(if (key.char == ']') 1 else -1); true }
                 key == Key.Enter -> { current?.let { run(it) }; true }
                 key.char == 'u' -> { current?.let { useHere(it) }; true }
                 key.char == 's' -> { if (current != null) openAttach(PromptMode.List); true }

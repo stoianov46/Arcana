@@ -256,12 +256,12 @@ fun LibraryScreen(app: AppContext) {
         if (!folder.expanded) setFolder(folder.path, true) else if (picker.index < rows.lastIndex) picker.index += 1
     }
 
-    /** `[` / `]`: the list takes 5 % less / more of a wide Library (the same `libraryListPercent` as Settings → Library → List width, 20 to 60). */
-    fun resizeList(delta: Int) {
+    /** `[` / `]`: the list takes one step ([sizeStep]) less / more of a wide Library (the same `libraryListPercent` as Settings → Library → List width, 20 to 60). */
+    fun resizeList(dir: Int) {
         if (!wide) return navigator.showToast("The list and the preview share the window only when it is at least 96 columns wide and the preview pane is on.", isError = false)
         val now = app.config.libraryListPercent.coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
-        val next = (now + delta).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
-        if (next == now) return navigator.showToast("The list is already at its ${if (delta < 0) "narrowest" else "widest"}: $now %.", isError = false)
+        val next = sizeStep(now, dir).coerceIn(LIBRARY_LIST_MIN, LIBRARY_LIST_MAX)
+        if (next == now) return navigator.showToast("The list is already at its ${if (dir < 0) "narrowest" else "widest"}: $now %.", isError = false)
         app.update(app.config.copy(libraryListPercent = next))
         navigator.showToast("List $next %, preview ${100 - next} % ([ narrower, ] wider; Settings → Library → List width sets it too).", isError = false)
     }
@@ -289,7 +289,7 @@ fun LibraryScreen(app: AppContext) {
                 else -> editField.onKey(key)
             }
             LibraryMode.Reading -> when {
-                key.char == '[' || key.char == ']' -> { resizeList(if (key.char == ']') 5 else -5); true }
+                key.char == '[' || key.char == ']' -> { resizeList(if (key.char == ']') 1 else -1); true }
                 preview.handle(key) -> true
                 key == Key.Escape || key == Key.Enter || key == Key.Left -> { mode = LibraryMode.List; true }
                 key.char == 'a' -> { current?.let { askAi(it) }; true }
@@ -312,7 +312,7 @@ fun LibraryScreen(app: AppContext) {
                 tree && key.char == 'h' -> { foldOrParent(); true }
                 tree && key.char == '+' -> { app.libraryExpanded = allFolders(shown); true }
                 tree && key.char == '-' -> { app.libraryExpanded = emptySet(); picker.index = 0; true }
-                key.char == '[' || key.char == ']' -> { resizeList(if (key.char == ']') 5 else -5); true }
+                key.char == '[' || key.char == ']' -> { resizeList(if (key.char == ']') 1 else -1); true }
                 key.char == '.' -> {
                     showHidden = !showHidden; picker.reset()
                     navigator.showToast(if (showHidden) "Showing hidden folders (the All view)" else "Hidden folders are hidden again", isError = false)

@@ -1,5 +1,6 @@
 import com.arcana.brain.app.screens.Docks
 import com.arcana.brain.app.screens.PaneId
+import com.arcana.brain.app.screens.sizeStep
 import com.arcana.brain.core.AppConfig
 import com.idea.ink.layout.Dock
 import com.idea.ink.layout.Slot
@@ -105,9 +106,11 @@ class DocksTest {
         assertEquals(Dock.Top to false, Docks.sideOfKey('<'))
         assertNull(Docks.sideOfKey('a'))
         // every press moves the side: one step each way, no extra presses
-        assertEquals(35, Docks.sideStep(Dock.Right, 30, folded = false, larger = true).percent)
-        assertEquals(25, Docks.sideStep(Dock.Right, 30, folded = false, larger = false).percent)
-        assertEquals(30, Docks.sideStep(Dock.Right, 33, folded = false, larger = false).percent, "steps land on multiples of 5")
+        assertEquals(31, Docks.sideStep(Dock.Right, 30, folded = false, larger = true).percent)
+        assertEquals(28, Docks.sideStep(Dock.Right, 30, folded = false, larger = false).percent)
+        assertEquals(31, Docks.sideStep(Dock.Right, 33, folded = false, larger = false).percent)
+        assertEquals(listOf(31, 33, 34, 36), generateSequence(30) { sizeStep(it, 1) }.drop(1).take(4).toList(), "1.5 % on average: 1 and 2 in turn")
+        assertEquals(30, sizeStep(31, -1), "back the same way")
         // at the smallest size the smaller key folds the side away, the larger one brings it back at that size
         val fold = Docks.sideStep(Dock.Right, 10, folded = false, larger = false)
         assertTrue(fold.hidden && fold.message.contains("folded away") && fold.message.contains("} brings it back"), fold.message)
@@ -117,9 +120,9 @@ class DocksTest {
         assertTrue(Docks.sideStep(Dock.Bottom, 90, folded = false, larger = true).message.contains("largest"))
         assertTrue(Docks.sideStep(Dock.Left, 30, folded = false, larger = true).message.contains("] larger, [ smaller"))
         // on a narrow window 10 % and 20 % look the same (the column's 24-column minimum): the keys step from what is seen
-        assertEquals(25, Docks.floorPercent(Dock.Right, 100, 30))
+        assertEquals(24, Docks.floorPercent(Dock.Right, 100, 30))
         assertTrue(Docks.sideStep(Dock.Right, 25, folded = false, larger = false, floor = 25).hidden, "smaller at the floor folds at once")
-        assertEquals(30, Docks.sideStep(Dock.Right, 10, folded = false, larger = true, floor = 25).percent, "larger starts from the floor")
+        assertEquals(27, Docks.sideStep(Dock.Right, 10, folded = false, larger = true, floor = 25).percent, "larger starts from the floor")
         assertEquals(25, Docks.sideStep(Dock.Right, 10, folded = true, larger = true, floor = 25).percent, "a folded side comes back at the floor at least")
     }
 

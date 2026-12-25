@@ -8,6 +8,17 @@ import com.idea.ink.layout.Slot
 import com.idea.ink.layout.planPanes
 
 /**
+ * One press on a size in percent: the next size of every split (docked panes and list-and-details), larger for a positive [dir].
+ * The step is 1.5 % on average: sizes are whole percents, so it goes 1 and 2 in turn (30, 31, 33, 34, 36).
+ */
+fun sizeStep(percent: Int, dir: Int): Int {
+    val one = if (dir < 0) -1 else 1
+    return if (onStep(percent + one)) percent + one else percent + 2 * one
+}
+
+private fun onStep(percent: Int) = percent % 3 != 2
+
+/**
  * The panes Arcana docks around the Chat conversation, like an IDE's tool windows (Ink's `planPanes`): each has a switch, a slot and a size in [AppConfig].
  * [strip] = it may sit above or below the conversation (the status pane is a tall list: columns only).
  */
@@ -86,7 +97,7 @@ internal object Docks {
     class SideStep(val percent: Int, val hidden: Boolean, val message: String)
 
     /**
-     * One press of a side's size key. Larger unfolds a folded side (at the size it had), else grows it by 5 % up to 90 %; smaller shrinks it by 5 % and, at its smallest, folds it
+     * One press of a side's size key. Larger unfolds a folded side (at the size it had), else grows it by one step ([sizeStep]) up to 90 %; smaller shrinks it by one and, at its smallest, folds it
      * away (its panes stay on). Smaller does nothing while the side is folded. [floor] is the smallest size that still looks different on this window (a column is never narrower
      * than [COLUMN_MIN] columns, a strip than 4 rows: [floorPercent]), so every press changes what you see. Pure, so it is tested.
      */
@@ -99,19 +110,19 @@ internal object Docks {
         if (folded) return if (larger) SideStep(now, false, "$name side back at $now % ($keys).") else SideStep(now, true, "")
         if (larger && now >= SIDE_MAX) return SideStep(now, false, "The $name side is already at its largest: $now %.")
         if (!larger && now <= least) return SideStep(now, true, "$name side folded away; its panes are still on ($w brings it back).")
-        val next = (if (larger) (now / PANE_STEP + 1) * PANE_STEP else ((now + PANE_STEP - 1) / PANE_STEP - 1) * PANE_STEP).coerceIn(least, SIDE_MAX)
+        val next = sizeStep(now, if (larger) 1 else -1).coerceIn(least, SIDE_MAX)
         return SideStep(next, false, "$name side: $next % ($keys; $n at the smallest folds it away).")
     }
 
     /** The smallest size of [dock], in percent rounded up to a step, that still shows larger than the narrowest column / strip on a [width] × [height] window. */
     fun floorPercent(dock: Dock, width: Int, height: Int): Int {
         val raw = if (dock.isColumn) Math.ceil(COLUMN_MIN * 100.0 / width.coerceAtLeast(1)) else Math.ceil(com.idea.ink.layout.STRIP_MIN_ROWS * 100.0 / height.coerceAtLeast(1))
-        return ((raw.toInt() + PANE_STEP - 1) / PANE_STEP * PANE_STEP).coerceIn(SIDE_MIN, SIDE_MAX)
+        val whole = raw.toInt()
+        return (if (onStep(whole)) whole else whole + 1).coerceIn(SIDE_MIN, SIDE_MAX)
     }
 
     const val SIDE_MIN = 10
     const val SIDE_MAX = 90
-    private const val PANE_STEP = 5
 
     fun withEnabled(c: AppConfig, id: PaneId, on: Boolean): AppConfig = when (id) {
         PaneId.Thinking -> c.copy(thinkingPane = on)
