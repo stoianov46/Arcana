@@ -26,7 +26,12 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
-- **Quieter effort label (25 December 2026):** the effort at the end of the message field is no longer bold.
+- **Queued messages set apart (25 December 2026):** they sit under their own `queued` heading, in text colour with a blue clock, and the line that says what the model is doing is shorter.
+- **Picture placeholders (25 December 2026):** pasting or attaching a picture in Chat writes `[Image 1]` where the caret is, so you can point at it in your text. Deleting the placeholder removes the picture.
+- **Queue pictures and files (25 December 2026):** a message queued while the model works now takes its attached pictures and files with it. Notes, skills and commands still cannot be queued.
+- **Context bar in the status bar (25 December 2026):** solid cells, coloured by what they are: used, unused (blue), and a red `┃` where auto-compact starts.
+- **Colour-blind themes (25 December 2026):** the accent (frames, keys, the model name) is now dark emerald in place of pink.
+- **The effort stands out in the field (25 December 2026):** bold at the end of the message field, regular in the status bar.
 - **Emerald gold logo (25 December 2026):** the `⟐ arcana` sweep and the start-screen wordmark now flow from dark emerald through lime to gold, in place of the pastel rainbow.
 - **Emerald dawn (25 December 2026):** the label for high, xhigh and max effort now shades from emerald through gold to pink.
 - **Shorter effort label (25 December 2026):** the message field now ends with `✦ auto high` instead of `Ctrl+G ✦ think auto (high)`. `Ctrl+G` still picks the level.

@@ -1,5 +1,6 @@
 package com.arcana.brain.app.screens
 
+import com.idea.ink.chart.Chart
 import com.arcana.brain.app.cancelOracul
 import com.arcana.brain.app.clearGoal
 import com.arcana.brain.app.compact
@@ -88,6 +89,49 @@ internal fun contextMeter(messages: List<ChatMessage>, limit: Int): String {
     val full = com.arcana.brain.core.UsageStats::compact
     return " · ctx " + "▰".repeat(filled) + "▱".repeat(8 - filled) + " ${"%.0f".format(share)}% ${if (estimated) "~" else ""}${full(used.toLong())}/${com.arcana.brain.core.UsageStats.contextSize(limit.toLong())}" +
         if (share >= 80) " ⚠ nearly full: /new starts fresh" else ""
+}
+
+/** The stretches of the context gauge: used, room up to where auto-compact starts, that mark, and what lies beyond it. */
+internal class GaugeCells(val filled: String, val room: String, val mark: String, val filledBeyond: String, val free: String) {
+    val text get() = filled + room + mark + filledBeyond + free
+}
+
+/**
+ * `▰▰▰▰▰▰▰▰┃▰`: ten solid cells for a window that is [share] full (every cell is solid, the colour says which is which), with a mark in place of the cell where
+ * auto-compact starts ([autoPercent], 0 = off). Once the fill has passed the mark, what follows it is used too.
+ */
+internal fun contextGauge(share: Double, autoPercent: Int, plain: Boolean, cells: Int = 10): GaugeCells {
+    val used = contextCells(share, 0, cells).used
+    val on = if (plain) "#" else Chart.BarStyle.Slim.on.toString()
+    val off = if (plain) "-" else on
+    val at = if (autoPercent > 0) (autoPercent * cells / 100).coerceIn(0, cells - 1) else cells
+    val before = minOf(used, at)
+    val mark = if (at < cells) (if (plain) "|" else "┃") else ""
+    val after = (cells - at - mark.length).coerceAtLeast(0)
+    val usedAfter = (used - at - 1).coerceIn(0, after)
+    return GaugeCells(on.repeat(before), off.repeat(at - before), mark, on.repeat(usedAfter), off.repeat(after - usedAfter))
+}
+
+/** `ctx ▰▰▰▰▰▰▰▰┃▰ 51% 134k/256k`: used in the colour of the panes' context bar (see [contextColor]), everything unused blue, the auto-compact mark red. */
+private fun contextSegment(share: Double, detail: String, autoPercent: Int, plain: Boolean): StatusSegment {
+    val gauge = contextGauge(share, autoPercent, plain)
+    val color = contextColor(share)
+    val pastMark = autoPercent > 0 && share * 100 >= autoPercent
+    return StatusSegment(
+        listOf(
+            StatusPart("ctx ", Palette.Muted),
+            StatusPart(gauge.filled, color),
+            StatusPart(gauge.room, Palette.Blue),
+            // on a red fill the mark turns light, or it would be lost in it
+            StatusPart(gauge.mark, if (pastMark) Palette.Text else Palette.Red, bold = true),
+            // beyond the mark the same two colours: the mark alone says where the limit is
+            StatusPart(gauge.filledBeyond, color),
+            StatusPart(gauge.free, Palette.Blue),
+            StatusPart(" ${(share * 100).toInt()}%", color, bold = true),
+            StatusPart(" $detail", Palette.Muted),
+        ),
+        10,
+    )
 }
 
 /**
@@ -238,7 +282,7 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
             else add(statusSegment("", "✎ no ARCANA.md", Palette.Muted, 3))
         }
         val window = effectiveContext(config.contextTokens, app.modelContext, app.loadedContext)
-        contextUsage(chat.messages, window, chat.overheadTokens)?.let { (share, detail) -> add(gaugeSegment("ctx", share, detail, 10, plain)) }
+        contextUsage(chat.messages, window, chat.overheadTokens)?.let { (share, detail) -> add(contextSegment(share, detail, config.autoCompactPercent, plain)) }
         // a small window drops the oldest text without a word: say so before it matters (Settings → Ollama → Context window)
         // ↑ (prompt) is exact and moves when a request ends; ↓ (reply) also counts the pieces streaming right now, until the exact figure replaces them
         if (stats.isNotEmpty() || app.liveTokens > 0) add(StatusSegment(listOf(StatusPart("↑${compact(stats.sumOf { it.promptTokens.toLong() })}", Palette.Blue), StatusPart(" ↓${compact(stats.sumOf { it.completionTokens.toLong() } + app.liveTokens)}", Palette.Green)), 10))

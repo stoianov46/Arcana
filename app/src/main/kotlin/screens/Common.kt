@@ -80,6 +80,11 @@ fun GenerationView(app: AppContext, gen: Generation, output: OutputState, rows: 
     ReplyStatus(app, gen)
 }
 
+/** The reason for a wait as the reply line says it: short enough for one row. That the model is loaded is in the bottom bar, so only the size of what it reads is left. */
+internal fun shortWhy(why: String): String = why.split("; ").map { part ->
+    part.removePrefix("loaded, ").replace(Regex("^reading about (.+) tokens of conversation$"), "~$1 tokens")
+}.filter { it != "reading the prompt" }.joinToString("; ")
+
 /** The line under a reply: a spinner while generating, or why it stopped. */
 @Composable
 fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null, compactingAuto: Boolean = false, compactingPart: String = "", consulting: String? = null, consultingSince: Long = 0L, consultingStage: String? = null) {
@@ -122,7 +127,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
             val seconds = (System.currentTimeMillis() - if (consulting != null) consultingSince else if (reading) gen.roundStartedAt else gen.startedAt) / 1000
             if (busy != null && consulting == null) return@Spinner "Running ${busy.name}… ${(System.currentTimeMillis() - busy.since) / 1000}s · Esc to cancel"
             val what = when {
-                reading -> "${app.config.model} is reading the conversation again…"
+                reading -> "Reading the conversation again…"
                 consulting != null -> {
                     val judging = consulting == com.arcana.brain.core.Oracul.judge(app.config) && consulting != com.arcana.brain.core.Oracul.model(app.config)
                     if (judging) "⚖ $consulting is judging the answers…" else "${com.arcana.brain.core.Oracul.GLYPH} $consulting is ${consultingStage ?: "answering"}…"
@@ -133,7 +138,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
             }
             val speed = com.arcana.brain.app.liveSpeed(gen.roundPieces, gen.roundFirstAt, System.currentTimeMillis())?.let { " · %.0f tok/s".format(it) }.orEmpty()
             val tokens = if (gen.streamed > 0 && consulting == null && !reading) " · ${if (app.config.plainGlyphs) "" else "↓ "}${gen.streamed} tokens$speed" else ""
-            "$what ${seconds}s$tokens${if (why.isEmpty()) "" else " · $why"} · Esc to cancel"
+            "$what ${seconds}s$tokens${shortWhy(why).let { if (it.isEmpty()) "" else " · $it" }} · Esc to cancel"
         }
         GenState.Failed -> Label((if (app.config.plainGlyphs) "Error: " else "✕ ") + gen.error + atClock(gen.endedAt), color = Palette.Red, wrap = true)
         GenState.Cancelled -> Label("Cancelled" + atClock(gen.endedAt) + ".", color = Palette.Warn)

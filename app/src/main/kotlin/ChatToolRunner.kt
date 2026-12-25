@@ -375,8 +375,9 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
     stuckAdvice()?.let { add(it); added += it }
     // what you typed while it worked joins the turn now, so the next round already knows
     if (queued.isNotEmpty()) {
-        val text = takeQueued()
-        val message = ChatMessage.user(text)
+        val (text, sent) = takeQueued()
+        val body = text.ifBlankButPictures { requestFor(sent.pictures.size, sent.files.size, sent.notes) }
+        val message = ChatMessage.user(body, sent.pictures, sent.notes, sent.files)
         add(message)
         added += message
     }

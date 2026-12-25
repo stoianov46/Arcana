@@ -748,9 +748,11 @@ fun ChatScreen(app: AppContext) {
         if (chat.compacting) return toast("Compacting the chat: wait until the summary is ready, then send your message (your text stays in the field).", error = true)
         // while the model works a message is queued: it joins the turn at the next tool round, or follows the reply
         if (gen.state == GenState.Running) {
-            if (text.isEmpty() || text.startsWith("/") || !chat.attachments.isEmpty) return toast("Only plain text can be queued while the model works. Wait for the reply, or cancel it with Esc Esc.", error = true)
+            // pictures and files go with the queued message; a note or a skill has to start its own turn
+            if (text.startsWith("/") || chat.attachments.peek().notes.isNotEmpty()) return toast("Commands, notes and skills cannot be queued. Wait for the reply, or cancel it with Esc Esc.", error = true)
+            val body = chat.attachments.takePastedPictures(text)
             input.clear()
-            chat.enqueue(text)
+            chat.enqueue(body, chat.attachments.drain())
             return
         }
         if (text.startsWith("/") && chat.attachments.isEmpty) {
@@ -929,7 +931,8 @@ fun ChatScreen(app: AppContext) {
     androidx.compose.runtime.LaunchedEffect(gen.state) {
         if ((gen.state == GenState.Failed || gen.state == GenState.Cancelled) && chat.queued.isNotEmpty()) {
             val back = chat.takeQueued()
-            input.set(if (input.text.isBlank()) back else back + "\n\n" + input.text)
+            chat.attachments.restore(back.sent + chat.attachments.peek())
+            if (back.text.isNotEmpty()) input.set(if (input.text.isBlank()) back.text else back.text + "\n\n" + input.text)
             toast("Your queued message is back in the field.")
         }
     }
@@ -1193,7 +1196,7 @@ fun ChatScreen(app: AppContext) {
                 key == Key.Backspace && input.text.isEmpty() && chat.attachments.removeLast() -> true
                 // ...and then the newest queued message (typed while the model worked, not sent yet): dismissed
                 key == Key.Backspace && input.text.isEmpty() && chat.dismissQueued() -> { toast("Queued message removed."); true }
-                else -> input.onKey(key)
+                else -> chat.attachments.edit(key)
             }
         }
     }
@@ -1287,7 +1290,8 @@ fun ChatScreen(app: AppContext) {
                 val plan = Docks.plan(app.config, LocalContentWidth.current, blockRows, LocalContentHeight.current, app.paneTabs, stripMax = if (dialogOpen) DIALOG_STRIP_MAX else Int.MAX_VALUE)
                 app.shownPlan = plan
                 // queued messages are listed inside the conversation box, so queuing one never moves the field or the panes
-                val queuedRows = if (question == null && approval == null) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) else 0
+                // a blank row and a heading above the messages
+                val queuedRows = if (question == null && approval == null && chat.queued.isNotEmpty()) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) + 2 else 0
                 val scrollRows = (plan.mainHeight - statusRow - queuedRows - 2).coerceAtLeast(3)
                 val conversation: @Composable () -> Unit = {
                     Panel(conversationTitle) {
@@ -1395,22 +1399,24 @@ fun ChatScreen(app: AppContext) {
     }
 }
 
-/** Messages waiting for the model, pinned under the reply line: a clock marks each, the newest says how to remove it. */
+/** Messages waiting for the model, set apart under the reply line: a blank row, a heading that says how to remove one, then a clock and the text of each. */
 @Composable
-private fun QueuedMessages(queued: List<String>, width: Int, plain: Boolean) {
-    val icon = if (plain) "~ " else "◷ "
-    val hint = if (plain) "   Backspace on an empty field removes the newest" else "   ⌫ on an empty field removes the newest"
-    queued.take(QUEUE_SHOWN).forEachIndexed { i, q ->
-        val tail = if (i == queued.lastIndex) hint else ""
+private fun QueuedMessages(queued: List<ChatSession.Queued>, width: Int, plain: Boolean) {
+    val rule = if (plain) "-" else "┄"
+    val icon = if (plain) "  ~ " else "  ◷ "
+    val title = "$rule queued (${queued.size}) "
+    val hint = if (plain) " Backspace on an empty field removes the newest" else " ⌫ on an empty field removes the newest"
+    Label(" ")
+    Label(title + rule.repeat((width - title.length - hint.length).coerceAtLeast(2)) + hint, color = Palette.Muted)
+    queued.take(QUEUE_SHOWN).forEach { q ->
+        val carried = (q.sent.pictures.map { "▣ " + it.name } + q.sent.files.map { "❐ " + it.name }).joinToString("  ")
+        val line = listOf(q.text.replace('\n', ' '), sanitizeForTerminal(carried)).filter { it.isNotEmpty() }.joinToString("  ")
         Row {
-            Label(icon + "queued  ", color = Palette.Warn)
-            Label(fit(q.replace('\n', ' '), (width - icon.length - 8 - tail.length).coerceAtLeast(10)).trimEnd() + tail, color = Palette.Muted)
+            Label(icon, color = Palette.Blue)
+            Label(fit(line, (width - icon.length).coerceAtLeast(10)).trimEnd(), color = Palette.Text)
         }
     }
-    if (queued.size > QUEUE_SHOWN) Row {
-        Label(icon, color = Palette.Warn)
-        Label("… and ${queued.size - QUEUE_SHOWN} more queued" + hint, color = Palette.Muted)
-    }
+    if (queued.size > QUEUE_SHOWN) Label(icon + "… and ${queued.size - QUEUE_SHOWN} more queued", color = Palette.Muted)
 }
 
 /** A request to save the chat: what to save, and where to go afterwards (when it came from the leave question). */

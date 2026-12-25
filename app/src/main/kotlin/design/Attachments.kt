@@ -30,6 +30,12 @@ data class SentAttachments(
     val plain: List<Path>,
 ) {
     val isEmpty get() = pictures.isEmpty() && files.isEmpty() && notes.isEmpty() && plain.isEmpty()
+
+    operator fun plus(other: SentAttachments) = SentAttachments(pictures + other.pictures, picturePaths + other.picturePaths, files + other.files, notes + other.notes, plain + other.plain)
+
+    companion object {
+        val NONE = SentAttachments(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+    }
 }
 
 /**
@@ -56,6 +62,41 @@ class Attachments(
     val files = mutableStateListOf<FileAttachment>()
     val notes = mutableStateListOf<String>()
     val plain = mutableStateListOf<Path>()
+
+    /**
+     * The message field that shows where each picture is: attaching one writes `[Image 1]` at the caret, and deleting that placeholder takes the picture out
+     * again (see [edit]). Null for a field that shows no placeholders.
+     */
+    var tagField: TextFieldState? = null
+    private val tags = mutableMapOf<Path, String>()
+    private var nextTag = 1
+
+    /** A new chat counts its pictures from 1 again. */
+    fun restartTags() { tags.clear(); nextTag = 1 }
+
+    private fun tag(paths: List<Path>) {
+        val field = tagField ?: return
+        paths.forEach { path ->
+            val tag = "[Image ${nextTag++}]"
+            tags[path] = tag
+            val at = field.caretAt.takeIf { it >= 0 } ?: field.text.length
+            insertPasted(field, (if (at > 0 && !field.text[at - 1].isWhitespace()) " " else "") + tag + " ")
+        }
+    }
+
+    /** A key typed in [tagField]: Backspace right after a placeholder takes all of it, and a placeholder that the edit removed takes its picture with it. */
+    fun edit(key: Key): Boolean {
+        val field = tagField ?: return false
+        val before = field.text
+        val at = field.caretAt.takeIf { it >= 0 } ?: before.length
+        val whole = tags.values.firstOrNull { key == Key.Backspace && field.selection == null && before.substring(0, at).endsWith(it) }
+        val used = if (whole == null) field.onKey(key) else { repeat(whole.length) { field.onKey(Key.Backspace) }; true }
+        for (i in picturePaths.indices.reversed()) {
+            val tag = tags[picturePaths[i]] ?: continue
+            if (tag in before && tag !in field.text) { pictures.removeAt(i); picturePaths.removeAt(i) }
+        }
+        return used
+    }
 
     /** One folder for every picture pasted into this field, so two pastes in a second still get two names. */
     private val pastedFolder by lazy { pasteDir() }
@@ -137,6 +178,7 @@ class Attachments(
                 pictures += loadedPics
                 picturePaths += pics
                 files += loadedFiles
+                tag(pics)
                 val n = loadedPics.size + loadedFiles.size
                 "Attached $n file${if (n == 1) "" else "s"}. They go out with your next message." to false
             }

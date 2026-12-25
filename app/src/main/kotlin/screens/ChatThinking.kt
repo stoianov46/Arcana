@@ -195,7 +195,7 @@ internal fun effortView(app: AppContext, thinkingNow: Boolean, fieldWidth: Int):
 internal fun EffortInline(view: EffortView) {
     Row {
         Label("  ")
-        for ((piece, color) in if (view.deep) sweep(view.text) else listOf(view.text to view.color)) Label(piece, color = color)
+        for ((piece, color) in if (view.deep) sweep(view.text) else listOf(view.text to view.color)) Label(piece, color = color, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
     }
 }
 
@@ -212,8 +212,8 @@ internal fun thinkingSegment(app: AppContext, plain: Boolean): StatusSegment {
     val word = (if (effective == "default") autoWord(thinkDefaultWord(app.thinkingDefault)) else effective) + if (next.isNotEmpty()) " · next message" else if (inUse.isNotEmpty()) " · this message" else ""
     val glyph = if (plain) "" else if (effective == "off") "◌ " else "✦ "
     val text = "${glyph}think $word"
-    if (isDeep(effective, thinkDefaultWord(app.thinkingDefault))) return StatusSegment(sweep(text).map { (piece, color) -> com.idea.ink.ui.StatusPart(piece, color, true) }, 8)
-    return statusSegment("", text, thinkColor(effective, options, thinkDefaultWord(app.thinkingDefault)), 8, bold = true)
+    if (isDeep(effective, thinkDefaultWord(app.thinkingDefault))) return StatusSegment(sweep(text).map { (piece, color) -> com.idea.ink.ui.StatusPart(piece, color, false) }, 8)
+    return statusSegment("", text, thinkColor(effective, options, thinkDefaultWord(app.thinkingDefault)), 8)
 }
 
 /** The most rows (frame included) the thinking strip takes while a dialog is open; the dialog gives up as many lines. */

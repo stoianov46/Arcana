@@ -1,5 +1,6 @@
 package com.arcana.brain.app
 
+import com.arcana.brain.app.design.SentAttachments
 import com.arcana.brain.core.effectiveContext
 import com.arcana.brain.core.contextTokens
 import com.arcana.brain.core.contextUsage
@@ -119,13 +120,16 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     internal val systemFreeze = SystemFreeze()
 
     /**
-     * Messages typed while the model works. A tool turn picks them up at its next round (they join it as your messages, so a correction or a
-     * clarification reaches the model before it goes further); a turn without tool rounds sends them all together, as one message, when its reply is done.
-     * Cancelling or a failure gives them back to the message field (see [takeQueued]).
+     * Messages typed while the model works, each with the pictures and files attached to it. A tool turn picks them up at its next round (they join it as your
+     * messages, so a correction or a clarification reaches the model before it goes further); a turn without tool rounds sends them all together, as one
+     * message, when its reply is done. Cancelling or a failure gives them back to the message field (see [takeQueued]).
      */
-    val queued = mutableStateListOf<String>()
+    val queued = mutableStateListOf<Queued>()
 
-    fun enqueue(text: String) { queued += text }
+    /** One waiting message: what was typed and what was attached to it. */
+    data class Queued(val text: String, val sent: SentAttachments = SentAttachments.NONE)
+
+    fun enqueue(text: String, sent: SentAttachments = SentAttachments.NONE) { queued += Queued(text, sent) }
 
     /** Drops the newest queued message (it is not sent and not kept); false when nothing was queued. */
     fun dismissQueued(): Boolean {
@@ -134,8 +138,11 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         return true
     }
 
-    /** Empties the queue and returns what was in it, joined; empty when nothing waited. */
-    fun takeQueued(): String = queued.joinToString("\n\n").also { queued.clear() }
+    /** Empties the queue and returns what was in it as one message: the texts joined, the attachments together. */
+    fun takeQueued(): Queued = Queued(
+        queued.map { it.text }.filter { it.isNotEmpty() }.joinToString("\n\n"),
+        queued.fold(SentAttachments.NONE) { all, q -> all + q.sent },
+    ).also { queued.clear() }
 
     /** What is typed in the message field but not sent yet: kept too, so leaving the screen does not lose it. */
     val input = TextFieldState(multiline = true)
@@ -143,7 +150,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         internal set
 
     /** Pictures, files and notes chosen for the next message; they go out with it and are cleared. */
-    val attachments = app.attachments()
+    val attachments = app.attachments().also { it.tagField = input }
 
     /** How many messages were already saved to the vault as a note; anything after that is unsaved. */
     var savedMessages by mutableIntStateOf(0)
@@ -619,11 +626,12 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         }
     }
 
-    internal fun sendNow(typed: String) {
+    /** [queuedWith] is what a queued message carried: then what is in the field now belongs to the next message and stays there. */
+    internal fun sendNow(typed: String, queuedWith: SentAttachments? = null) {
         // a path to a picture in the text (pasted, or dropped into the terminal) is attached as the picture itself: a model cannot open a path
-        val text = attachments.takePastedPictures(typed)
-        val sent = attachments.drain()
-        val body = text.ifEmpty { requestFor(sent.pictures.size, sent.files.size, sent.notes) }
+        val text = if (queuedWith == null) attachments.takePastedPictures(typed) else typed
+        val sent = queuedWith ?: attachments.drain()
+        val body = text.ifBlankButPictures { requestFor(sent.pictures.size, sent.files.size, sent.notes) }
         // an automatic opinion on the previous answer, still being written, is out of date now: the user has moved on (and it must not keep the Oracul pill lit through the new turn)
         autoConsult?.cancel()
         // a level picked with /effort counts for this message only, and only when the model lists it (the model may have been changed since)
@@ -885,7 +893,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         // (what a tool round does too): a later message is often a correction or an addition to an earlier one, and answering them one by one would answer the first without it
         if (queued.isNotEmpty()) {
             val next = takeQueued()
-            app.scope.launch { yield(); sendNow(next) }
+            app.scope.launch { yield(); sendNow(next.text, next.sent) }
         }
     }
 
@@ -916,6 +924,9 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     }
 }
+
+/** The typed text, or [request] when nothing was typed: the `[Image 1]` placeholders alone ask for nothing. */
+internal fun String.ifBlankButPictures(request: () -> String): String = if (replace(Regex("\\[Image \\d+]"), "").isBlank()) request() else this
 
 /** What is asked when a message is sent with attachments and no words: by what is attached, so a skill alone is run, not taken for a picture. */
 internal fun requestFor(pictures: Int, files: Int, notes: List<String>): String {

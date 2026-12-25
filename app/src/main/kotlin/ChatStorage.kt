@@ -135,6 +135,7 @@ fun ChatSession.startNew() {
     queued.clear()
     input.clear()
     attachments.clear()
+    attachments.restartTags()
     savedMessages = 0
     id = newId()
     traces.clear()
@@ -153,6 +154,7 @@ fun ChatSession.open(chat: StoredChat) {
     fileStamps.clear(); changeJournal.clear(); jobs.clear(); messages.clear(); wholeNotes.clear(); cutAccepted.clear(); systemFreeze.reset(); lastContext = null; lastRequest = null; tokenRatio = 1.0
     messages += chat.messages
     attachments.clear()
+    attachments.restartTags()
     id = chat.id
     loadTraces()
     // A chat brought back from the history is not nagged about: it was already kept, and the user chose to open it.

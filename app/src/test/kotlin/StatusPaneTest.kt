@@ -8,6 +8,7 @@ import com.arcana.brain.app.screens.nextChoice
 import com.arcana.brain.app.screens.nextModel
 import com.arcana.brain.app.screens.pickRows
 import com.arcana.brain.app.screens.shortPane
+import com.arcana.brain.app.screens.contextGauge
 import com.arcana.brain.app.screens.windowLabel
 import com.arcana.brain.core.Sampling
 import com.arcana.brain.app.screens.sliderCells
@@ -113,5 +114,16 @@ class StatusPaneTest {
         for (row in PaneRows.OPTIONAL) assertTrue(row in shortPane(avail, row).rows, "row $row is drawn when the cursor is on it")
         assertTrue(shortPane(avail, PaneRows.WINDOW).rows.containsAll(listOf(PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP)))
         assertTrue(shortPane(8, PaneRows.KEEP).rows.contains(PaneRows.KEEP), "even a tiny pane draws the selected row")
+    }
+
+    @Test
+    fun theStatusBarGaugeMarksWhereAutoCompactStarts() {
+        fun bar(share: Double, auto: Int) = contextGauge(share, auto, false).text
+        assertEquals("▰▰▰▰▰▰▰▰┃▰", bar(0.51, 80))
+        assertEquals("▰▰▰▰▰▰▰▰▰▰", bar(0.51, 0), "auto-compact off: no mark")
+        assertEquals("▰▰▰▰▰▰▰▰┃▰", bar(1.0, 80))
+        val half = contextGauge(0.51, 80, false)
+        assertEquals(5, half.filled.length)
+        assertEquals(3, half.room.length)
     }
 }

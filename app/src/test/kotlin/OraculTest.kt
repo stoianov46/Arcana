@@ -74,7 +74,7 @@ class OraculTest {
             val chat = app(f).chat
             chat.send("first")
             chat.enqueue("second")
-            assertEquals(listOf("second"), chat.queued.toList())
+            assertEquals(listOf("second"), chat.queued.map { it.text })
             val deadline = System.currentTimeMillis() + 10_000
             while (chat.messages.count { it.role == "assistant" } < 2 && System.currentTimeMillis() < deadline) Thread.sleep(50)
             assertEquals(listOf("first", "second"), chat.messages.filter { it.role == "user" }.map { it.content })
@@ -128,9 +128,9 @@ class OraculTest {
             assertTrue(!chat.dismissQueued(), "nothing queued, nothing to remove")
             chat.enqueue("one"); chat.enqueue("two")
             assertTrue(chat.dismissQueued())
-            assertEquals(listOf("one"), chat.queued.toList())
+            assertEquals(listOf("one"), chat.queued.map { it.text })
             assertTrue(chat.dismissQueued() && !chat.dismissQueued())
-            assertEquals("", chat.takeQueued())
+            assertEquals("", chat.takeQueued().text)
         } finally { f.server.stop(0) }
     }
 
@@ -140,8 +140,26 @@ class OraculTest {
         try {
             val chat = app(f).chat
             chat.enqueue("one"); chat.enqueue("two")
-            assertEquals("one\n\ntwo", chat.takeQueued())
+            assertEquals("one\n\ntwo", chat.takeQueued().text)
             assertTrue(chat.queued.isEmpty())
+        } finally { f.server.stop(0) }
+    }
+
+    @Test
+    fun aQueuedMessageTakesItsFilesAndLeavesWhatWasAttachedLater() {
+        val f = fake()
+        try {
+            f.script = { model, _ -> if (model == "worker") Thread.sleep(500).let { null } else null }
+            val chat = app(f).chat
+            chat.send("first")
+            val file = com.arcana.brain.core.FileAttachment("plan.txt", "the plan")
+            val later = com.arcana.brain.core.FileAttachment("later.txt", "not yet")
+            chat.enqueue("look", com.arcana.brain.app.design.SentAttachments.NONE.copy(files = listOf(file)))
+            chat.attachments.files += later
+            val deadline = System.currentTimeMillis() + 15_000
+            while (chat.messages.count { it.role == "assistant" } < 2 && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertEquals(listOf(file), chat.messages.last { it.role == "user" }.files)
+            assertEquals(listOf(later), chat.attachments.files.toList(), "still waiting in the field")
         } finally { f.server.stop(0) }
     }
 
