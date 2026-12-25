@@ -354,7 +354,7 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
     val roomy = avail >= 37
     val tight = avail < 28
     // in a tight column only as many of the optional rows (effort, window, auto-compact, keep, the thinking display) as fit are drawn; the cursor moves between the drawn rows only
-    val shown: Set<Int> = if (tight) pickRows(avail - 12 - 2) else PaneRows.OPTIONAL.toSet()
+    val shown: Set<Int> = if (tight) pickRows(avail - 13 - 2) else PaneRows.OPTIONAL.toSet()
     SideEffect { d.visible = (0 until PaneRows.EFFORT).toList() + shown.sorted() }
     Panel(if (focused) "Status · editing" else "Status", modifier.height(rows), accent = if (focused) Palette.Accent else Palette.Muted) {
         // Model: selectable, ←→ step through the installed models
@@ -464,6 +464,9 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
                 Label(if (view.warn) "due: compacts next" else if (view.roomText.isNotEmpty()) view.roomText.removeSuffix(" left before it") + " to compact" else "auto-compact ${c.autoCompactPercent} %", color = if (view.warn) Palette.Orange else Palette.Muted, textStyle = if (view.warn) TextStyle.Bold else TextStyle.Unspecified)
             }
         }
+        // how many compactions this chat has been through (each one left a summary message); shown at every height, 0 included
+        val summaries = chat.messages.count { Compaction.isSummary(it) }
+        Label("  compacted ×$summaries", color = if (summaries > 0) Palette.Text else Palette.Muted)
         if (chat.compacting) {
             // nothing else redraws the pane while the summary is written, so tick once a second or the counter freezes at 0s
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -481,8 +484,6 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
         if (!tight) memoryLine(app, plain)?.let { (text, tone) -> Label(text, color = tone, wrap = true) }
         val (freed, freedAt) = app.freed
         if (!tight && freed.isNotEmpty() && System.currentTimeMillis() - freedAt < 120_000) Label("unloaded ${freed.joinToString(", ")} to make room", color = Palette.Dim, wrap = true)
-        val summaries = chat.messages.count { Compaction.isSummary(it) }
-        if (summaries > 0 && !tight) Label("compacted ×$summaries · older messages are summarized for the model", color = Palette.Dim, wrap = true)
 
         // typing a value, the result of the last change, and how to use it
         if (focused && d.typing) {
