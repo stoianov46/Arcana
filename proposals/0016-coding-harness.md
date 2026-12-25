@@ -220,6 +220,8 @@ Test: prompt tests (the catalog entries exist, can be changed, fill their placeh
 
 ### Phase 7 · Context for long coding runs (M)
 
+How old results are cleared continues in [0026](0026-context-management.md).
+
 Builds on 0014 (stubs, timing, fence).
 
 - **Old results become stubs in the request** (the saved chat keeps everything): a `read_file`, `grep_files`, `find_files`, `list_dir`, `git_diff` result older than a few rounds becomes `read src/a.kt lines 1-200 (8 KB); read it again if needed`; a read of a file **that was edited since** is replaced at once (the edit's answer already showed the change); the same range read twice and unchanged says `already in context above`. One mechanism with `WriteStubs`, one row in `/context` (`Earlier reads: 23 stubbed, ~70k tokens saved`), a setting that starts off and is turned on after the eval says it helps.

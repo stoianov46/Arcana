@@ -2,6 +2,8 @@
 
 Status: **phases 1, 2 (totals), 3 and 5 built** (2026-12-06; phase 4 is parked on purpose: the owner keeps the compaction trigger by percent for now). Not yet measured on a real run: phase 1 is off by default until a benchmark run compares time with and without it. Phase 2 has the totals in `chat_stats_json`; the per-round trace line is still to do.
 
+The context work (phase 2, phase 4 and when the stubs of phase 1 apply) continues in [0026](0026-context-management.md).
+
 ## Problem (measured on one real run)
 
 A benchmark run of `inkling-2-mini:26b` (reasoning off) on the Glass Octopus prompt, taken from the saved chat and its `chat_stats_json`:
