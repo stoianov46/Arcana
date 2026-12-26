@@ -27,6 +27,7 @@ private fun changePages() = listOf(
         """
 # The latest work
 - **Settings → Context (26 December 2026):** everything about what the model is sent and remembers is in one group, with marks (⚠ can change answers, ↻ makes the chat be read again), short help, the rarely used rows hidden, and a **Context style** preset: Safe, Balanced, Long chats or your own.
+- **Keep earlier thoughts is on by default (26 December 2026):** measured on a long chat, a new message reused all 125k tokens of the chat, and the thoughts took under 1 % of the window. The *Context style* presets keep it on too. A saved setting is not changed: switch it in Settings → Context. Evals still run with it off.
 - **A running tool is marked (26 December 2026):** the line at the bottom of the conversation starts with `⚙` (`⧉` for an MCP tool) while a tool runs, so it is not mistaken for the model writing.
 - **Queued messages show what they carry (26 December 2026):** right after the clock, `▣ 2` means two pictures and `❐ 1` one file. Before, their names sat at the end of the line and a long message cut them off.
 - **Summaries list the files (26 December 2026):** when a chat is compacted, Arcana adds under the summary the files and notes read and changed, taken from the tool calls, so the model does not have to guess or read them again to find out. The todo list is added too, with the items removed from earlier lists while it stays short, so it keeps track of what is done.

@@ -3,8 +3,8 @@ package com.arcana.brain.core
 import kotlinx.serialization.Serializable
 
 /**
- * The presets of Settings → Context → *Context style*. A preset sets when the chat is summarized, how much stays, and how long the model stays loaded, and turns every
- * way of leaving text out of a request off. None of them sets the window size or turns on anything that evals have not judged.
+ * The presets of Settings → Context → *Context style*. A preset sets when the chat is summarized, how much stays, and how long the model stays loaded, keeps earlier
+ * thoughts, and turns every way of leaving text out of a request off. None of them sets the window size.
  */
 object ContextStyle {
     const val CUSTOM = "custom"
@@ -12,7 +12,7 @@ object ContextStyle {
 
     private fun AppConfig.with(compactAt: Int, keep: Int, alive: String) = copy(
         autoCompactPercent = compactAt, compactKeepPercent = keep, keepAlive = alive,
-        keepThinking = false, chatHistory = 0, oldToolOutput = "whole", stubOldReads = false, stubOldWrites = false,
+        keepThinking = true, chatHistory = 0, oldToolOutput = "whole", stubOldReads = false, stubOldWrites = false,
     )
 
     fun apply(config: AppConfig, style: String): AppConfig = when (style) {

@@ -145,7 +145,7 @@ class OllamaStreamTest {
 
 /** What a request carries: only Ollama's fields, the thoughts of the turn under way, and messages frozen as they were first sent. */
 class FrozenRequestTest {
-    private fun wire(messages: List<ChatMessage>) = OllamaProtocol.chatRequest(AppConfig(), messages)["messages"] as kotlinx.serialization.json.JsonArray
+    private fun wire(messages: List<ChatMessage>, config: AppConfig = AppConfig(keepThinking = false)) = OllamaProtocol.chatRequest(config, messages)["messages"] as kotlinx.serialization.json.JsonArray
 
     @Test
     fun theThoughtsOfTheTurnUnderWayGoBackAndNothingOfArcanasOwn() {
@@ -157,7 +157,8 @@ class FrozenRequestTest {
             ChatMessage.assistantCalls("", listOf(call), thinking = "p".repeat(5_000) + "THE PLAN"),
         )
         val sent = wire(messages).map { it as kotlinx.serialization.json.JsonObject }
-        assertTrue("thinking" !in sent[1] && "thinking" !in sent[3], "earlier turns' thoughts stay home")
+        assertTrue("thinking" !in sent[1] && "thinking" !in sent[3], "with the switch off, earlier turns' thoughts stay home")
+        assertTrue("old answer thoughts" in wire(messages, AppConfig()).toString(), "by default they go back")
         val now = (sent[5]["thinking"] as kotlinx.serialization.json.JsonPrimitive).content
         assertTrue(now.endsWith("THE PLAN") && now.length == OllamaProtocol.SENT_THINKING, "the end of this turn's plan goes back, capped")
         val text = sent.toString()

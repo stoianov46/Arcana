@@ -327,7 +327,7 @@ data class AppConfig(
     /** What happens to the results of tools from earlier turns when the chat is sent again: "whole" (kept as they were; the default, nothing is cut silently) or "shorten" (each cut to 1,200 characters, for small context windows). */
     val oldToolOutput: String = "whole",
     /** Send the model every earlier reply's thoughts again, as they were, so a request starts like the one before and Ollama can reuse it; fills the context faster. Off: only the current question's, cut to their end. */
-    val keepThinking: Boolean = false,
+    val keepThinking: Boolean = true,
     /** Show the rarely used rows of Settings → Context. One that is not at its default shows anyway. */
     val contextAdvanced: Boolean = false,
     /** Your own context settings, saved when a *Context style* preset replaced them; null until one did. */

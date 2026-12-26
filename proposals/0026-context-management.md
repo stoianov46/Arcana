@@ -104,7 +104,7 @@ Test: unit tests of the reason rule and of the replay on a fixture chat.
 Find the two large causes with phase 0, then fix them.
 
 - **Model loaded again:** candidates are `keepAlive` left blank (Ollama's 5 minutes), a helper or embedding model pushing the chat model out, and a changed `num_ctx`.
-- **Thoughts dropped at a new question:** built 26 December as the switch *Keep earlier thoughts* (off); to judge it, compare the cached counts with it off and on, then evals.
+- **Thoughts dropped at a new question:** built 26 December as the switch *Keep earlier thoughts*, on by default after a check on a real chat (cache reused, little space). Open: its effect on answer quality, which evals do not measure yet.
 - **Prompt got smaller:** candidates are compaction (expected), the model's template dropping earlier thinking at a new question (a guess, not checked), and `oldToolOutput`.
 - Never send more than the window less room for the answer, so Ollama never cuts the start.
 

@@ -13,7 +13,8 @@ class ContextStyleTest {
             val c = ContextStyle.apply(base, name)
             assertEquals(name, ContextStyle.of(c))
             assertEquals(65_536, c.contextTokens)
-            assertEquals(false, c.keepThinking || c.stubOldReads || c.stubOldWrites)
+            assertEquals(true, c.keepThinking)
+            assertEquals(false, c.stubOldReads || c.stubOldWrites)
         }
     }
 

@@ -77,7 +77,7 @@ class SkillGateTest {
     }
 
     @Test
-    fun thinkingIsKeptApartFromTheAnswerAndNeverSentBack() {
+    fun thinkingIsKeptApartFromTheAnswerAndNotSentBackWithTheSwitchOff() {
         val bodies = CopyOnWriteArrayList<String>()
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         server.createContext("/api/chat") { exchange ->
@@ -94,7 +94,7 @@ class SkillGateTest {
             assertEquals("Answer.", completed())
             assertEquals("Let me think.", gen.takeThinking())
             assertEquals("", gen.takeThinking(), "reading it clears it")
-            val request = com.arcana.brain.core.OllamaProtocol.chatRequest(AppConfig(), listOf(ChatMessage.assistant("Answer.", thinking = "secret thoughts")))
+            val request = com.arcana.brain.core.OllamaProtocol.chatRequest(AppConfig(keepThinking = false), listOf(ChatMessage.assistant("Answer.", thinking = "secret thoughts")))
             assertTrue("secret thoughts" !in request.toString())
         } finally {
             server.stop(0)

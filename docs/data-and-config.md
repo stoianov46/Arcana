@@ -118,7 +118,7 @@ then removed; a conflict is reported and left; running it again finishes an inte
 | `contextPane` / `contextPanePlacement` | false / "right-bottom" | the pane that shows what the model was sent with its latest request, part by part (Settings → Console → *Context pane*, `/context-pane`); with the trace pane by default, as its tab |
 | `dockLeftPercent` / `dockRightPercent` / `dockBottomPercent` / `dockTopPercent` | 30 / 30 / 30 / 30 | the size of each side of the Chat's dock in percent (10-90: the columns of the window's width, the strips of the conversation's height), whatever panes it holds (Settings → Console → *Pane sizes (by side)*; keys `]` `[`, `{` `}`, `(` `)`, `<` `>`). Replaced the per-pane `thinkingPanePercent`, `statusPanePercent` and `tracePanePercent` (an old config's values are ignored) |
 | `dockHidden` | "" | the sides folded away by their smaller key at the smallest size, comma separated (`right,bottom`); their panes stay on and the larger key brings them back |
-| `keepThinking` | `false` | send every earlier reply’s thoughts again, whole (Settings → Context → Keep earlier thoughts) |
+| `keepThinking` | `true` | send every earlier reply’s thoughts again, whole (Settings → Context → Keep earlier thoughts) |
 | `contextAdvanced` | `false` | show the rarely used rows of Settings → Context |
 | `contextOwn` | none | your context settings, saved when a *Context style* preset replaced them |
 | `oldToolOutput` | `whole` | tool results from earlier questions are sent as they were (`whole`) or cut to 1,200 characters with a marker (`shorten`); Settings → Tools → *Old tool output* |

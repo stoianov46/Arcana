@@ -18,7 +18,7 @@ Each step ships alone: tests, then `docs/`, the Guide, the Changelog and the vau
 
 Only what the owner approves is built; everything else waits for a talk.
 
-- **Built:** the cached-token count in the trace; *Keep earlier thoughts* (a switch, off, not yet judged by evals).
+- **Built:** the cached-token count in the trace; *Keep earlier thoughts* (on by default since 26 December: on a long chat a new message reused all 125k tokens, the thoughts were about 1.7k; answer quality is not judged, evals run with it off).
 - **Not wanted:** a second model kept in memory (one model, a lost cache is named in the trace and Chat); any new cutting of tool output.
 - **Built:** the list of files read and changed, and the todo list, under each summary. The other half of step 5 (sending loaded skill instructions again) is not approved.
 - **Stays blocked:** clearing (step 4).
