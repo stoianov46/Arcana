@@ -476,8 +476,8 @@ internal fun liveThoughts(tail: CharSequence, dropped: Int): String =
     if (dropped > 0) "… $dropped earlier characters not shown\n\n$tail" else tail.toString()
 
 /** Added under a reply that Ollama ended at a limit (`done_reason: length`). */
-internal const val CUT_NOTE = "\n\n_⚠ This reply was cut off: the model reached its length or context limit. Ask it to continue, or raise Settings → Ollama → Context window._"
-internal const val CUT_EMPTY = "The model used up its length or context limit while thinking and wrote no answer. Raise Settings → Ollama → Context window, lower the thinking effort (Ctrl+G), or ask a narrower question."
+internal const val CUT_NOTE = "\n\n_⚠ This reply was cut off: the model reached its length or context limit. Ask it to continue, or raise Settings → Context → Context window._"
+internal const val CUT_EMPTY = "The model used up its length or context limit while thinking and wrote no answer. Raise Settings → Context → Context window, lower the thinking effort (Ctrl+G), or ask a narrower question."
 
 /** How often a round stopped for thinking too long is told to decide before the turn fails. */
 private const val MAX_THINK_STOPS = 2

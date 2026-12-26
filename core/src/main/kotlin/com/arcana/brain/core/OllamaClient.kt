@@ -497,7 +497,7 @@ object OllamaProtocol {
             else -> ""
         }
         val fixes = buildList {
-            add(if (context > 0) "a smaller Context window (Settings → Ollama, or the status pane)" else "a smaller Context window (Settings → Ollama)")
+            add(if (context > 0) "a smaller Context window (Settings → Context, or the status pane)" else "a smaller Context window (Settings → Ollama)")
             add("a smaller model (Ctrl+O)")
             add("closing other apps")
             if (gpu != null && ramBytes > 0 && GpuMemory.suggestedMb(ramBytes) * (1L shl 20) > gpu.bytes) add("raising the GPU limit with `${GpuMemory.raiseCommand(ramBytes)}` (until the next restart)")

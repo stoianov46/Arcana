@@ -72,7 +72,7 @@ object Prompts {
      * and their results are messages too, so a long tool run would otherwise push the user's own request out of what the model sees.
      */
     fun window(limit: Int, history: List<ChatMessage>): List<ChatMessage> {
-        if (limit <= 0) return history // everything: the chat is compacted when the window fills (Settings → Console → Auto-compact), not cut
+        if (limit <= 0) return history // everything: the chat is compacted when the window fills (Settings → Context → Auto-compact), not cut
         val turnStart = history.indexOfLast { Oracul.isRealUser(it) }.coerceAtLeast(0)
         val start = minOf(history.size - limit, turnStart).coerceAtLeast(0)
         return history.subList(start, history.size)
@@ -97,7 +97,7 @@ object Prompts {
         val window = window(config.chatHistory, history)
         val lastUser = window.indexOfLast { it.role == "user" }
         val converted = window.mapIndexed { i, m ->
-            // old tool output is kept whole unless the user chose "shorten" (Settings → Tools → Old tool output): a silent cut made models read the same file again or answer from half of it
+            // old tool output is kept whole unless the user chose "shorten" (Settings → Context → Old tool output): a silent cut made models read the same file again or answer from half of it
             if (m.role == "tool" && i < lastUser && config.oldToolOutput == "shorten") return@mapIndexed if (m.content.length > OLD_TOOL_RESULT) m.copy(content = m.content.take(OLD_TOOL_RESULT) + "\n… (shortened: the first $OLD_TOOL_RESULT of ${m.content.length} characters are kept; call the tool again for the whole result)") else m
             if (m.role != "user") return@mapIndexed m
             // a message already sent goes again exactly as it went the first time (see [ChatMessage.sent])

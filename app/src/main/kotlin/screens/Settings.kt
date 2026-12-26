@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 private const val PRUNE_DAYS = 30
 
 private enum class Group(val title: String, val about: String = "") {
-    Ollama("Ollama"), Vault("Vault"), Search("Search", "Where the model searches and how: your NOTES, CODE and DOCUMENTS (PDF, Word, HTML), by words, by meaning, or both. Three rows are all you need: Search in (the places), Search by (words, meaning, both) and the Embedding model (what makes meaning work). Where the model may work stays in Settings → Tools."), Library("Library"), Appearance("Appearance"), Console("Console"), Tools("Tools"), Git("Git", "What Arcana does when it commits for you. The model commits with its git_commit tool, which always asks first and never pushes. A commit made with a shell command (run_command) gets no co-author line."), Evals("Evals", "Fixed questions scored by code, to see whether a change made Arcana better or worse: search, how a model uses the tools (and MCP servers), and answers graded by a judge model. The judge is the Eval judge below (a different model than the tested one), the embedding model is Settings → Search."), Prompts("Prompts"), Helpers("Helpers", "Models other than the chat model, and the master switch that turns them all off. The Oracul gives second opinions; the router sends images and code to their own models."), Opinions("Opinions", "When the Oracul speaks up by itself, the judge's verdict on it, and when it steps in because the chat model keeps failing; the loop guard against a model that repeats itself needs no helper model."), Flow("Flow", "Every message through analyst, planner, worker, reviewer and controller, each its own model; specialists as tools; /goal."), Skills("Skills", "The worker, planner and reviewer a skill run uses (its own properties win), with their own on/off switch."), Sounds("Sounds"), Storage("Storage"), Accessibility("Accessibility"), Tabs("Tabs"),
+    Ollama("Ollama"), Context("Context", "What the model is sent and remembers.  ⚠ can change answers  ·  ↻ changing it makes the next reply read the chat again"), Vault("Vault"), Search("Search", "Where the model searches and how: your NOTES, CODE and DOCUMENTS (PDF, Word, HTML), by words, by meaning, or both. Three rows are all you need: Search in (the places), Search by (words, meaning, both) and the Embedding model (what makes meaning work). Where the model may work stays in Settings → Tools."), Library("Library"), Appearance("Appearance"), Console("Console"), Tools("Tools"), Git("Git", "What Arcana does when it commits for you. The model commits with its git_commit tool, which always asks first and never pushes. A commit made with a shell command (run_command) gets no co-author line."), Evals("Evals", "Fixed questions scored by code, to see whether a change made Arcana better or worse: search, how a model uses the tools (and MCP servers), and answers graded by a judge model. The judge is the Eval judge below (a different model than the tested one), the embedding model is Settings → Search."), Prompts("Prompts"), Helpers("Helpers", "Models other than the chat model, and the master switch that turns them all off. The Oracul gives second opinions; the router sends images and code to their own models."), Opinions("Opinions", "When the Oracul speaks up by itself, the judge's verdict on it, and when it steps in because the chat model keeps failing; the loop guard against a model that repeats itself needs no helper model."), Flow("Flow", "Every message through analyst, planner, worker, reviewer and controller, each its own model; specialists as tools; /goal."), Skills("Skills", "The worker, planner and reviewer a skill run uses (its own properties win), with their own on/off switch."), Sounds("Sounds"), Storage("Storage"), Accessibility("Accessibility"), Tabs("Tabs"),
 }
 
 /** How Enter edits a setting that is not simply stepped with ←/→. */
@@ -82,12 +82,16 @@ private class Setting(
     val editor: Editor? = null,
     /** False hides the row (the advanced search settings, until they are switched on). */
     val visible: (AppConfig) -> Boolean = { true },
+    /** What it costs, shown before the name (see the legend of the Context group): ⚠ changes answers, ↻ makes the chat be read again. */
+    val marks: String = "",
 ) {
     /** The same setting, shown only while "Show advanced search settings" is on. */
-    fun advanced() = Setting(group, label, help, value, step, editor, visible = { it.searchAdvanced })
+    fun advanced() = Setting(group, label, help, value, step, editor, visible = { it.searchAdvanced }, marks = marks)
 
     /** The same setting, shown only while [show] holds (for example the key of the search backend that is chosen). */
-    fun showWhen(show: (AppConfig) -> Boolean) = Setting(group, label, help, value, step, editor, visible = show)
+    fun showWhen(show: (AppConfig) -> Boolean) = Setting(group, label, help, value, step, editor, visible = show, marks = marks)
+
+    fun marked(marks: String) = Setting(group, label, help, value, step, editor, visible, marks)
 }
 
 private fun choice(group: Group, label: String, help: String, options: List<Pair<String, String>>, get: (AppConfig) -> String, set: (AppConfig, String) -> AppConfig) =
@@ -244,13 +248,20 @@ private val declared: List<Setting> = listOf(
         visible = { it.samplingMode == Sampling.CUSTOM },
     )
 } + listOf(
-    choice(Group.Ollama, "Context window", "How many tokens of conversation the model may hold (num_ctx). Model default leaves Ollama's own setting. A larger window remembers more of a long chat or a big file, but its memory (the KV cache) grows with it and replies get slower: a 30B model at 128k needs roughly 12 GB more than at 8k. It can never exceed what the model was built for (the status bar shows that maximum; most models stop at 128k–256k, a million needs a special model and a lot of memory). The Chat status bar counts against this.", listOf("0" to "Model default", "8192" to "8k", "16384" to "16k", "32768" to "32k", "65536" to "64k", "131072" to "128k", "262144" to "256k", "524288" to "512k", "1048576" to "1M"), { it.contextTokens.toString() }, { c, v -> c.copy(contextTokens = v.toInt()) }),
+    choice(Group.Context, "Context window", "How much of the chat the model can hold. Bigger needs more memory and replies slower.", listOf("0" to "Model default", "8192" to "8k", "16384" to "16k", "32768" to "32k", "65536" to "64k", "131072" to "128k", "262144" to "256k", "524288" to "512k", "1048576" to "1M"), { it.contextTokens.toString() }, { c, v -> c.copy(contextTokens = v.toInt()) }).marked("↻"),
     choice(
-        Group.Ollama, "Keep model loaded",
-        "How long Ollama keeps the chat model in memory after your last message. Ollama's default is 5 minutes: after a longer pause the model is loaded again and the whole conversation is read again (a 26-minute pause cost one turn 7 minutes in a real log). A longer time avoids that but keeps the memory taken; Always holds it until Ollama stops. Sent only with requests to the chat model.",
+        Group.Context, "Keep model loaded", "How long the model stays in memory after your last message. Unloaded, it reads the whole chat again.",
         listOf("" to "Ollama default (5 min)", "30m" to "30 minutes", "1h" to "1 hour", "-1" to "Always"), { it.keepAlive }, { c, v -> c.copy(keepAlive = v) },
     ),
-    toggle(Group.Ollama, "Keep earlier thoughts", "On: the thoughts of every earlier reply are sent again, whole. A request then starts like the one before, so Ollama can reuse it instead of reading the chat again (useful for models whose template keeps them, such as Qwen4; the trace shows “from cache” per round). The context fills faster, so summaries come sooner, and the model sees its old reasoning, which may change its answers. Off (default): only the current question's thoughts, their last part. Evals never use this.", { it.keepThinking }, { c, v -> c.copy(keepThinking = v) }),
+    Setting(
+        Group.Context, "Context style",
+        "Sets summarizing and loading at once. Safe: the defaults. Balanced: model stays 30 min. Long chats: 1 hour, summaries free more. Custom: your own.",
+        value = { c -> com.arcana.brain.core.ContextStyle.NAMES.first { it.first == com.arcana.brain.core.ContextStyle.of(c) }.second },
+        step = { c, dir -> com.arcana.brain.core.ContextStyle.step(c, dir) },
+        marks = "⚠↻",
+    ),
+    toggle(Group.Context, "Show advanced context settings", "Shows the ways of leaving text out of a request. Rarely needed.", { it.contextAdvanced }, { c, v -> c.copy(contextAdvanced = v) }),
+    toggle(Group.Context, "Keep earlier thoughts", "Sends every earlier reply’s thoughts again, so Ollama can reuse the chat. Fills the window faster.", { it.keepThinking }, { c, v -> c.copy(keepThinking = v) }).marked("⚠↻"),
     stepper(Group.Ollama, "Thinking limit", "The most a round may think before it has written anything or called a tool, in thousands of tokens: past it the round is stopped and the model is told to decide (Settings → Prompts → Agent loop · Thinking too long; it shows in the chat). 0 = no limit. Good for models that think for ten minutes and then say nothing.", 0..64, 2, { it.thinkingLimitK }, { c, v -> c.copy(thinkingLimitK = v) }, unit = "k tokens", zero = "no limit"),
     stepper(Group.Ollama, "Timeout", "How long Ollama may take to start a reply (loading the model and reading the conversation come first); a reply already streaming is never cut by it, only one silent for 10 minutes. ←/→ step by 15 s.", 5..3600, 15, { it.timeoutSeconds }, { c, n -> c.copy(timeoutSeconds = n) }, " s"),
 
@@ -382,9 +393,9 @@ private val declared: List<Setting> = listOf(
     stepper(Group.Console, "Top side height", "How much of the conversation's height the strip of panes above it takes. In Chat, `<` makes it larger and `>` smaller (with nothing typed); at the smallest size `>` folds the side away with its panes still on, and `<` brings it back. The size belongs to the side, whichever panes it holds (tabs or a split), so the keys always move it. 10 to 90 %, ←/→ step by about 1.5 (1 and 2 in turn).", 10..90, 1, { it.dockTopPercent }, { c, n -> c.copy(dockTopPercent = n) }, unit = " %", move = ::sizeStep),
     choice(Group.Console, "System messages", "Arcana sometimes sends the model a message in your name: the reminder about open todo steps, a redo after the controller's verdict, an unmet goal, /revise. Marked: they show as a dim ⚙ System block, so it is clear you did not write them. Hidden: not shown (they are still sent).", listOf("marked" to "Marked", "hidden" to "Hidden"), { it.systemMessages }, { c, v -> c.copy(systemMessages = v) }),
     choice(Group.Console, "Thinking in Chat", "What a reasoning model thought before it answered, kept apart from the answer. Summary: one dim line with its length. Full: all of it, dimmed, above the answer. Hidden: not shown (it is still kept with the chat).", listOf("summary" to "Summary", "full" to "Full", "hidden" to "Hidden"), { it.thinkingView }, { c, v -> c.copy(thinkingView = v) }),
-    choice(Group.Console, "Auto-compact", "When the context window is this full, Arcana first asks the model to summarize the older part of the chat (like /compact), then sends your message. Nothing is deleted: the summary appears in the chat as a divider and the model just stops being sent what is above it. Off: only /compact does it.", listOf("0" to "Off", "70" to "At 70%", "80" to "At 80%", "90" to "At 90%"), { it.autoCompactPercent.toString() }, { c, v -> c.copy(autoCompactPercent = v.toInt()) }),
-    stepper(Group.Console, "Keep after compacting", "When the chat is compacted (Auto-compact or /compact), the latest turns that fit in this share of the context window stay word for word and only what is older becomes the summary. 0 = just your last 2 messages. More keeps more detail but frees less room each time. ←/→ step by 5.", 0..60, 5, { it.compactKeepPercent }, { c, n -> c.copy(compactKeepPercent = n) }, unit = " %", zero = "last 2 turns"),
-    stepper(Group.Console, "Chat history", "How many of the latest messages Chat sends to the model as context (a tool call and its result each count as a message). 0 = everything: the whole chat is sent and, when the model's window fills up, the older part is summarized (see Auto-compact) instead of dropped. A number cuts the history to that many messages. The current turn, from your last message on, is always sent whole, however long the tool run. ←/→ step by 2.", 0..100, 2, { it.chatHistory }, { c, n -> c.copy(chatHistory = n) }, zero = "everything"),
+    choice(Group.Context, "Auto-compact", "Summarizes the older part of the chat when the window is this full. A summary loses detail.", listOf("0" to "Off", "70" to "At 70%", "80" to "At 80%", "90" to "At 90%"), { it.autoCompactPercent.toString() }, { c, v -> c.copy(autoCompactPercent = v.toInt()) }).marked("⚠"),
+    stepper(Group.Context, "Keep after compacting", "How much of the latest chat stays word for word after a summary.", 0..60, 5, { it.compactKeepPercent }, { c, n -> c.copy(compactKeepPercent = n) }, unit = " %", zero = "last 2 turns").marked("⚠"),
+    stepper(Group.Context, "Chat history", "Sends only this many latest messages (0 = everything).", 0..100, 2, { it.chatHistory }, { c, n -> c.copy(chatHistory = n) }, zero = "everything").showWhen { it.contextAdvanced || it.chatHistory != 0 }.marked("⚠↻"),
     toggle(Group.Console, "Keep chats", "Save every chat to disk and reopen the last one when Arcana starts. Off: the chat lives only until you quit.", { it.keepChats }, { c, v -> c.copy(keepChats = v) }),
     stepper(Group.Console, "Chats kept", "How many saved chats to keep; the least recently used are deleted. ←/→ step by 5.", 5..200, 5, { it.chatsKept }, { c, n -> c.copy(chatsKept = n) }),
     choice(Group.Console, "Copy as", "What select mode (s) puts on the clipboard. Markdown: as written. Plain text: markers removed.", listOf("markdown" to "Markdown", "plain" to "Plain text"), { it.copyAs }, { c, v -> c.copy(copyAs = v) }),
@@ -428,8 +439,8 @@ private val declared: List<Setting> = listOf(
     stepper(Group.Evals, "Compare list width", "How much of a wide Evals → Compare the models list takes, in percent; the chosen model in depth gets the rest (a window under 100 columns stacks them). ←/→ step by about 1.5 (1 and 2 in turn). On the page, `[` and `]` change it without coming here.", LIBRARY_LIST_MIN..LIBRARY_LIST_MAX, 1, { it.evalsListPercent }, { c, n -> c.copy(evalsListPercent = n) }, unit = " %", move = ::sizeStep),
     stepper(Group.Evals, "Attempts per case", "At least this many attempts of every tools and answer case, whatever the suite says (0 = as the suite says, usually 1 to 3). A small model is lucky or unlucky from run to run; more runs make the pass rate steadier and the range on the Evals screen narrower, but cost more time and tokens.", 0..10, 1, { it.evalRepeats }, { c, n -> c.copy(evalRepeats = n) }, zero = "as the suite says"),
     toggle(Group.Tools, "Shell commands", "Lets the model ask to run commands on this computer (build, test, git…). Every command still waits for your y / n, except harmless ones like git status; Plan mode never offers it. Commands run with your own rights and are NOT limited to the folders above, so read each one before you press y. Off by default.", { it.toolShell }, { c, v -> c.copy(toolShell = v) }),
-    toggle(Group.Tools, "Shorten old file writes", "On: in each request, the text of a file the model wrote earlier is replaced by a one-line note (file, lines, size), because the file is on disk and the model can read it again. A long coding run reads far fewer tokens each round (the saved chat keeps everything). Off by default: the model then remembers its code by heart.", { it.stubOldWrites }, { c, v -> c.copy(stubOldWrites = v) }),
-    toggle(Group.Tools, "Shorten old file reads", "On: in each request, a big result of read_file, grep_files, find_files, list_dir or git_diff is replaced by a one-line note when the file was edited since, when the same call came again, or when it is one of the older results (the newest 4 stay whole). The model can call the tool again. Saves tokens in a long coding run; the saved chat keeps everything.", { it.stubOldReads }, { c, v -> c.copy(stubOldReads = v) }),
+    toggle(Group.Context, "Shorten old file writes", "Replaces the text of earlier file writes with a one-line note.", { it.stubOldWrites }, { c, v -> c.copy(stubOldWrites = v) }).showWhen { it.contextAdvanced || it.stubOldWrites }.marked("⚠↻"),
+    toggle(Group.Context, "Shorten old file reads", "Replaces old or outdated file reads with a one-line note.", { it.stubOldReads }, { c, v -> c.copy(stubOldReads = v) }).showWhen { it.contextAdvanced || it.stubOldReads }.marked("⚠↻"),
     toggle(Group.Tools, "Run commands without asking", "On: shell commands run at once, without your y / n (the Chat status bar shows a red ▶ auto-run). Commands Arcana never runs (sudo, rm -rf /, formatting a disk…) are still refused. Needs Shell commands on. Use it for a trusted project and turn it off again.", { it.toolAutoShell }, { c, v -> c.copy(toolAutoShell = v) }),
     choice(Group.Tools, "Calls written as text", "Small models sometimes write a tool call as text (fetch_url(url=\"…\")) instead of making it, and then nothing happens. Auto runs such a call as a real one (it still asks first when it is a change, a command or a web address). Ask shows the call and waits for your y. Off leaves it as text.", listOf("auto" to "Auto", "ask" to "Ask", "off" to "Off"), { it.textCalls }, { c, v -> c.copy(textCalls = v) }),
     choice(Group.Tools, "Search backend", "Where the web_search tool looks. DuckDuckGo needs no setup or key (it may refuse after many searches); SearXNG is a server you run (set its address below); Ollama (ollama.com, a free account and key) and Brave need an API key. Only the search words are sent, and every search asks you first. DuckDuckGo has no key and no quota and may answer with a human check (HTTP 202) from some connections: then the other backends you have set up (an Ollama or Brave key, a SearXNG address) are tried automatically, and DuckDuckGo is left alone for 10 minutes. For dependable searching set up Brave (a free key from api-dashboard.search.brave.com) or SearXNG.", listOf("duckduckgo" to "DuckDuckGo", "ollama" to "Ollama", "searxng" to "SearXNG", "brave" to "Brave"), { it.searchBackend }, { c, v -> c.copy(searchBackend = v) }),
@@ -445,7 +456,7 @@ private val declared: List<Setting> = listOf(
     text(Group.Tools, "Skills folder", "A vault folder that holds one folder per skill, only if you want skills inside the vault. Empty = automatic: your own skills folder ~/.config/arcana/skills, outside the vault (an older vault's .arcana/skills or Skills/ is used until arcana --migrate moves it there); the row shows the folder in use. Skills in ~/.config/arcana/skills are always offered too.", { it.skillsFolder }, { c, v -> c.copy(skillsFolder = v.trim('/')) }, allowEmpty = true, emptyLabel = "(automatic)", emptyShown = { c -> "(automatic) " + skillsWhere(c) }),
     choice(Group.Tools, "Mode", "Ask: every change waits for your y / n. Auto: changes run at once (the old file is always backed up). Plan: read-only, the model investigates and writes a plan without changing anything. Also /mode in Chat.", listOf("ask" to "Ask", "auto" to "Auto", "plan" to "Plan"), { it.toolMode }, { c, v -> c.copy(toolMode = v) }),
     toggle(Group.Tools, "Read without asking", "On: searching and reading run at once. Off: every tool call waits for your y / n. Changes always ask.", { it.toolAutoRead }, { c, v -> c.copy(toolAutoRead = v) }),
-    choice(Group.Tools, "Old tool output", "What the model is sent of tool results from EARLIER questions in a chat. Whole (default): nothing is cut, so it never reads again what it could no longer see and never answers from half a file; the context gauge shows the cost, and /compact or the automatic compaction makes room. Shorten: each old result is cut to 1,200 characters (the model is told it was cut and can call the tool again), for small context windows. The results of the current question are never cut by this.", listOf("whole" to "Whole", "shorten" to "Shorten"), { it.oldToolOutput }, { c, v -> c.copy(oldToolOutput = v) }),
+    choice(Group.Context, "Old tool output", "Tool results of earlier questions: sent whole, or cut to 1,200 characters.", listOf("whole" to "Whole", "shorten" to "Shorten"), { it.oldToolOutput }, { c, v -> c.copy(oldToolOutput = v) }).showWhen { it.contextAdvanced || it.oldToolOutput != "whole" }.marked("⚠↻"),
     stepper(Group.Tools, "Remember repeated reads", "When the model asks for the exact same read, search or web page again in one question, and nothing has changed since, Arcana answers \"you already made this call, the result is above\" instead of running it (and asking you) again. This is how many SECONDS that memory lasts; after that the call runs again, so a note you edited meanwhile is read fresh. 0 = off, every call runs. A change, a command, http_request, a wait, your next message and any failed result (an error, HTTP 429) clear or skip it; wait and the clock tools always run. Nothing is kept between questions.", 0..300, 15, { it.repeatMemorySeconds }, { c, n -> c.copy(repeatMemorySeconds = n) }, " s"),
     choice(Group.Tools, "At the step limit", "What happens when a question has used its steps and the model still wants tools. Ask: a dialog offers more steps. Auto: more steps are given at once, up to ${STEP_LIMIT_AUTO_ROUNDS} times (then it asks); warning: a long run can take a lot of time and tokens, and in Mode Auto its changes run without asking. Changes, commands and web addresses keep their own approval (see Mode and the web settings). Stop: the model answers with what it has.", listOf("ask" to "Ask", "auto" to "Auto", "stop" to "Stop"), { it.stepLimit }, { c, v -> c.copy(stepLimit = v) }),
     stepper(Group.Tools, "Retries after an empty reply", "How often a round that ended with nothing (no text, no tool call) is asked again, out of the way, before it is an error. The message it is sent is Settings → Prompts → Agent loop · Empty reply, and it shows in the chat as a system block.", 0..5, 1, { it.emptyRetries }, { c, v -> c.copy(emptyRetries = v) }, zero = "none"),
@@ -552,9 +563,15 @@ private val declared: List<Setting> = listOf(
 
 /** A long tab is split into titled sections, in this order; a short tab has none. Rows are named by label. */
 private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
+    Group.Context to listOf(
+        "Preset" to listOf("Context style"),
+        "Window" to listOf("Context window", "Keep model loaded"),
+        "Summarizing" to listOf("Auto-compact", "Keep after compacting"),
+        "What is sent" to listOf("Keep earlier thoughts", "Show advanced context settings", "Chat history", "Old tool output", "Shorten old file writes", "Shorten old file reads"),
+    ),
     Group.Ollama to listOf(
         "Connection" to listOf("Ollama URL", "Model", "Timeout"),
-        "Generation" to listOf("Sampling", *Sampling.params.map { it.label }.toTypedArray(), "Context window", "Thinking & effort", "Thinking limit", "Keep model loaded"),
+        "Generation" to listOf("Sampling", *Sampling.params.map { it.label }.toTypedArray(), "Thinking & effort", "Thinking limit"),
         "Display and cost" to listOf("Model abilities in the bottom bar", "Price: prompt tokens", "Price: reply tokens"),
     ),
     Group.Vault to listOf(
@@ -572,7 +589,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
         "Thinking" to listOf("Show thinking", "Thinking pane", "Thinking pane placement", "Thinking in Chat"),
         "Panes" to listOf("Status pane", "Status pane placement", "Trace pane", "Trace pane placement"),
         "Pane sizes (by side)" to listOf("Left side width", "Right side width", "Bottom side height", "Top side height"),
-        "History and compacting" to listOf("Auto-compact", "Keep after compacting", "Chat history", "Keep chats", "Chats kept"),
+        "Saved chats" to listOf("Keep chats", "Chats kept"),
     ),
     Group.Evals to listOf("Suites" to listOf("Eval suites and runs"), "Grading and runs" to listOf("Eval judge", "Eval judge backup", "Check the judge", "Attempts per case", "Compare list width")),
     Group.Tools to listOf(
@@ -581,7 +598,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
         "MCP" to listOf("MCP tools", "MCP servers"),
         "Web" to listOf("Search backend", "Search address", "Ollama API key", "Brave API key", "Web pages", "Search and fetch without asking", "Ask after web"),
         "Skills" to listOf("Skills", "Skills folder"),
-        "Tool output" to listOf("Calls written as text", "Old tool output", "Remember repeated reads"),
+        "Tool output" to listOf("Calls written as text", "Remember repeated reads"),
     ),
     Group.Helpers to listOf(
         "Oracul" to listOf("Helper models", "Oracul model", "More Oracul models", "Judge model", "Oracul server", "Oracul may use tools"),
@@ -1562,10 +1579,13 @@ private fun inactive(config: AppConfig, s: Setting): Boolean = when (s.group) {
     else -> false
 }
 
+private const val MARK_WIDTH = 4
+
 @Composable
 private fun OptionList(config: AppConfig, items: List<Setting>, selected: Int) {
     val labelWidth = items.maxOf { it.label.length } + 2
-    val valueWidth = (panelWidth() - labelWidth - 8).coerceAtLeast(10)
+    val marked = items.any { it.marks.isNotEmpty() }
+    val valueWidth = (panelWidth() - labelWidth - 8 - if (marked) MARK_WIDTH else 0).coerceAtLeast(10)
     items.forEachIndexed { i, s ->
         val on = i == selected
         val bg = if (on) Palette.Selected else if (i % 2 == 0) Palette.EntryBg else Palette.Surface
@@ -1577,6 +1597,7 @@ private fun OptionList(config: AppConfig, items: List<Setting>, selected: Int) {
         }
         Row(Modifier.fillMaxWidth().background(bg)) {
             Label(if (on) "▌" else " ", color = Palette.Accent)
+            if (marked) Label(" " + (if (config.plainGlyphs) s.marks.replace("⚠", "!").replace("↻", "r") else s.marks).padEnd(MARK_WIDTH - 1), color = Palette.Warn)
             Label(" " + fit(s.label, labelWidth), color = if (on) Palette.Cta else if (off) Palette.Dim else Palette.FieldLabel, textStyle = if (on) TextStyle.Bold else TextStyle.Unspecified)
             Label(if (on && s.step != null) "‹ " else "  ", color = Palette.Muted)
             Label(if (value.length > valueWidth) value.take(valueWidth - 1) + "…" else value, color = if (off) Palette.Dim else Palette.Text, textStyle = if (on) TextStyle.Bold else TextStyle.Unspecified)

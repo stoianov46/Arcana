@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Settings → Context (26 December 2026):** everything about what the model is sent and remembers is in one group, with marks (⚠ can change answers, ↻ makes the chat be read again), short help, the rarely used rows hidden, and a **Context style** preset: Safe, Balanced, Long chats or your own.
 - **Summaries list the files (26 December 2026):** when a chat is compacted, Arcana adds under the summary the files and notes read and changed, taken from the tool calls, so the model does not have to guess or read them again to find out. The todo list is added too, with the items removed from earlier lists while it stays short, so it keeps track of what is done.
 - **Keep earlier thoughts (26 December 2026):** a new switch in Settings → Ollama, off by default, sends every earlier reply's thoughts again so Ollama can reuse the chat instead of reading it anew. The trace now also shows how many tokens of each prompt came from the cache.
 - **Why a request was slow (26 December 2026):** each model round in the trace now says how long the prompt took to read and whether Ollama reused it, and if not, why: the model was loaded again, another chat, the tools or the system prompt changed, earlier thoughts were removed, the chat was compacted, idle too long, another chat, a helper model or the summary ran in between, or something outside the app. The “cache lost” line in Chat names the reason too.

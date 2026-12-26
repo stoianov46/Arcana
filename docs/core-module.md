@@ -58,6 +58,7 @@ datetime) and Apache PDFBox. Tests: `core/src/test/kotlin/com/arcana/brain/core/
 | `Artifacts.kt` | `Artifact`, `Artifacts`: which tool calls leave a file or note behind in a chat (the `✦ N changed` pill, `/artifacts`; `entries` merges a path's calls, `libraryNote` says which entries the Library can open) |
 | `Flow.kt` | `StageKind`, `FlowStage`, `Flow`: a fixed sequence of stages (analyst, planner, worker, reviewer, controller), each with its own model, and the chat tool a model uses to consult a stage |
 | `RequestCache.kt` | what the last request looked like as sent, and why the next one was or was not read from Ollama’s cache (the line on each trace round) |
+| `ContextStyle.kt` | the presets of Settings → Context → Context style |
 | `OllamaLog.kt` | what this app asked of Ollama lately and who asked, so a lost cache can name what ran in between |
 | `ModelStatus.kt` | `SystemMemory`, `SystemCpu`, `ModelStatus`: one sentence on why a request has not produced a word yet (model not loaded, prompt being read, memory tight); `embedLoaded` (the semantic search embedding model when Ollama holds it next to the chat model: the bottom bar's `◇ embed` segment) |
 | `Router.kt` | `Route`, `Router`: rule-based routing of a message with an image or code to its own model (Settings → Helpers) |

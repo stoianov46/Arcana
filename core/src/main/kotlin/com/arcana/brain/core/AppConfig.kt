@@ -328,6 +328,10 @@ data class AppConfig(
     val oldToolOutput: String = "whole",
     /** Send the model every earlier reply's thoughts again, as they were, so a request starts like the one before and Ollama can reuse it; fills the context faster. Off: only the current question's, cut to their end. */
     val keepThinking: Boolean = false,
+    /** Show the rarely used rows of Settings → Context. One that is not at its default shows anyway. */
+    val contextAdvanced: Boolean = false,
+    /** Your own context settings, saved when a *Context style* preset replaced them; null until one did. */
+    val contextOwn: ContextValues? = null,
     /** How many seconds an identical read, search or page fetch of the current question is answered from memory instead of being run (and asked about) again; 0 = every call runs. */
     val repeatMemorySeconds: Int = 45,
     /** What happens when a question uses up its steps while the model still wants tools: "ask" (a dialog), "auto" (more steps at once, at most [STEP_LIMIT_AUTO_ROUNDS] times, then ask) or "stop" (it answers with what it has). */

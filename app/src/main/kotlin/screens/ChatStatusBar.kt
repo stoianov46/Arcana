@@ -217,7 +217,7 @@ internal fun memoryMeter(app: AppContext, plain: Boolean, compact: Boolean = fal
 
 /**
  * The warnings about the model and the machine, short, for the footer bar (on every screen, next to the model badge): a loaded model that runs partly on the CPU (red), a context window
- * larger than the model is built for, or one so small that notes and tool results get cut (orange). The explanations are in Settings → Ollama → Context window.
+ * larger than the model is built for, or one so small that notes and tool results get cut (orange). The explanations are in Settings → Context → Context window.
  */
 internal fun hardwareWarnings(app: AppContext, plain: Boolean): List<Pair<String, com.jakewharton.mosaic.ui.Color>> {
     val mark = if (plain) "!" else "⚠"
@@ -288,7 +288,7 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
         }
         val window = effectiveContext(config.contextTokens, app.modelContext, app.loadedContext)
         contextUsage(chat.messages, window, chat.overheadTokens)?.let { (share, detail) -> add(contextSegment(share, detail, config.autoCompactPercent, plain)) }
-        // a small window drops the oldest text without a word: say so before it matters (Settings → Ollama → Context window)
+        // a small window drops the oldest text without a word: say so before it matters (Settings → Context → Context window)
         // ↑ (prompt) is exact and moves when a request ends; ↓ (reply) also counts the pieces streaming right now, until the exact figure replaces them
         if (stats.isNotEmpty() || app.liveTokens > 0) add(StatusSegment(listOf(StatusPart("↑${compact(stats.sumOf { it.promptTokens.toLong() })}", Palette.Blue), StatusPart(" ↓${compact(stats.sumOf { it.completionTokens.toLong() } + app.liveTokens)}", Palette.Green)), 10))
         // what the model spent on thinking in this chat: Ollama does not count thinking apart (it is inside ↓), so this is an estimate from the thoughts' length (about 4 characters a token), live while it thinks
