@@ -1,6 +1,6 @@
 # 0024 · Tool families: grouped tools, command groups and system tools
 
-**Status:** accepted (2026-12-16, with the owner; see *Decisions*). Builds on [0006](0006-task-based-tool-sets.md) (task-based tool sets: the measuring and the idea, no mechanism yet) and
+**Status:** accepted (2026-12-16, with the owner; see *Decisions*). Builds on the removed proposal 0006 (task-based tool sets; its open points are at the end) and
 [0016](0016-coding-harness.md) (the coding harness: its "coding tool set of about ten tools" needs exactly this mechanism). Answers four items of the work log:
 "Create agents or specific tools like Python(), Bash()" (2026-12-11), "add Monitor() tool for tasks like Monitor(gradlew build and tests)" (2026-12-15),
 "Check that dynamic tools can drop cache" (2026-12-10) and "Create tool `get vault path`" (2026-11-17, already done: `vault_info`).
@@ -176,3 +176,11 @@ auto-search) but reads them from the overrides.
    structured (`run_tests`, `job_watch`). No `bash(script)`.
 4. The system tools are offered in every chat; and **Settings → Tools is rebuilt** around the families with one Approval section (6).
 5. The Oracul's tool agent uses the same families (`vault`, `web`, `system`).
+
+## Carried over from 0006 (task-based tool sets, removed)
+
+- **Baseline for phase 0:** about 20 prompts with the expected tool and arguments, run against the installed models; Usage → Tools → *By model* counts unknown and malformed calls.
+- **Short descriptions for small models:** a one-sentence description under a size, the long one above it, measured against the baseline. Open: where "small" starts (parameters, or the measured success rate).
+- **Merged overlaps**, only if the numbers leave a gap: one search tool with a scope (notes, files, meaning), `cat` folded into `read_file`. Skills that name old tools need the migration.
+- Not wanted: a model deciding which tools another model gets (an extra call per message).
+- The tools of a skill's completion gate (`requires:`) are always offered.

@@ -1,6 +1,6 @@
 # 0026 · Context management: see it, stop needless re-reading, clear rarely, keep what was summarized findable
 
-Status: **proposed** (25 December 2026). Nothing here is built. It takes over the context work of [0014](0014-long-runs-on-local-models.md) (phases 2 and 4, and how phase 1 is triggered) and [0016](0016-coding-harness.md) (phase 7, old results). Tool definitions stay in [0006](0006-task-based-tool-sets.md) and [0024](0024-tool-families.md).
+Status: **proposed** (25 December 2026). Nothing here is built. It takes over the context work of the removed proposal 0014 (see the end) and of [0016](0016-coding-harness.md) (phase 7, old results). Tool definitions stay in [0024](0024-tool-families.md). Order of work: [0028](0028-roadmap.md).
 
 ## Problem
 
@@ -125,3 +125,13 @@ Test: unit tests on the list and the skill; a long fixture chat.
 2. Should `oldToolOutput = shorten` be removed once phase 2 ships? It rewrites history at every question.
 3. Are MCP results capped on arrival? To check in phase 0.
 4. Is `LLAMA_ARG_CACHE_REUSE` worth one measured try?
+
+## Carried over from 0014 (long runs on local models, removed)
+
+One measured run (`inkling-2-mini:26b`, 126 requests, 12.5 h): 22 300 s of 26 800 s of answering were reading the prompt; the arguments of tool calls were 175 k characters of the history (files the model wrote), tool results 52 k; `edit_file` was used 0 times; auto-compaction never fired (peak 44%).
+
+Built there and described in `docs/`: stubs for stale writes (`stubOldWrites`, off, never measured on a real run), cache totals in the chat statistics, `write_file` with `append`, the run-folder fence.
+
+Still open:
+- The trace line per request with why the cache was lost: phase 0 above.
+- Compaction also when a round takes longer than N seconds: **parked by the owner**, who keeps the trigger by percent; look again when phase 0 shows how often long rounds happen with a small share of the window.

@@ -213,7 +213,7 @@ A **preset** is a named combination of these. Your five stages are one preset (a
 
 **Alternative that costs far less.** Ollama can use cloud-hosted models through its own interface, and many tools expose an OpenAI-compatible API. A client for the **OpenAI-compatible API** would cover OpenAI and, through gateways, many others, without a separate integration for each. I have not checked what Gemini offers in this respect.
 
-**Update 2026-11-07.** The local part (an OpenAI-compatible client, first for Strata and Qwen3.8-Flash-Next, with the client abstraction as its first phase) is now planned in [proposals/0003](../proposals/0003-strata-and-openai-compatible-providers.md); the hosted part (OpenAI, Gemini) is not planned: the owner decided on 2026-11-07 to stay local (Ollama and Strata) for now.
+**Update 2026-11-07.** The local part (an OpenAI-compatible client, first for Strata and Qwen3.8-Flash-Next, with the client abstraction as its first phase) is now planned in proposals/0003; the hosted part (OpenAI, Gemini) is not planned: the owner decided on 2026-11-07 to stay local (Ollama and Strata) for now.
 
 **Open questions.** Do you accept that Arcana is no longer local-only? Which provider first? I recommend postponing this until N10 and the client abstraction are settled.
 
@@ -233,7 +233,7 @@ Status 2026-11-03. R1 to R4 are built (see [roadmap.md](roadmap.md) Phase R; eac
 | - | R10 | MCP client | L | high | **skipped** (2026-11-03), then taken up as proposal 0009 (built 2026-11-30; OAuth for HTTP servers built 2026-12-21) |
 
 ### R5. Headless runs and scheduling
-**Status: skipped (2026-11-03); superseded by [proposal 0009](../proposals/0009-mcp-client.md), which is built (2026-11-30; OAuth for HTTP servers built 2026-12-21).** The text below is the original write-up.
+**Status: skipped (2026-11-03); superseded by proposal 0009, which is built (2026-11-30; OAuth for HTTP servers built 2026-12-21).** The text below is the original write-up.
 
 **Problem.** Research that should happen on a schedule (a daily dev digest, a weekly landscape refresh) needs the terminal UI open and a person at the approvals.
 **Proposal.** `arcana run <skill> "<text>" [--vault P] [--yes-folders A,B]`: starts the same `ChatSession` and tool loop without Mosaic, prints progress to stdout, exits 0/1 with the report path. Unattended approvals follow an explicit allow-list: write only inside the skill's `output:` folder, `run_command` only for scripts inside the skill's own folder and the report kit; everything else is refused (never auto-approved). A plain `cron`/`launchd` line then runs it; Hermes or another agent can call it as a tool.

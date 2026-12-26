@@ -1,6 +1,6 @@
 # 0023 · The vault as a tree: one parent per note
 
-**Status:** accepted (2026-12-16, with the owner; see *Decisions*). Phase 1 built (skills, reference, `VaultIndex` reads property links, `create_note` sets `up`); the migration (`utils/vault_tree.py`) applied on vault branch `tree-0023` and merged into the vault's master on 2026-12-16, followed by a manual link cleanup (Dev and LLM no longer cross-link; implemented ADRs removed). Follows [0022](0022-system-data-out-of-the-vault.md), which took Arcana's files and the generated work notes out of the vault and left "the Obsidian linking cleanup" as separate work. This is that work, plus the small changes Arcana needs so it keeps the tree tidy by itself.
+**Status:** accepted (2026-12-16, with the owner; see *Decisions*). Phase 1 built (skills, reference, `VaultIndex` reads property links, `create_note` sets `up`); the migration (`utils/vault_tree.py`) applied on vault branch `tree-0023` and merged into the vault's master on 2026-12-16, followed by a manual link cleanup (Dev and LLM no longer cross-link; implemented ADRs removed). Follows 0022, which took Arcana's files and the generated work notes out of the vault and left "the Obsidian linking cleanup" as separate work. This is that work, plus the small changes Arcana needs so it keeps the tree tidy by itself.
 
 ## Problem
 
@@ -207,6 +207,12 @@ A Python script (`vault_tree.py`, kept in the Arcana repo under `scripts/` or in
    - Nothing is committed; the user reviews the branch.
 
 Arcana's changes (skills, rpt.py, ARCANA.md, code) land first or at the same time. Otherwise the next report rebuilds the old header links.
+
+## Next: a graph that reads like a tree (26 December 2026)
+
+The owner wants every area of the graph to read like Projects (a clear tree), not like LLM (a knot where the real links cannot be told apart). Counted on 26 December in `Research/LLM` (49 notes): 49 `up:` lines; on top of them the links of `LLM Model Links Hub` (17) and `Ollama LLM Families Index` (7), and 21 links inside note texts. Projects/Kim has small knots of the same kind between its checklists.
+
+The decisions below kept hub links and links inside sentences, so changing this needs the owner's yes. To decide, in this order: (1) merge the hub and the families index into one index, or make the hub's links plain text; (2) make links between comparison reports plain text; (3) the FORMA and CreativeLab checklists link only to their index.
 
 ## Phases
 

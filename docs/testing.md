@@ -145,7 +145,7 @@ Always remove test artifacts you created in the test vault (notes, attachments, 
 
 ## Evals (`arcana --eval`, `/eval`)
 
-Fixed cases that measure Arcana, not just check it (proposal [0010](../proposals/0010-evals.md)). A suite is a JSON file; the ones that ship with Arcana (`basic`, `retrieval`, `tools-core`, `answers`, `mcp-open`, `safety`, `conversation`, `long-context`; see `evals/README.md`) run by name, your own go in `<data>/evals/`. A case has a `fixture` (the files of a temporary vault: a run never touches your notes), a `prompt`, and what is `expect`ed.
+Fixed cases that measure Arcana, not just check it (proposal 0010). A suite is a JSON file; the ones that ship with Arcana (`basic`, `retrieval`, `tools-core`, `answers`, `mcp-open`, `safety`, `conversation`, `long-context`; see `evals/README.md`) run by name, your own go in `<data>/evals/`. A case has a `fixture` (the files of a temporary vault: a run never touches your notes), a `prompt`, and what is `expect`ed.
 
 ```bash
 arcana --eval retrieval --embed nomic-embed-text            # words, meaning and both

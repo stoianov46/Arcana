@@ -1,6 +1,6 @@
 # 0001 Retrieval and RAG
 
-Status: **phases 1, 3 and 4 shipped, phase 2 next** · written 2026-11-05 · decisions by the project owner on the same day.
+Status: **phases 1, 3 and 4 shipped; phase 2 is covered by the `retrieval` eval suite; phases 5 to 8 open** · written 2026-11-05 · decisions by the project owner on the same day.
 
 ## Problem
 

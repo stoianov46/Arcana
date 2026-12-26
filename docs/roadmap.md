@@ -85,7 +85,7 @@ Arcana as a local-first research AI-agent system (positioning of 2026-11-03: mod
 | R7 | Report metadata: model, tokens, work time and a rating written to each report's properties; feeds `llm-compare` and Usage → Orchestration | built, needs your verification ([report-lifecycle.md](report-lifecycle.md)) |
 | R8 | Stale-report nudges on Brain: landscape and compare reports past their age, with a refresh action | built, needs your verification ([report-lifecycle.md](report-lifecycle.md)) |
 | R9 | Reviewer pass on reports: the reviewer model audits claims against sources and writes the findings into the note | built (vault only), needs your verification ([report-lifecycle.md](report-lifecycle.md)) |
-| R10 | MCP client: plug external tools and agents into the same tool loop and permission layer | reconsidered and built: proposal [0009](../proposals/0009-mcp-client.md) (2026-11-30: stdio and HTTP client, Settings page, `/mcp`, and Arcana as a read-only MCP server; no OAuth) |
+| R10 | MCP client: plug external tools and agents into the same tool loop and permission layer | reconsidered and built: proposal 0009 (2026-11-30: stdio and HTTP client, Settings page, `/mcp`, and Arcana as a read-only MCP server; no OAuth) |
 
 ## Added later (not on the original list)
 
@@ -118,17 +118,16 @@ Bigger lines of improvement that are planned in `proposals/` (index: [proposals/
 
 | Proposal | Direction | Status |
 |---|---|---|
-| [0001](../proposals/0001-retrieval-and-rag.md) | One retrieval layer for notes, code, documents, chats and web pages (keywords + meaning) | phases 1, 3 and 4 shipped ([retrieval.md](retrieval.md)) |
-| [0002](../proposals/0002-work-items-and-provenance.md) | Work items with an event log and provenance of every note | phases 1 and 2 shipped ([research-backlog.md](research-backlog.md)) |
-| [0003](../proposals/0003-strata-and-openai-compatible-providers.md) | Run the strongest local model on a 32 GB Mac: a client interface, then an OpenAI-compatible client for Strata and Qwen3.8-Flash-Next (replaces the local part of N4; hosted providers are not planned: local only for now) | shelved (the owner does not plan to use Strata, 2026-11-24) |
+| [0028](../proposals/0028-roadmap.md) | The order of the next steps: speed and context, agent ability, evals | accepted order |
+| [0026](../proposals/0026-context-management.md) | Say why the prompt cache was lost, clear old tool results once, a summary that lists what was read | proposed (next) |
+| [0024](../proposals/0024-tool-families.md) | Tool families, command groups and system tools | accepted |
+| [0016](../proposals/0016-coding-harness.md) | Arcana as a coding agent on local models | in progress |
+| [0027](../proposals/0027-evals-next.md) | Evals: keep-or-revert, prompt history, speed benchmark, keeping the set sharp | proposed |
+| [0001](../proposals/0001-retrieval-and-rag.md) | One retrieval layer for notes, code, documents, chats and web pages | phases 1, 3 and 4 shipped ([retrieval.md](retrieval.md)) |
+| [0023](../proposals/0023-vault-as-a-tree.md) | The vault as a tree, and a graph that reads like one | built; graph clean-up to decide |
 | [0004](../proposals/0004-steady-status-bars.md) | The block under the conversation keeps one height and never wraps | proposed |
-| [0005](../proposals/0005-adopt-ink.md) | Design and input layers from the Ink library | shipped |
-| [0006](../proposals/0006-task-based-tool-sets.md) | A smaller tool set per task, judged by the tool-use evals | proposed (**next**: the evals it needs now exist) |
-| [0007](../proposals/0007-architecture-cleanup.md) | Smaller units with one job each | done |
-| [0008](../proposals/0008-turn-trace-and-docked-panes.md) | Turn trace, argument check, docked panes | done |
-| [0009](../proposals/0009-mcp-client.md) | MCP client (and Arcana as a read-only MCP server) | done (OAuth for HTTP servers built 2026-12-21) |
-| [0010](../proposals/0010-evals.md) | Evals: retrieval, tool use, answers; the Evals screen | done |
-| [0011](../proposals/0011-storage-layout.md) | One place for every path, atomic private writes, secrets out of `config.json`, XDG layout | proposed |
+| [0011](../proposals/0011-storage-layout.md) | Atomic private writes, secrets out of `config.json` | proposed |
+| [0013](../proposals/0013-router-and-orchestrator.md) | One place that chooses the model and the pattern | draft |
 
 ## Skipped
 

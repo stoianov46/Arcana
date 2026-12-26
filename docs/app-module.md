@@ -82,7 +82,7 @@ Each screen composable: publishes `Hints`/`Commands`/`FocusMode`, installs one `
 
 ## The design system is Ink (`com.idea:ink`)
 
-Arcana does not own its colours, components or text editing any more: they come from the **Ink** library (the sibling project `../Ink`, shared with CosmoCLI; see [proposal 0005](../proposals/0005-adopt-ink.md)). Reuse before adding; a fix to a generic piece is made **in Ink**, then `make publish-local` there and rebuild here (`mavenLocal()` is declared in `settings.gradle.kts`, the version is `ink` in `gradle/libs.versions.toml`).
+Arcana does not own its colours, components or text editing any more: they come from the **Ink** library (the sibling project `../Ink`, shared with CosmoCLI; see proposal 0005). Reuse before adding; a fix to a generic piece is made **in Ink**, then `make publish-local` there and rebuild here (`mavenLocal()` is declared in `settings.gradle.kts`, the version is `ink` in `gradle/libs.versions.toml`).
 
 | Ink package | Provides (what Arcana's old `design/` and `input/` held) |
 |---|---|
