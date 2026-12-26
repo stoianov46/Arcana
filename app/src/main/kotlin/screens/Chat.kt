@@ -1411,7 +1411,7 @@ private fun QueuedMessages(queued: List<ChatSession.Queued>, width: Int, plain: 
     queued.take(QUEUE_SHOWN).forEach { q ->
         // what it carries comes first, so a long text never cuts it off; with no text, the names say what goes
         val badge = queuedBadge(q.sent, plain)
-        val line = q.text.replace('\n', ' ').ifEmpty { sanitizeForTerminal((q.sent.pictures.map { it.name } + q.sent.files.map { it.name }).joinToString(", ")) }
+        val line = markPlaceholders(q.text.replace('\n', ' '), plain).ifEmpty { sanitizeForTerminal((q.sent.pictures.map { it.name } + q.sent.files.map { it.name }).joinToString(", ")) }
         Row {
             Label(icon, color = Palette.Blue)
             if (badge.isNotEmpty()) Label("$badge  ", color = Palette.Accent)

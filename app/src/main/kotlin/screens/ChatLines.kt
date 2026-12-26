@@ -154,13 +154,18 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             // Your messages sit on an amber band, so they stand apart from the model's answers.
             val band = Palette.UserBg
             add(Line("${ModelIcon.user(config.plainGlyphs)} You" + if (message.think.isEmpty()) "" else "  ·  ${if (config.plainGlyphs) "" else "✦ "}think ${message.think}", Palette.UserName, bold = true, background = band, entry = entry))
-            wrapText(sanitizeForTerminal(message.content), width).forEach { add(Line(it, Palette.UserText, background = band, entry = entry)) }
+            wrapText(markPlaceholders(sanitizeForTerminal(message.content), config.plainGlyphs), width).forEach { add(Line(it, Palette.UserText, background = band, entry = entry, runs = markedRuns(it, Palette.UserText, Palette.Cta))) }
             message.noteNames.forEach { add(Line(Skills.chipLabel(it)?.let { chip -> sanitizeForTerminal(chip) } ?: "▤ ${sanitizeForTerminal(it.removeSuffix(".md"))}", Palette.UserName, background = band, entry = entry)) }
-            message.files.forEach { add(Line("❐ ${sanitizeForTerminal(it.name)}", Palette.UserName, background = band, entry = entry)) }
-            message.imageNames.forEach { name ->
-                val kept = if (message.images.isEmpty()) " (picture not kept)" else ""
-                add(Line("▣ ${sanitizeForTerminal(name)}$kept", Palette.UserName, background = band, entry = entry))
+            // the same number as in the text, so it is clear which attachment each mark means
+            fun attached(kind: MarkKind, names: List<String>, note: String = "") {
+                val numbers = attachmentNumbers(message.content, kind, names.size)
+                names.forEachIndexed { i, name ->
+                    val mark = numbers.getOrNull(i)?.let { attachmentMark(kind, it, config.plainGlyphs) } ?: if (config.plainGlyphs) "[${kind.plain}]" else kind.glyph
+                    add(Line("$mark ${sanitizeForTerminal(name)}$note", Palette.UserName, background = band, entry = entry))
+                }
             }
+            attached(MarkKind.File, message.files.map { it.name })
+            attached(MarkKind.Picture, message.imageNames, if (message.images.isEmpty()) " (picture not kept)" else "")
             add(Line("", background = band, entry = entry))
         } else {
             // the header belongs to the reply's first entry (its first block, else its first tool call); a reply with neither has none, so it never borrows the next message's entry

@@ -27,6 +27,7 @@ private fun changePages() = listOf(
         """
 # The latest work
 - **Settings → Context (26 December 2026):** everything about what the model is sent and remembers is in one group, with marks (⚠ can change answers, ↻ makes the chat be read again), short help, the rarely used rows hidden, and a **Context style** preset: Safe, Balanced, Long chats or your own.
+- **Attachment marks in your messages (26 December 2026):** a placeholder like `[Image 2]` is drawn as `▣ 2` in its own colour, and the file under the message starts with the same mark. The model still gets your text as typed.
 - **Context settings explain themselves (26 December 2026):** the chosen row of Settings → Context shows a card with what it does, its pros, its cons and what to choose, each in its own colour.
 - **Keep earlier thoughts is on by default (26 December 2026):** measured on a long chat, a new message reused all 125k tokens of the chat, and the thoughts took under 1 % of the window. The *Context style* presets keep it on too. A saved setting is not changed: switch it in Settings → Context. Evals still run with it off.
 - **A running tool is marked (26 December 2026):** the line at the bottom of the conversation starts with `⚙` (`⧉` for an MCP tool) while a tool runs, so it is not mistaken for the model writing.
