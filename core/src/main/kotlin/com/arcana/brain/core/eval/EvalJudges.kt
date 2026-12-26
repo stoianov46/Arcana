@@ -7,7 +7,7 @@ object EvalJudges {
 
     /** The judge's own settings, the same for every run whatever the tested model was set to: no reasoning, temperature 0, a context that holds the sources. So two runs are graded alike. */
     fun config(base: com.arcana.brain.core.AppConfig, judge: String): com.arcana.brain.core.AppConfig =
-        com.arcana.brain.core.Sampling.toModel(base).copy(model = judge, thinking = "off", samplingMode = com.arcana.brain.core.Sampling.CUSTOM, temperature = 0.0, contextTokens = maxOf(base.contextTokens, JUDGE_CONTEXT))
+        com.arcana.brain.core.Sampling.toModel(base).copy(model = judge, thinking = "off", samplingMode = com.arcana.brain.core.Sampling.CUSTOM, temperature = 0.0, keepThinking = false, contextTokens = maxOf(base.contextTokens, JUDGE_CONTEXT))
 
     /** The context the judge gets at least: the rubric, the answer and the sources (cut at [EvalJudge.SOURCES_LIMIT] characters). */
     const val JUDGE_CONTEXT = 16_384

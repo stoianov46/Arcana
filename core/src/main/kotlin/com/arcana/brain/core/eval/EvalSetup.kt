@@ -150,6 +150,6 @@ object EvalProfile {
 
     /** [base] (for Ollama's address, the timeout and the like) set up for an eval run of [model] at [thinking] (blank or null: `default`, the model decides) with [choice]. */
     fun config(base: AppConfig, model: String, thinking: String?, choice: EvalModelChoice): AppConfig = choice.known().let { c ->
-        EvalSampling.apply(base.copy(model = model, thinking = thinking?.takeIf { it.isNotBlank() } ?: "default", systemPrompt = prompt(base), contextTokens = c.context), c.sampling)
+        EvalSampling.apply(base.copy(model = model, thinking = thinking?.takeIf { it.isNotBlank() } ?: "default", systemPrompt = prompt(base), contextTokens = c.context, keepThinking = false), c.sampling)
     }
 }

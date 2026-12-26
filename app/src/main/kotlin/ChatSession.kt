@@ -196,7 +196,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             onLoop = { app.recordEvent(Events.LOOP, it) },
             onBadCall = { app.recordToolUse(ToolUseRecord(System.currentTimeMillis(), com.arcana.brain.core.MALFORMED, 0, "malformed", 0, runWorker ?: app.config.model)) },
             refresh = { refreshRequest?.takeIf { autoCompactDue(messages.toList()) }?.let { rebuild -> runCatching { compact(auto = true) }.getOrNull()?.let { rebuild() } } },
-            cacheReport = { request, tools, stats -> requestCache.observe(id, workerModel, app.config.keepAlive, request, tools, stats, thinkNow().ifEmpty { app.config.forModel(workerModel).thinking }, app.config.contextTokens) },
+            cacheReport = { request, tools, stats -> requestCache.observe(id, workerModel, app.config.keepAlive, request, tools, stats, thinkNow().ifEmpty { app.config.forModel(workerModel).thinking }, app.config.contextTokens, app.config.keepThinking) },
             purpose = com.arcana.brain.core.RequestCache.chatPurpose(id),
             trace = trace,
             traceModel = { workerModel },

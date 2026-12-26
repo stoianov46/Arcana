@@ -92,7 +92,7 @@ Clearing only what `ReadStubs` covers frees a median of 0 %: most long chats are
 
 ### Phase 0 · See it
 
-The first point is built (26 December, `RequestCache`); it also names thoughts dropped at a new question (`OllamaProtocol.wireMessages` sends them only for the current question), a likely cause to check in phase 1. The replay is left.
+The first point is built (26 December, `RequestCache`); it also names thoughts dropped at a new question (`OllamaProtocol.wireMessages` sends them only for the current question), a likely cause to check in phase 1. The replay is built too (`ContextReplayCheck`, a test; the clearing rule in it is not in the app). Phase 2 is blocked until the conditions in [0028](0028-roadmap.md) hold.
 
 - The trace keeps one line per request: tokens read, time, and **why the cache was lost** (model loaded again, start of the prompt changed and at which message, idle, unknown). This finishes 0014 phase 2.
 - A replay over saved chats (no model): runs a clearing rule and prints how often it fires, what it frees and what must be read again. The tables above become a test run instead of a one-off script.
@@ -104,6 +104,7 @@ Test: unit tests of the reason rule and of the replay on a fixture chat.
 Find the two large causes with phase 0, then fix them.
 
 - **Model loaded again:** candidates are `keepAlive` left blank (Ollama's 5 minutes), a helper or embedding model pushing the chat model out, and a changed `num_ctx`.
+- **Thoughts dropped at a new question:** built 26 December as the switch *Keep earlier thoughts* (off); to judge it, compare the cached counts with it off and on, then evals.
 - **Prompt got smaller:** candidates are compaction (expected), the model's template dropping earlier thinking at a new question (a guess, not checked), and `oldToolOutput`.
 - Never send more than the window less room for the answer, so Ollama never cuts the start.
 

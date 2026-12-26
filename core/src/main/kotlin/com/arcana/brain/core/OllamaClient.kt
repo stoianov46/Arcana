@@ -120,18 +120,20 @@ data class ChatChunk(
     val toolCalls: List<ToolCall> = emptyList(),
     /** On the last chunk, why the reply ended: `stop` (it finished), `length` (it hit the token or context limit and was cut off), `load`, `unload`; blank when not said. */
     val doneReason: String = "",
+    /** How many of [promptTokens] came from the cache; -1 when Ollama did not say (an older version). */
+    val cachedTokens: Int = -1,
 ) {
     /** The reply was cut off by a limit, not finished by the model. */
     val cutOff: Boolean get() = done && doneReason == "length"
 
     /** What to show under a finished reply; null when Ollama reported no token counts. */
     fun toStats(): ReplyStats? =
-        if (promptTokens > 0 || completionTokens > 0) ReplyStats(promptTokens, completionTokens, totalMillis, evalMillis, promptMillis, loadMillis, System.currentTimeMillis()) else null
+        if (promptTokens > 0 || completionTokens > 0) ReplyStats(promptTokens, completionTokens, totalMillis, evalMillis, promptMillis, loadMillis, System.currentTimeMillis(), cachedTokens = cachedTokens) else null
 }
 
 /** What one reply cost: tokens in and out, and how long it took. Kept with the message, so a saved chat still shows it. */
 @Serializable
-data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0, val at: Long = 0, /** Whether Ollama reused what it had read, and if not why ([RequestCache]); blank when it was not looked at. */ val cache: String = "") {
+data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0, val at: Long = 0, /** Whether Ollama reused what it had read, and if not why ([RequestCache]); blank when it was not looked at. */ val cache: String = "", /** Prompt tokens Ollama took from its cache; -1 = it did not say. */ val cachedTokens: Int = -1) {
     /** Generated tokens per second, from the time spent generating (or the whole time when that is unknown); 0 when unknown. */
     val tokensPerSecond: Double
         get() = (if (evalMillis > 0) evalMillis else totalMillis).let { if (it <= 0) 0.0 else completionTokens * 1000.0 / it }
@@ -187,6 +189,7 @@ private data class WireChunk(
     val done: Boolean = false,
     val error: String? = null,
     @SerialName("prompt_eval_count") val promptEvalCount: Int = 0,
+    @SerialName("prompt_eval_cached_count") val promptCachedCount: Int? = null,
     @SerialName("eval_count") val evalCount: Int = 0,
     @SerialName("total_duration") val totalDuration: Long = 0,
     @SerialName("eval_duration") val evalDuration: Long = 0,
@@ -239,8 +242,8 @@ object OllamaProtocol {
         if (tools != null && tools.isNotEmpty()) put("tools", tools)
         val sendable = messages.filter { !it.displayOnly }
         // the model's thoughts go back only for its tool calls in the turn under way (from the last real message of the user on): a reasoning model then goes on
-        // from its plan instead of working it out again each round. Earlier turns' thoughts are never sent.
-        put("messages", JsonArray(wireMessages(sendable)))
+        // from its plan instead of working it out again each round. Earlier turns' thoughts are sent only with [AppConfig.keepThinking].
+        put("messages", JsonArray(wireMessages(sendable, config.keepThinking)))
         put("options", buildJsonObject {
             // custom sampling (Settings → Ollama → Sampling); in model mode nothing is sent and the model's own defaults apply
             Sampling.options(config).forEach { (k, v) -> put(k, v) }
@@ -251,23 +254,34 @@ object OllamaProtocol {
         })
     }
 
-    /** [sendable] (nothing display-only) as the messages of a request: the thoughts go back only for the tool rounds of the question being answered. */
-    internal fun wireMessages(sendable: List<ChatMessage>): List<JsonObject> {
+    /**
+     * [sendable] (nothing display-only) as the messages of a request. Thoughts go back only for the tool rounds of the question being answered, the last [SENT_THINKING]
+     * characters of each; with [keepThinking] every reply's thoughts go back whole, so the request starts exactly as the one before it (see [AppConfig.keepThinking]).
+     */
+    internal fun wireMessages(sendable: List<ChatMessage>, keepThinking: Boolean = false): List<JsonObject> {
     val turnStart = sendable.indexOfLast { Oracul.isRealUser(it) }
-        return sendable.mapIndexed { i, m -> wire(m.withFilesInlined(), keepThinking = i > turnStart && m.role == "assistant" && m.toolCalls.isNotEmpty()) }
+        return sendable.mapIndexed { i, m ->
+            val thoughts = when {
+                m.role != "assistant" -> ""
+                keepThinking -> m.thinking
+                i > turnStart && m.toolCalls.isNotEmpty() -> m.thinking.takeLast(SENT_THINKING)
+                else -> ""
+            }
+            wire(m.withFilesInlined(), thoughts)
+        }
     }
 
     /** The most thinking sent back with one tool-call round (its end, where the plan stands): see [chatRequest]. */
     const val SENT_THINKING = 4_000
 
-    /** One message as Ollama reads it: role, text, pictures, tool calls, the tool's name, and (when [keepThinking]) the thoughts. Arcana's own fields (stats, sources, [ChatMessage.sent]…) stay home. */
-    private fun wire(m: ChatMessage, keepThinking: Boolean): JsonObject = buildJsonObject {
+    /** One message as Ollama reads it: role, text, pictures, tool calls, the tool's name, and [thoughts] (none when blank). Arcana's own fields (stats, sources, [ChatMessage.sent]…) stay home. */
+    private fun wire(m: ChatMessage, thoughts: String): JsonObject = buildJsonObject {
         put("role", m.role)
         put("content", m.content)
         if (m.images.isNotEmpty()) put("images", JsonArray(m.images.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         if (m.toolCalls.isNotEmpty()) put("tool_calls", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ToolCall.serializer()), m.toolCalls))
         m.toolName?.let { put("tool_name", it) }
-        if (keepThinking && m.thinking.isNotBlank()) put("thinking", m.thinking.takeLast(SENT_THINKING))
+        if (thoughts.isNotBlank()) put("thinking", thoughts)
     }
 
     fun parseChunk(line: String): ChatChunk {
@@ -278,6 +292,7 @@ object OllamaProtocol {
             thinking = chunk.message?.thinking.orEmpty(),
             done = chunk.done,
             promptTokens = chunk.promptEvalCount,
+            cachedTokens = chunk.promptCachedCount ?: -1,
             completionTokens = chunk.evalCount,
             totalMillis = chunk.totalDuration / 1_000_000,
             evalMillis = chunk.evalDuration / 1_000_000,

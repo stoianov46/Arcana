@@ -17,9 +17,9 @@ class RequestCache {
      * What to say about the request that just ended with [stats]: `cache used`, `cache lost: <why>`, or `first request, nothing to reuse`. [messages] and [tools] are what was
      * handed to the client; [keepAlive] is the setting (blank = Ollama's five minutes), [think] and [context] the reasoning level and context size asked for.
      */
-    fun observe(chat: String, model: String, keepAlive: String, messages: List<ChatMessage>, tools: JsonArray?, stats: ReplyStats, think: String = "", context: Int = 0): String {
+    fun observe(chat: String, model: String, keepAlive: String, messages: List<ChatMessage>, tools: JsonArray?, stats: ReplyStats, think: String = "", context: Int = 0, keepThinking: Boolean = false): String {
         val sent = messages.filter { !it.displayOnly }
-        val wire = OllamaProtocol.wireMessages(sent)
+        val wire = OllamaProtocol.wireMessages(sent, keepThinking)
         val now = Request(
             chat, model, tools?.toString().hashCode(), think, context,
             wire.mapIndexed { i, w -> Sent(sent[i].role, w.hashCode(), JsonObject(w - "thinking").hashCode(), Compaction.isSummary(sent[i])) },
@@ -30,7 +30,10 @@ class RequestCache {
         if (before == null) return FIRST
         // the time the new text alone explains; a smaller or equal prompt has none
         val added = (now.tokens - before.tokens).coerceAtLeast(0)
-        if (stats.loadMillis < LOADED_MILLIS && stats.promptMillis <= maxOf(QUICK_MILLIS, added * 1000L / SLOW_READ)) return USED
+        // Ollama's own count says it outright; without it (an older version) the time does
+        val reused = if (stats.cachedTokens >= 0) minOf(before.tokens, now.tokens) - stats.cachedTokens <= MISSED_TOKENS
+            else stats.promptMillis <= maxOf(QUICK_MILLIS, added * 1000L / SLOW_READ)
+        if (stats.loadMillis < LOADED_MILLIS && reused) return USED
         // the gap is from the end of the earlier request to the start of this one
         // what else this app sent since the earlier request began
         val others = OllamaLog.since(before.at - before.millis).filter { it.purpose != chatPurpose(chat) && it.at <= now.at }
@@ -78,6 +81,9 @@ class RequestCache {
 
         /** Reading this fast or faster (tokens a second) explains the time by the new text alone. */
         private const val SLOW_READ = 100
+
+        /** This many tokens of the earlier prompt read again still counts as used (the end of a prompt is written anew). */
+        private const val MISSED_TOKENS = 1_000
 
         /** A read this short costs nothing worth explaining. */
         private const val QUICK_MILLIS = 3_000L

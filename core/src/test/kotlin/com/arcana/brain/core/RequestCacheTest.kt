@@ -59,6 +59,23 @@ class RequestCacheTest {
     }
 
     @Test
+    fun ollamasOwnCountDecidesWhenItIsSent() {
+        fun counted(cached: Int) = stats(52_000, 120_000, at = soon).copy(cachedTokens = cached)
+        assertEquals("cache used", second(more, counted(49_500)), "a slow read of a cached prompt is not a lost cache")
+        assertEquals("cache lost: message 2 of 4 changed", second(listOf(more[0], ChatMessage.user("hallo")) + more.drop(2), stats(52_000, 1_000, at = soon).copy(cachedTokens = 300)), "nor is a quick one a used cache")
+    }
+
+    @Test
+    fun keptThoughtsGoBackWholeAndOtherwiseOnlyThoseOfThisQuestion() {
+        val long = "t".repeat(OllamaProtocol.SENT_THINKING + 100)
+        val call = ToolCall(ToolFunction("read_file", kotlinx.serialization.json.JsonObject(emptyMap())))
+        val chat = base + ChatMessage.assistantCalls("", listOf(call), null, long) + ChatMessage.toolResult("read_file", "x") + ChatMessage.assistant("done", thinking = "so") + ChatMessage.user("next")
+        fun thoughts(keep: Boolean) = OllamaProtocol.wireMessages(chat, keep).mapNotNull { (it["thinking"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.length }
+        assertEquals(emptyList(), thoughts(false))
+        assertEquals(listOf(long.length, 2), thoughts(true))
+    }
+
+    @Test
     fun keepAliveIsReadAsOllamaTakesIt() {
         assertEquals(300_000, RequestCache.keepAliveMillis(""))
         assertEquals(1_800_000, RequestCache.keepAliveMillis("30m"))

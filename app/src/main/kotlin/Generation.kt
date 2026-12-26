@@ -228,7 +228,7 @@ class Generation(
                                 stats?.takeIf { it.promptTokens > 0 }?.let { s ->
                                     val cache = cacheReport(messages, offered, s)
                                     stats = s.copy(cache = cache)
-                                    if (cache.isNotEmpty()) trace?.read(span, "prompt ${TraceFormat.tokens(s.promptTokens)} read in ${TraceFormat.duration(s.promptMillis)} · $cache")
+                                    if (cache.isNotEmpty()) trace?.read(span, "prompt ${TraceFormat.tokens(s.promptTokens)}${if (s.cachedTokens >= 0) " (${TraceFormat.tokens(s.cachedTokens)} from cache)" else ""} read in ${TraceFormat.duration(s.promptMillis)} · $cache")
                                 }
                             }
                             if (chunk.content.isNotEmpty()) {
