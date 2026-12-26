@@ -15,6 +15,7 @@ import com.arcana.brain.core.PromptCatalog
 import com.arcana.brain.core.ReplyStats
 import com.arcana.brain.core.TextToolCalls
 import com.arcana.brain.core.ToolCall
+import com.arcana.brain.core.TraceFormat
 import com.arcana.brain.core.TraceKind
 import com.arcana.brain.core.TraceRecorder
 import com.arcana.brain.core.TraceStatus
@@ -88,6 +89,10 @@ class Generation(
     private val thinkingLimit: () -> Int = { 0 },
     /** Told the text of every message Arcana itself puts into the conversation (a nudge, a retry): the chat shows it as a system block, so nothing is sent unseen. */
     private val onNote: (String) -> Unit = {},
+    /** What [com.arcana.brain.core.RequestCache] says about a finished request (the messages and tools sent, and its stats); blank = not looked at. */
+    private val cacheReport: (List<ChatMessage>, JsonArray?, ReplyStats) -> String = { _, _, _ -> "" },
+    /** Who this loop's requests are from, for [com.arcana.brain.core.OllamaLog]. */
+    private val purpose: String = "another request",
 ) {
     /** A message Arcana writes to the model in the user's name (a nudge): reported to the chat so it is visible, and returned to be added to this turn's request. */
     private fun note(@Suppress("UNUSED_PARAMETER") id: String, text: String): ChatMessage { onNote(text); return ChatMessage.user(text) }
@@ -201,7 +206,7 @@ class Generation(
                     var thoughtChars = 0
                     var thinkStopped = false
                     try {
-                        client.chat(messages, json, offered, repeatPenalty = if (loopRetries > 0) LOOP_RETRY_PENALTY else null).collect { chunk ->
+                        client.chat(messages, json, offered, repeatPenalty = if (loopRetries > 0) LOOP_RETRY_PENALTY else null, purpose = purpose).collect { chunk ->
                             if (chunk.done && (chunk.promptTokens > 0 || chunk.completionTokens > 0)) {
                                 onUsage(chunk)
                                 tokensIn += chunk.promptTokens; tokensOut += chunk.completionTokens
@@ -220,6 +225,11 @@ class Generation(
                             if (chunk.done) {
                                 // Ollama's own counts when it sent them; otherwise what we measured ourselves, for this round only
                                 stats = chunk.toStats() ?: ReplyStats(0, pieces, System.currentTimeMillis() - roundStartedAt, at = System.currentTimeMillis())
+                                stats?.takeIf { it.promptTokens > 0 }?.let { s ->
+                                    val cache = cacheReport(messages, offered, s)
+                                    stats = s.copy(cache = cache)
+                                    if (cache.isNotEmpty()) trace?.read(span, "prompt ${TraceFormat.tokens(s.promptTokens)} read in ${TraceFormat.duration(s.promptMillis)} · $cache")
+                                }
                             }
                             if (chunk.content.isNotEmpty()) {
                                 buffer.append(chunk.content)

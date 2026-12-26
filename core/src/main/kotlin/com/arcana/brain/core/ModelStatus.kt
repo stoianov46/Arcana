@@ -100,6 +100,9 @@ object ModelStatus {
         return added >= 0 && last.promptMillis > added * 1000L / SLOW_READ
     }
 
+    /** ` (the model was loaded again)`, when [RequestCache] found why. */
+    fun reason(stats: ReplyStats): String = if (stats.cache.startsWith(RequestCache.LOST)) " (${stats.cache.removePrefix(RequestCache.LOST)})" else ""
+
     fun describe(model: String, loaded: List<LoadedModel>?, promptTokens: Int, swapPercent: Int?, last: ReplyStats? = null, before: ReplyStats? = null): String {
         val parts = ArrayList<String>()
         if (loaded == null) parts += "Ollama does not answer the status question"
@@ -109,7 +112,7 @@ object ModelStatus {
                 val others = loaded.map { it.name }
                 parts += "loading $model into memory" + if (others.isEmpty()) "" else " (${others.joinToString(", ")} ${if (others.size == 1) "is" else "are"} loaded and may be unloaded first)"
             } else {
-                parts += if (cacheLost(last, before)) "loaded, cache lost: reading all ~${UsageStats.compact(last!!.promptTokens.toLong())} tokens again (the last read took ${last.promptMillis / 1000} s)"
+                parts += if (cacheLost(last, before)) "loaded, cache lost${reason(last!!)}: reading all ~${UsageStats.compact(last!!.promptTokens.toLong())} tokens again (the last read took ${last.promptMillis / 1000} s)"
                     else if (promptTokens > 0) "loaded, reading about ${UsageStats.compact(promptTokens.toLong())} tokens of conversation" else "loaded, reading the prompt"
                 if (mine.cpuPercent >= 10) parts += "${mine.cpuPercent}% of it runs on the CPU, so slowly"
                 if (loaded.size > 1) parts += "${loaded.size - 1} other model${if (loaded.size == 2) "" else "s"} also in memory"

@@ -196,6 +196,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             onLoop = { app.recordEvent(Events.LOOP, it) },
             onBadCall = { app.recordToolUse(ToolUseRecord(System.currentTimeMillis(), com.arcana.brain.core.MALFORMED, 0, "malformed", 0, runWorker ?: app.config.model)) },
             refresh = { refreshRequest?.takeIf { autoCompactDue(messages.toList()) }?.let { rebuild -> runCatching { compact(auto = true) }.getOrNull()?.let { rebuild() } } },
+            cacheReport = { request, tools, stats -> requestCache.observe(id, workerModel, app.config.keepAlive, request, tools, stats, thinkNow().ifEmpty { app.config.forModel(workerModel).thinking }, app.config.contextTokens) },
+            purpose = com.arcana.brain.core.RequestCache.chatPurpose(id),
             trace = trace,
             traceModel = { workerModel },
             onEnd = { endTrace(it) },
@@ -301,6 +303,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** The request [lastContext] describes, kept to tell what the next one has in common with it (what Ollama can reuse). */
     internal var lastRequest: List<ChatMessage>? = null
+    /** What the last request looked like as sent, to say why the next one was or was not read from Ollama's cache. */
+    private val requestCache = com.arcana.brain.core.RequestCache()
 
     /** The model that answers right now: the one a skill, the flow or the router chose, else the chat model. */
     val workerModel: String get() = runWorker ?: app.config.model

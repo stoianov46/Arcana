@@ -158,7 +158,9 @@ internal fun shortPane(avail: Int, selected: Int?): ShortPane {
 internal fun effortCells(options: List<String>, value: String, defaultWord: String, cells: Int): Int {
     val target = if (value == "default") defaultWord else value
     if (cells <= 0 || target.isEmpty() || target == "off") return 0
-    val levels = options.filter { it != "default" && it != "off" }
+    // the model's own default may be missing from the choices (a level read from the chat template is offered as `default` only): it still has its place among them
+    val listed = options.filter { it != "default" && it != "off" }
+    val levels = if (value != "default" || target in listed) listed else (listed + target).sortedBy { com.arcana.brain.core.ThinkLevels.ORDER.indexOf(it) }
     val at = levels.indexOf(target)
     if (at < 0) return 0
     return Math.round((at + 1) * cells / levels.size.toDouble()).toInt().coerceIn(1, cells)

@@ -8,13 +8,17 @@ Each step ships alone: tests, then `docs/`, the Guide, the Changelog and the vau
 
 - Set *Keep alive* to more than the blank default (Ollama unloads after 5 idle minutes).
 - Consider *Auto-compact* 80% instead of 90%: at 90% little of the window is left for tool results and the answer.
-- Run the headline set once: the baseline for steps 4 and 8.
+
+## Before step 4
+
+- Build step 13 (the held-out verdict), then run the headline set once: the baseline. Steps 1 to 3 change nothing the model is asked to do, so they need no evals.
+- Check that some eval case reaches 60% of the window; if none does, a passing run says nothing about the clearing.
 
 ## A · Speed and context ([0026](0026-context-management.md))
 
 | Step | What | Where | Done when |
 |---|---|---|---|
-| 1 | Say why the prompt cache was lost: model loaded again, prompt start changed (at which message), prompt smaller, idle, unknown | a pure function in `core` beside `ModelStatus.cacheLost`; `ChatSession` keeps the previous request's message hashes; a line per request in the trace | unit tests of each reason; the line shows in a real chat |
+| 1 | **Built 26 December.** Say why the prompt cache was lost: model loaded again, prompt start changed (at which message), prompt smaller, idle, unknown | a pure function in `core` beside `ModelStatus.cacheLost`; `ChatSession` keeps the previous request's message hashes; a line per request in the trace | unit tests of each reason; the line shows in a real chat |
 | 2 | Replay saved chats through a clearing rule, without a model | an opt-in test like `RealPrefixCheck` | it prints how often the rule fires, what it frees, what is read again |
 | 3 | Fix the causes step 1 shows | likely keep-alive, a changing `num_ctx`, a helper model pushing the chat model out, room left for the answer | a test per cause; fewer "cache lost" lines in real chats |
 | 4 | One clearing pass at 60% of the window, off by default | a pure function in `core` replacing `ReadStubs` and the trigger of `WriteStubs`; one setting; a `/context` row | unit tests; the replay; the owner's evals off and on |

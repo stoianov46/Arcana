@@ -131,7 +131,7 @@ data class ChatChunk(
 
 /** What one reply cost: tokens in and out, and how long it took. Kept with the message, so a saved chat still shows it. */
 @Serializable
-data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0, val at: Long = 0) {
+data class ReplyStats(val promptTokens: Int, val completionTokens: Int, val totalMillis: Long, val evalMillis: Long = 0, val promptMillis: Long = 0, val loadMillis: Long = 0, val at: Long = 0, /** Whether Ollama reused what it had read, and if not why ([RequestCache]); blank when it was not looked at. */ val cache: String = "") {
     /** Generated tokens per second, from the time spent generating (or the whole time when that is unknown); 0 when unknown. */
     val tokensPerSecond: Double
         get() = (if (evalMillis > 0) evalMillis else totalMillis).let { if (it <= 0) 0.0 else completionTokens * 1000.0 / it }
@@ -240,8 +240,7 @@ object OllamaProtocol {
         val sendable = messages.filter { !it.displayOnly }
         // the model's thoughts go back only for its tool calls in the turn under way (from the last real message of the user on): a reasoning model then goes on
         // from its plan instead of working it out again each round. Earlier turns' thoughts are never sent.
-        val turnStart = sendable.indexOfLast { Oracul.isRealUser(it) }
-        put("messages", JsonArray(sendable.mapIndexed { i, m -> wire(m.withFilesInlined(), keepThinking = i > turnStart && m.role == "assistant" && m.toolCalls.isNotEmpty()) }))
+        put("messages", JsonArray(wireMessages(sendable)))
         put("options", buildJsonObject {
             // custom sampling (Settings → Ollama → Sampling); in model mode nothing is sent and the model's own defaults apply
             Sampling.options(config).forEach { (k, v) -> put(k, v) }
@@ -250,6 +249,12 @@ object OllamaProtocol {
             if (repeatPenalty != null) put("repeat_penalty", repeatPenalty)
             if (seed != null) put("seed", seed)
         })
+    }
+
+    /** [sendable] (nothing display-only) as the messages of a request: the thoughts go back only for the tool rounds of the question being answered. */
+    internal fun wireMessages(sendable: List<ChatMessage>): List<JsonObject> {
+    val turnStart = sendable.indexOfLast { Oracul.isRealUser(it) }
+        return sendable.mapIndexed { i, m -> wire(m.withFilesInlined(), keepThinking = i > turnStart && m.role == "assistant" && m.toolCalls.isNotEmpty()) }
     }
 
     /** The most thinking sent back with one tool-call round (its end, where the plan stands): see [chatRequest]. */
@@ -516,9 +521,10 @@ class OllamaClient(private val config: () -> AppConfig) {
      * flow, a reply that goes silent for [idleSeconds] is stopped as stalled. A failure before anything streamed (Ollama restarting, busy, its runner stopping) is tried
      * again up to [RETRIES] times; one during the stream is not (the reply would be doubled). Cancelling the collector closes the stream at once, so Ollama stops too.
      */
-    fun chat(messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, repeatPenalty: Double? = null, think: String? = null, format: kotlinx.serialization.json.JsonElement? = null, /** How long to wait for the first byte; null = the chat's rule (at least [TOOL_CALL_WAIT_SECONDS] with tools). An eval reply is short, so it passes less. */ firstByteSeconds: Long? = null, /** The seed of the sampler; see [OllamaProtocol.chatRequest]. */ seed: Int? = null): Flow<ChatChunk> = flow {
+    fun chat(messages: List<ChatMessage>, jsonMode: Boolean = false, tools: JsonArray? = null, repeatPenalty: Double? = null, think: String? = null, format: kotlinx.serialization.json.JsonElement? = null, /** How long to wait for the first byte; null = the chat's rule (at least [TOOL_CALL_WAIT_SECONDS] with tools). An eval reply is short, so it passes less. */ firstByteSeconds: Long? = null, /** The seed of the sampler; see [OllamaProtocol.chatRequest]. */ seed: Int? = null, /** Who asks, in words, for [OllamaLog]. */ purpose: String = "another request"): Flow<ChatChunk> = flow {
         val cfg = config()
         runCatching { makeRoom(cfg) }
+        OllamaLog.record(cfg.model, purpose)
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/chat"))
             // Ollama sends nothing, not even the headers, while the model writes a tool call (a whole file in one call is 10k tokens, 10 minutes at 17 tok/s), so with tools
             // the wait for the first byte is at least [TOOL_CALL_WAIT_SECONDS]
@@ -814,6 +820,7 @@ class OllamaClient(private val config: () -> AppConfig) {
     fun embedBlocking(model: String, inputs: List<String>): List<FloatArray> {
         if (inputs.isEmpty()) return emptyList()
         val cfg = config()
+        OllamaLog.record(model, "the search index")
         val request = HttpRequest.newBuilder(endpoint(cfg, "/api/embed"))
             .timeout(Duration.ofSeconds(cfg.timeoutSeconds.toLong()))
             .header("Content-Type", "application/json")

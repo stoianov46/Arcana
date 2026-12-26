@@ -101,6 +101,7 @@ class StatusPaneTest {
         assertEquals(8, effortCells(opts, "default", "medium", 12), "left to the model: the level the model really uses")
         assertEquals(0, effortCells(opts, "default", "", 12), "the model does not say: nothing to show")
         assertEquals(0, effortCells(opts, "xhigh", "", 12), "a level the model does not list")
+        assertEquals(10, effortCells(listOf("default", "off", "low"), "default", "high", 10), "a default left out of the choices is still drawn (Qwen4: auto = high)")
         val onOff = listOf("default", "off", "on")
         assertEquals(10, effortCells(onOff, "on", "", 10)); assertEquals(0, effortCells(onOff, "off", "", 10))
         assertEquals(1, effortCells(opts, "low", "", 3), "a level always shows at least one cell")

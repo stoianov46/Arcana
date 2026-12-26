@@ -537,7 +537,7 @@ object Oracul {
     /** Sends [request] to [client] (built for the model that should answer) and returns the text; [onUsage] sees the final chunk with the token counts. */
     suspend fun ask(client: OllamaClient, request: List<ChatMessage>, format: kotlinx.serialization.json.JsonElement? = null, onUsage: (ChatChunk) -> Unit = {}): String {
         val text = StringBuilder()
-        client.chat(request, format = format).collect { chunk ->
+        client.chat(request, format = format, purpose = "a helper model").collect { chunk ->
             text.append(chunk.content)
             if (chunk.done) onUsage(chunk)
         }

@@ -366,7 +366,7 @@ internal suspend fun ChatSession.exploreCall(call: ToolCall): String {
     if (app.config.projectFolder.isBlank()) return "Error: explore needs a Working folder (Settings → Tools)."
     if (!app.config.toolAutoRead) return "Error: explore reads files without asking each time, and Settings → Tools → Read tools without asking is off; read the files yourself."
     val box = toolboxFor(app.config, startMcp = false, own = true) ?: return "Error: tools are off."
-    val model = com.arcana.brain.core.eval.OllamaEvalModel(app.client, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext))
+    val model = com.arcana.brain.core.eval.OllamaEvalModel(app.client, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), purpose = "a subagent")
     return try {
         kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.Explorer.run(model, box, question) }
     } catch (e: kotlin.coroutines.cancellation.CancellationException) {

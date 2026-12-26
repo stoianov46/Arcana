@@ -49,7 +49,7 @@ internal fun contextSummary(snap: ContextSnapshot, width: Int, answer: Int = 0, 
     // [answer]: the tokens of the final reply, added once the turn is over so the header says what the `ctx` gauge says (the prompt plus the answer)
     val total = snap.total + answer
     val window = if (snap.window > 0) " of ${UsageStats.contextSize(snap.window.toLong())} (${"%.0f".format((total.toDouble() / snap.window).coerceIn(0.0, 1.0) * 100)}%)" else ""
-    val cache = if (com.arcana.brain.core.ModelStatus.cacheLost(lost, before)) " · cache lost, read anew in ${lost!!.promptMillis / 1000} s" else if (snap.cachedTokens > 0) " · ~${compact(snap.cachedTokens.toLong())} reused" else " · read anew"
+    val cache = if (com.arcana.brain.core.ModelStatus.cacheLost(lost, before)) " · cache lost${com.arcana.brain.core.ModelStatus.reason(lost!!)}, read anew in ${lost.promptMillis / 1000} s" else if (snap.cachedTokens > 0) " · ~${compact(snap.cachedTokens.toLong())} reused" else " · read anew"
     val full = "~${compact(total.toLong())}${if (answer > 0) " incl. reply" else ""}$window$cache"
     return if (full.length > width) full.take((width - 1).coerceAtLeast(1)) + "…" else full
 }

@@ -92,6 +92,8 @@ Clearing only what `ReadStubs` covers frees a median of 0 %: most long chats are
 
 ### Phase 0 · See it
 
+The first point is built (26 December, `RequestCache`); it also names thoughts dropped at a new question (`OllamaProtocol.wireMessages` sends them only for the current question), a likely cause to check in phase 1. The replay is left.
+
 - The trace keeps one line per request: tokens read, time, and **why the cache was lost** (model loaded again, start of the prompt changed and at which message, idle, unknown). This finishes 0014 phase 2.
 - A replay over saved chats (no model): runs a clearing rule and prints how often it fires, what it frees and what must be read again. The tables above become a test run instead of a one-off script.
 

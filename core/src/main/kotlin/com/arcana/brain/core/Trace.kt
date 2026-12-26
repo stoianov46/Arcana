@@ -25,6 +25,8 @@ data class TraceSpan(
     val tokensIn: Int = 0,
     val tokensOut: Int = 0,
     val waitMillis: Long = 0,
+    /** A round: how long the prompt took to read and whether the cache was used ([RequestCache]). */
+    val read: String = "",
 )
 
 /** The kinds of [TraceSpan]. */
@@ -139,6 +141,13 @@ class TraceRecorder(private val clock: () -> Long = System::currentTimeMillis) {
     fun describe(id: Int, detail: String? = null, model: String? = null, name: String? = null) {
         if (id == 0) return
         synchronized(lock) { val s = spans[id] ?: return; spans[id] = s.copy(detail = (detail ?: s.detail).take(DETAIL_CHARS), model = model ?: s.model, name = (name ?: s.name).take(NAME_CHARS)) }
+        onChange()
+    }
+
+    /** What reading the prompt of round [id] cost. */
+    fun read(id: Int, text: String) {
+        if (id == 0) return
+        synchronized(lock) { val s = spans[id] ?: return; spans[id] = s.copy(read = text) }
         onChange()
     }
 
@@ -285,6 +294,7 @@ object TraceFormat {
         if (s.waitMillis > 0) append(" (+${duration(s.waitMillis)} waiting for you)")
         if (s.tokensIn + s.tokensOut > 0) append("  ${tokens(s.tokensIn)}→${tokens(s.tokensOut)}")
         if (s.status != TraceStatus.OK) append("  ${s.status}")
+        if (s.read.isNotBlank()) append("  ${s.read}")
         if (s.detail.isNotBlank()) append("  ${s.detail}")
     }
 

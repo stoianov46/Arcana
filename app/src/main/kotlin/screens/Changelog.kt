@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Why a request was slow (26 December 2026):** each model round in the trace now says how long the prompt took to read and whether Ollama reused it, and if not, why: the model was loaded again, another chat, the tools or the system prompt changed, earlier thoughts were removed, the chat was compacted, idle too long, another chat, a helper model or the summary ran in between, or something outside the app. The “cache lost” line in Chat names the reason too.
+- **The effort bar fills on auto (26 December 2026):** for a model whose default level is not among the choices (Qwen4: **auto (high)**) the bar was empty.
 - **Thinking rows stay put in a short Status pane (26 December 2026):** **In chat**, **Pane** and **Slot** are now drawn together. Before, `↑↓` swapped one for another in the same line, which looked like the value had changed.
 - **Past the auto-compact mark (26 December 2026):** the context bar in the status bar now keeps a stretch after the red `┃` at every setting, so 90 % no longer looks like the end of the window. It fills once you pass the mark.
 - **Queued messages set apart (25 December 2026):** they sit under their own `queued` heading, in text colour with a blue clock, and the line that says what the model is doing is shorter.

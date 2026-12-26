@@ -190,6 +190,7 @@ internal suspend fun ChatSession.oraculAgent(model: String, box: ToolBox, reques
         app.scope, clientFor(model),
         onBusy = { busy -> if (!busy) stopped.complete(Unit) },
         onUsage = { chunk -> if (chunk.promptTokens > 0 || chunk.completionTokens > 0) { helperTally.add(chunk); app.recordUsage("Oracul", chunk, model) } },
+        purpose = "the Oracul",
         onComplete = { text, _ -> completed.complete(text.trim()) },
         onToolRound = { text, calls, _ ->
             if (calls.isEmpty()) listOfNotNull(text.takeIf { it.isNotBlank() }?.let { ChatMessage.assistant(it) })
