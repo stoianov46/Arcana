@@ -20,7 +20,8 @@ Only what the owner approves is built; everything else waits for a talk.
 
 - **Built:** the cached-token count in the trace; *Keep earlier thoughts* (a switch, off, not yet judged by evals).
 - **Not wanted:** a second model kept in memory (one model, a lost cache is named in the trace and Chat); any new cutting of tool output.
-- **To discuss before anything:** changes to summarizing; clearing (step 4).
+- **Built:** the list of files read and changed, and the todo list, under each summary. The other half of step 5 (sending loaded skill instructions again) is not approved.
+- **Stays blocked:** clearing (step 4).
 
 ## A · Speed and context ([0026](0026-context-management.md))
 

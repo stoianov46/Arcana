@@ -1,5 +1,8 @@
 package com.arcana.brain.core
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
 /**
  * Compacting a long chat: the older part is summarized into one message, and from then on the model sees that summary plus what
  * came after it instead of everything. Nothing is deleted: the summary is inserted into the chat where the cut is, so the messages
@@ -26,6 +29,64 @@ object Compaction {
     fun summaryText(message: ChatMessage): String = message.content.removePrefix(MARK).trim()
 
     fun summaryMessage(summary: String): ChatMessage = ChatMessage.user("$MARK\n\n${summary.trim()}")
+
+    /** Starts the list Arcana writes under a summary (see [withFiles]). */
+    private const val FILES_MARK = "Files used before this summary (listed by Arcana, not from memory):"
+    private const val READ_LINE = "- read: "
+    private const val CHANGED_LINE = "- changed: "
+
+    /** The most files of each kind a summary lists: the latest ones. */
+    private const val MAX_FILES = 40
+
+    /**
+     * [summary] with an exact list of the files and notes [part] read and changed, taken from the tool calls themselves: the model then knows what it has seen without
+     * reading it again. The list of an earlier summary in [part] is carried on, and a list the model copied into its own text is dropped. Failed calls are left out, and
+     * so is what a command did (`run_command` names no file).
+     */
+    fun withFiles(summary: String, part: List<ChatMessage>): String {
+        val read = LinkedHashSet<String>()
+        val changed = LinkedHashSet<String>()
+        // the latest use goes to the end, so the cap drops the oldest
+        fun note(set: LinkedHashSet<String>, path: String) { if (path.isNotBlank()) { set.remove(path); set.add(path) } }
+        for ((i, m) in part.withIndex()) {
+            if (isSummary(m)) summaryText(m).substringAfter(FILES_MARK, "").lineSequence().forEach {
+                if (it.startsWith(READ_LINE)) note(read, it.removePrefix(READ_LINE)) else if (it.startsWith(CHANGED_LINE)) note(changed, it.removePrefix(CHANGED_LINE))
+            }
+            for ((k, call) in m.toolCalls.withIndex()) {
+                val result = part.getOrNull(i + 1 + k)?.takeIf { it.role == "tool" } ?: continue
+                if (result.content.startsWith("Error")) continue
+                fun arg(name: String) = (call.arguments[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                when (call.name) {
+                    "read_file", "cat", "read_note" -> note(read, arg("path"))
+                    "write_file", "edit_file", "append_to_note" -> note(changed, arg("path"))
+                    "create_note" -> note(changed, listOf(arg("folder"), arg("title")).filter { it.isNotBlank() }.joinToString("/"))
+                    "delete_path" -> note(changed, arg("path").let { if (it.isBlank()) "" else "$it (deleted)" })
+                    "move_path" -> note(changed, if (arg("from").isBlank()) "" else "${arg("from")} → ${arg("to")}")
+                }
+            }
+        }
+        val own = summary.substringBefore(FILES_MARK).trim()
+        if (read.isEmpty() && changed.isEmpty()) return own
+        fun lines(set: Set<String>, mark: String) = set.toList().takeLast(MAX_FILES).joinToString("") { "\n$mark$it" } +
+            if (set.size > MAX_FILES) "\n(${set.size - MAX_FILES} earlier ones not listed)" else ""
+        return "$own\n\n$FILES_MARK" + lines(changed, CHANGED_LINE) + lines(read, READ_LINE)
+    }
+
+    /** Starts the todo list Arcana writes under a summary (see [withTodos]). */
+    private const val TODO_MARK = "Todo list at the time of this summary (kept by Arcana; [x] done, [~] in progress, [ ] to do):"
+
+    /**
+     * [summary] with the todo list as it stood ([todos], from [Todos.last] on the chat up to the cut): the calls that wrote it are summarized away, and without this the model
+     * loses track of what is done. A list the model copied into its own text is replaced; nothing is added when there is no list. The items earlier lists had ([dropped], from
+     * [Todos.dropped]) follow as history, only while both together stay short.
+     */
+    fun withTodos(summary: String, todos: List<TodoItem>, dropped: List<TodoItem> = emptyList()): String {
+        val own = summary.substringBefore(TODO_MARK).trim()
+        val history = dropped.takeIf { todos.size + it.size <= Todos.MAX_ITEMS }.orEmpty()
+        if (todos.isEmpty() && history.isEmpty()) return own
+        fun lines(items: List<TodoItem>) = items.joinToString("") { "\n- [${it.state}] ${it.text}" }
+        return "$own\n\n$TODO_MARK" + lines(todos) + if (history.isEmpty()) "" else "\nOn earlier lists, since removed:" + lines(history)
+    }
 
     /** What the model is sent: everything from the latest summary on (the summary included), or the whole chat when there is none. */
     fun forModel(messages: List<ChatMessage>): List<ChatMessage> {

@@ -85,6 +85,18 @@ object Todos {
     fun last(messages: List<ChatMessage>): List<TodoItem> =
         messages.flatMap { m -> m.toolCalls.filter { it.name == TODO } }.fold(emptyList()) { list, call -> apply(list, call.arguments["items"]) }
 
+    /** The items earlier lists among [messages] had that the latest list no longer has, each as it was last seen. */
+    fun dropped(messages: List<ChatMessage>): List<TodoItem> {
+        var list = emptyList<TodoItem>()
+        val seen = LinkedHashMap<String, TodoItem>()
+        for (call in messages.flatMap { m -> m.toolCalls.filter { it.name == TODO } }) {
+            list = apply(list, call.arguments["items"])
+            list.forEach { seen[it.text] = it }
+        }
+        val now = list.map { it.text }.toSet()
+        return seen.values.filter { it.text !in now }
+    }
+
     /** The argument says "no list": nothing, an empty text or an empty array. Only this clears the list. */
     fun clears(argument: JsonElement?): Boolean =
         argument == null || array(argument)?.isEmpty() == true || (argument as? JsonPrimitive)?.content?.isBlank() == true
