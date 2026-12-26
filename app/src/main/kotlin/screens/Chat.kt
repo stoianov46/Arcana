@@ -1409,15 +1409,24 @@ private fun QueuedMessages(queued: List<ChatSession.Queued>, width: Int, plain: 
     Label(" ")
     Label(title + rule.repeat((width - title.length - hint.length).coerceAtLeast(2)) + hint, color = Palette.Muted)
     queued.take(QUEUE_SHOWN).forEach { q ->
-        val carried = (q.sent.pictures.map { "▣ " + it.name } + q.sent.files.map { "❐ " + it.name }).joinToString("  ")
-        val line = listOf(q.text.replace('\n', ' '), sanitizeForTerminal(carried)).filter { it.isNotEmpty() }.joinToString("  ")
+        // what it carries comes first, so a long text never cuts it off; with no text, the names say what goes
+        val badge = queuedBadge(q.sent, plain)
+        val line = q.text.replace('\n', ' ').ifEmpty { sanitizeForTerminal((q.sent.pictures.map { it.name } + q.sent.files.map { it.name }).joinToString(", ")) }
         Row {
             Label(icon, color = Palette.Blue)
-            Label(fit(line, (width - icon.length).coerceAtLeast(10)).trimEnd(), color = Palette.Text)
+            if (badge.isNotEmpty()) Label("$badge  ", color = Palette.Accent)
+            val used = icon.length + if (badge.isEmpty()) 0 else badge.length + 2
+            Label(fit(line, (width - used).coerceAtLeast(10)).trimEnd(), color = Palette.Text)
         }
     }
     if (queued.size > QUEUE_SHOWN) Label(icon + "… and ${queued.size - QUEUE_SHOWN} more queued", color = Palette.Muted)
 }
+
+/** The kinds and numbers of attachments a queued message carries, such as `▣ 2  ❐ 1`; empty without any. */
+internal fun queuedBadge(sent: SentAttachments, plain: Boolean): String = listOfNotNull(
+    sent.pictures.size.takeIf { it > 0 }?.let { if (plain) "[img $it]" else "▣ $it" },
+    sent.files.size.takeIf { it > 0 }?.let { if (plain) "[file $it]" else "❐ $it" },
+).joinToString("  ")
 
 /** A request to save the chat: what to save, and where to go afterwards (when it came from the leave question). */
 internal data class SaveRequest(val after: Screen?, val lastAnswerOnly: Boolean = false)

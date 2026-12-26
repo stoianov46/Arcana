@@ -125,7 +125,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
             // a later round of a tool loop starts silent: the model reads the whole conversation again before its first piece, so the token count cannot move yet
             val reading = consulting == null && gen.streamed > 0 && gen.roundPieces == 0
             val seconds = (System.currentTimeMillis() - if (consulting != null) consultingSince else if (reading) gen.roundStartedAt else gen.startedAt) / 1000
-            if (busy != null && consulting == null) return@Spinner "Running ${busy.name}… ${(System.currentTimeMillis() - busy.since) / 1000}s · Esc to cancel"
+            if (busy != null && consulting == null) return@Spinner "${if (app.config.plainGlyphs) "[tool]" else if (busy.name.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX)) "⧉" else "⚙"} Running ${busy.name}… ${(System.currentTimeMillis() - busy.since) / 1000}s · Esc to cancel"
             val what = when {
                 reading -> "Reading the conversation again…"
                 consulting != null -> {
