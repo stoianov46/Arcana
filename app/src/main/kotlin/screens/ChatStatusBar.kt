@@ -97,22 +97,27 @@ internal class GaugeCells(val filled: String, val room: String, val mark: String
 }
 
 /**
- * `▰▰▰▰▰▰▰▰┃▰`: ten solid cells for a window that is [share] full (every cell is solid, the colour says which is which), with a mark in place of the cell where
- * auto-compact starts ([autoPercent], 0 = off). Once the fill has passed the mark, what follows it is used too.
+ * `▰▰▰▰▰▰▰▰┃▰▰`: ten solid cells for a window that is [share] full (every cell is solid, the colour says which is which), with a mark between the cells where
+ * auto-compact starts ([autoPercent], 0 = off). The mark takes no cell, so there is always a stretch past it (one cell at 90 %); it fills once the share reaches the mark, not before.
  */
 internal fun contextGauge(share: Double, autoPercent: Int, plain: Boolean, cells: Int = 10): GaugeCells {
-    val used = contextCells(share, 0, cells).used
     val on = if (plain) "#" else Chart.BarStyle.Slim.on.toString()
     val off = if (plain) "-" else on
     val at = if (autoPercent > 0) (autoPercent * cells / 100).coerceIn(0, cells - 1) else cells
+    val rounded = contextCells(share, 0, cells).used
+    // rounding must not put the fill on the other side of the mark from the share itself
+    val used = when {
+        at == cells -> rounded
+        share * 100 >= autoPercent -> maxOf(rounded, at + 1)
+        else -> minOf(rounded, at)
+    }
     val before = minOf(used, at)
     val mark = if (at < cells) (if (plain) "|" else "┃") else ""
-    val after = (cells - at - mark.length).coerceAtLeast(0)
-    val usedAfter = (used - at - 1).coerceIn(0, after)
-    return GaugeCells(on.repeat(before), off.repeat(at - before), mark, on.repeat(usedAfter), off.repeat(after - usedAfter))
+    val usedAfter = used - before
+    return GaugeCells(on.repeat(before), off.repeat(at - before), mark, on.repeat(usedAfter), off.repeat(cells - at - usedAfter))
 }
 
-/** `ctx ▰▰▰▰▰▰▰▰┃▰ 51% 134k/256k`: used in the colour of the panes' context bar (see [contextColor]), everything unused blue, the auto-compact mark red. */
+/** `ctx ▰▰▰▰▰▰▰▰┃▰▰ 51% 134k/256k`: used in the colour of the panes' context bar (see [contextColor]), everything unused blue, the auto-compact mark red. */
 private fun contextSegment(share: Double, detail: String, autoPercent: Int, plain: Boolean): StatusSegment {
     val gauge = contextGauge(share, autoPercent, plain)
     val color = contextColor(share)

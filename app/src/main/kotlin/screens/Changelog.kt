@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Thinking rows stay put in a short Status pane (26 December 2026):** **In chat**, **Pane** and **Slot** are now drawn together. Before, `↑↓` swapped one for another in the same line, which looked like the value had changed.
+- **Past the auto-compact mark (26 December 2026):** the context bar in the status bar now keeps a stretch after the red `┃` at every setting, so 90 % no longer looks like the end of the window. It fills once you pass the mark.
 - **Queued messages set apart (25 December 2026):** they sit under their own `queued` heading, in text colour with a blue clock, and the line that says what the model is doing is shorter.
 - **Picture placeholders (25 December 2026):** pasting or attaching a picture in Chat writes `[Image 1]` where the caret is, so you can point at it in your text. Deleting the placeholder removes the picture.
 - **Queue pictures and files (25 December 2026):** a message queued while the model works now takes its attached pictures and files with it. Notes, skills and commands still cannot be queued.

@@ -114,14 +114,19 @@ class StatusPaneTest {
         for (row in PaneRows.OPTIONAL) assertTrue(row in shortPane(avail, row).rows, "row $row is drawn when the cursor is on it")
         assertTrue(shortPane(avail, PaneRows.WINDOW).rows.containsAll(listOf(PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP)))
         assertTrue(shortPane(8, PaneRows.KEEP).rows.contains(PaneRows.KEEP), "even a tiny pane draws the selected row")
+        val thinking = listOf(PaneRows.VIEW, PaneRows.PANE, PaneRows.PLACE)
+        for (row in thinking) assertTrue(shortPane(14, row).rows.containsAll(thinking), "↑↓ moves between the three rows, it does not swap them in one line (row $row)")
     }
 
     @Test
     fun theStatusBarGaugeMarksWhereAutoCompactStarts() {
         fun bar(share: Double, auto: Int) = contextGauge(share, auto, false).text
-        assertEquals("▰▰▰▰▰▰▰▰┃▰", bar(0.51, 80))
+        assertEquals("▰▰▰▰▰▰▰▰┃▰▰", bar(0.51, 80))
         assertEquals("▰▰▰▰▰▰▰▰▰▰", bar(0.51, 0), "auto-compact off: no mark")
-        assertEquals("▰▰▰▰▰▰▰▰┃▰", bar(1.0, 80))
+        assertEquals("▰▰▰▰▰▰▰▰┃▰▰", bar(1.0, 80))
+        assertEquals("▰▰▰▰▰▰▰▰▰┃▰", bar(0.91, 90), "a stretch past the mark even at the highest setting")
+        contextGauge(0.89, 90, false).let { assertEquals(9 to 0, it.filled.length to it.filledBeyond.length, "not there yet") }
+        contextGauge(0.91, 90, false).let { assertEquals(9 to 1, it.filled.length to it.filledBeyond.length, "past the mark") }
         val half = contextGauge(0.51, 80, false)
         assertEquals(5, half.filled.length)
         assertEquals(3, half.room.length)

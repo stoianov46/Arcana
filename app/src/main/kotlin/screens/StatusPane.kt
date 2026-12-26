@@ -138,7 +138,12 @@ internal class ShortPane(val folded: Boolean, val rows: Set<Int>)
 internal fun shortPane(avail: Int, selected: Int?): ShortPane {
     val folded = selected != null && selected >= PaneRows.EFFORT
     if (selected == null || !folded) return ShortPane(false, pickRows(avail - 15))
-    val first = if (selected >= PaneRows.WINDOW) listOf(PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP) else listOf(selected)
+    // rows of one group are drawn together: one of them alone would be replaced in place by the next on ↑↓, which looks like the value changed
+    val first = when {
+        selected >= PaneRows.WINDOW -> listOf(PaneRows.WINDOW, PaneRows.AUTO, PaneRows.KEEP)
+        selected >= PaneRows.VIEW -> listOf(PaneRows.VIEW, PaneRows.PANE, PaneRows.PLACE)
+        else -> listOf(selected)
+    }
     val order = (first + PaneRows.OPTIONAL).distinct()
     // the folded options give back all their rows but one
     val budget = avail - 15 + Sampling.params.size - 1
