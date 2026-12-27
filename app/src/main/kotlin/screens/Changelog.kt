@@ -26,6 +26,9 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Diff colours show (27 December 2026):** the red and green rows of a change were never painted. Added rows are now on green with a green `+`, removed rows on red with a red `−`, and the `(+6 −1)` counts are coloured too.
+- **A command's last line shows its end (27 December 2026):** in the bottom bar and under a running call, a long line now loses its middle instead of its end, and your home folder reads `~`, so you see which file was written.
+- **Progress under the call again (27 December 2026):** when the model wrote something and then called a tool, the text was drawn twice while the tool ran, and the `running` line (seconds, the command's last output) landed under the copy instead of the call.
 - **See what a change did (27 December 2026):** under `edit_file`, `write_file` and `apply_patch` the chat now draws the diff: line numbers, removed lines on red, added lines on green, also when the change needed no approval. It replaces the raw text of the edit. Ten rows are shown; `Esc`, then `e` unfolds the rest. Changes made before this have no diff.
 - **Long questions keep their answers on screen (27 December 2026):** a question with many lines from the model pushed the options out of sight. It now shows as much as fits, `PageUp` / `PageDown` move through the rest, and the line above says `Waiting for your answer`.
 - **Your attachments stay yours (27 December 2026):** Arcana's own messages (the todo and check reminders, goal, redo, revise) no longer take what is in your input field: one of them took a pasted screenshot. A picture now leaves only when you delete its placeholder, and returns if the placeholder does. A message sent without words no longer asks `Describe the attached image.`; it only says what is attached.

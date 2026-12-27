@@ -163,6 +163,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
     val added = ArrayList<ChatMessage>()
     val request = ChatMessage.assistantCalls(text, calls, stats, gen.takeThinking())
     add(request)
+    gen.takeText()
     added += request
     var loopStep = LoopGuard.Step.None
     for (asked in calls) {

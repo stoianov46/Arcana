@@ -442,7 +442,12 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     // a result of an MCP server carries only its mark in colour; a failure stays red as a whole
     val shown = body.take(width)
     val at = if (mcp && !failed) shown.indexOf(from) else -1
-    val runs = if (at < 0) null else listOf(Run(shown.take(at), Palette.Muted), Run(mcpMark(plain), McpColor), Run(shown.drop(at + mcpMark(plain).length), Palette.Muted))
+    // the counts of a change are coloured like its rows
+    val counts = if (diff.isEmpty()) null else Regex("\\(\\+\\d+ −\\d+\\)$").find(shown)
+    val runs = if (counts != null) {
+        val (added, removed) = counts.value.drop(1).dropLast(1).split(' ')
+        listOf(Run(shown.take(counts.range.first + 1), Palette.Muted), Run(added, Palette.Green), Run(" ", Palette.Muted), Run(removed, Palette.Red), Run(")", Palette.Muted))
+    } else if (at < 0) null else listOf(Run(shown.take(at), Palette.Muted), Run(mcpMark(plain), McpColor), Run(shown.drop(at + mcpMark(plain).length), Palette.Muted))
     val lines = mutableListOf(Line(shown, if (failed) Palette.Red else Palette.Muted, entry = entry, runs = runs))
     // a file change shows what changed instead of the text the model got
     if (diff.isNotEmpty()) lines += diffLines(diff, width, entry, expand, plain)
@@ -565,8 +570,17 @@ internal fun sideBySide(comparison: Oracul.Comparison, entry: Int, config: AppCo
 }
 
 /** The line under a call that is running: a turning mark, how long it has run, and the last line it printed. */
-internal fun runningLine(seconds: Long, millis: Long, last: String, plain: Boolean): String {
+internal fun runningLine(seconds: Long, millis: Long, last: String, plain: Boolean, width: Int = Int.MAX_VALUE): String {
     val mark = if (plain) "..." else "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[((millis / 500) % 10).toInt()].toString()
     val time = if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${(seconds % 60).toString().padStart(2, '0')}s"
-    return "$mark running · $time" + if (last.isBlank()) "" else " · ${sanitizeForTerminal(last.trim())}"
+    val head = "$mark running · $time"
+    return head + if (last.isBlank()) "" else " · ${middleCut(sanitizeForTerminal(last.trim()), (width - head.length - 3).coerceAtLeast(20))}"
+}
+
+/** [text] in at most [max] characters: the home folder as `~`, and a longer line loses its middle, so the end (the name of a file, a result) stays readable. */
+internal fun middleCut(text: String, max: Int, home: String = System.getProperty("user.home")): String {
+    val short = if (home.length > 1) text.replace("$home/", "~/") else text
+    if (short.length <= max) return short
+    val start = (max - 1) / 3
+    return short.take(start) + "…" + short.takeLast(max - 1 - start)
 }

@@ -329,7 +329,7 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
             @Suppress("UNUSED_VARIABLE") val tick = chat.changesTick
             chat.changeJournal.size.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "changes " else "✎ ") + n, Palette.Cta, 6, second = true)) }
             chat.jobs.runningCount.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "jobs " else "⚙ ") + n + (if (n == 1) " job" else " jobs"), Palette.Purple, 6, second = true)) }
-            chat.jobs.liveLine.takeIf { it.isNotBlank() }?.let { line -> add(statusSegment("", "▶ " + line.take(40), Palette.Muted, 4, second = true)) }
+            chat.jobs.liveLine.takeIf { it.isNotBlank() }?.let { line -> add(statusSegment("", "▶ " + middleCut(line.trim(), 40), Palette.Muted, 4, second = true)) }
             // commands run without asking: said in the colour of risk, but as bold text, not a filled block that shouts over the bar
             if (config.toolWeb && config.toolAutoSearch && config.toolMode != "plan") add(statusSegment("", if (plain) "auto-search" else "↗ auto-search", Palette.Orange, 8, bold = true, second = true))
             if (config.toolShell && config.toolAutoShell && config.toolMode != "plan") add(statusSegment("", if (plain) "! auto-run" else "▶ auto-run", Palette.Red, 9, bold = true, second = true))

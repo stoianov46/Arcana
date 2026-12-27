@@ -123,6 +123,9 @@ class Generation(
     /** The thoughts of the round that just ended (kept apart from the answer), cleared by reading them. */
     fun takeThinking(): String = roundThinking.also { roundThinking = "" }
 
+    /** The round's text is in the chat now: the live copy goes, or it is drawn twice while the tools run and the running line lands under the copy. */
+    fun takeText() { text = "" }
+
     /** Tokens and timing of the finished reply (null until it ends, or when nothing was reported). */
     var stats by mutableStateOf<ReplyStats?>(null)
         private set

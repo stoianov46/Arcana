@@ -1335,7 +1335,7 @@ fun ChatScreen(app: AppContext) {
                             // read so the time and the mark move while the tool works
                             @Suppress("UNUSED_VARIABLE") val redraw = runningTick
                             val last = drawn.lastOrNull()
-                            val running = busy?.let { runningLine((System.currentTimeMillis() - it.since) / 1000, System.currentTimeMillis(), if (it.name == "run_command") chat.jobs.liveLine else "", app.config.plainGlyphs) }
+                            val running = busy?.let { runningLine((System.currentTimeMillis() - it.since) / 1000, System.currentTimeMillis(), if (it.name == "run_command") chat.jobs.liveLine else "", app.config.plainGlyphs, width - 4) }
                             // the opinion nobody has answered yet says how to use it
                             val openOpinion = if (Oracul.hasOpenOpinion(shownMessages)) shownMessages.last { Oracul.isReview(it) } else null
                             drawn.forEachIndexed { at, d ->
