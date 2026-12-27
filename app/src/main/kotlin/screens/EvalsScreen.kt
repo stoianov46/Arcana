@@ -737,6 +737,8 @@ internal fun historyLines(runs: List<EvalRun>, width: Int): List<List<Run>> {
 
 /** [text] cut into lines of at most [width] characters at spaces; the following lines start with [indent]. */
 internal fun wrapText(text: String, width: Int, indent: String = ""): List<String> {
+    // a line break must never stay inside a row: the terminal moves down without going back to the left, and the rest is drawn over other panes
+    if ('\n' in text) return text.split('\n').flatMap { wrapText(it.trimEnd('\r'), width, indent).ifEmpty { listOf("") } }
     val out = ArrayList<String>(); var line = StringBuilder()
     for (word in text.split(' ')) {
         if (line.isNotEmpty() && line.length + 1 + word.length > width) { out += line.toString(); line = StringBuilder(indent) }

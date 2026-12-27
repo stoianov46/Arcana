@@ -231,6 +231,8 @@ internal fun thinkingWaitText(app: AppContext, gen: Generation, model: String): 
     val effective = if (sent in options) sent else "default"
     if (effective == "off") return "Thinking is off for this message, so no thoughts will appear. Ctrl+G picks a level for the next one."
     val level = if (effective == "default") autoWord(thinkDefaultWord(app.thinkingDefault)) else effective
+    // between tool steps a silent model is writing the call (Ollama sends it only when whole), or calls without thinking first
+    if (gen.laterRound && gen.roundPieces == 0) return "No thoughts for this step yet (think $level). $model often calls a tool without thinking first."
     return if (gen.streamed == 0) "$model is reading the conversation first (think $level). Its thoughts appear here as soon as it starts."
     else "$model has started answering without thoughts (think $level): a model may skip thinking on an easy question."
 }

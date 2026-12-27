@@ -143,6 +143,9 @@ class Generation(
     /** When the first piece of the current round came in (0 = none yet): the live speed counts from it, so the time spent reading the prompt does not lower it. */
     var roundFirstAt = 0L
         private set
+    /** True from the second request of a turn on (after a tool round): the model is no longer reading the conversation for the first time, whatever has arrived. */
+    var laterRound by mutableStateOf(false)
+        private set
     private var job: Job? = null
     /** The tools offered each round; a tool round may replace them (the user just turned tools on). */
     private var activeTools: JsonArray? = null
@@ -161,6 +164,7 @@ class Generation(
         stats = null
         streamed = 0
         roundPieces = 0
+        laterRound = false
         roundStartedAt = System.currentTimeMillis()
         startedAt = System.currentTimeMillis()
         thinking = false
@@ -198,6 +202,7 @@ class Generation(
                     var liveAdded = 0
                     roundPieces = 0
                     roundFirstAt = 0L
+                    laterRound = step > 0
                     roundStartedAt = System.currentTimeMillis()
                     var looped = false
                     var sinceCheck = 0

@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **A message with line breaks no longer breaks the screen (27 December 2026):** your message was drawn with the breaks left inside one row, so its text landed over other lines and the Trace pane.
+- **The thinking pane tells the truth between tool steps (27 December 2026):** it kept saying the model “is reading the conversation first” many steps into a turn. After a tool step it now says there are no thoughts for this step yet.
 - **Diff colours show (27 December 2026):** the red and green rows of a change were never painted. Added rows are now on green with a green `+`, removed rows on red with a red `−`, and the `(+6 −1)` counts are coloured too.
 - **A command's last line shows its end (27 December 2026):** in the bottom bar and under a running call, a long line now loses its middle instead of its end, and your home folder reads `~`, so you see which file was written.
 - **Progress under the call again (27 December 2026):** when the model wrote something and then called a tool, the text was drawn twice while the tool ran, and the `running` line (seconds, the command's last output) landed under the copy instead of the call.
