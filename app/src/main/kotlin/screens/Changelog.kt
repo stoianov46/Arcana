@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **See what a change did (27 December 2026):** under `edit_file`, `write_file` and `apply_patch` the chat now draws the diff: line numbers, removed lines on red, added lines on green, also when the change needed no approval. It replaces the raw text of the edit. Ten rows are shown; `Esc`, then `e` unfolds the rest. Changes made before this have no diff.
 - **Long questions keep their answers on screen (27 December 2026):** a question with many lines from the model pushed the options out of sight. It now shows as much as fits, `PageUp` / `PageDown` move through the rest, and the line above says `Waiting for your answer`.
 - **Your attachments stay yours (27 December 2026):** Arcana's own messages (the todo and check reminders, goal, redo, revise) no longer take what is in your input field: one of them took a pasted screenshot. A picture now leaves only when you delete its placeholder, and returns if the placeholder does. A message sent without words no longer asks `Describe the attached image.`; it only says what is attached.
 - **No false “reading the conversation again” (27 December 2026):** between tool steps the line under the chat now says `<model> is working…` with the seconds and no token figure. That silence is often the model writing a tool call, not reading; the old line said it was reading tens of thousands of tokens when they came from the cache.

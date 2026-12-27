@@ -297,6 +297,8 @@ page, the Changelog page and this file.**
 
 **A long question:** `questionLines` shows at most about half the screen of its text (a window moved by `PageUp` / `PageDown`, `Question.scroll`), so the options stay on screen; the running line says `Waiting for your answer`.
 
+**Diffs in Chat:** for `edit_file`, `write_file` and `apply_patch`, `ChatToolRunner` takes the tool's approval preview just before the change and keeps it on the result (`ChatMessage.diff`, saved with the chat, never sent to a model). `DiffLines.kt` draws it (10 rows folded, `e` unfolds; the preview itself is capped at 60), and the call then leaves out the new text. An appended or new file has no line numbers.
+
 **ask_user without options:** `ChatSession.askUser` sends a question that asks to choose (`multiple=true` or words like "choose one") but has fewer than two options back to the model once (`bouncedQuestions`), so a small model supplies the options; the same text asked again is shown as an open question.
 
 **Thought files:** `Vault.capture` appends to `Thoughts/thought-YYYY-MM-DD.md` (`dailyFolder` `Thoughts`, format `[thought-]YYYY-MM-DD`), and when it starts a new day it also lists the day in `Thoughts Index.md` beside it (`listThoughtDay`; `Vault.listThought` does the same for a thought saved as a note into that folder), so no thought file is an island in the graph. The vault root holds only `Home` (hygiene `LooseRoot`).

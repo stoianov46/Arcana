@@ -51,6 +51,8 @@ data class ChatMessage(
     @SerialName("tool_calls") val toolCalls: List<ToolCall> = emptyList(),
     /** For a `tool` message: the tool whose result [content] is. */
     @SerialName("tool_name") val toolName: String? = null,
+    /** For the result of a file change: the lines of [Diff] (or the tool's preview) saying what changed, drawn in Chat. Never sent to a model. */
+    val diff: List<String> = emptyList(),
     /** For a reply: what a reasoning model thought before it answered. Kept with the chat to be shown; never sent back to the model. */
     val thinking: String = "",
     /** For a message of yours: the reasoning level chosen for this message alone (`/think`: a value the model listed, such as `xhigh`, or `off`); blank = the Settings value was used. */

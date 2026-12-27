@@ -1338,9 +1338,10 @@ fun ChatScreen(app: AppContext) {
                             val running = busy?.let { runningLine((System.currentTimeMillis() - it.since) / 1000, System.currentTimeMillis(), if (it.name == "run_command") chat.jobs.liveLine else "", app.config.plainGlyphs) }
                             // the opinion nobody has answered yet says how to use it
                             val openOpinion = if (Oracul.hasOpenOpinion(shownMessages)) shownMessages.last { Oracul.isReview(it) } else null
-                            drawn.forEach { d ->
+                            drawn.forEachIndexed { at, d ->
                                 val m = d.message
-                                addAll(messageLines(app, m, next, width, applyHint = m === openOpinion, expandTools = expandTools, continued = d.continued, running = running.takeIf { d === last }))
+                                val changeShown = drawn.getOrNull(at + 1)?.message?.diff?.isNotEmpty() == true
+                                addAll(messageLines(app, m, next, width, applyHint = m === openOpinion, expandTools = expandTools, continued = d.continued, running = running.takeIf { d === last }, changeShown = changeShown))
                                 next += entriesOf(m, hideSystem).size
                             }
                         }

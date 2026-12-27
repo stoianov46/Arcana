@@ -107,6 +107,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** The tools whose change is drawn under their call as a diff. */
+private val DIFF_TOOLS = setOf("edit_file", "write_file", "apply_patch")
+
 // Running the tools the model asks for: the chat tools, the turn's call cache and loop guard, folders, shell and web gates, approvals, and the questions to the user. Split out of ChatSession.kt (proposal 0007, phase 7): extension functions over the session's state.
 
 /** Remembers a tool call for the line under the answer: which tool, which search method it really used, and which note it read. */
@@ -303,6 +306,10 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             }
             allowed = choice != ApprovalChoice.Deny
         }
+        // what a file change is about to do, taken before it happens, to be drawn under the call (the preview the approval box shows)
+        val changed = if (!allowed || spec == null || call.name !in DIFF_TOOLS) emptyList() else runCatching { runInterruptible(Dispatchers.IO) { spec.preview(call.arguments) } }.getOrDefault(emptyList())
+            // the first line names the file, which the call already does; a patch names each of its files, so it keeps them
+            .let { if (call.name == "apply_patch") it else it.drop(1) }
         val startedAt = System.currentTimeMillis()
         val result = when {
             allowed -> {
@@ -345,6 +352,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         if (spec?.risk == ToolRisk.Outside && allowed && !result.startsWith("Error:")) webInTurn = true
         if (fromWeb) { webInTurn = true; WebTaint.host(address)?.let { webHosts += it } }
         val message = ChatMessage.toolResult(call.name, if (fromWeb) WebTaint.wrap(if (call.name == "web_search") "web search: $address" else address, result) else result)
+            .let { if (result.startsWith("Error:")) it else it.copy(diff = changed) }
         add(message)
         added += message
         noteToolUse(call, result)

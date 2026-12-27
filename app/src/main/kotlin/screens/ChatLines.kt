@@ -129,7 +129,7 @@ internal fun inOrder(messages: List<ChatMessage>): List<Shown> = buildList {
 }
 
 /** The lines of one message; [entry] is the number of its first select-mode entry (a reply uses one per Markdown block). */
-internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, width: Int, applyHint: Boolean = false, expandTools: Boolean = false, continued: Boolean = false, /** What to say under the first call while it runs; null = none is running. */ running: String? = null): List<Line> {
+internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, width: Int, applyHint: Boolean = false, expandTools: Boolean = false, continued: Boolean = false, /** What to say under the first call while it runs; null = none is running. */ running: String? = null, /** The result below draws the change, so the call does not repeat its text. */ changeShown: Boolean = false): List<Line> {
     if (Compaction.isSummary(message)) return summaryLines(message, entry, app.config.plainGlyphs, width)
     OraculSteps.parse(message)?.let { return oraculStepLines(it, entry, app.config.plainGlyphs, width) }
     if (Oracul.isOpinion(message)) return opinionLines(message, entry, app.config, width, applyHint)
@@ -180,7 +180,7 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
                 val head = if (outside != null) "${mcpMark(config.plainGlyphs)} $outside" else "${if (config.plainGlyphs) "[tool]" else "⚙"} tool:${call.name}"
                 // the arguments hang under the call behind a bar, one a line (the TODO and consult lines say what they do in words instead)
                 val words = call.name == com.arcana.brain.core.TODO || call.name == com.arcana.brain.core.CONSULT
-                val args = if (words) emptyList() else callArgs(call)
+                val args = if (words) emptyList() else callArgs(call).filterNot { changeShown && it.first in CHANGE_ARGS }
                 val after = if (words) "  " + sanitizeForTerminal(callSummary(call, config)) else ""
                 val text = cut("$head$after", width)
                 val color = when { outside != null -> Palette.Muted; call.name == com.arcana.brain.core.TODO -> TodoDone; else -> toolColor(call.name) }
@@ -364,6 +364,9 @@ private val TEXT_ARGS = setOf("content", "text", "body", "old_text", "new_text",
 
 private const val MAX_ARGS = 5
 
+/** The arguments that carry the new text of a file change. */
+private val CHANGE_ARGS = setOf("edits", "old", "new", "content", "patch")
+
 /** A call's arguments as name and one-line value, for its lines in the chat; an empty one is left out. */
 internal fun callArgs(call: ToolCall): List<Pair<String, String>> =
     call.arguments.entries.sortedBy { e -> ARG_ORDER.indexOf(e.key).let { if (it < 0) ARG_ORDER.size else it } }.mapNotNull { (key, element) ->
@@ -428,7 +431,9 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     val failed = text.startsWith("Error:") || text.startsWith("The user denied") || text.startsWith("The user did not allow") ||
         text.startsWith("Timed out") || (text.startsWith("exit code ") && !text.startsWith("exit code 0"))
     val first = sanitizeForTerminal(if (mcp) text.take(400).replace(Regex("\\s+"), " ") else text.lineSequence().firstOrNull().orEmpty())
-    val size = if (text.length > 80 || '\n' in text) "  (${text.length} characters · ${if (expand) "e folds" else "Esc, e unfolds"})" else ""
+    val diff = message.diff.takeIf { !failed }.orEmpty()
+    val size = if (diff.isNotEmpty()) diffCounts(diff).let { if (it.isEmpty()) "" else "  ($it)" }
+        else if (text.length > 80 || '\n' in text) "  (${text.length} characters · ${if (expand) "e folds" else "Esc, e unfolds"})" else ""
     val mark = if (plain) (if (failed) "x" else "ok") else if (failed) "✕" else "✓"
     val from = if (mcp) "${mcpMark(plain)} " else ""
     val body = "  ${if (plain) "->" else "↳"} $mark $from${first.take((width - 8 - from.length - size.length).coerceAtLeast(10))}$size"
@@ -439,7 +444,9 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     val at = if (mcp && !failed) shown.indexOf(from) else -1
     val runs = if (at < 0) null else listOf(Run(shown.take(at), Palette.Muted), Run(mcpMark(plain), McpColor), Run(shown.drop(at + mcpMark(plain).length), Palette.Muted))
     val lines = mutableListOf(Line(shown, if (failed) Palette.Red else Palette.Muted, entry = entry, runs = runs))
-    if (expand && (text.length > 80 || '\n' in text)) {
+    // a file change shows what changed instead of the text the model got
+    if (diff.isNotEmpty()) lines += diffLines(diff, width, entry, expand, plain)
+    else if (expand && (text.length > 80 || '\n' in text)) {
         val all = text.lines().flatMap { l -> wrapText(sanitizeForTerminal(l), (width - 6).coerceAtLeast(10)).ifEmpty { listOf("") } }
         all.take(EXPANDED_RESULT_LINES).forEach { lines += Line("    $it".take(width), Palette.Dim, entry = entry) }
         if (all.size > EXPANDED_RESULT_LINES) lines += Line("    … ${all.size - EXPANDED_RESULT_LINES} more lines (e folds the results; /traces has them whole)".take(width), Palette.Orange, entry = entry)
