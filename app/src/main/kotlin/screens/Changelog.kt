@@ -26,6 +26,10 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **The model is no longer told about effort levels (28 December 2026):** the `REASONING EFFORT` paragraph is gone from the system prompt and from Settings → Prompts. It only helped with "how do I make you think harder?", and it was sent with every request. Pick the level with `Ctrl+G` or `/effort`.
+- **Dialog buttons stay on screen (27 December 2026):** a command of many lines pushed `Run` and `Deny` out of sight. Dialogs now count every line, cut what does not fit and say how many are left out.
+- **A folded diff shows every changed place (27 December 2026):** one large change used to fill the view and hide the others. A long diff now shows a few lines of each place with `⋯` between them, and keeps up to 400 lines instead of 60.
+- **No needless rerun after a text change (27 December 2026):** the `Changed, not checked` reminder now tells the model to run the build or tests only when the change can affect them; after a README, documentation or notes change it just says so and reports.
 - **A message with line breaks no longer breaks the screen (27 December 2026):** your message was drawn with the breaks left inside one row, so its text landed over other lines and the Trace pane.
 - **The thinking pane tells the truth between tool steps (27 December 2026):** it kept saying the model “is reading the conversation first” many steps into a turn. After a tool step it now says there are no thoughts for this step yet.
 - **Diff colours show (27 December 2026):** the red and green rows of a change were never painted. Added rows are now on green with a green `+`, removed rows on red with a red `−`, and the `(+6 −1)` counts are coloured too.

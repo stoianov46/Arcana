@@ -435,7 +435,7 @@ internal fun EvalRunView(session: EvalSession, crumb: String = "Settings › Eva
     if (session.confirmCancel) AlertDialog("Cancel this run?", listOf(ActionItem("y", "Cancel the run", accent = Palette.Orange), ActionItem("any other key", "Keep going")), style = DialogStyle.Warning, message = "The model request is interrupted and the run is not saved. Cases that already finished stay kept where the run keeps a journal: in Evals press u to continue it later.")
     if (session.confirmDiscard) AlertDialog("Throw this finished run away for good?", listOf(ActionItem("y", "Throw it away"), ActionItem("any other key", "Keep it")), style = DialogStyle.Danger, message = "It is not saved, and running it again takes as long.")
     if (phase == EvalSession.Phase.Cancelled) AlertDialog("The run was cancelled", listOf(ActionItem("Esc", "Back")), style = DialogStyle.Info, message = "It is not saved." + session.results.count { !it.error }.let { n -> if (n > 0 && session.journalFile != null) " The $n finished case${if (n == 1) "" else "s"} are kept: in Evals press u to continue the run or U to save it as it is." else "" })
-    if (phase == EvalSession.Phase.Failed) AlertDialog("The run failed", listOf(ActionItem("Esc", "Back")), style = DialogStyle.Danger, message = session.error ?: "")
+    if (phase == EvalSession.Phase.Failed) AlertDialog("The run failed", listOf(ActionItem("Esc", "Back")), style = DialogStyle.Danger, message = dialogRows(listOf(session.error ?: ""), 8).joinToString("\n"))
     if (session.autoNext) Panel("Next: ${session.upNext.first()}") {
         Label("This run is saved by itself and the next one starts in about 2 seconds.", color = Palette.Dim, wrap = true)
     }

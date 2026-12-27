@@ -310,7 +310,7 @@ private fun SignInDialog(prompt: McpSignIn.Prompt) {
     when (prompt.state) {
         McpSignIn.State.Asking -> AlertDialog("$title · sign in?", actions, style = DialogStyle.Warning, message = "⚠ Chat has no ${prompt.server} tools until you sign in\n↗ $host (opens the browser)\n$where")
         McpSignIn.State.Waiting -> AlertDialog("$title · waiting for browser…", actions, style = DialogStyle.Warning, message = "⚠ Chat has no ${prompt.server} tools until you finish\n↗ Sign in to $host\n$where")
-        McpSignIn.State.Failed -> AlertDialog("$title · sign-in failed", actions, style = DialogStyle.Danger, message = "✕ ${prompt.error}\n$where → e edit")
+        McpSignIn.State.Failed -> AlertDialog("$title · sign-in failed", actions, style = DialogStyle.Danger, message = "✕ ${com.arcana.brain.app.screens.dialogRows(listOf(prompt.error.toString()), 8).joinToString("\n")}\n$where → e edit")
     }
 }
 

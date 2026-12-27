@@ -37,9 +37,9 @@ class PromptCatalogTest {
     @Test fun placeholdersAreFilledAndTheSystemPromptUsesTheCatalog() {
         assertEquals("Translate into German.", PromptCatalog.fill("Translate into {language}.", "language" to "German"))
         val config = AppConfig()
-        val plain = Prompts.systemPrompt(config, true, " tools", false, "", "", "", "", false)
+        val plain = Prompts.systemPrompt(config, true, " tools", false, "", "", "", false)
         PromptCatalog.overrides = mapOf("tools-on" to " MY TOOLS RULES.")
-        val changed = Prompts.systemPrompt(config, true, " tools", false, "", "", "", "", false)
+        val changed = Prompts.systemPrompt(config, true, " tools", false, "", "", "", false)
         assertTrue("MY TOOLS RULES." in changed && "MY TOOLS RULES." !in plain)
         val note = Prompts.noteTask(config, NoteTask.Translate, "T", "text", "German").last().content
         assertTrue("German" in note && "{language}" !in note, note)

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.put
 import com.arcana.brain.core.ToolBox.Companion.schema
 import com.arcana.brain.core.ToolBox.Companion.str
 import com.arcana.brain.core.ToolBox.Companion.MAX_DIFF_LINES
+import com.arcana.brain.core.ToolBox.Companion.MAX_FILE_DIFF_LINES
 
 /**
  * `apply_patch` (proposal 0016): edit one or more files with a unified diff, the way `git diff` writes it. Each hunk becomes an exact-text edit (the lines of its context and its `-` lines
@@ -76,7 +77,7 @@ internal fun ToolBox.patchTool() = ToolSpec(
             val applied = if (text == null) null else runCatching { EditMatch.apply(text, f.hunks.map { EditMatch.Edit(it.old, it.new) }) }.getOrNull()
             val diff = if (applied != null && text != null) Diff.unified(text, applied.text) else null
             lines += (if (f.create) "Create " else "Patch ") + f.path
-            if (diff != null) lines += diff.take(MAX_DIFF_LINES) else lines += f.hunks.flatMap { h -> h.old.lines().take(6).map { "- $it" } + h.new.lines().take(6).map { "+ $it" } }
+            if (diff != null) lines += diff.take(MAX_FILE_DIFF_LINES) else lines += f.hunks.flatMap { h -> h.old.lines().take(6).map { "- $it" } + h.new.lines().take(6).map { "+ $it" } }
         }
         lines.ifEmpty { a.str("patch").lines().take(MAX_DIFF_LINES) }
     },

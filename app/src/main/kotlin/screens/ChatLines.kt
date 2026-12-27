@@ -460,10 +460,16 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     return lines + Line("")
 }
 
-/** The lines of a change waiting for approval, as many as fit the panel. */
-/** The lines of a change waiting for an answer, cut to [max] (with a note of how many are left out); a long diff is cut short on a small screen. */
-internal fun approvalLines(a: ChatSession.Approval, max: Int): List<String> =
-    if (a.lines.size <= max) a.lines else a.lines.take(max - 1) + "… ${a.lines.size - max + 1} more lines"
+/**
+ * The rows of a change or command waiting for an answer, cut to [max] with a note of how many are left out. An entry may hold line breaks (a command of many
+ * lines): each is a row of its own here, or the dialog would grow past its place and push the buttons off the screen.
+ */
+internal fun approvalLines(a: ChatSession.Approval, max: Int): List<String> = dialogRows(a.lines, max)
+
+internal fun dialogRows(entries: List<String>, max: Int): List<String> {
+    val rows = entries.flatMap { it.replace("\r\n", "\n").replace('\r', '\n').split('\n') }
+    return if (rows.size <= max) rows else rows.take(max - 1) + "… ${rows.size - max + 1} more lines"
+}
 
 /** How many lines of a change fit above the buttons: about a third of the screen, at least 8. */
 @Composable

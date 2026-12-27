@@ -60,7 +60,6 @@ object PromptCatalog {
         "6) Never say that something works without having run it. At the end say in a few lines: what you changed (files), which checks you ran and their result, and what is not done. If you are blocked, say what you need."
     const val TOOLS_CODE_COMMANDS_DEFAULT = " Commands for this project: {commands}. Use these exact commands to build and test; a command that fails with the same error twice needs a different approach."
     const val TOOLS_PROJECT_NOTES_DEFAULT = " The project's own instructions ({file}), follow them:\n{notes}\n"
-    const val EFFORT_NOTE_DEFAULT = "\n\nREASONING EFFORT: how much you think before answering is set by the user, not by you. {model} offers: {offered}{default}{levels}. They pick one for the next message with Ctrl+G (or /effort), or for every message in Settings → Thinking & effort. If they ask how to change it, or a task clearly needs more or less reasoning than they use (a hard multi-step problem, or a trivial question), say which of these fits and how to set it. You cannot change it yourself."
     const val DATE_LINE_DEFAULT = " Today is {date} (time zone {zone}). For the exact time use the current_time tool if you have it."
     const val MEMORY_INTRO_DEFAULT = "\n\nThe user's memory file (ARCANA.md), standing instructions and facts. Follow them; they outrank your usual habits:\n{memory}"
     const val GOAL_NOTE_DEFAULT = "\n\nTHE GOAL OF THIS CHAT (set by the user with /goal; keep it in mind in every answer): {goal}\nWork toward it until it is reached. A checker compares your answers with it after each reply and sends you on while it is not met; when you think it is met, say so plainly."
@@ -89,7 +88,6 @@ object PromptCatalog {
         Entry("tools-ask", "Tools", "Tools are off, may be requested", "Part of the system prompt when tools are off but the model may ask for them (request_access).", REQUEST_ACCESS_PROMPT_DEFAULT),
         Entry("tools-none", "Tools", "No tools", "Part of the system prompt when the chat has no tools at all.", NO_TOOLS_PROMPT_DEFAULT),
         Entry("date-line", "System prompt", "Date", "Added to the system prompt: today's date and time zone ({date}, {zone}).", DATE_LINE_DEFAULT),
-        Entry("effort-note", "System prompt", "Reasoning effort", "Added to the system prompt of a model that can think: what its levels are and how the user picks one ({model}, {offered}, {default}, {levels}).", EFFORT_NOTE_DEFAULT),
         Entry("memory-intro", "System prompt", "Memory file", "Put before your memory file (ARCANA.md) in the system prompt; {memory} is the file's text.", MEMORY_INTRO_DEFAULT),
         Entry("goal-note", "System prompt", "Chat goal", "Added when the chat has a goal (/goal); {goal} is its text.", GOAL_NOTE_DEFAULT),
         Entry("vault-answer", "System prompt", "Answer from the vault", "Added when the vault is searched for the question: how to use the excerpts.", VAULT_ANSWER_DEFAULT),

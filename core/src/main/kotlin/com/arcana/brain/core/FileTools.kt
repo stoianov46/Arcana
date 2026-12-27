@@ -33,6 +33,7 @@ import com.arcana.brain.core.ToolBox.Companion.PROJECT_FILES
 import com.arcana.brain.core.ToolBox.Companion.PROJECT_NOTES_LIMIT
 import com.arcana.brain.core.ToolBox.Companion.PROJECT_NOISE
 import com.arcana.brain.core.ToolBox.Companion.MAX_DIFF_LINES
+import com.arcana.brain.core.ToolBox.Companion.MAX_FILE_DIFF_LINES
 import com.arcana.brain.core.ToolBox.Companion.MAX_DIFF_BYTES
 import com.arcana.brain.core.ToolBox.Companion.PROTECTED
 import com.arcana.brain.core.ToolBox.Companion.FILE_TOOLS
@@ -336,7 +337,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
             when {
                 append || diff == null -> listOf(head) + a.str("content").lines().take(PREVIEW_LINES).map { "+ $it" }
                 diff.isEmpty() -> listOf(head, "The file already has exactly this text; nothing changes.")
-                else -> listOf(head) + diff.take(MAX_DIFF_LINES)  + (if (diff.size > MAX_DIFF_LINES) listOf("… ${diff.size - MAX_DIFF_LINES} more lines of the diff") else emptyList())
+                else -> listOf(head) + diff.take(MAX_FILE_DIFF_LINES)  + (if (diff.size > MAX_FILE_DIFF_LINES) listOf("… ${diff.size - MAX_FILE_DIFF_LINES} more lines of the diff") else emptyList())
             }
         },
     ) { a ->
@@ -375,7 +376,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
             if (diff == null) listOf("Edit ${a.str("path")}") + (runCatching { editsOf(a) }.getOrDefault(emptyList())).flatMap { e ->
                 e.old.lines().take(PREVIEW_LINES).map { "- $it" } + e.new.lines().take(PREVIEW_LINES).map { "+ $it" }
             }
-            else listOf("Edit ${a.str("path")}") + diff.take(MAX_DIFF_LINES) + (if (diff.size > MAX_DIFF_LINES) listOf("… ${diff.size - MAX_DIFF_LINES} more lines of the diff") else emptyList())
+            else listOf("Edit ${a.str("path")}") + diff.take(MAX_FILE_DIFF_LINES) + (if (diff.size > MAX_FILE_DIFF_LINES) listOf("… ${diff.size - MAX_FILE_DIFF_LINES} more lines of the diff") else emptyList())
         },
     ) { a ->
         val file = writable(a.str("path"))

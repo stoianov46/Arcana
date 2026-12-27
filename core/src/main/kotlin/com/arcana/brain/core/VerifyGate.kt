@@ -65,7 +65,8 @@ object VerifyGate {
         }
         if (changed.isEmpty() || !unverified) return null
         val shown = changed.take(5).joinToString(", ") + if (changed.size > 5) ", … (${changed.size} files)" else ""
-        val how = if (projectCommands.isEmpty()) "Run the project's build or tests now" else "Run " + projectCommands.take(3).joinToString(" or ") { "`$it`" } + " now"
-        return "$PROMPT ($shown). $how and fix what fails, or, if you cannot run them, say plainly why and what is unverified. Then give your final report."
+        val how = if (projectCommands.isEmpty()) "run the project's build or tests now" else "run " + projectCommands.take(3).joinToString(" or ") { "`$it`" } + " now"
+        return "$PROMPT ($shown). If what changed can affect how the project builds, runs or is tested, $how and fix what fails, or, if you cannot run them, say plainly why and what is unverified. " +
+            "If only text that nothing runs or reads changed (a README, documentation, notes), do not run anything: just say so. Then give your final report."
     }
 }

@@ -78,22 +78,8 @@ object Prompts {
         return history.subList(start, history.size)
     }
 
-    /**
-     * What the model is told about its own reasoning effort, so it can answer "how do I make you think harder?" and suggest a level for a task: the levels THIS model offers
-     * (from Ollama's `thinking.values`: [values], `false`/`true` read as off/on) and how the user picks one. Static for a model (the level in use changes with every `Ctrl+G`, and a
-     * changing system prompt would make the model read the whole chat again). Blank for a model that cannot think.
-     */
-    fun effortNote(model: String, values: List<String>, default: String): String {
-        if (values.isEmpty()) return ""
-        val offered = values.map { when (it) { "false" -> "off"; "true" -> "on"; else -> it } }.distinct()
-        val defaultWord = when (default) { "" -> ""; "false" -> "off"; "true" -> "on"; else -> default }
-        val levels = offered.filter { it != "off" && it != "on" }
-        return PromptCatalog.fill(PromptCatalog.text("effort-note"), "model" to model, "offered" to offered.joinToString(", "),
-            "default" to (if (defaultWord.isEmpty()) "" else " (default: $defaultWord)"), "levels" to (if (levels.isEmpty()) " (only on and off, no levels)" else ""))
-    }
-
-    fun chatMessages(config: AppConfig, history: List<ChatMessage>, hits: List<SearchHit>?, noteTexts: Map<String, String>, tools: Boolean = false, toolsNote: String = "", canRequestTools: Boolean = false, memory: String = "", goal: String = "", effortNote: String = "", today: java.time.ZonedDateTime? = java.time.ZonedDateTime.now(), system: String? = null, vaultAnswers: Boolean = hits != null): List<ChatMessage> {
-        val prompt = system ?: systemPrompt(config, tools, toolsNote, canRequestTools, memory, goal, effortNote, dateLine(today), vaultAnswers)
+    fun chatMessages(config: AppConfig, history: List<ChatMessage>, hits: List<SearchHit>?, noteTexts: Map<String, String>, tools: Boolean = false, toolsNote: String = "", canRequestTools: Boolean = false, memory: String = "", goal: String = "", today: java.time.ZonedDateTime? = java.time.ZonedDateTime.now(), system: String? = null, vaultAnswers: Boolean = hits != null): List<ChatMessage> {
+        val prompt = system ?: systemPrompt(config, tools, toolsNote, canRequestTools, memory, goal, dateLine(today), vaultAnswers)
         val window = window(config.chatHistory, history)
         val lastUser = window.indexOfLast { it.role == "user" }
         val converted = window.mapIndexed { i, m ->
@@ -111,9 +97,9 @@ object Prompts {
     fun dateLine(today: java.time.ZonedDateTime?): String =
         today?.let { PromptCatalog.fill(PromptCatalog.text("date-line"), "date" to it.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", java.util.Locale.ENGLISH)), "zone" to it.zone.toString()) }.orEmpty()
 
-    /** The system prompt of a chat: the base prompt, the date, what the tools are, the effort note, the memory file and the goal, and (with [vaultAnswers]) how to use the vault excerpts. */
-    fun systemPrompt(config: AppConfig, tools: Boolean, toolsNote: String, canRequestTools: Boolean, memory: String, goal: String, effortNote: String, date: String, vaultAnswers: Boolean): String =
-        config.systemPrompt + date + (if (tools) TOOLS_PROMPT + toolsNote else if (canRequestTools) REQUEST_ACCESS_PROMPT else NO_TOOLS_PROMPT) + effortNote +
+    /** The system prompt of a chat: the base prompt, the date, what the tools are, the memory file and the goal, and (with [vaultAnswers]) how to use the vault excerpts. */
+    fun systemPrompt(config: AppConfig, tools: Boolean, toolsNote: String, canRequestTools: Boolean, memory: String, goal: String, date: String, vaultAnswers: Boolean): String =
+        config.systemPrompt + date + (if (tools) TOOLS_PROMPT + toolsNote else if (canRequestTools) REQUEST_ACCESS_PROMPT else NO_TOOLS_PROMPT) +
             (if (memory.isBlank()) "" else PromptCatalog.fill(PromptCatalog.text("memory-intro"), "memory" to memory.trim())) +
             (if (goal.isBlank()) "" else PromptCatalog.fill(PromptCatalog.text("goal-note"), "goal" to goal.trim())) +
             (if (!vaultAnswers) "" else PromptCatalog.text("vault-answer")) + if (tools || vaultAnswers) UNTRUSTED_NOTE else ""

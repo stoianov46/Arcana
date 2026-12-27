@@ -1385,7 +1385,7 @@ fun ChatScreen(app: AppContext) {
                     StatusBar(statusSegments)
                 } else if (approval != null) {
                     Panel(approval.heading, accent = Palette.Warn) {
-                        Label("${approval.icon} ${approval.title}", color = Palette.Warn, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
+                        Label("${approval.icon} ${approval.title.replace('\n', ' ')}", color = Palette.Warn, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
                         approvalLines(approval, approvalMax(paneReserve)).forEach { l ->
                             Label(l, color = when { l.startsWith("+ ") -> Palette.Green; l.startsWith("- ") -> Palette.Red; l.startsWith("@@") -> Palette.Blue; l.startsWith("…") -> Palette.Muted; else -> Palette.Text })
                         }

@@ -4,11 +4,13 @@ import com.arcana.brain.app.screens.DiffRow
 import com.arcana.brain.app.screens.diffCounts
 import com.arcana.brain.app.screens.diffLines
 import com.arcana.brain.app.screens.diffRows
+import com.arcana.brain.app.screens.foldRows
 import com.arcana.brain.core.Diff
 import com.jakewharton.mosaic.ui.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /** The diff drawn under a file change. */
 class DiffLinesTest {
@@ -30,5 +32,16 @@ class DiffLinesTest {
             assertNotEquals(Color.Unspecified, it.fill)
             assertEquals(it.text, it.runs!!.joinToString("") { run -> run.text })
         }
+    }
+
+    /** A large first change must not hide the later ones. */
+    @Test fun aFoldedChangeShowsEveryPlace() {
+        val old = (1..80).joinToString("\n") { "line $it" }
+        val new = old.lines().toMutableList().apply { for (i in 0 until 30) this[i] = "first $i"; this[50] = "second"; this[70] = "third" }.joinToString("\n")
+        val folded = foldRows(diffRows(Diff.unified(old, new)))
+        val added = folded.filter { it.kind == '+' }.map { it.text }
+        assertTrue("first 0" in added && "second" in added && "third" in added, added.toString())
+        assertTrue(folded.size < 30, folded.size.toString())
+        assertTrue(folded.any { it.text.startsWith("⋯ ") && it.text.endsWith("more removed") })
     }
 }

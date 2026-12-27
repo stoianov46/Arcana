@@ -377,6 +377,9 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
 
         /** The most diff lines a change preview carries, and the biggest file it is computed for. */
         const val MAX_DIFF_LINES = 60
+
+        /** The diff of a file change is kept longer: Chat shows a few lines of every changed place, so later places must not be cut off (the approval box trims to fit). */
+        const val MAX_FILE_DIFF_LINES = 400
         const val MAX_DIFF_BYTES = 500_000L
         val PROTECTED = setOf(".git", ".obsidian")
         internal val FILE_TOOLS = setOf("list_dir", "find_files", "grep_files", "read_file", "cat", "write_file", "edit_file", "delete_path", "move_path")

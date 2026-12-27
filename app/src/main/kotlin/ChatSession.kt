@@ -792,16 +792,15 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             suspend fun compose(): List<ChatMessage> {
                 val config = app.config
                 val vault = app.openVault().getOrNull()
-                val effortNote = if (runWorker == null) Prompts.effortNote(config.model, app.thinkingValues, app.thinkingDefault) else ""
                 val vaultAnswers = config.chatUseVault && vault != null && semantic.notesSearched(config)
                 val toolsNote = box?.describe().orEmpty()
                 val parts = Prompts.SystemParts(Prompts.dateLine(java.time.ZonedDateTime.now()), toolsNote, if (config.memoryEnabled) vault?.memory().orEmpty() else "", goal.orEmpty())
                 // the message this turn answers: frozen the first time it is sent (excerpts, attached notes, what changed), then sent the same way every round and every later turn
                 val at = messages.indexOfLast { it.role == "user" && !it.displayOnly }
                 val fresh = at >= 0 && messages[at].sent.isEmpty()
-                val key = listOf(config.systemPrompt, config.model, box != null, canRequest, effortNote, vaultAnswers).joinToString("\u0000")
+                val key = listOf(config.systemPrompt, config.model, box != null, canRequest, vaultAnswers).joinToString("\u0000")
                 val (system, changed) = systemFreeze.take(key, parts, commit = fresh) { p ->
-                    Prompts.systemPrompt(config, box != null, p.toolsNote, canRequest, p.memory, p.goal, effortNote, p.date, vaultAnswers)
+                    Prompts.systemPrompt(config, box != null, p.toolsNote, canRequest, p.memory, p.goal, p.date, vaultAnswers)
                 }
                 if (fresh) {
                     val last = messages[at]
