@@ -85,15 +85,39 @@ import kotlinx.serialization.json.contentOrNull
 /** Below this many tokens a long chat, an attached note or a few tool results no longer fit and the oldest text is silently dropped. */
 internal const val COMFORTABLE_CONTEXT = 32_768
 
-/** The question and its options as one row each (what the panel shows and what its height is counted from). */
-internal fun questionLines(q: ChatSession.Question, width: Int): List<String> {
-    val text = wrapText(sanitizeForTerminal(q.text).replace("`", ""), width).take(6)
+/**
+ * The question and its options as one row each (what the panel shows and what its height is counted from). A question longer than [maxText] rows shows a window of
+ * it with a line saying where it is, so the options under it are always on screen.
+ */
+internal fun questionLines(q: ChatSession.Question, width: Int, maxText: Int): List<String> {
+    val all = com.idea.ink.ui.wrapText(sanitizeForTerminal(q.text).replace("`", ""), width)
+    val room = maxText.coerceAtLeast(3)
+    val text = if (all.size <= room) all else {
+        val shown = room - 1
+        val from = q.scroll.coerceIn(0, all.size - shown)
+        all.subList(from, from + shown) + "… lines ${from + 1}-${from + shown} of ${all.size} · PgUp PgDn scroll"
+    }
     val options = q.options.mapIndexed { i, option ->
         val mark = if (q.multiple) (if (i in q.picked) "[x] " else "[ ] ") else ""
-        (if (i == q.cursor) "▸ " else "  ") + "$mark${i + 1}  ${sanitizeForTerminal(option)}".take(width - 2)
+        (if (i == q.cursor) "▸ " else "  ") + "$mark${i + 1}  ${sanitizeForTerminal(option).replace('\n', ' ')}".take(width - 2)
     }
     return text + options
 }
+
+/** How many rows of a question's text fit: half the screen, less what its options take. */
+@Composable
+private fun questionRows(q: ChatSession.Question, reserve: Int): Int = (LocalContentHeight.current / 2 - q.options.size - reserve).coerceAtLeast(3)
+
+/** PageUp and PageDown move through a long question; other keys are not taken. */
+private fun scrollQuestion(q: ChatSession.Question, key: Key, width: Int): Boolean {
+    if (key != Key.PageUp && key != Key.PageDown) return false
+    val last = (com.idea.ink.ui.wrapText(sanitizeForTerminal(q.text).replace("`", ""), width).size - 1).coerceAtLeast(0)
+    // kept a few rows short of the end, so a page down never shows one lonely line
+    q.scroll = (q.scroll + if (key == Key.PageDown) QUESTION_PAGE else -QUESTION_PAGE).coerceIn(0, (last - QUESTION_PAGE).coerceAtLeast(0))
+    return true
+}
+
+private const val QUESTION_PAGE = 5
 
 internal fun questionActions(q: ChatSession.Question) =
     if (q.typing) listOfNotNull(ActionItem("Enter", "Send answer", q.field.text.isNotBlank(), Palette.Cta), if (q.options.isNotEmpty()) ActionItem("↑", "Back to options") else null, ActionItem("Esc", "Skip"))
@@ -941,9 +965,11 @@ fun ChatScreen(app: AppContext) {
     }
 
     val pace = remember { KeyPace() }
+    val questionWidth = panelWidth()
     KeyHandler { key ->
         val pasted = pace.next()
         if (question != null) {
+            if (scrollQuestion(question, key, questionWidth)) return@KeyHandler true
             // a question from the model owns the keys: digits pick, t types an answer, Esc skips; other keys (Ctrl+C, screen numbers) still work
             if (question.typing) {
                 // the last row is a text field inside the dialog: typed letters and digits go to it
@@ -1270,7 +1296,8 @@ fun ChatScreen(app: AppContext) {
                 // the reasoning-effort control shares the message field's first row (nothing in a small window, or while a dialog has the screen)
                 val effort = if (question == null && approval == null && !rememberDensity().tiny && !rememberDensity().inline) effortView(app, gen.thinking, LocalContentWidth.current - 4) else null
                 val inputRows = wrapRows(input.text, (LocalContentWidth.current - 4 - (effort?.width ?: 0)).coerceAtLeast(10)).size.coerceIn(1, maxInputRows())
-                val qLines = if (question != null) questionLines(question, panelWidth()) else emptyList()
+                val qRows = if (question != null) questionRows(question, if (Docks.anyStrip(app.config)) DIALOG_STRIP_MAX else 0) else 0
+                val qLines = if (question != null) questionLines(question, panelWidth(), qRows) else emptyList()
                 // the buttons of a dialog sit inside it, at the bottom; the message field keeps its buttons under the status bar
                 val panelActions = if (question != null) questionActions(question) else if (approval != null) approvalActions(approval) else null
                 val panelActionRows = panelActions?.let { breakIntoLines(it, panelWidth()).size + (if (rememberDensity().tiny) 0 else 1) } ?: 0
@@ -1342,7 +1369,7 @@ fun ChatScreen(app: AppContext) {
                     main = { _, _ -> conversation() },
                 )
                 if (question != null) {
-                    val qLines = questionLines(question, panelWidth())
+                    val qLines = questionLines(question, panelWidth(), qRows)
                     Panel("Question", accent = Palette.Cta) {
                         Label(if (question.fromArcana) "? Arcana asks" else "? ${app.config.model} asks", color = Palette.Cta, textStyle = com.jakewharton.mosaic.ui.TextStyle.Bold)
                         qLines.forEach { l -> Label(l, color = if (l.startsWith("▸")) Palette.Cta else if (l.contains("[x]")) Palette.Green else Palette.Text) }

@@ -8,16 +8,16 @@ import com.jakewharton.mosaic.ui.Color
  * The kinds of attachment that can be pointed at from a message text, as `[Image 2]`: the word in the placeholder and the mark drawn for it. A new kind of
  * attachment is one more line here; the text the model gets is never changed, only what the screen shows.
  */
-internal enum class MarkKind(val word: String, val glyph: String, val plain: String) {
-    Picture("Image", "▣", "img"),
-    File("File", "❐", "file"),
+internal enum class MarkKind(val word: String, val glyph: String) {
+    Picture("Image", "▣"),
+    File("File", "❐"),
 }
 
 private val PLACEHOLDER = Regex("\\[(${MarkKind.entries.joinToString("|") { it.word }}) (\\d+)]")
-private val MARK = Regex(MarkKind.entries.joinToString("|") { "${it.glyph}\u00A0\\d+|\\[${it.plain} \\d+]" })
+private val MARK = Regex(MarkKind.entries.joinToString("|") { "\\[(?:${it.glyph}\u00A0)?${it.word}\u00A0\\d+]" })
 
-/** The mark of attachment [n] of [kind]: `▣ 2`, or `[img 2]` without symbols. The space does not break, so a mark is never split over two rows. */
-internal fun attachmentMark(kind: MarkKind, n: Int, plain: Boolean): String = if (plain) "[${kind.plain} $n]" else "${kind.glyph}\u00A0$n"
+/** The mark of attachment [n] of [kind]: `[▣ Image 2]`, as typed with the kind's symbol (none in plain words). Its spaces do not break, so it is never split over two rows. */
+internal fun attachmentMark(kind: MarkKind, n: Int, plain: Boolean): String = "[${if (plain) "" else "${kind.glyph}\u00A0"}${kind.word}\u00A0$n]"
 
 /** [text] with every placeholder drawn as its mark. */
 internal fun markPlaceholders(text: String, plain: Boolean): String =

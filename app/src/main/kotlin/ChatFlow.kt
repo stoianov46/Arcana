@@ -259,7 +259,7 @@ internal suspend fun ChatSession.checkGoal() {
         if (check.met) { clearGoal(); app.recordEvent(Events.GOAL, "met", model); return }
         if (goalTurns >= app.config.goalTurns) { clearGoal(); app.recordEvent(Events.GOAL, "stopped", model); roleNote = "The goal was not met after ${app.config.goalTurns} automatic turns: stopped. Set it again with /goal, or carry on yourself."; return }
         goalTurns++
-        app.scope.launch { yield(); send(Oracul.goalContinue(wanted)) }
+        app.scope.launch { yield(); sendOwn(Oracul.goalContinue(wanted)) }
     } catch (e: kotlin.coroutines.cancellation.CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -297,7 +297,7 @@ internal fun ChatSession.requestRedo(flow: Flow) {
     if (flowRedos >= flow.redos) { if (flow.redos > 0) { roleNote = "The controller still wanted a redo after ${flow.redos} tries: the last answer stands."; app.recordEvent(Events.REDO_LIMIT) }; return }
     flowRedos++
     app.recordEvent(Events.REDO)
-    app.scope.launch { yield(); send(Oracul.REDO_PROMPT) }
+    app.scope.launch { yield(); sendOwn(Oracul.REDO_PROMPT) }
 }
 
 /**

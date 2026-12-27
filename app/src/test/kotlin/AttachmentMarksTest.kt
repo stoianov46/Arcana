@@ -9,8 +9,8 @@ import kotlin.test.assertEquals
 class AttachmentMarksTest {
     @Test
     fun aPlaceholderIsDrawnAsTheMarkOfItsKind() {
-        assertEquals("see ▣\u00A04 and ❐\u00A01", markPlaceholders("see [Image 4] and [File 1]", plain = false))
-        assertEquals("see [img 4]", markPlaceholders("see [Image 4]", plain = true))
+        assertEquals("see [▣\u00A0Image\u00A04] and [❐\u00A0File\u00A01]", markPlaceholders("see [Image 4] and [File 1]", plain = false))
+        assertEquals("see [Image\u00A04]", markPlaceholders("see [Image 4]", plain = true))
     }
 
     @Test

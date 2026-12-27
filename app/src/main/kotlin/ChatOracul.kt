@@ -411,7 +411,7 @@ suspend fun ChatSession.takeOver(): String {
 /** Applies the latest second opinion: the worker is asked to revise its last answer with it (the opinion is already in the history). */
 fun ChatSession.revise(extra: String = "") {
     check(Oracul.hasOpenOpinion(messages.toList())) { "There is no second opinion to apply: ask for one with /oracul first." }
-    send(Oracul.REVISE_PROMPT + if (extra.isBlank()) "" else "\nThe user adds: ${extra.trim()}")
+    sendOwn(Oracul.REVISE_PROMPT + if (extra.isBlank()) "" else "\nThe user adds: ${extra.trim()}")
 }
 
 /** After a finished reply: ask for a second opinion by itself when the settings say a turn like this deserves one. A failure is ignored. */

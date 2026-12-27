@@ -103,7 +103,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
                 val loaded = runCatching { app.client.loadedModels() }.getOrNull()
                 val swap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.SystemMemory.swapPercent() }
                 if (loaded != null) app.loaded = loaded
-                why = com.arcana.brain.core.ModelStatus.describe(target, loaded, if (consulting == null) app.chat.promptEstimate else 0, swap, if (consulting == null) app.chat.lastRoundStats() else null, app.chat.previousRoundStats())
+                why = com.arcana.brain.core.ModelStatus.describe(target, loaded, if (consulting == null) app.chat.promptEstimate else 0, swap, if (consulting == null) app.chat.lastRoundStats() else null, app.chat.previousRoundStats(), laterRound = consulting == null && gen.streamed > 0)
                 app.modelWhy = why
                 kotlinx.coroutines.delay(4_000)
             }
@@ -122,12 +122,13 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
     when (gen.state) {
         GenState.Running -> Spinner {
             // while the Oracul (or the judge) works inside the turn the line is about that model, not the worker that waits for it
-            // a later round of a tool loop starts silent: the model reads the whole conversation again before its first piece, so the token count cannot move yet
-            val reading = consulting == null && gen.streamed > 0 && gen.roundPieces == 0
-            val seconds = (System.currentTimeMillis() - if (consulting != null) consultingSince else if (reading) gen.roundStartedAt else gen.startedAt) / 1000
+            // a later round of a tool loop starts silent: the model reads the new part of the prompt, and Ollama sends a tool call only when it is fully written, so which of the two is going on is not known
+            val silent = consulting == null && gen.streamed > 0 && gen.roundPieces == 0
+            val seconds = (System.currentTimeMillis() - if (consulting != null) consultingSince else if (silent) gen.roundStartedAt else gen.startedAt) / 1000
+            if (app.chat.question != null) return@Spinner "Waiting for your answer · Esc to skip"
             if (busy != null && consulting == null) return@Spinner "${if (app.config.plainGlyphs) "[tool]" else if (busy.name.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX)) "⧉" else "⚙"} Running ${busy.name}… ${(System.currentTimeMillis() - busy.since) / 1000}s · Esc to cancel"
             val what = when {
-                reading -> "Reading the conversation again…"
+                silent -> "${app.chat.workerModel} is working…"
                 consulting != null -> {
                     val judging = consulting == com.arcana.brain.core.Oracul.judge(app.config) && consulting != com.arcana.brain.core.Oracul.model(app.config)
                     if (judging) "⚖ $consulting is judging the answers…" else "${com.arcana.brain.core.Oracul.GLYPH} $consulting is ${consultingStage ?: "answering"}…"
@@ -137,7 +138,7 @@ fun ReplyStatus(app: AppContext, gen: Generation, compactingSince: Long? = null,
                 else -> "Generating…"
             }
             val speed = com.arcana.brain.app.liveSpeed(gen.roundPieces, gen.roundFirstAt, System.currentTimeMillis())?.let { " · %.0f tok/s".format(it) }.orEmpty()
-            val tokens = if (gen.streamed > 0 && consulting == null && !reading) " · ${if (app.config.plainGlyphs) "" else "↓ "}${gen.streamed} tokens$speed" else ""
+            val tokens = if (gen.streamed > 0 && consulting == null && !silent) " · ${if (app.config.plainGlyphs) "" else "↓ "}${gen.streamed} tokens$speed" else ""
             "$what ${seconds}s$tokens${shortWhy(why).let { if (it.isEmpty()) "" else " · $it" }} · Esc to cancel"
         }
         GenState.Failed -> Label((if (app.config.plainGlyphs) "Error: " else "✕ ") + gen.error + atClock(gen.endedAt), color = Palette.Red, wrap = true)

@@ -407,6 +407,9 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         /** The highlighted row: an option, or the last row, where the user types an answer of their own (right there, inside the dialog). */
         var cursor by androidx.compose.runtime.mutableIntStateOf(0)
 
+        /** The first row of the question shown, when it is too long to show whole. */
+        var scroll by androidx.compose.runtime.mutableIntStateOf(0)
+
         /** What is typed on the last row. */
         val field = com.idea.ink.ui.TextFieldState()
 
@@ -630,12 +633,15 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         }
     }
 
+    /** A message Arcana writes itself (a reminder, a redo): what is in the message field (pictures, files, notes) is the user's and stays there. */
+    internal fun sendOwn(text: String) = sendNow(text, SentAttachments.NONE)
+
     /** [queuedWith] is what a queued message carried: then what is in the field now belongs to the next message and stays there. */
     internal fun sendNow(typed: String, queuedWith: SentAttachments? = null) {
         // a path to a picture in the text (pasted, or dropped into the terminal) is attached as the picture itself: a model cannot open a path
         val text = if (queuedWith == null) attachments.takePastedPictures(typed) else typed
         val sent = queuedWith ?: attachments.drain()
-        val body = text.ifBlankButPictures { requestFor(sent.pictures.size, sent.files.size, sent.notes) }
+        val body = text.ifBlank { requestFor(sent.pictures.size, sent.files.size, sent.notes) }
         // an automatic opinion on the previous answer, still being written, is out of date now: the user has moved on (and it must not keep the Oracul pill lit through the new turn)
         autoConsult?.cancel()
         // a level picked with /effort counts for this message only, and only when the model lists it (the model may have been changed since)
@@ -881,7 +887,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         if (app.config.todoGuard && open.isNotEmpty() && todoNudges < 1 && toolbox != null && skillRun == null) {
             todoNudges++
             app.recordEvent(Events.TODO_NUDGE, open.size.toString())
-            app.scope.launch { yield(); send(Oracul.todoNudge(open.map { it.text })) }
+            app.scope.launch { yield(); sendOwn(Oracul.todoNudge(open.map { it.text })) }
         }
         // files in the Working folder were changed and no check passed since: back once, to run the checks or say why not (VerifyGate)
         if (app.config.verifyGate && verifyNudges < 1 && skillRun == null && open.isEmpty()) {
@@ -890,7 +896,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             if (project != null) com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands, project)?.let { text ->
                 verifyNudges++
                 app.recordEvent(Events.TODO_NUDGE, "verify")
-                app.scope.launch { yield(); send(text) }
+                app.scope.launch { yield(); sendOwn(text) }
             }
         }
         // typed while this reply was written and no tool round took it: it is the next question, sent after this one is out of the way. All of it goes at once, as one message
@@ -929,17 +935,14 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     }
 }
 
-/** The typed text, or [request] when nothing was typed: the `[Image 1]` placeholders alone ask for nothing. */
-internal fun String.ifBlankButPictures(request: () -> String): String = if (replace(Regex("\\[Image \\d+]"), "").isBlank()) request() else this
-
-/** What is asked when a message is sent with attachments and no words: by what is attached, so a skill alone is run, not taken for a picture. */
+/** The text of a message sent with attachments and no words. It only says what is there: what to do with it is not made up. A skill is the exception, attaching one asks to run it. */
 internal fun requestFor(pictures: Int, files: Int, notes: List<String>): String {
     fun s(n: Int) = if (n == 1) "" else "s"
     val skills = notes.filter { Skills.isEntry(it) }
     return when {
-        pictures > 0 -> "Describe the attached image${s(pictures)}."
-        files > 0 -> "Explain the attached file${s(files)}."
+        pictures > 0 -> "Attached image${s(pictures)}."
+        files > 0 -> "Attached file${s(files)}."
         skills.isNotEmpty() -> "Run the attached skill${s(skills.size)}."
-        else -> "Summarize the attached note${s(notes.size)}."
+        else -> "Attached note${s(notes.size)}."
     }
 }

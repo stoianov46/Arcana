@@ -160,7 +160,7 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             fun attached(kind: MarkKind, names: List<String>, note: String = "") {
                 val numbers = attachmentNumbers(message.content, kind, names.size)
                 names.forEachIndexed { i, name ->
-                    val mark = numbers.getOrNull(i)?.let { attachmentMark(kind, it, config.plainGlyphs) } ?: if (config.plainGlyphs) "[${kind.plain}]" else kind.glyph
+                    val mark = numbers.getOrNull(i)?.let { attachmentMark(kind, it, config.plainGlyphs) } ?: if (config.plainGlyphs) "${kind.word}:" else kind.glyph
                     add(Line("$mark ${sanitizeForTerminal(name)}$note", Palette.UserName, background = band, entry = entry))
                 }
             }

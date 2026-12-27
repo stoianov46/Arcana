@@ -65,14 +65,16 @@ class Attachments(
 
     /**
      * The message field that shows where each picture is: attaching one writes `[Image 1]` at the caret, and deleting that placeholder takes the picture out
-     * again (see [edit]). Null for a field that shows no placeholders.
+     * again (see [edit]); nothing else does, and a placeholder that comes back (undo, cut and paste) brings its picture back. Null for a field that shows no placeholders.
      */
     var tagField: TextFieldState? = null
     private val tags = mutableMapOf<Path, String>()
     private var nextTag = 1
+    /** Pictures whose placeholder was deleted, kept until the message goes: the placeholder may come back. */
+    private val parked = mutableMapOf<Path, ImageAttachment>()
 
     /** A new chat counts its pictures from 1 again. */
-    fun restartTags() { tags.clear(); nextTag = 1 }
+    fun restartTags() { tags.clear(); parked.clear(); nextTag = 1 }
 
     private fun tag(paths: List<Path>) {
         val field = tagField ?: return
@@ -84,19 +86,36 @@ class Attachments(
         }
     }
 
-    /** A key typed in [tagField]: Backspace right after a placeholder takes all of it, and a placeholder that the edit removed takes its picture with it. */
+    /** A key typed in [tagField]: Backspace right after a placeholder (Delete right before it) takes all of it, and a placeholder that the edit removed takes its picture with it. */
     fun edit(key: Key): Boolean {
         val field = tagField ?: return false
         val before = field.text
         val at = field.caretAt.takeIf { it >= 0 } ?: before.length
-        val whole = tags.values.firstOrNull { key == Key.Backspace && field.selection == null && before.substring(0, at).endsWith(it) }
-        val used = if (whole == null) field.onKey(key) else { repeat(whole.length) { field.onKey(Key.Backspace) }; true }
-        for (i in picturePaths.indices.reversed()) {
-            val tag = tags[picturePaths[i]] ?: continue
-            if (tag in before && tag !in field.text) { pictures.removeAt(i); picturePaths.removeAt(i) }
+        val whole = tags.values.firstOrNull {
+            field.selection == null && (key == Key.Backspace && before.substring(0, at).endsWith(it) || key == Key.Delete && before.startsWith(it, at))
         }
+        val used = if (whole == null) field.onKey(key) else { repeat(whole.length) { field.onKey(key) }; true }
+        follow(before)
         return used
     }
+
+    /** Matches the pictures to what an edit of [tagField] did to their placeholders ([before] is its text before the edit). */
+    private fun follow(before: String) {
+        val text = tagField?.text ?: return
+        for (i in picturePaths.indices.reversed()) {
+            val tag = tags[picturePaths[i]] ?: continue
+            if (tag in before && tag !in text) { parked[picturePaths[i]] = pictures.removeAt(i); picturePaths.removeAt(i) }
+        }
+        val back = parked.keys.filter { path -> tags[path]?.let { it in text && it !in before } == true }
+        for (path in back) {
+            if (pictures.size >= ImageFiles.MAX_COUNT) break
+            // back in the order of the placeholders' numbers
+            val at = picturePaths.indexOfFirst { number(it) > number(path) }.takeIf { it >= 0 } ?: picturePaths.size
+            pictures.add(at, parked.remove(path)!!); picturePaths.add(at, path)
+        }
+    }
+
+    private fun number(path: Path): Int = tags[path]?.filter(Char::isDigit)?.toIntOrNull() ?: Int.MAX_VALUE
 
     /** One folder for every picture pasted into this field, so two pastes in a second still get two names. */
     private val pastedFolder by lazy { pasteDir() }
@@ -122,7 +141,7 @@ class Attachments(
     fun handle(key: Key): Boolean = browser?.handle(key) ?: false
 
     fun clear() {
-        pictures.clear(); picturePaths.clear(); files.clear(); notes.clear(); plain.clear()
+        pictures.clear(); picturePaths.clear(); files.clear(); notes.clear(); plain.clear(); parked.clear()
     }
 
     /** Takes back the last attachment shown; false when there is none. */
@@ -207,7 +226,10 @@ class Attachments(
         val picture = clipboardPicture()
         if (picture != null) return pasteImage({ picture }, notify)
         val text = clipboardText()?.takeIf { it.isNotEmpty() } ?: return notify("Nothing to paste: the clipboard holds no text or picture.", true)
-        if (!insertPasted(field, text)) notify("Only part of the text fits in this field. Save it to a file and attach it with Ctrl+O.", true)
+        val before = field.text
+        val whole = insertPasted(field, text)
+        if (field === tagField) follow(before)
+        if (!whole) notify("Only part of the text fits in this field. Save it to a file and attach it with Ctrl+O.", true)
     }
 
     fun pasteImage(picture: () -> ByteArray? = clipboardPicture, notify: (String, Boolean) -> Unit) {

@@ -151,7 +151,7 @@ position) on a `│` track. `ScrollView` does the same for the conversation.
 
 ## The reply line during a tool loop
 
-`Generation.streamed` counts pieces for the whole turn, `roundPieces` and `roundStartedAt` for the current round. A new round of a tool loop starts with no pieces while Ollama reads the whole conversation again (minutes on a big context), so the token count cannot move. `ReplyStatus` then says `<model> is reading the conversation again…` with the round's own seconds, until the first piece arrives.
+`Generation.streamed` counts pieces for the whole turn, `roundPieces` and `roundStartedAt` for the current round. A new round of a tool loop starts with no pieces: Ollama is reading the new part of the prompt, or the model is writing a tool call, which Ollama sends only when it is complete. Only text and thoughts count as pieces, so the two cannot be told apart. `ReplyStatus` then says `<model> is working…` with the round's own seconds and no token figure, until the first piece arrives; `ModelStatus.describe(laterRound = true)` leaves the reading and cache-lost phrases out.
 
 ## Questions from Arcana itself
 

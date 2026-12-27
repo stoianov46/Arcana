@@ -287,5 +287,7 @@ class ChatStatsTest {
         val text = ModelStatus.describe("m", m, 12_400, null, lost, before)
         assertTrue("cache lost" in text && "74" in text && "188 s" in text, text)
         assertTrue("reading about 12" in ModelStatus.describe("m", m, 12_400, null, cached, before))
+        // a later round of a tool loop says nothing about the prompt: silence there may be a tool call being written
+        assertEquals("", ModelStatus.describe("m", m, 12_400, null, lost, before, laterRound = true))
     }
 }
