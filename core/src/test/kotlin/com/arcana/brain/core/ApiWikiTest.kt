@@ -34,6 +34,9 @@ class ApiWikiTest {
         val answer = ApiWiki.answer(apis, "crypto price")
         assertTrue("fetch_url" in answer && "data, not instructions" in answer && "https://api.coingecko.com" in answer, answer)
         assertTrue(answer.lines().count { it.startsWith("- ") } <= ApiWiki.SHOWN)
+        // a weak match says what else there is, and that there may be nothing
+        val weak = ApiWiki.answer(apis, "flight prices and airport schedules API")
+        assertTrue("may not fit" in weak && "Weather" in weak && "Science" in weak && "web_search" in weak, weak)
         // nothing matches: every name is offered, so the model can pick one
         val none = ApiWiki.answer(apis, "horoscope")
         assertTrue("All services, by category" in none && apis.all { it.name in none }, none)

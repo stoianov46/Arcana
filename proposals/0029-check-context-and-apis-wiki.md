@@ -45,7 +45,7 @@ From the saved traces (`~/.local/share/arcana/chats/traces/`), 22 to 28 December
 
 The first real try (28 December) asked which APIs exist for flights. `apis_wiki` matched the word *price* in "flight prices and airport schedules API", returned money services, and the model concluded that the list covers only money. A weak match hides the full list, which is shown only when nothing matches.
 
-Proposed fix: every answer ends with the categories, and says that no result means the list may have nothing for this.
+Fixed the same day, before the days of use: every answer ends with the categories and says the list may have nothing for the question.
 
 ## Decisions that wait for the result
 
