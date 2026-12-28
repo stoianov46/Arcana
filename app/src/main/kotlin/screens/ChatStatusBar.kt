@@ -238,20 +238,18 @@ internal fun memoryCutText(total: Int, plain: Boolean): String =
     "${if (plain) "!" else "⚠"} memory ${UsageStats.compact(Vault.MEMORY_LIMIT.toLong())} of ${UsageStats.compact(total.toLong())}: end cut"
 
 /**
- * How the vault is searched right now, next to `◉ vault` (for `/vault` answers) or, with `/vault` off and tools on, on its own (`⌕ model: …`: nothing is searched in advance; the model searches by itself with `search_vault`): `⌕ words+meaning`, `⌕ words` or `⌕ meaning`. It shows what will REALLY run: with Both (or Meaning) and no embedding model set up the
- * words carry on alone, so it says `⌕ words (no model)` in orange, not what the setting asks for.
+ * How the vault is searched right now, short, by the tool mode: `⌕ w+m` (words and meaning), `⌕ w` or `⌕ m`. It shows what will REALLY run: with Both (or Meaning) and no
+ * embedding model set up the words carry on alone, so it says `⌕ w!` in orange, not what the setting asks for.
  */
-internal fun searchModeSegment(app: AppContext, chat: ChatSession, plain: Boolean, toolOnly: Boolean = false): StatusSegment {
+internal fun searchModeSegment(app: AppContext, chat: ChatSession, plain: Boolean): StatusSegment {
     // the same setting (Settings → Search → Search by) decides for /vault answers and for the model's own searches
     val mode = RetrievalMode.of(app.config.searchBy)
-    val tag = ""
-    val meaningOn = chat.semantic.semanticOn(app.config)
-    val glyph = (if (plain) "search " else "⌕ ") + (if (toolOnly) "model: " else "")
+    val glyph = if (plain) "search " else "⌕ "
     return when {
-        mode == RetrievalMode.Keywords -> statusSegment("", "${glyph}words$tag", Palette.Blue, 5, second = true)
-        !meaningOn -> statusSegment("", "${glyph}words (no model)$tag", Palette.Orange, 5, second = true)
-        mode == RetrievalMode.Meaning -> statusSegment("", "${glyph}meaning$tag", Palette.Purple, 5, second = true)
-        else -> statusSegment("", "${glyph}words+meaning$tag", Palette.Green, 5, second = true)
+        mode == RetrievalMode.Keywords -> statusSegment("", "${glyph}w", Palette.Blue, 5, second = true)
+        !chat.semantic.semanticOn(app.config) -> statusSegment("", "${glyph}w!", Palette.Orange, 5, second = true)
+        mode == RetrievalMode.Meaning -> statusSegment("", "${glyph}m", Palette.Purple, 5, second = true)
+        else -> statusSegment("", "${glyph}w+m", Palette.Green, 5, second = true)
     }
 }
 
@@ -265,37 +263,21 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
     return buildList {
         // the models, one segment: whoever works now comes first as a filled pill, the other one after it, quiet
         add(modelsSegment(ModelIcon.label(config.model, plain), chat.consulting, config, plain, width, app.memoryAdvice(Oracul.model(config), com.arcana.brain.core.ModelFit.Role.Oracul)?.startsWith("⚠") == true))
-        // how the next word is chosen (model defaults or custom): quality-relevant, so it shows the values the model really works with (Ctrl+R changes them)
-        add(samplingSegment(app))
         // the model's thinking: a core fact of how it answers (off is much faster); shown when the model can think
         if (app.thinkingValues.isNotEmpty()) add(thinkingSegment(app, plain))
-        if (config.chatUseVault) {
-            add(statusSegment("", "◉ vault", Palette.Cta, 6, bold = true, second = true))
-            add(searchModeSegment(app, chat, plain))
-        } else if (config.toolsEnabled && app.openVault().isSuccess) {
-            // /vault is off, but the model can still search the vault with search_vault (words and meaning by default): the indicator says which search that is
-            add(searchModeSegment(app, chat, plain, toolOnly = true))
-        }
+        // /vault: answers come from the notes (how they are searched is the ⌕ mark by the tool mode)
+        if (config.chatUseVault) add(statusSegment("", "◉ vault", Palette.Cta, 6, bold = true, second = true))
         // the goal of this chat (/goal): shown so it is clear what the work is for
         chat.goal?.let { add(pillSegment("◎ goal: ${it.replace('\n', ' ').take(40)}${if (it.length > 40) "…" else ""}", Palette.Cta, 8)) }
         // what the tools wrote or changed in this chat (/artifacts lists it)
         Artifacts.pill(chat.artifacts.toList(), plain)?.let { add(pillSegment(it, Palette.Purple, 5)) }
-        // the memory file the assistant reads in every chat: it takes room in the context, so it sits before the gauge (orange when its end is cut)
-        if (config.memoryEnabled) {
-            if (memoryChars > Vault.MEMORY_LIMIT) add(statusSegment("", memoryCutText(memoryChars, plain), Palette.Orange, 9, bold = true))
-            else if (memoryChars > 0) add(statusSegment("", "✎ memory ${UsageStats.compact(memoryChars.toLong())}", Palette.Green, 6))
-            else add(statusSegment("", "✎ no ARCANA.md", Palette.Muted, 3))
-        }
+        // the memory file is a row of the Context pane; only a cut one is said here, since its end is then not read
+        if (config.memoryEnabled && memoryChars > Vault.MEMORY_LIMIT) add(statusSegment("", memoryCutText(memoryChars, plain), Palette.Orange, 9, bold = true))
         val window = effectiveContext(config.contextTokens, app.modelContext, app.loadedContext)
         contextUsage(chat.messages, window, chat.overheadTokens)?.let { (share, detail) -> add(contextSegment(share, detail, config.autoCompactPercent, plain)) }
         // a small window drops the oldest text without a word: say so before it matters (Settings → Context → Context window)
         // ↑ (prompt) is exact and moves when a request ends; ↓ (reply) also counts the pieces streaming right now, until the exact figure replaces them
         if (stats.isNotEmpty() || app.liveTokens > 0) add(StatusSegment(listOf(StatusPart("↑${compact(stats.sumOf { it.promptTokens.toLong() })}", Palette.Blue), StatusPart(" ↓${compact(stats.sumOf { it.completionTokens.toLong() } + app.liveTokens)}", Palette.Green)), 10))
-        // what the model spent on thinking in this chat: Ollama does not count thinking apart (it is inside ↓), so this is an estimate from the thoughts' length (about 4 characters a token), live while it thinks
-        val thoughtChars = chat.messages.sumOf { it.thinking.length.toLong() }.let { done -> maxOf(done, if (chat.gen.thinking) done + chat.gen.liveThinkingChars else done) }
-        if (thoughtChars >= 400) add(statusSegment("think", "~${compact(thoughtChars / 4)}", Palette.Purple, 6))
-        // everything this session spent, every model and feature (the advisors, the flow, compaction): the figure the price below is worked out from; the arrows above are this chat's own model only
-        add(statusSegment("Σ", "${compact(app.sessionTokens)} all models", Palette.Blue, 7))
         add(statusSegment("est.", priceText(cost), Palette.Orange, 7, bold = true))
         // this chat's own time: from its first message to the last reply (to now while it works); a chat without timestamps (saved before they were kept) shows none
         chat.messages.firstOrNull { it.at > 0 }?.let { first ->
@@ -320,6 +302,8 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
             val done = com.arcana.brain.core.Todos.doneCount(list)
             add(statusSegment("", (if (plain) "todo " else "☑ ") + "$done/${list.size}" + (if (done == list.size) " ✓" else ""), if (done == list.size) Palette.Green else Palette.Cta, 7, second = true))
         }
+        // how the vault is searched, with /vault or by the model's own searches
+        if (config.chatUseVault || (config.toolsEnabled && app.openVault().isSuccess)) add(searchModeSegment(app, chat, plain))
         if (config.toolsEnabled) {
             if (app.tools == false) add(pillSegment("⚠ no tools", Palette.Red, 8))
             else add(statusSegment("", "⚙ ${config.toolMode}", when (config.toolMode) { "auto" -> Palette.Orange; "plan" -> Palette.Blue; else -> Palette.Green }, 8, bold = true, second = true))

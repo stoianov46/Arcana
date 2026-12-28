@@ -40,6 +40,8 @@ import com.idea.ink.input.Key
 import com.idea.ink.ui.KeyHandler
 import com.idea.ink.ui.TextFieldState
 import com.idea.ink.ui.char
+import com.jakewharton.mosaic.layout.background
+import com.jakewharton.mosaic.layout.padding
 import com.arcana.brain.app.navigation.Command
 import com.arcana.brain.app.navigation.Commands
 import com.arcana.brain.app.navigation.FocusMode
@@ -1319,7 +1321,6 @@ fun ChatScreen(app: AppContext) {
                 // the buttons of a dialog sit inside it, at the bottom; the message field keeps its buttons under the status bar
                 val panelActions = if (question != null) questionActions(question) else if (approval != null) approvalActions(approval) else null
                 val panelActionRows = panelActions?.let { breakIntoLines(it, panelWidth()).size + (if (rememberDensity().tiny) 0 else 1) } ?: 0
-                val actions = if (panelActions != null) null else chatActions(browsing, entries.isNotEmpty(), chat.artifacts.isNotEmpty())
                 val pendingRow = chat.attachments.rows
                 // the reply line (compacting, running, failed…) and, when /reindex runs, one more line with its progress
                 val statusRow = (if (chat.compacting || gen.state == GenState.Running || gen.state == GenState.Failed || gen.state == GenState.Cancelled || chat.consulting != null) 1 else 0) + (if (chat.semantic.indexing != null) 1 else 0)
@@ -1328,9 +1329,9 @@ fun ChatScreen(app: AppContext) {
                 // while a dialog is open the docked panes stay (a short strip, or their column): the dialog gives up a few lines for a strip instead of pushing it out
                 val dialogOpen = question != null || approval != null
                 val paneReserve = if (dialogOpen && Docks.anyStrip(app.config)) DIALOG_STRIP_MAX else 0
-                val below = (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else 2 + inputRows + pendingRow + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
+                val below = (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else inputRows + pendingRow.coerceAtLeast(1) + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
                 // the docked panes (thinking, status, trace): columns beside the conversation at its full height, strips above and below it, tabs where panes share a slot (see Docks)
-                val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap, actions = actions)
+                val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap)
                 val blockRows = freeRows + statusRow + 2
                 val plan = Docks.plan(app.config, LocalContentWidth.current, blockRows, LocalContentHeight.current, app.paneTabs, stripMax = if (dialogOpen) DIALOG_STRIP_MAX else Int.MAX_VALUE)
                 app.shownPlan = plan
@@ -1411,7 +1412,6 @@ fun ChatScreen(app: AppContext) {
                     }
                     StatusBar(statusSegments)
                 } else {
-                    VGap()
                     // the menu of commands and tools, just above the message field
                     slashMatches.forEachIndexed { i, item ->
                         val selected = i == slashIndex.coerceIn(0, slashMatches.size - 1)
@@ -1434,9 +1434,10 @@ fun ChatScreen(app: AppContext) {
                             Label(" " + fit(slashUsage, (LocalContentWidth.current - 30).coerceAtLeast(10)), color = Palette.Hint)
                         }
                     }
-                    TextInput("Message", input, !browsing, if (browsing) "Press Enter to type" else "Ask, think, or give an instruction…", maxRows = maxInputRows(), above = attachmentLine(chat.attachments), trailing = effort?.let { v -> { EffortInline(v) } })
+                    // one row between the panes and the field: empty, or what is attached to the next message
+                    if (chat.attachments.rows > 0) AttachmentLine(chat.attachments) else VGap()
+                    MessageField(input, !browsing, if (browsing) "Press Enter to type" else "Ask, think, or give an instruction…", maxInputRows(), effort?.let { v -> { EffortInline(v) } })
                     StatusBar(statusSegments)
-                    ActionBar(chatActions(browsing, entries.isNotEmpty(), chat.artifacts.isNotEmpty()))
                 }
                 // one empty row under the whole screen, so the last row does not touch the footer (counted in the conversation's height above)
                 if (bottomGap > 0) Label(" ")
@@ -1477,19 +1478,13 @@ internal fun queuedBadge(sent: SentAttachments, plain: Boolean): String = listOf
 /** A request to save the chat: what to save, and where to go afterwards (when it came from the leave question). */
 internal data class SaveRequest(val after: Screen?, val lastAnswerOnly: Boolean = false)
 
-/** The buttons under the message field. */
-internal fun chatActions(browsing: Boolean, hasEntries: Boolean, hasChanges: Boolean = false): List<ActionItem> =
-    if (browsing) {
-        listOf(ActionItem("Enter", "Type a message", accent = Palette.Cta), ActionItem("s", "Select & copy", hasEntries), ActionItem("f", "Files changed", hasChanges), ActionItem("↑↓", "Scroll"))
-    } else {
-        listOf(
-            ActionItem("Enter", "Send"),
-            ActionItem("@", "Note"),
-            ActionItem("Ctrl+O", "Attach"),
-            ActionItem("Ctrl+S", "Save to vault"),
-            ActionItem("Ctrl+P", "Commands", accent = Palette.Cta),
-        )
+/** The message field without a title line, so the conversation gets the row: its placeholder says what it is. [trailing] sits at the right end of its first row. */
+@Composable
+private fun MessageField(field: TextFieldState, focused: Boolean, placeholder: String, maxRows: Int, trailing: (@Composable () -> Unit)?) {
+    com.jakewharton.mosaic.ui.Box(com.jakewharton.mosaic.modifier.Modifier.fillMaxWidth().background(if (focused) Palette.Focus else Palette.SurfaceHigh).padding(horizontal = 1)) {
+        if (trailing == null) TextValue(field, focused, placeholder, maxRows) else Row { com.jakewharton.mosaic.ui.Box(com.jakewharton.mosaic.modifier.Modifier.weight(1f)) { TextValue(field, focused, placeholder, maxRows) }; trailing() }
     }
+}
 
 /** Tells pasted keys from typed ones: a terminal hands a paste over key by key, far faster than anyone types. */
 internal class KeyPace(private val now: () -> Long = System::nanoTime) {

@@ -378,7 +378,9 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
     val roomy = avail >= 37
     val tight = avail < 28
     // in a tight column only as many of the optional rows (effort, window, auto-compact, keep, the thinking display) as fit are drawn; moving the cursor to one of the others folds the sampling options to make room
-    val short = if (tight) shortPane(avail, d.index.takeIf { focused }) else null
+    // what the model can do, on a row of its own under its name (Settings → Ollama), so it takes one row from the rest
+    val traits = if (c.showModelTraits && app.connection is Connection.Online) com.arcana.brain.app.navigation.modelTraits(app, plain) else null
+    val short = if (tight) shortPane(avail - (if (traits != null) 1 else 0), d.index.takeIf { focused }) else null
     val shown: Set<Int> = short?.rows ?: PaneRows.OPTIONAL.toSet()
     val folded = short?.folded == true
     SideEffect { d.visible = (0..PaneRows.KEEP).toList() }
@@ -391,6 +393,7 @@ internal fun StatusPane(app: AppContext, chat: ChatSession, d: PaneEditor, focus
             Label(if (modelSelected) "» " else "", color = Palette.Accent)
             model.parts.forEachIndexed { i, part -> Label(if (i == 0 && !modelSelected) part.text.trim() else part.text.trim() + " ", color = part.color, background = if (modelSelected && i == 0) Palette.Selected else part.background, textStyle = if (part.bold) TextStyle.Bold else TextStyle.Unspecified) }
         }
+        if (traits != null) Label(fit(traits, width).trimEnd(), color = Palette.Blue)
         if (modelSelected) {
             val models = (app.connection as? Connection.Online)?.models ?: (app.connection as? Connection.ModelMissing)?.models.orEmpty()
             Label(if (models.isEmpty()) "  no models known" else "  ←→ choose · ${models.indexOf(c.model) + 1} of ${models.size}", color = Palette.Dim)

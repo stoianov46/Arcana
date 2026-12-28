@@ -126,7 +126,7 @@ conversation. `below` is the sum of: the message field (`2 + inputRows + attachm
 the `/` menu rows (≤8, only while a message starts with `/`), the **status bar** row (`statusRows`, 0 when the density is `tiny`), and, for
 a dialog (approval or question), its panel instead of the field: `lines + 3` plus its button rows. **Dialog buttons live inside the panel**
 (`ActionBar(items, panelWidth())`), so their rows are counted with `breakIntoLines(items, panelWidth()).size + 1` (they use `ActionStyle.Button`, the default of `breakIntoLines`; a quiet bar has no blank row above, `actionBarRows` knows) and `actions = null` is
-passed to `outputRows`; the message field keeps its buttons below the status bar (`actions = chatActions(…)`). Add a row to any of these and
+passed to `outputRows`; the Chat has no button row and the message field has no title, so the conversation gets those rows; the one row above the field holds the attachments. Add a row to any of these and
 add it to the count.
 
 ## Settings tabs

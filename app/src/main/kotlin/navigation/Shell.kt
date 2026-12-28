@@ -464,10 +464,8 @@ private fun footerSegments(app: AppContext, navigator: Navigator): FooterFacts {
         if (evalModel != null) { add(statusSegment("", "${if (plain) "eval" else "▶ eval"} ${evalModel.runLabel}", Palette.Cta, 10, bold = true)); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
         else if (asking) { add(oracul!!); add(StatusSegment(listOf(StatusPart(model.parts.joinToString("") { it.text }, Palette.Muted)))) }
         else { add(model.keep(9)); oracul?.let { add(it.keep(6)) } }
-        // what the chat model can take in, as Ollama reports it: pictures, sound, and a mixture of experts (only the experts it needs run per token); left out while an eval runs another model
-        if (app.config.showModelTraits && app.connection is Connection.Online && evalModel == null) modelTraits(app, plain)?.let { add(it.keep(4).shortened(modelTraitsShort(app, plain))) }
         // tokens used since Arcana started: grows after every reply; the Usage screen has the full picture
-        if (app.sessionTokens > 0) add(statusSegment("", "⚡ ${UsageStats.compact(app.sessionTokens)} tok", Palette.Blue, 2).shortened(statusSegment("", "⚡${UsageStats.compact(app.sessionTokens)}", Palette.Blue, 2)))
+        if (app.sessionTokens > 0) add(statusSegment("", "${if (plain) "sum " else "Σ "}${UsageStats.compact(app.sessionTokens)} all models", Palette.Blue, 2).shortened(statusSegment("", "${if (plain) "sum " else "Σ "}${UsageStats.compact(app.sessionTokens)}", Palette.Blue, 2)))
         // the machine: where the model sits and what all loaded models take, the processor, the memory file
         com.arcana.brain.app.screens.modelStateSegment(app, plain)?.let { add(it.keep(6).shortened(com.arcana.brain.app.screens.modelStateSegment(app, plain, compact = true)?.keep(6))) }
         com.arcana.brain.app.screens.embedSegment(app, plain)?.let { add(it.keep(3).shortened(com.arcana.brain.app.screens.embedSegment(app, plain, compact = true)?.keep(3))) }
@@ -483,27 +481,15 @@ private fun footerSegments(app: AppContext, navigator: Navigator): FooterFacts {
     return FooterFacts(segments, shorts)
 }
 
-/** `vision · thinking · tools  ♪ audio  MoE 128` (or `dense`): what the chat model supports, from `/api/show`; null when it supports none of these or Ollama did not say. */
-private fun modelTraits(app: AppContext, plain: Boolean): StatusSegment? {
+/** `vision · thinking · tools  ♪ audio  MoE 128` (or `dense`): what the chat model supports, from `/api/show`, for the Status pane; null when it supports none of these or Ollama did not say. */
+internal fun modelTraits(app: AppContext, plain: Boolean): String? {
     val abilities = listOfNotNull("vision".takeIf { app.vision == true }, "thinking".takeIf { app.thinking == true }, "tools".takeIf { app.tools == true })
     val traits = buildList {
         if (abilities.isNotEmpty()) add(abilities.joinToString(if (plain) " / " else " · "))
         if (app.audio == true) add(if (plain) "audio" else "♪ audio")
         if (app.experts > 1) add("MoE ${app.experts}") else if (app.dense) add("dense")
     }
-    return if (traits.isEmpty()) null else statusSegment("", traits.joinToString("  "), Palette.Blue, 4)
-}
-
-/** The same traits in short words (an icon says nothing): `vis think tools MoE128` (vision, thinking, tools, audio as `aud`, MoE experts, or `dense`). */
-private fun modelTraitsShort(app: AppContext, plain: Boolean): StatusSegment? {
-    val icons = buildList {
-        if (app.vision == true) add("vis")
-        if (app.thinking == true) add("think")
-        if (app.tools == true) add("tools")
-        if (app.audio == true) add("aud")
-        if (app.experts > 1) add("MoE${app.experts}") else if (app.dense) add("dense")
-    }
-    return if (icons.isEmpty()) null else statusSegment("", icons.joinToString(" "), Palette.Blue, 4)
+    return traits.joinToString("  ").ifEmpty { null }
 }
 
 /** The footer's facts laid out in rows that fit [columns] (it wraps like the status bars, nothing is hidden); the hints share the last row. */

@@ -2,10 +2,10 @@ package com.arcana.brain.app.design
 
 import com.jakewharton.mosaic.ui.Color
 
-// none of these is purple or pink: the model's name above the calls is
+// only `remember` is purple: the model's name above the calls can be, but a rare call worth noticing is given it
 /**
  * The colour of a built-in tool, its call line in Chat and its mark in a trace. The owner's "elements": water only looks, fire reshapes, ember burns away, lightning acts,
- * sea goes far, amber is kept for good, and a question to you shades from lime to teal ([askColors]). MCP tools have [McpColor].
+ * sea goes far, violet is what is kept for good, and a question to you shades from lime to teal ([askColors]). MCP tools have [McpColor].
  */
 internal fun toolColor(name: String): Color = when (name) {
     "todo" -> TodoOpen
@@ -26,7 +26,7 @@ private val ToolWrite = Color(0xFF, 0x9F, 0x45)
 private val ToolDelete = Color(0xFF, 0x7A, 0x59)
 private val ToolShell = Color(0xFF, 0xD2, 0x3F)
 private val ToolWeb = Color(0x2D, 0xD4, 0xBF)
-private val ToolMemory = Color(0xE0, 0xB9, 0x73)
+private val ToolMemory = Color(0xB4, 0x8C, 0xFF)
 private val ToolAsk = Color(0x22, 0xD3, 0xEE)
 
 /** The letters of `ask_user` in Chat, lime to teal: the one call that waits for you. */
