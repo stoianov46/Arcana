@@ -67,11 +67,30 @@ object Todos {
                 val t = argument.content.trim()
                 val parsed = if (t.startsWith("[") && t.endsWith("]")) runCatching { Json.parseToJsonElement(t) }.getOrNull() as? JsonArray else null
                 // `[ ] task` is a one-item list, not an array: only a text that really is a JSON array is unpacked
-                if (parsed != null && parsed.isNotEmpty() && parsed.all { it is JsonPrimitive && it.isString || it is JsonObject }) parsed.joinToString("\n") { one(it) } else argument.content
+                when {
+                    parsed != null && parsed.isNotEmpty() && parsed.all { it is JsonPrimitive && it.isString || it is JsonObject } -> parsed.joinToString("\n") { one(it) }
+                    parsed == null && BROKEN_START.containsMatchIn(t) -> salvage(t)
+                    else -> argument.content
+                }
             }
             else -> ""
         }
     }
+
+    /** A string that opens like an array of strings or objects (`["`, `[{"`); `[ ]`, `[~]` and `[x]` do not. */
+    private val BROKEN_START = Regex("""^\[\s*[{"]""")
+    private val BROKEN_ENDS = Regex("""^\[[\s{"]*|["}\s]*]$""")
+
+    /** Between two items of such a string: a line break (real, or written as `\n`) or `", "` and `"}, {"`. */
+    private val BROKEN_BREAK = Regex("""\\n|\n|"\s*}?\s*,\s*\{?\s*"""")
+
+    /**
+     * A list written half as a mark and half as JSON, which no JSON reader takes: `[{"~] first\n[ ] second"}]`, seen from qwen. The wrapping goes, the items are split,
+     * and a mark that lost its `[` gets it back. Without this the whole text was one item, and the result quoted it back to the model, which then wrote it again.
+     */
+    private fun salvage(broken: String): String = broken.replace(BROKEN_ENDS, "").split(BROKEN_BREAK)
+        .map { it.trim().trim('"', '{', '}').trim() }.filter { it.isNotEmpty() }
+        .joinToString("\n") { if (it.startsWith("]") || it.startsWith("~]") || it.startsWith("x]")) "[$it" else it }
 
     /** The list in [text]: a line may start with `[ ]`, `[~]` or `[x]` (a bullet or number before it is fine); a line without a mark is an item still to do. */
     fun parse(text: String): List<TodoItem> = text.lineSequence().filter { it.isNotBlank() }.mapNotNull { raw ->

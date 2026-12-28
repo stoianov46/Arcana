@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **A broken todo list is still read (28 December 2026):** a model sometimes writes its list half as JSON; it showed as one long item, which the model then repeated. It now shows as separate items with their marks.
 - **Commits name the model (28 December 2026):** under the co-author line `git_commit` adds `Model: …`, the model of the chat (Settings → Git to change the text).
 - **A shorter "Changed, not checked" reminder (28 December 2026):** it no longer names build commands, so it reads the same for any project (the coding rules still list the project's own), it excuses scripts nothing uses, and the whole text can be changed in Settings → Prompts (`{files}` is the changed files).
 - **Optional tools and background jobs (28 December 2026):** `eval_results`, `add_work` and `update_work` can be switched off (Settings → Tools: *Internal tools* and *Work log tools*; in Chat `/tools-internal` and `/tools-worklog`); running background jobs are written under a compaction summary; the model is told when to use a background job.

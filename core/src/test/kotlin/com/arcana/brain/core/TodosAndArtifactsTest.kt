@@ -65,6 +65,19 @@ class TodosAndArtifactsTest {
         assertEquals(null, Artifacts.pill(emptyList(), false))
     }
 
+    @Test fun aListHalfWrittenAsJsonIsStillAListWithItsMarks() {
+        fun items(sent: String) = Todos.apply(emptyList(), kotlinx.serialization.json.JsonPrimitive(sent)).map { it.state to it.text }
+        val want = listOf('~' to "port the fixes", 'x' to "check the tests (fixture)", ' ' to "run validate.py")
+        // the shapes qwen sent: lines split by a written or a real line break, strings, and objects
+        assertEquals(want, items("""[{"~] port the fixes\n[x] check the tests (fixture)\n[ ] run validate.py"}]"""))
+        assertEquals(want, items("[{\"~] port the fixes\n[x] check the tests (fixture)\n[ ] run validate.py\"}]"))
+        assertEquals(want, items("""[{"~] port the fixes", "x] check the tests (fixture)", " ] run validate.py"}]"""))
+        assertEquals(want, items("""[{"~] port the fixes"}, {"x] check the tests (fixture)"}, {" ] run validate.py"}]"""))
+        // a list written correctly is read as before, `\n` in its text included
+        assertEquals(listOf(' ' to """print "a\n" here"""), items("""[ ] print "a\n" here"""))
+        assertEquals(listOf('x' to "one [a]"), items("[x] one [a]"))
+    }
+
     @Test fun aListSentAsAJsonArrayOrWithTheScreensSymbolsIsStillAList() {
         fun items(arg: kotlinx.serialization.json.JsonElement) = Todos.parse(Todos.text(arg)).map { it.state to it.text }
         val str = { t: String -> kotlinx.serialization.json.JsonPrimitive(t) }
