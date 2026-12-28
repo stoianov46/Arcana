@@ -88,16 +88,16 @@ fun SplashScreen(app: AppContext) {
     val loading = checks == null || connection is Connection.Checking
     Box(Modifier.fillMaxSize().padding(horizontal = 4, vertical = 1)) {
         val density = rememberDensity()
+        // the checks as a tree under the logo: a branch each, filled in as each is checked, and the state of the whole as the last one
+        val branch = if (plain) "|- " else "├─ "
+        val last = if (plain) "`- " else "╰─ "
         Stack {
             if (density.height >= WORDMARK.size + lines.size + SPLASH_EXTRA_ROWS && density.width >= WORDMARK_WIDTH + 8) {
                 Wordmark(animate = loading && config.animateLogo)
-                VGap()
-                Label("the research system of your second brain · local models through Ollama", color = Palette.Muted)
             } else {
                 Label(if (plain) "Arcana" else "◆ Arcana", color = Palette.Accent, textStyle = TextStyle.Bold)
-                Label("the research system of your second brain", color = Palette.Muted)
             }
-            VGap()
+            Label((if (plain) " |  " else " │  ") + "the research system of your second brain · local models through Ollama", color = Palette.Muted)
             lines.forEach { c ->
                 val (mark, color) = when (c.state) {
                     CheckState.Ok -> (if (plain) "ok" else "✓") to Palette.Green
@@ -106,34 +106,63 @@ fun SplashScreen(app: AppContext) {
                     CheckState.Pending -> (if (plain) ".." else "◌") to Palette.Muted
                 }
                 Row {
+                    Label(" $branch", color = Palette.Dim)
                     Label("${mark.padEnd(2)} ", color = color)
                     Label(c.label.padEnd(8), color = Palette.Muted)
                     Label(c.value, color = if (c.state == CheckState.Off) Palette.Dim else Palette.Text)
                 }
             }
+            Row {
+                Label(" $last", color = Palette.Dim)
+                if (loading) Spinner("Loading…") else Label((if (plain) "" else "● ") + "Ready · any key to continue", color = if (lines.any { it.state == CheckState.Warn }) Palette.Orange else Palette.Green, textStyle = TextStyle.Bold)
+            }
             VGap()
-            if (loading) Spinner("Loading…") else Label("Ready · any key to continue", color = if (lines.any { it.state == CheckState.Warn }) Palette.Orange else Palette.Green, textStyle = TextStyle.Bold)
             Hint("Settings → Appearance → Start screen turns this screen off")
         }
     }
 }
 
 /** Rows the start screen needs besides the wordmark and the check lines: the padding, the tagline, the gaps, the status line and the hint. */
-private const val SPLASH_EXTRA_ROWS = 8
+private const val SPLASH_EXTRA_ROWS = 6
 
-/** The app name in a filled block font with a line-drawn shadow, the same style as CosmoCLI's wordmark. */
+/** The app name in square pegs among stars, over the line the check tree hangs from. */
 private val WORDMARK = listOf(
-    " █████╗ ██████╗  ██████╗ █████╗ ███╗   ██╗ █████╗ ",
-    "██╔══██╗██╔══██╗██╔════╝██╔══██╗████╗  ██║██╔══██╗",
-    "███████║██████╔╝██║     ███████║██╔██╗ ██║███████║",
-    "██╔══██║██╔══██╗██║     ██╔══██║██║╚██╗██║██╔══██║",
-    "██║  ██║██║  ██║╚██████╗██║  ██║██║ ╚████║██║  ██║",
-    "╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝",
+    "    ·          ✦              ·           ⋆          ·",
+    "  ⋆▣▣▣▣   ▣▣▣▣▣▣     ▣▣▣▣▣▣   ▣▣▣▣   ▣▣    ▣▣   ▣▣▣▣ ⋆",
+    "·▣▣    ▣▣ ▣▣    ▣▣ ▣▣       ▣▣    ▣▣ ▣▣▣▣  ▣▣ ▣▣    ▣▣ ·",
+    " ▣▣▣▣▣▣▣▣ ▣▣▣▣▣▣   ▣▣       ▣▣▣▣▣▣▣▣ ▣▣  ▣▣▣▣ ▣▣▣▣▣▣▣▣",
+    " ▣▣    ▣▣ ▣▣    ▣▣   ▣▣▣▣▣▣ ▣▣    ▣▣ ▣▣    ▣▣ ▣▣    ▣▣",
+    "  ✦           ·             ⋆              ·          ✦",
+    "━┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
 )
+
+// Earlier wordmarks, kept to switch back to (utils/logo_preview.py shows more):
+//
+// Half blocks:
+// private val WORDMARK = listOf(
+//     "    ·          ✦              ·           ⋆          ·",
+//     "  ⋆     ▄▀▀▄   █▀▀▄   ▄▀▀▀   ▄▀▀▄   █▄ █   ▄▀▀▄      ✦",
+//     "·       █▀▀█   █▀▀▄   ▀▄▄▄   █▀▀█   █ ▀█   █▀▀█        ·",
+//     "  ✦           ·             ⋆              ·          ✦",
+//     "━┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+// )
+//
+// The original, filled blocks with a line shadow:
+// private val WORDMARK = listOf(
+//     " █████╗ ██████╗  ██████╗ █████╗ ███╗   ██╗ █████╗ ",
+//     "██╔══██╗██╔══██╗██╔════╝██╔══██╗████╗  ██║██╔══██╗",
+//     "███████║██████╔╝██║     ███████║██╔██╗ ██║███████║",
+//     "██╔══██║██╔══██╗██║     ██╔══██║██║╚██╗██║██╔══██║",
+//     "██║  ██║██║  ██║╚██████╗██║  ██║██║ ╚████║██║  ██║",
+//     "╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝",
+// )
+
+/** The stars are quiet: only the letters and the line carry the logo colours. */
+private const val STARS = "·✦⋆"
 private val WORDMARK_WIDTH = WORDMARK.maxOf { it.length }
 
 /**
- * The ARCANA wordmark, shaded left to right with the logo colours ([logoColor], as the sidebar logo); with [animate] the colours sweep along it
+ * The ARCANA wordmark, shaded from the top left down with the logo colours ([logoColor], as the sidebar logo); with [animate] the colours sweep along it
  * while the checks run. Drawn only when it fits; otherwise it takes no room.
  */
 @Composable
@@ -145,7 +174,7 @@ private fun Wordmark(animate: Boolean) {
         modifier = Modifier.drawBehind {
             WORDMARK.forEachIndexed { row, line ->
                 line.forEachIndexed { col, ch ->
-                    if (ch != ' ') drawText(row, col, ch.toString(), logoColor(col.toDouble() / (WORDMARK_WIDTH - 1) - tick / 40.0))
+                    if (ch != ' ') drawText(row, col, ch.toString(), if (ch in STARS) Palette.Dim else logoColor(0.6 * col / (WORDMARK_WIDTH - 1) + 0.25 * row / (WORDMARK.size - 1) - tick / 40.0))
                 }
             }
         },
