@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Commits name the model (28 December 2026):** under the co-author line `git_commit` adds `Model: …`, the model of the chat (Settings → Git to change the text).
+- **A shorter "Changed, not checked" reminder (28 December 2026):** it no longer names build commands, so it reads the same for any project (the coding rules still list the project's own), it excuses scripts nothing uses, and the whole text can be changed in Settings → Prompts (`{files}` is the changed files).
 - **Optional tools and background jobs (28 December 2026):** `eval_results`, `add_work` and `update_work` can be switched off (Settings → Tools: *Internal tools* and *Work log tools*; in Chat `/tools-internal` and `/tools-worklog`); running background jobs are written under a compaction summary; the model is told when to use a background job.
 - **Rules for one chat (28 December 2026):** `remember` can keep a rule for this chat only (say "remember for this session: …"). It is written under every compaction summary word for word, ARCANA.md is not changed, and compaction is told to keep your rules.
 - **/context says where each part is declared (28 December 2026):** a column naming the exact place (file, project file, skill files, Prompts or Console as built-in code or yours, code, this chat), project instructions and coding rules on rows of their own, and for the chosen row the file or Settings page to change it.

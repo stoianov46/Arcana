@@ -15,7 +15,8 @@ Later the same day, also not tried with the real model:
 
 - `remember` with `scope: session` keeps a rule for one chat, and compaction is told to keep such rules word for word;
 - running background jobs are listed under the compaction summary;
-- a new instruction sentence says when to use a background job.
+- a new instruction sentence says when to use a background job;
+- the *Changed, not checked* reminder is shorter and names no commands.
 
 Unit tests cannot show whether `qwen4` behaves the same or better.
 
@@ -46,6 +47,7 @@ From the saved traces (`~/.local/share/arcana/chats/traces/`), 22 to 28 December
 | 5 | Which tools are never used or picked wrongly? | tool counts and errors | decides whether rarely used tools are offered only when needed |
 | 6 | Do the rules of a chat survive compaction? | state a rule ("don't commit without approval"), then after a compaction look under the summary and watch what the model does | the rule is not saved, is missing under the summary, or is broken |
 | 7 | Are background jobs used, and not lost? | long commands (builds, servers): count `background`, `job_output`, `job_stop` calls; before there were none in about 1,540 `run_command` calls | a long command blocks the turn, or after compaction a job is forgotten or started twice |
+| 8 | Does the shorter *Changed, not checked* reminder still work? | after a reminder: which command ran, or what reason was given | a guessed command instead of the project's own, or real code called unused to skip the check |
 
 Add a row here for each later change that only real use can confirm; remove the row once it is checked.
 

@@ -18,8 +18,25 @@ class VerifyGateTest {
         val m = listOf(ChatMessage.user("fix the bug")) + edit
         val r = VerifyGate.reminder(m, listOf("./gradlew test"))
         assertNotNull(r)
-        assertTrue(r.startsWith(VerifyGate.PROMPT) && "src/a.kt" in r && "`./gradlew test`" in r, r)
+        assertTrue("(src/a.kt)" in r && "gradlew" !in r && "{files}" !in r, "the files, and no command of one kind of project: $r")
         assertTrue(VerifyGate.isNudge(r) && Oracul.isArcanaPrompt(r))
+    }
+
+    @Test
+    fun aChangedTextStillGetsTheFilesAndIsRecognised() {
+        val m = listOf(ChatMessage.user("fix the bug")) + edit
+        try {
+            for (own in listOf("Check your work before you finish.", "{files} changed: check them.", "Look at {files} and check it.")) {
+                PromptCatalog.overrides = mapOf("verify-reminder" to own)
+                val r = VerifyGate.reminder(m, emptyList())!!
+                assertTrue("src/a.kt" in r && "{files}" !in r, r)
+                assertTrue(VerifyGate.isNudge(r), r)
+                assertEquals("verify-reminder", PromptCatalog.nudgeOf(r)?.id)
+                assertTrue(!VerifyGate.isNudge("fix the bug") && PromptCatalog.nudgeOf("fix the bug") == null)
+            }
+        } finally {
+            PromptCatalog.overrides = emptyMap()
+        }
     }
 
     @Test

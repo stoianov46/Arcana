@@ -8,8 +8,8 @@ import kotlinx.serialization.json.Json
 /** With `stepLimit = "auto"`: how many times one question may be given more steps without asking. */
 const val STEP_LIMIT_AUTO_ROUNDS = 3
 
-/** The co-author line Arcana adds to its commits until the user writes their own. */
-const val DEFAULT_GIT_TRAILER = "Co-authored-by: Arcana <arcana@local>"
+/** The lines Arcana adds to its commits until the user writes their own: the co-author and the model. A written `\n` starts a new line, so the setting stays one line to edit. */
+const val DEFAULT_GIT_TRAILER = "Co-authored-by: Arcana <arcana@local>\\nModel: {model}"
 
 /** Steps per question by default, and what it becomes while a Working folder is set and nobody changed it (a coding task takes dozens of rounds). */
 const val DEFAULT_TOOL_STEPS = 8

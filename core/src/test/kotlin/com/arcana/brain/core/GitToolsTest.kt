@@ -76,6 +76,11 @@ class GitToolsTest {
     }
 
     @Test fun theCoAuthorLineEndsTheMessageOnce() {
+        val two = trailerLines(DEFAULT_GIT_TRAILER, "qwen4:35b")
+        assertEquals("Co-authored-by: Arcana <arcana@local>\nModel: qwen4:35b", two)
+        assertEquals("fix: a\n\n$two", withTrailer("fix: a", two))
+        assertEquals("fix: a\n\n$two", withTrailer("fix: a\n\n$two", two), "not added twice")
+        assertEquals("fix: a\n\n$two", withTrailer("fix: a\n\nCo-authored-by: Arcana <arcana@local>", two), "only the missing line")
         val line = "Co-authored-by: Arcana <arcana@local>"
         assertEquals("fix: a\n\n$line", withTrailer("fix: a", line))
         assertEquals("a\n\nbody", withTrailer("a\n\nbody", ""))

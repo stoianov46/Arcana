@@ -9,9 +9,18 @@ import kotlinx.serialization.json.contentOrNull
  * (the project's own commands, or a word such as test, build, lint, tsc, pytest) that ended with exit code 0.
  */
 object VerifyGate {
-    /** The start of the reminder; what is left to check follows. Changeable in Settings → Prompts. */
-    val PROMPT: String get() = PromptCatalog.text("verify-reminder", PROMPT_DEFAULT)
-    const val PROMPT_DEFAULT = "You changed files in this turn, but no check has passed since the last change"
+    /**
+     * The whole reminder, changeable in Settings → Prompts; `{files}` is where the changed files go. A changed text without it, or starting with it, gets the files at its end: the
+     * reminder is recognised in a chat by its first words, so it must not start with them. No command is named: the text has to fit any project, and the coding rules list its commands.
+     */
+    val PROMPT: String
+        get() {
+            val t = PromptCatalog.text("verify-reminder", PROMPT_DEFAULT)
+            return if (t.substringBefore(FILES).isNotBlank() && FILES in t) t else t.replace(FILES, "").trim() + " Changed: $FILES."
+        }
+    const val PROMPT_DEFAULT = "You changed files in this turn, but no check has passed since the last change ({files}). If these changes can affect how the project works, run its checks (tests, build or lint) " +
+        "and fix what fails, or say why you can't. If they can't (docs, notes, a script nothing uses), run nothing and say so. Then give your final report."
+    private const val FILES = "{files}"
 
     private val CHANGES = setOf("edit_file", "write_file", "move_path", "delete_path")
     private val CHECKY = Regex("""(?i)\b(test|tests|pytest|jest|vitest|mocha|build|compile|tsc|lint|eslint|ruff|mypy|clippy|check|verify|vet|gradlew?|mvn|cargo\s+(test|build|check)|go\s+(test|build|vet)|make)\b""")
@@ -28,7 +37,7 @@ object VerifyGate {
         return abs.startsWith(project.toAbsolutePath().normalize())
     }
 
-    fun isNudge(text: String) = text.startsWith(PROMPT)
+    fun isNudge(text: String) = text.startsWith(PROMPT.substringBefore(FILES).take(60))
 
     fun isCheck(command: String, projectCommands: Collection<String>): Boolean {
         val c = command.trim()
@@ -65,8 +74,6 @@ object VerifyGate {
         }
         if (changed.isEmpty() || !unverified) return null
         val shown = changed.take(5).joinToString(", ") + if (changed.size > 5) ", … (${changed.size} files)" else ""
-        val how = if (projectCommands.isEmpty()) "run the project's build or tests now" else "run " + projectCommands.take(3).joinToString(" or ") { "`$it`" } + " now"
-        return "$PROMPT ($shown). If what changed can affect how the project builds, runs or is tested, $how and fix what fails, or, if you cannot run them, say plainly why and what is unverified. " +
-            "If only text that nothing runs or reads changed (a README, documentation, notes), do not run anything: just say so. Then give your final report."
+        return PromptCatalog.fill(PROMPT, "files" to shown)
     }
 }

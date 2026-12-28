@@ -935,7 +935,7 @@ class OraculTest {
             assertEquals("two\n", Files.readString(project.resolve("a.txt")))
             val nudges = a.chat.messages.filter { VerifyGate.isNudge(it.content) }
             assertEquals(1, nudges.size, "sent back once")
-            assertTrue("a.txt" in nudges[0].content && "`npm test`" in nudges[0].content, nudges[0].content)
+            assertTrue("a.txt" in nudges[0].content && "npm" !in nudges[0].content, nudges[0].content)
         } finally { f.server.stop(0) }
     }
 
