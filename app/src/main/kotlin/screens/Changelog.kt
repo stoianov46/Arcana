@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **A list of free services, built in (28 December 2026):** the new `apis_wiki` tool finds a web service that needs no key (weather, currency and coin prices, places, holidays, package versions, papers, books, government data) and the address to call; `fetch_url` then does the call and asks as usual. 39 worldwide services, each checked on 28 December; *Settings → Tools → Free services* switches them on and off, tests them and adds your own (`apis.json` beside the settings).
 - **Every new note says who added it (28 December 2026):** `generator`, `model`, `via` (the skill or tool) and `why` (your request) are written by Arcana on every note it creates, including quick captures, daily notes and files written by a tool. The model cannot change them. Your existing notes are not touched.
 - **The model is no longer told about effort levels (28 December 2026):** the `REASONING EFFORT` paragraph is gone from the system prompt and from Settings → Prompts. It only helped with "how do I make you think harder?", and it was sent with every request. Pick the level with `Ctrl+G` or `/effort`.
 - **Dialog buttons stay on screen (27 December 2026):** a command of many lines pushed `Run` and `Deny` out of sight. Dialogs now count every line, cut what does not fit and say how many are left out.

@@ -1,0 +1,326 @@
+{
+ "checked": "2026-12-28",
+ "source": "Collected from https://github.com/public-apis/public-apis (MIT License, Copyright (c) 2022 public-apis), then checked by Arcana: no key, data valid at the date above. The descriptions are Arcana's own.",
+ "apis": [
+  {
+   "name": "Weather (forecast)",
+   "category": "Weather",
+   "about": "Current weather at a latitude and longitude",
+   "keywords": "weather forecast temperature wind rain",
+   "call": "https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12&current=temperature_2m,wind_speed_10m",
+   "trust": "established",
+   "limit": "10,000 per day, non-commercial"
+  },
+  {
+   "name": "Weather (plain text)",
+   "category": "Weather",
+   "about": "Weather of a city in one line",
+   "keywords": "weather city today",
+   "call": "https://wttr.in/London?format=3",
+   "trust": "established"
+  },
+  {
+   "name": "Earthquakes",
+   "category": "Weather",
+   "about": "Recent earthquakes (USGS)",
+   "keywords": "earthquake seismic quake",
+   "call": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=1&minmagnitude=5",
+   "trust": "established"
+  },
+  {
+   "name": "City to coordinates",
+   "category": "Places",
+   "about": "Latitude and longitude of a city",
+   "keywords": "geocoding city coordinates latitude longitude",
+   "call": "https://geocoding-api.open-meteo.com/v1/search?name=Berlin&count=1",
+   "trust": "established",
+   "limit": "10,000 per day, non-commercial"
+  },
+  {
+   "name": "Public IP",
+   "category": "Places",
+   "about": "Your public IP address",
+   "keywords": "my ip address",
+   "call": "https://api.ipify.org?format=json",
+   "trust": "established"
+  },
+  {
+   "name": "Address search (OpenStreetMap)",
+   "category": "Places",
+   "about": "Find an address or place",
+   "keywords": "map address geocoding place location",
+   "call": "https://nominatim.openstreetmap.org/search?q=Kyiv&format=json&limit=1",
+   "trust": "established",
+   "limit": "1 per second, no bulk use"
+  },
+  {
+   "name": "IPDatum",
+   "category": "Places",
+   "about": "Location of an IP address",
+   "keywords": "ip location country geolocation",
+   "call": "https://api.ipdatum.com/v1/ip/8.8.8.8",
+   "trust": "unchecked",
+   "limit": "250 per window"
+  },
+  {
+   "name": "IPKit",
+   "category": "Places",
+   "about": "Location and owner of an IP address",
+   "keywords": "ip location network owner geolocation",
+   "call": "https://ipkit.dev/api/ip/dns.quad9.net",
+   "trust": "unchecked"
+  },
+  {
+   "name": "Public holidays",
+   "category": "Dates",
+   "about": "Holidays of a country and year",
+   "keywords": "holiday calendar day off",
+   "call": "https://date.nager.at/api/v3/PublicHolidays/2027/DE",
+   "trust": "established"
+  },
+  {
+   "name": "k7labs Date Maths",
+   "category": "Dates",
+   "about": "Weekday and week number of a date",
+   "keywords": "date weekday week number calendar",
+   "call": "https://k7labs.dev/api/date/week?date=2027-01-01",
+   "trust": "unchecked"
+  },
+  {
+   "name": "Currency rates",
+   "category": "Money",
+   "about": "Exchange rates (European Central Bank)",
+   "keywords": "currency exchange rate fx euro dollar convert money price",
+   "call": "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD",
+   "trust": "established"
+  },
+  {
+   "name": "Economic indicators",
+   "category": "Money",
+   "about": "Country figures (World Bank)",
+   "keywords": "economy gdp inflation country statistics",
+   "call": "https://api.worldbank.org/v2/country/de/indicator/NY.GDP.MKTP.CD?format=json&per_page=1",
+   "trust": "established"
+  },
+  {
+   "name": "Coinpaprika",
+   "category": "Money",
+   "about": "Coin price and market data",
+   "keywords": "crypto coin price market cap bitcoin",
+   "call": "https://api.coinpaprika.com/v1/tickers/btc-bitcoin",
+   "trust": "unchecked",
+   "limit": "20000 per window"
+  },
+  {
+   "name": "Bitview",
+   "category": "Money",
+   "about": "Bitcoin price history and on-chain ratios",
+   "keywords": "bitcoin price history onchain crypto",
+   "call": "https://bitview.space/api/series/price_close,mvrv/day1/table?start=-7",
+   "trust": "unchecked"
+  },
+  {
+   "name": "Goldprice.dev",
+   "category": "Money",
+   "about": "Gold spot price",
+   "keywords": "gold metal price",
+   "call": "https://api.goldprice.dev/v1/prices?symbol=XAU-USD-SPOT",
+   "trust": "unchecked"
+  },
+  {
+   "name": "Crypto price",
+   "category": "Money",
+   "about": "Current coin price",
+   "keywords": "crypto bitcoin coin price market",
+   "call": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd",
+   "trust": "unchecked",
+   "limit": "a few per minute"
+  },
+  {
+   "name": "CDNJS",
+   "category": "Code",
+   "about": "Versions and files of JavaScript libraries",
+   "keywords": "javascript css library cdn version",
+   "call": "https://api.cdnjs.com/libraries/jquery",
+   "trust": "established"
+  },
+  {
+   "name": "DigitalOcean Status",
+   "category": "Code",
+   "about": "Is DigitalOcean up",
+   "keywords": "status outage cloud",
+   "call": "https://status.digitalocean.com/api/v2/summary.json",
+   "trust": "established"
+  },
+  {
+   "name": "RubyGems",
+   "category": "Code",
+   "about": "Search Ruby packages",
+   "keywords": "ruby gem package library",
+   "call": "https://rubygems.org/api/v1/search.json?query=cucumber",
+   "trust": "established"
+  },
+  {
+   "name": "Developer news",
+   "category": "Code",
+   "about": "Search Hacker News",
+   "keywords": "news developer hacker tech",
+   "call": "https://hn.algolia.com/api/v1/search?query=kotlin&hitsPerPage=1",
+   "trust": "established"
+  },
+  {
+   "name": "GitHub repository facts",
+   "category": "Code",
+   "about": "Stars and facts of a repository",
+   "keywords": "github repository stars code",
+   "call": "https://api.github.com/repos/public-apis/public-apis",
+   "trust": "established",
+   "limit": "60 per hour"
+  },
+  {
+   "name": "Package versions (npm)",
+   "category": "Code",
+   "about": "Latest version of an npm package",
+   "keywords": "npm javascript package library version",
+   "call": "https://registry.npmjs.org/react/latest",
+   "trust": "established"
+  },
+  {
+   "name": "Package versions (PyPI)",
+   "category": "Code",
+   "about": "Versions of a Python package",
+   "keywords": "pypi python package library version",
+   "call": "https://pypi.org/pypi/requests/json",
+   "trust": "established"
+  },
+  {
+   "name": "Datamuse",
+   "category": "Reading",
+   "about": "Words by meaning, sound or spelling",
+   "keywords": "synonym rhyme word search",
+   "call": "https://api.datamuse.com/words?ml=ringing+in+the+ears",
+   "trust": "established"
+  },
+  {
+   "name": "PoetryDB",
+   "category": "Reading",
+   "about": "Poems by title or author",
+   "keywords": "poem poetry",
+   "call": "https://poetrydb.org/title/Ozymandias/lines.json",
+   "trust": "established"
+  },
+  {
+   "name": "Nobel Prize",
+   "category": "Reading",
+   "about": "Laureates and prizes",
+   "keywords": "nobel prize laureate",
+   "call": "https://api.nobelprize.org/2.1/laureates",
+   "trust": "established"
+  },
+  {
+   "name": "Universities List",
+   "category": "Reading",
+   "about": "Universities by name and country (no HTTPS)",
+   "keywords": "university college",
+   "call": "http://universities.hipolabs.com/search?name=middle",
+   "trust": "established"
+  },
+  {
+   "name": "Encyclopedia summary",
+   "category": "Reading",
+   "about": "Summary of a Wikipedia article",
+   "keywords": "wikipedia encyclopedia facts article",
+   "call": "https://en.wikipedia.org/api/rest_v1/page/summary/Kotlin",
+   "trust": "established"
+  },
+  {
+   "name": "Books",
+   "category": "Reading",
+   "about": "Find books",
+   "keywords": "book author title library isbn",
+   "call": "https://openlibrary.org/search.json?q=dune&limit=1",
+   "trust": "established"
+  },
+  {
+   "name": "Dictionary",
+   "category": "Reading",
+   "about": "Definition of an English word",
+   "keywords": "dictionary definition meaning word english",
+   "call": "https://api.dictionaryapi.dev/api/v2/entries/en/context",
+   "trust": "established",
+   "limit": "450 per window"
+  },
+  {
+   "name": "QuranEnc",
+   "category": "Reading",
+   "about": "Quran translations",
+   "keywords": "quran translation",
+   "call": "https://quranenc.com/api/v1/translations/list/es?localization=es",
+   "trust": "unchecked"
+  },
+  {
+   "name": "WordSoHard",
+   "category": "Reading",
+   "about": "Word definitions",
+   "keywords": "word definition dictionary",
+   "call": "https://wordsohard.com/api/v1/define/zax",
+   "trust": "unchecked"
+  },
+  {
+   "name": "Crossref Metadata Search",
+   "category": "Science",
+   "about": "Metadata of scholarly works",
+   "keywords": "paper doi journal citation",
+   "call": "https://api.crossref.org/members/311/works?filter=type:journal-article",
+   "trust": "established"
+  },
+  {
+   "name": "inspirehep.net",
+   "category": "Science",
+   "about": "Physics papers",
+   "keywords": "physics paper research",
+   "call": "https://inspirehep.net/api/literature?sort=mostrecent",
+   "trust": "established"
+  },
+  {
+   "name": "Macrostrat",
+   "category": "Science",
+   "about": "Geological time intervals and rocks",
+   "keywords": "geology rock time",
+   "call": "https://macrostrat.org/api/v2/defs/intervals?name=Permian",
+   "trust": "established"
+  },
+  {
+   "name": "MyGene.info",
+   "category": "Science",
+   "about": "Gene information",
+   "keywords": "gene biology",
+   "call": "https://mygene.info/v3/query?q=cdk2",
+   "trust": "established"
+  },
+  {
+   "name": "RCSB PDB",
+   "category": "Science",
+   "about": "Protein structures",
+   "keywords": "protein structure biology",
+   "call": "https://data.rcsb.org/rest/v1/core/entry/4HHB",
+   "trust": "established"
+  },
+  {
+   "name": "Papers",
+   "category": "Science",
+   "about": "Find research papers (arXiv)",
+   "keywords": "paper research arxiv article preprint llm ai",
+   "call": "https://export.arxiv.org/api/query?search_query=all:llm&max_results=1",
+   "trust": "established"
+  },
+  {
+   "name": "Chempirical",
+   "category": "Science",
+   "about": "Molecules: formula and properties",
+   "keywords": "molecule chemistry formula",
+   "call": "https://chempirical.com/api/molecules?q=caffeine&limit=2",
+   "trust": "unchecked"
+  }
+ ]
+}

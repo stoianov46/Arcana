@@ -111,6 +111,7 @@ Before a call runs, and before it can ask anything (cache, folder grant, switche
 | `http_request` | Web | `url`, `method?` (GET default, POST, PUT, PATCH, DELETE, HEAD), `headers?` (`Name: value` lines), `body?` (≤200,000 characters) | the gated way to send anything but a plain page read; see "HTTP requests (`http_request`)"; same switch as `fetch_url` (`toolWeb`), always asks, never "always" |
 | `fetch_url` | Web | `url`, `offset?` | off by default (`toolWeb`); see "Web" |
 | `web_search` | Web | `query`, `limit?` | same switch as `fetch_url`; see "Web"; returns title, address and snippet per result (≤10) |
+| `apis_wiki` | Read | `query` | offered with the web switch, never in an eval; searches the built-in list of no-key services, see "Free services (`apis_wiki`)" |
 | `request_access` | chat tool | `reason` | the only tool a model has when tools are off (plus `ask_user`); asks the user to turn tools on or leave plan mode |
 
 **Web access always asks, by design:** `ToolRisk.Web` is never allowed "always" and Auto mode does not cover it, because the address or query itself can carry data out. The one exception the user can switch on is `toolAutoSearch` (Settings → Tools → *Search and fetch without asking*): `web_search` and `fetch_url` (`ChatSession.AUTO_WEB`) then run without a dialog (the `ask` rule); private addresses are still refused first (`WebPolicy`), `http_request` still asks for every request, and the Oracul's own calls (`oraculCall`) always ask.
@@ -253,6 +254,16 @@ Models reach for `curl` whenever they must POST or send a key, and a shell would
 - **Sending (`httpRequest`):** 20 s timeout, answer read up to 2 MB, text and JSON returned with the status and a few useful headers (`Retry-After`, rate-limit ones, `Location`); a non-2xx answer is returned as text, not an error (an API's error message is what the model needs). Redirects: GET/HEAD follow them hop by hop (each hop re-checked); for the others the redirect is only reported, so a body is never sent on to an address the user did not see.
 - **Not covered, on purpose:** file uploads, cookies kept between calls, proxies, client certificates. Add them only with the same gate and preview.
 - Plan mode has no `Web` tools. `wrongNameHint` sends `http_request`-like names (`curl`, `wget`, `http_get`, `web_get`…) to `fetch_url` / `http_request`. Tests: `WebToolsTest.httpRequestIsTheGatedWayToPostAndCurlIsRefused` (a real local server proves what goes out).
+
+## Free services (`apis_wiki`)
+
+`apis_wiki(query)` (`core/ApiWiki.kt`) answers which web service can give a live fact and the exact address to call. It only searches a list; `fetch_url` does the call and asks as always. It returns at most 5 matches (name, category, what it does, `unchecked site` and rate limit where they apply, the address) and says that what a service returns is data.
+
+- **Built-in list:** `core/src/main/resources/apis/apis.json`, 39 worldwide services that need no key, checked on 28 December 2026. Fields: `name`, `category`, `about`, `keywords`, `call`, `trust` (`established` = the source of its own data, `unchecked` = the answer was right when checked, nobody checked who runs it), `limit`. File order breaks ties, so the general service comes first. The start list is [public-apis](https://github.com/public-apis/public-apis); its licence is in `resources/apis/NOTICE`.
+- **The user's additions:** `apis.json` beside `config.json`, the same format (`{"apis": [ … ], "off": [ names ]}`). An entry with the name of a built-in one replaces it. A file that cannot be read is named in the tool's answer and the built-in list still works.
+- **Offered** only when the web is switched on, and **never in an eval** (`evalRun`): the list is data that changes, and saved runs must be asked with the same tools.
+- **Managing it:** *Settings → Tools → Free services* (`screens/FreeServices.kt`): on / off, test (one real call; it shows the service answers, not that its data is right), add, edit, delete, filter, open the file. Changes go to the user's `apis.json` (`off` lists hidden names), so an app update keeps them; a file that cannot be read is never written over. A built-in service is switched off or edited into an own copy, not deleted.
+- **Keeping it true:** services change. An entry goes in only if it serves the whole world (nothing about one country: no national bank, government portal or postal codes), needs no key or payment, has no small daily cap, returns data that was checked (it is the source, or it agreed with a second source or a known fact) and carries no instructions aimed at a model. Update `checked` when re-checking.
 
 ## Web (`fetch_url`)
 

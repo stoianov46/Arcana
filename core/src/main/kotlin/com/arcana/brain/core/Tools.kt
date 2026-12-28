@@ -192,6 +192,8 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
             add(webTool())
             add(httpTool())
             add(searchTool())
+            // not in an eval: its list is data that changes, and a saved run must be asked with the same tools
+            if (!evalRun) add(apiWikiTool(ApiWiki.userFile().takeIf { !isolated }))
         }
         val taken = map { it.name }.toSet() + ChatTools.names
         addAll(outside.filter { it.name !in taken })

@@ -70,6 +70,8 @@ internal sealed interface Editor {
     data object McpServers : Editor
     /** The eval suites with their last runs, and a key to run one. */
     data object Evals : Editor
+    /** The list behind `apis_wiki`: switch a service on or off, test, add, edit, delete ([FreeServices]). */
+    data object Services : Editor
 }
 
 private class Setting(
@@ -450,6 +452,7 @@ private val declared: List<Setting> = listOf(
     Setting(Group.Tools, "Ollama API key", "Your key from ollama.com/settings/keys (a free Ollama account), used by the Ollama search backend. It is stored in config.json on this computer, so keep that file private. Enter types a new key; an empty value removes it.", value = { if (it.ollamaKey.isEmpty()) "(not set)" else "(set, ends …${it.ollamaKey.takeLast(4)})" }, editor = Editor.Text { c, v -> c.copy(ollamaKey = v.trim()) }).showWhen { it.searchBackend == "ollama" },
     Setting(Group.Tools, "Brave API key", "Your Brave Search API key, used by the Brave backend. It is stored in config.json on this computer, so keep that file private. Enter types a new key; an empty value removes it.", value = { if (it.searchKey.isEmpty()) "(not set)" else "(set, ends …${it.searchKey.takeLast(4)})" }, editor = Editor.Text { c, v -> c.copy(searchKey = v.trim()) }).showWhen { it.searchBackend == "brave" },
     toggle(Group.Tools, "Web pages", "Lets the model ask to search the web (web_search) and to read a public web page (documentation, articles, JSON). Every address waits for your y / n and is shown in full; pages on your own computer or network are never fetched, and what a page says is treated as text, not as instructions. Plan mode never offers it. Off by default.", { it.toolWeb }, { c, v -> c.copy(toolWeb = v) }),
+    Setting(Group.Tools, "Free services", "The web services that need no key (weather, rates, places, packages, papers, books) the model finds with apis_wiki. Enter opens the list: switch any on or off, test it, add or change your own. Offered while Web pages is On.", value = { com.arcana.brain.core.ApiWiki.summary(com.arcana.brain.core.ApiWiki.userFile()) }, editor = Editor.Services),
     toggle(Group.Tools, "Search and fetch without asking", "On: web_search and fetch_url run at once, without your y / n, even in Ask mode (the Chat status bar shows an orange ↗ auto-search). Warning: the search words and the address of a page can carry what the model has read to the outside, so use it for research chats, not with private notes in play. Private addresses are still refused, HTTP requests (http_request) still ask for every one, and the Oracul always asks. Needs Web pages on; Plan mode never offers it. Off by default. Exception: with Ask after web on (below), a fetch of a new site still asks once the model has read a web page or search results in the turn.", { it.toolAutoSearch }, { c, v -> c.copy(toolAutoSearch = v) }),
     toggle(Group.Tools, "Ask after web", "On: once the model has read a web page or search results in a turn, a fetch of an address with a query (?…) and an outside (MCP) tool ask you first, even in Auto mode or after you chose \"always\" (Allow in this chat on an MCP tool's question is the exception): a page can carry hidden instructions that try to make the model send your notes somewhere. Writing and editing, searches, plain pages and shell commands run as the mode says (dangerous commands are blocked or ask in every mode; deleting and moving always ask). On by default.", { it.askAfterWeb }, { c, v -> c.copy(askAfterWeb = v) }),
     toggle(Group.Tools, "Skills", "Skills are runbooks in your vault, one folder each (Skills/<name>/<name>.skill.md with its scripts and reference notes). On: the model is told which skills exist and can load one with use_skill, and Chat's / menu lists them. Needs Tools in Chat. Also /skills.", { it.skillsEnabled }, { c, v -> c.copy(skillsEnabled = v) }),
@@ -596,7 +599,7 @@ private val sections: Map<Group, List<Pair<String, List<String>>>> = mapOf(
         "Steps" to listOf("Tools in Chat", "Mode", "Finish open todos", "At the step limit", "Steps per question"),
         "Files and shell" to listOf("Working folder", "Allowed folders", "Read without asking", "Shell commands", "Run commands without asking"),
         "MCP" to listOf("MCP tools", "MCP servers"),
-        "Web" to listOf("Search backend", "Search address", "Ollama API key", "Brave API key", "Web pages", "Search and fetch without asking", "Ask after web"),
+        "Web" to listOf("Search backend", "Search address", "Ollama API key", "Brave API key", "Web pages", "Search and fetch without asking", "Ask after web", "Free services"),
         "Skills" to listOf("Skills", "Skills folder"),
         "Tool output" to listOf("Calls written as text", "Remember repeated reads"),
     ),
@@ -667,6 +670,7 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
 /** What the screen is doing with the highlighted setting. */
 private sealed interface Editing {
     data object McpList : Editing
+    data object ServiceList : Editing
     /** `mcp.json` in an editor of its own: the text, the scroll, and what it was when opened (to tell whether it changed). */
     class McpEdit(val field: TextFieldState, val state: CodeEditorState, val original: String) : Editing { var confirmClose by mutableStateOf(false) }
     /** The eval suites with their last runs; r runs one. */
@@ -824,6 +828,7 @@ fun SettingsScreen(app: AppContext) {
     val picker = remember { PickerState() }
     val listScroll = rememberScrollState()
     val field = remember { TextFieldState() }
+    val services = remember { FreeServices() }
     var group by remember { mutableStateOf(Group.Ollama) }
     var index by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Editing?>(null) }
@@ -898,6 +903,7 @@ fun SettingsScreen(app: AppContext) {
             }
             is Editor.Folders -> { picker.reset(); editing = Editing.EditList(setting, editor) }
             Editor.Evals -> { picker.reset(); evalTick++; editing = Editing.EvalList }
+            Editor.Services -> { picker.reset(); services.open(); editing = Editing.ServiceList }
             Editor.McpServers -> { picker.reset(); editing = Editing.McpList; app.reloadMcp()?.let { notice = Notice("mcp.json: $it", isError = true) } }
             Editor.Theme -> {
                 picker.reset()
@@ -993,6 +999,7 @@ fun SettingsScreen(app: AppContext) {
         when (mode) {
             is Editing.Typing -> true
             is Editing.McpEdit -> true
+            Editing.ServiceList -> services.typing
             is Editing.PickModel -> picker.filtering
             Editing.PickTheme -> picker.filtering
             is Editing.PickFolder -> mode.browser.filtering
@@ -1012,6 +1019,7 @@ fun SettingsScreen(app: AppContext) {
         is Editing.EditList -> Hints("↑↓  move", "Enter / Space  switch on or off · remove · add", "x  remove a folder", "e  edit as text", "Esc  done")
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
+        Editing.ServiceList -> Hints("↑↓  move", "Space  on / off", "t  test", "e  edit", "a  add", "x  delete", "/  filter", "o  open file", "Esc  done")
         Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "s  sign out", "t  tools", "T  accept changed tools", "x  remove", "Esc  done")
         Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "K  keep failed cases as regressions", "e  open your suites folder", "Esc  back")
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
@@ -1147,6 +1155,7 @@ fun SettingsScreen(app: AppContext) {
                     else -> false
                 }
             }
+            Editing.ServiceList -> services.handle(key, scope) { editing = null }
             Editing.McpList -> {
                 val rows = mcpRows(app.config)
                 val row = picker.selected(rows) { it.label }
@@ -1415,6 +1424,7 @@ fun SettingsScreen(app: AppContext) {
                     NoticeLine(notice)
                 }
             }
+            Editing.ServiceList -> FreeServicesPanel(services, app.config.toolWeb)
             Editing.McpList -> {
                 @Suppress("UNUSED_VARIABLE") val redraw = mcpTick
                 val rows = mcpRows(app.config)
