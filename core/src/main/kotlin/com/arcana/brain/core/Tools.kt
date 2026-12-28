@@ -240,11 +240,18 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val plan = if (!readOnly) "" else PromptCatalog.text("tools-plan")
         val shellNote = if (readOnly) "" else PromptCatalog.text(if (shell) "tools-shell-on" else "tools-shell-off")
         val webNote = if (readOnly) "" else PromptCatalog.text(if (web) "tools-web-on" else "tools-web-off")
-        val skillNote = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to (vault?.let { Layout.skillsShown(it.root, skillsFolder) } ?: skillsFolder), "catalog" to Skills.catalog(skills))
-        val projectNote = if (project == null) "" else projectNote(project) + codeNote(project)
+        val skillNote = skillsPart()
+        val projectNote = projectPart()
         val modeNote = PromptCatalog.text("tools-mode")
         return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text("tools-folders"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"
     }
+
+    private fun skillsPart(): String = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to (vault?.let { Layout.skillsShown(it.root, skillsFolder) } ?: skillsFolder), "catalog" to Skills.catalog(skills))
+
+    private fun projectPart(): String = if (project == null) "" else projectNote(project) + codeNote(project)
+
+    /** The pieces of [describe] that the context view shows on rows of their own, by title; what is left of the note is the folders and the tool rules. */
+    fun describedParts(): List<Pair<String, String>> = listOf("Skills list (${skills.size})" to skillsPart(), "Project and coding notes" to projectPart()).filter { it.second.isNotBlank() }
 
     /**
      * What the model is told about the project it works in: where it is, what is at its top level, and the project's own instructions

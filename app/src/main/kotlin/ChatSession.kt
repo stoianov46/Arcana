@@ -293,11 +293,12 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
 
     /** What compose() knew about the turn's request, for describing the later rounds (the parts do not change within a turn). */
     private var ctxMemory = ""; private var ctxToolsNote = ""; private var ctxGoal = ""; private var ctxTyped: String? = null
+    private var ctxNoteParts: List<Pair<String, String>> = emptyList()
 
     /** A new round of the turn asks the model with a longer request (the tool calls and their results are in it now): the pane and /context describe that one, with the window as the bottom bar counts it. */
     private fun describeRequest(request: List<ChatMessage>, tools: JsonArray?) {
         if (request == lastRequest) return
-        lastContext = com.arcana.brain.core.ContextInspector.inspect(request, tools, app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), ctxMemory, ctxToolsNote, ctxGoal, ctxTyped, lastRequest)
+        lastContext = com.arcana.brain.core.ContextInspector.inspect(request, tools, app.config.model, effectiveContext(app.config.contextTokens, app.modelContext, app.loadedContext), ctxMemory, ctxToolsNote, ctxGoal, ctxTyped, lastRequest, noteParts = ctxNoteParts)
         lastRequest = request
     }
 
@@ -827,8 +828,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
                         promptEstimate = request.sumOf { Compaction.messageTokens(it) }
                         overheadTokens = Compaction.tokens(system) + (offered?.let { Compaction.tokens(it.toString()) } ?: 0)
                         val typed = messages.getOrNull(at)?.content
-                        ctxMemory = parts.memory; ctxToolsNote = parts.toolsNote; ctxGoal = parts.goal; ctxTyped = typed
-                        lastContext = com.arcana.brain.core.ContextInspector.inspect(request, offered, config.model, effectiveContext(config.contextTokens, app.modelContext, app.loadedContext), parts.memory, parts.toolsNote, parts.goal, typed, lastRequest)
+                        ctxMemory = parts.memory; ctxToolsNote = parts.toolsNote; ctxNoteParts = box?.describedParts().orEmpty(); ctxGoal = parts.goal; ctxTyped = typed
+                        lastContext = com.arcana.brain.core.ContextInspector.inspect(request, offered, config.model, effectiveContext(config.contextTokens, app.modelContext, app.loadedContext), parts.memory, parts.toolsNote, parts.goal, typed, lastRequest, noteParts = ctxNoteParts)
                         lastRequest = request
                     }
             }

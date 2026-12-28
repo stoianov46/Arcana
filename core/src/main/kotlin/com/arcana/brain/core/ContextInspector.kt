@@ -79,7 +79,7 @@ object ContextInspector {
     fun inspect(
         request: List<ChatMessage>, tools: JsonArray?, model: String, window: Int,
         memory: String = "", toolsNote: String = "", goal: String = "", typed: String? = null,
-        previous: List<ChatMessage>? = null, at: Long = System.currentTimeMillis(),
+        previous: List<ChatMessage>? = null, at: Long = System.currentTimeMillis(), noteParts: List<Pair<String, String>> = emptyList(),
     ): ContextSnapshot {
         val parts = ArrayList<ContextPart>()
         // how far this request is the same as the one before: Ollama keeps what it read and starts again at the first message that differs
@@ -88,18 +88,23 @@ object ContextInspector {
         if (system != null) {
             val text = system.content
             parts += ContextPart("System prompt", Compaction.tokens(text), text, "Arcana's instructions, the date, what the tools are, the memory file, the goal", reused = same > 0)
+            // the tools note on rows of its own: the skills list and the project notes apart from the folders and the rules
+            val inNote = noteParts.map { it.first to it.second.trim() }.filter { it.second.isNotEmpty() && it.second in toolsNote }
+            val rules = inNote.fold(toolsNote.trim()) { note, (_, piece) -> note.replace(piece, "") }.trim()
+            val notePieces = if (inNote.isEmpty()) listOf(Triple("Tools, folders and skills", toolsNote.trim(), "where things are, what is switched off, the skills catalog"))
+                else inNote.map { Triple(it.first, it.second, "part of what the model is told about its tools") } + Triple("Folders and tool rules", rules, "where things are, what is switched off and how to work")
             val pieces = listOf(
                 Triple("Memory file (ARCANA.md)", memory.trim(), "your standing instructions, sent with every message"),
-                Triple("Tools, folders and skills", toolsNote.trim(), "where things are, what is switched off, the skills catalog"),
-                Triple("Goal (/goal)", goal.trim(), "the goal of this chat"),
-            ).filter { it.second.isNotEmpty() && it.second in text }
+            ).plus(notePieces.filter { toolsNote.trim() in text })
+                .plus(Triple("Goal (/goal)", goal.trim(), "the goal of this chat"))
+                .filter { it.second.isNotEmpty() && (it.second in text || it.first == "Folders and tool rules") }
             var rest = Compaction.tokens(text)
             for ((title, piece, detail) in pieces) {
                 val tokens = Compaction.tokens(piece)
                 rest -= tokens
                 parts += ContextPart(title, tokens, piece, detail, depth = 1, reused = same > 0)
             }
-            if (pieces.isNotEmpty()) parts += ContextPart("Instructions and the date", rest.coerceAtLeast(0), pieces.fold(text) { t, p -> t.replace(p.second, "[${p.first} above]") }, "the base prompt (Settings → Console → System prompt) and Arcana's rules", depth = 1, reused = same > 0)
+            if (pieces.isNotEmpty()) parts += ContextPart("Instructions and the date", rest.coerceAtLeast(0), pieces.fold(if (toolsNote.isBlank()) text else text.replace(toolsNote.trim(), "[the tools note: the rows above]")) { t, p -> t.replace(p.second, "[${p.first} above]") }, "the base prompt (Settings → Console → System prompt) and Arcana's rules", depth = 1, reused = same > 0)
         }
         val toolList = tools?.mapNotNull { (it as? JsonObject)?.let(::toolName)?.let { name -> name to Compaction.tokens(it.toString()) } }.orEmpty()
         if (tools != null && tools.isNotEmpty()) {

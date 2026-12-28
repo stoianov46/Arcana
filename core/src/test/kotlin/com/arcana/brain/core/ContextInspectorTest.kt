@@ -123,4 +123,16 @@ class ContextInspectorTest {
         java.nio.file.Files.writeString(store.file("c2"), "{not json")
         assertEquals(null, store.load("c2"))
     }
+
+    @Test
+    fun theSkillsListAndProjectNotesHaveRowsOfTheirOwn() {
+        val skills = "SKILLS: - a: does a"
+        val project = "PROJECT /x with notes"
+        val note = "The vault is /v. $project$skills Modes."
+        val request = listOf(ChatMessage.system("Base. $note End."), ChatMessage.user("hi"))
+        val titles = ContextInspector.inspect(request, null, "m", 0, toolsNote = note, noteParts = listOf("Skills list (1)" to skills, "Project and coding notes" to project)).parts.filter { it.depth == 1 }.map { it.title }
+        assertEquals(listOf("Skills list (1)", "Project and coding notes", "Folders and tool rules", "Instructions and the date"), titles)
+        val whole = ContextInspector.inspect(request, null, "m", 0, toolsNote = note).parts.filter { it.depth == 1 }.map { it.title }
+        assertEquals("Tools, folders and skills", whole.first())
+    }
 }
