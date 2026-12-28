@@ -349,11 +349,18 @@ class ToolsTest {
         val sheet = box.cheatSheet()
         for (spec in box.specs) assertTrue("- ${spec.name}(" in sheet, spec.name)
         assertTrue("- edit_file(path, old?, new?, replace_all?, edits?)" in sheet && "- read_file(path, start_line?, end_line?)" in sheet && "- request_access(reason)" in sheet, sheet)
-        assertTrue("remember(text)" in sheet && "ask_user(question, options?, multiple?)" in sheet)
+        assertTrue("remember(text, scope?)" in sheet && "ask_user(question, options?, multiple?)" in sheet)
         assertTrue(box.find("remember")!!.alwaysAsk)
         assertTrue("exactly these names" !in box.describe() && "- edit_file(" !in box.describe(), "the tools are not listed a second time in the system prompt")
         box.execute(call("remember", "text" to "likes tea"))
         assertTrue("- likes tea" in Files.readString(root.resolve("v/.arcana/ARCANA.md")))
+        // a rule for this chat only: nothing is written to the file, and it does not count as a change to ask about
+        val answer = box.execute(call("remember", "text" to "do not commit", "scope" to "session"))
+        assertTrue(answer.startsWith(Compaction.SESSION_RULE_MARK), answer)
+        assertTrue("do not commit" !in Files.readString(root.resolve("v/.arcana/ARCANA.md")))
+        // an eval run has the tool as it was
+        val eval = ToolBox(Vault(root.resolve("v")), emptyList(), root.resolve("b"), evalRun = true)
+        assertTrue("remember(text)" in eval.cheatSheet())
     }
 
     @Test

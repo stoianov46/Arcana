@@ -26,7 +26,10 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
-- **A new start screen (28 December 2026):** an ARCANA logo of square pegs among stars, and what was loaded hangs under it as a tree: model, vault, memory, skills, tools, MCP and search.
+- **Optional tools and background jobs (28 December 2026):** `eval_results`, `add_work` and `update_work` can be switched off (Settings → Tools: *Internal tools* and *Work log tools*; in Chat `/tools-internal` and `/tools-worklog`); running background jobs are written under a compaction summary; the model is told when to use a background job.
+- **Rules for one chat (28 December 2026):** `remember` can keep a rule for this chat only (say "remember for this session: …"). It is written under every compaction summary word for word, ARCANA.md is not changed, and compaction is told to keep your rules.
+- **/context says where each part is declared (28 December 2026):** a column naming the exact place (file, project file, skill files, Prompts or Console as built-in code or yours, code, this chat), project instructions and coding rules on rows of their own, and for the chosen row the file or Settings page to change it.
+- **The start screen shows a tree (28 December 2026):** what was loaded (model, vault, memory, skills, tools, MCP, search) hangs as a tree under the ARCANA wordmark.
 - **`apis_wiki` no longer looks smaller than it is (28 December 2026):** a question it cannot serve could match one word ("price") and the model then thought the list held only money services. Every answer now names all categories and says there may be nothing for the question.
 - **Paths with a Working folder are said correctly (28 December 2026):** the model was told that a relative path is inside the vault and, a few lines later, inside the project. It is now told that note tools use the vault and file tools the project. The `eval_results` description is also much shorter.
 - **The context view shows the skills list on its own (28 December 2026):** *Skills list*, *Project and coding notes* and *Folders and tool rules* are separate rows; what the model receives is unchanged.

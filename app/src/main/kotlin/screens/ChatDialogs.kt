@@ -256,7 +256,7 @@ internal fun HistoryDialog(past: List<StoredChat>, picker: PickerState, currentI
  * could take from its cache (the start of the request that is the same as last time). Enter opens a part exactly as it was sent. Debugging a confused or slow answer starts here.
  */
 @Composable
-internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, selected: Int, plain: Boolean, autoCompactPercent: Int = 0) {
+internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, selected: Int, plain: Boolean, autoCompactPercent: Int = 0, memoryFile: String = "ARCANA.md", skillsFolder: String = "the skills folder", editedPrompts: Set<String> = emptySet(), ownSystemPrompt: Boolean = false) {
     ScreenHeader("Context", if (snap == null) "Nothing sent yet" else "What ${snap.model} was sent with the last request · ${relativeTime(snap.at)}")
     VGap()
     if (snap == null) { Hint("Send a message first."); return }
@@ -321,7 +321,8 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
     val rows = 14
     val first = (sel - rows + 1).coerceAtLeast(0)
     val width = LocalContentWidth.current
-    val titleWidth = (width - 36).coerceIn(16, 40)
+    val titleWidth = (width - 54).coerceIn(16, 40)
+    val sourceOf = { title: String -> com.arcana.brain.core.ContextInspector.source(title, memoryFile, skillsFolder, editedPrompts, ownSystemPrompt) }
     Panel("${parts.size} parts · bars: share of this request · estimates (Ollama's own count is under each reply)", accent = Palette.Blue) {
         if (first > 0) Hint("… $first above")
         parts.drop(first).take(rows).forEachIndexed { j, p ->
@@ -338,12 +339,15 @@ internal fun ContextInspectorView(snap: com.arcana.brain.core.ContextSnapshot?, 
                 // the part's share of the request: filled cells in colour, the rest faint
                 Label(filled, color = if (p.depth > 0) Palette.Muted else Palette.Blue)
                 Label(track, color = Palette.Dim)
+                // where the text is declared; the line under the list says it in full for the chosen row
+                Label("  " + (sourceOf(p.title)?.tag ?: "").padEnd(15), color = if (i == sel) Palette.Cta else Palette.Muted)
                 Label(mark, color = Palette.Green)
             }
         }
         if (first + rows < parts.size) Hint("… ${parts.size - first - rows} below")
     }
     parts.getOrNull(sel)?.detail?.takeIf { it.isNotEmpty() }?.let { Hint(it) }
+    parts.getOrNull(sel)?.let { sourceOf(it.title) }?.let { Label("Source: ${it.where}", color = Palette.Text) }
     ActionBar(listOf(ActionItem("↑↓", "Choose"), ActionItem("Enter", "Read it as sent", accent = Palette.Cta), ActionItem("c", "Copy"), ActionItem("Esc", "Back")))
 }
 

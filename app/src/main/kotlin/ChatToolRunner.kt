@@ -286,7 +286,9 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             ToolRisk.Web -> call.name != "web_search" && WebTaint.suspectAddress(address)
             ToolRisk.Outside -> true
         }
-        val ask = spec != null && refusal == null && ApprovalPolicy.mustAsk(spec, Actor.Worker, ApprovalSettings.of(app.config), allowedAlways = call.name in alwaysAllowed, tainted = tainted, command = command, allowedInChat = "$id/${call.name}" in allowedInChat)
+        // a rule kept for this chat only changes no file, so it is not asked about (after a web page it is: the page may have written the rule)
+        val inChat = spec != null && !webInTurn && spec.inChatOnly(call.arguments)
+        val ask = spec != null && refusal == null && !inChat && ApprovalPolicy.mustAsk(spec, Actor.Worker, ApprovalSettings.of(app.config), allowedAlways = call.name in alwaysAllowed, tainted = tainted, command = command, allowedInChat = "$id/${call.name}" in allowedInChat)
         var allowed = !folderDenied && refusal == null
         if (ask && allowed) {
             val shell = spec!!.risk == ToolRisk.Shell

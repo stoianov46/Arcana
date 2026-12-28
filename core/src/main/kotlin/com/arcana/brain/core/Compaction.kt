@@ -72,6 +72,31 @@ object Compaction {
         return "$own\n\n$FILES_MARK" + lines(changed, CHANGED_LINE) + lines(read, READ_LINE)
     }
 
+    private const val JOBS_MARK = "Background jobs running at the time of this summary (kept by Arcana; read with job_output, end with job_stop):"
+
+    /** [summary] with the running background jobs ([jobs]: id and command) under it: the calls that started them are summarized away, and the model needs the ids. */
+    fun withJobs(summary: String, jobs: List<Pair<Int, String>>): String {
+        val own = summary.replace(Regex(Regex.escape(JOBS_MARK) + "(\\n- [^\\n]*)*"), "").trim()
+        return if (jobs.isEmpty()) own else "$own\n\n$JOBS_MARK" + jobs.joinToString("") { (id, command) -> "\n- job $id: ${command.replace('\n', ' ').take(120)}" }
+    }
+
+    /** The answer of `remember` with `scope: session`, followed by the rule: the chat itself is where these rules are kept. */
+    const val SESSION_RULE_MARK = "Kept for this chat: "
+
+    private const val RULES_MARK = "Rules for this chat, as saved (kept by Arcana; follow them):"
+    private const val MAX_RULES = 20
+
+    /** The rules `remember` kept for this chat among [messages], oldest first, each once. */
+    fun sessionRules(messages: List<ChatMessage>): List<String> = messages
+        .filter { it.role == "tool" && it.toolName == "remember" && it.content.startsWith(SESSION_RULE_MARK) }
+        .map { it.content.removePrefix(SESSION_RULE_MARK).trim() }.distinct().takeLast(MAX_RULES)
+
+    /** [summary] with the chat's [rules] word for word under it; a copy of an earlier list in the model's text is taken out first. */
+    fun withRules(summary: String, rules: List<String>): String {
+        val own = summary.replace(Regex(Regex.escape(RULES_MARK) + "(\n- [^\n]*)*"), "").trim()
+        return if (rules.isEmpty()) own else "$own\n\n$RULES_MARK" + rules.joinToString("") { "\n- $it" }
+    }
+
     /** Starts the todo list Arcana writes under a summary (see [withTodos]). */
     private const val TODO_MARK = "Todo list at the time of this summary (kept by Arcana; [x] done, [~] in progress, [ ] to do):"
 
@@ -208,10 +233,12 @@ object Compaction {
         "COMMANDS AND RESULTS (the build, test and lint commands that were run, the last result of each: passed, or the failing test names and the first error line); " +
         "OPEN FAILURES (what still fails and what is known about the cause); " +
         "DECISIONS (what was chosen and why, what was tried and did not work, so it is not tried again); " +
-        "NEXT STEPS (what remains, in order). Do not copy code or long output; keep paths, names, numbers and error messages exact."
+        "NEXT STEPS (what remains, in order). Do not copy code or long output; keep paths, names, numbers and error messages exact. " +
+        "Keep every rule the user gave about what to do or never do, word for word."
 
     val INSTRUCTIONS: String get() = PromptCatalog.text("compaction", INSTRUCTIONS_DEFAULT)
     const val INSTRUCTIONS_DEFAULT = "You compress a conversation between a user and an assistant so the work can go on from a short text. " +
         "Write a concise but complete summary: what the user wants, what was decided, the facts, numbers, names, file and note paths that matter (copy them exactly), " +
-        "what was done and with what result, and what is still open. Keep the language of the conversation. Write only the summary, no introduction."
+        "what was done and with what result, and what is still open. Keep every rule the user gave about what to do or never do, word for word. " +
+        "Keep the language of the conversation. Write only the summary, no introduction."
 }

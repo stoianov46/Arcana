@@ -33,6 +33,8 @@ data class ToolSettings(
     val searchMode: RetrievalMode = RetrievalMode.Both,
     /** The line `git_commit` adds to each message; blank = none. */
     val commitTrailer: String = "",
+    /** Tools the user switched off by name. */
+    val toolsOff: Set<String> = emptySet(),
 ) {
     companion object {
         /** `~` and `~/…` as the user's home folder; anything else as written. */
@@ -62,6 +64,7 @@ data class ToolSettings(
             notesSearch = notesSearch,
             searchMode = RetrievalMode.of(config.searchBy),
             commitTrailer = if (config.gitTrailer) config.gitTrailerText.trim() else "",
+            toolsOff = config.toolsOff,
         )
     }
 }

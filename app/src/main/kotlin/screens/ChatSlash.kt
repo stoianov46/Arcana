@@ -120,6 +120,8 @@ internal val SlashCommands = listOf(
     SlashItem("/image", "Attach a picture or a text file to your next message (also Ctrl+O)", false),
     SlashItem("/vault", "On/off: each question searches your notes and the answer cites them", false),
     SlashItem("/tools", "On/off: let the model search, read and change notes and files (asks first)", false),
+    SlashItem("/tools-internal", "On/off: the tool that reads Arcana's own data (eval_results); off makes every request smaller", false),
+    SlashItem("/tools-worklog", "On/off: the tools that add, close and reopen work items (add_work, update_work)", false),
     SlashItem("/oracul", "Ask the Oracul model for a second opinion on the last answer", false, usage = "e.g. /oracul qwen3:30b   (ask that model just this once)"),
     SlashItem("/revise", "The main model revises its answer using the Oracul's opinion", false, usage = "e.g. /revise focus on the edge case   (your note is added)"),
     SlashItem("/takeover", "The Oracul model finishes the turn the main model failed (Esc cancels)", false),
@@ -166,6 +168,8 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
         toolsSupported == false -> "NO SUPPORT" to Palette.Red
         else -> "ON" to Palette.Green
     }
+    "/tools-internal" -> groupState(config, INTERNAL_TOOLS)
+    "/tools-worklog" -> groupState(config, WORKLOG_TOOLS)
     "/mode" -> if (!config.toolsEnabled) "TOOLS OFF" to Palette.Dim else config.toolMode.uppercase() to when (config.toolMode) { "auto" -> Palette.Orange; "plan" -> Palette.Blue; else -> Palette.Green }
     "/oracul" -> if (!config.oraculEnabled) "HELPERS OFF" to Palette.Dim else if (config.oraculModel.isBlank()) "NO MODEL" to Palette.Dim else (if (config.oraculAuto == "off") "MANUAL" else "AUTO ${config.oraculAuto.uppercase()}") to Palette.Green
     "/compact" -> if (config.autoCompactPercent > 0) "AUTO ${config.autoCompactPercent}%" to Palette.Green else "MANUAL" to Palette.Dim
@@ -241,6 +245,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/status" to "status pane: model, sampling options (Ctrl+R edits them in it) and context window in a column ({ } resize the right side, ] [ the left)",
         "/mode" to "cycle the tools mode: ask, auto, plan (read-only)",
         "/tools" to "tools on or off (search, read and change notes and files; changes ask first)",
+        "/tools-internal" to "Arcana's own tools on or off (eval_results)",
+        "/tools-worklog" to "work log tools on or off (add_work, update_work)",
         "/fence" to "fence this chat to one folder (/fence off removes it)",
         "/undo" to "take back the last file change the model made (/undo 3, /undo all); a file you changed since is not overwritten",
         "/autorun" to "shell commands without asking (needs Settings → Tools → Shell commands)",
@@ -301,3 +307,14 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/pane" to "move a pane to a slot: /pane trace bottom, /pane status right-bottom; /pane trace alone: its next slot",
     )),
 )
+
+/** The tools the user can switch off, in the two groups of Settings → Tools. */
+internal val INTERNAL_TOOLS = setOf("eval_results")
+internal val WORKLOG_TOOLS = setOf("add_work", "update_work")
+
+/** The badge of a group's command: on when all of it is offered, partly when the rows in Settings differ. */
+private fun groupState(config: AppConfig, group: Set<String>): Pair<String, com.jakewharton.mosaic.ui.Color> = when (group.count { it in config.toolsOff }) {
+    0 -> "ON" to Palette.Green
+    group.size -> "OFF" to Palette.Dim
+    else -> "PARTLY" to Palette.Orange
+}

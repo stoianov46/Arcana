@@ -144,7 +144,9 @@ suspend fun ChatSession.compact(auto: Boolean = false): String {
         require(summary.isNotEmpty()) { "The model returned an empty summary; nothing was changed." }
         // the chat may have grown while the model wrote (the cut is counted from the start, so it is still the right place)
         val at = cut.coerceAtMost(messages.size)
-        messages.add(at, Compaction.summaryMessage(Compaction.withTodos(Compaction.withFiles(summary, part), com.arcana.brain.core.Todos.last(all.subList(0, cut)), com.arcana.brain.core.Todos.dropped(all.subList(0, cut)))))
+        val noted = Compaction.withTodos(Compaction.withFiles(summary, part), com.arcana.brain.core.Todos.last(all.subList(0, cut)), com.arcana.brain.core.Todos.dropped(all.subList(0, cut)))
+        val running = jobs.all().filter { it.running }.map { it.id to it.command }
+        messages.add(at, Compaction.summaryMessage(Compaction.withRules(Compaction.withJobs(noted, running), Compaction.sessionRules(all.subList(0, cut)))))
         // the conversation the model reads starts anew from the summary: a good moment to bring the system prompt up to date too
         systemFreeze.reset()
         // the last reply's token counts are from before this: the context meter estimates until the next reply says (see contextTokens)

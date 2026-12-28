@@ -130,9 +130,20 @@ class ContextInspectorTest {
         val project = "PROJECT /x with notes"
         val note = "The vault is /v. $project$skills Modes."
         val request = listOf(ChatMessage.system("Base. $note End."), ChatMessage.user("hi"))
-        val titles = ContextInspector.inspect(request, null, "m", 0, toolsNote = note, noteParts = listOf("Skills list (1)" to skills, "Project and coding notes" to project)).parts.filter { it.depth == 1 }.map { it.title }
-        assertEquals(listOf("Skills list (1)", "Project and coding notes", "Folders and tool rules", "Instructions and the date"), titles)
+        val titles = ContextInspector.inspect(request, null, "m", 0, toolsNote = note, noteParts = listOf("Skills list (1)" to skills, "Project instructions (CLAUDE.md)" to project)).parts.filter { it.depth == 1 }.map { it.title }
+        assertEquals(listOf("Skills list (1)", "Project instructions (CLAUDE.md)", "Folders and tool rules", "Instructions and the date"), titles)
         val whole = ContextInspector.inspect(request, null, "m", 0, toolsNote = note).parts.filter { it.depth == 1 }.map { it.title }
         assertEquals("Tools, folders and skills", whole.first())
+    }
+
+    @Test
+    fun everyRowSaysWhereItsTextIsDeclared() {
+        val request = listOf(ChatMessage("system", "base\nmemory text"), ChatMessage("user", "hi"))
+        val parts = ContextInspector.inspect(request, null, "m", 0, memory = "memory text").parts
+        parts.forEach { assertTrue(ContextInspector.source(it.title, "~/ARCANA.md", "~/skills") != null, it.title) }
+        assertEquals("~/ARCANA.md · /memory opens it", ContextInspector.source("Memory file (ARCANA.md)", "~/ARCANA.md", "~/skills")?.where)
+        assertEquals(null, ContextInspector.source("Something else", "a", "b"))
+        assertEquals("Prompts (code)", ContextInspector.source("Coding rules", "a", "b")?.tag)
+        assertEquals("Prompts (yours)", ContextInspector.source("Folders and tool rules", "a", "b", edited = setOf("tools-web-on"))?.tag)
     }
 }

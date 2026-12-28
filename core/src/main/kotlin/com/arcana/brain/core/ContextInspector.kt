@@ -64,6 +64,9 @@ class ContextStore(val dir: java.nio.file.Path) {
     companion object { const val FOLDER = "context" }
 }
 
+/** Where the text of a [ContextPart] is declared: a [tag] naming the place, short enough for a column, and [where] with the file or Settings page. */
+data class ContextSource(val tag: String, val where: String)
+
 /**
  * The context inspector: takes the request Arcana just built for the chat model (the messages and the tool definitions) and says what it is made of. It does not build
  * anything itself, so what it shows is what was sent: the system prompt with its pieces (memory file, what the tools are, the goal), the tool definitions, the summary of
@@ -151,6 +154,38 @@ object ContextInspector {
         val total = request.sumOf { Compaction.messageTokens(it) } + if (tools != null) Compaction.tokens(tools.toString()) else 0
         val cached = if (same <= 0) 0 else request.take(same).sumOf { Compaction.messageTokens(it) } + if (tools != null) Compaction.tokens(tools.toString()) else 0
         return ContextSnapshot(model, at, parts, total, window, cached.coerceAtMost(total), toolList.size)
+    }
+
+    /**
+     * Where the part titled [title] comes from, for `/context`: [memoryFile] and [skillsFolder] are the places as the user knows them, [edited] the ids of the prompts
+     * the user changed, [ownSystemPrompt] whether the system prompt is theirs. A text Arcana adds itself says `(code)` while it is the built-in one and `(yours)` once
+     * changed. Told from the title, so a request saved earlier has it too. A title that is not known has no source (null).
+     */
+    fun source(title: String, memoryFile: String, skillsFolder: String, edited: Set<String> = emptySet(), ownSystemPrompt: Boolean = false): ContextSource? {
+        fun prompts(where: String, vararg ids: String): ContextSource {
+            val yours = ids.any { id -> edited.any { it == id || (id.endsWith("*") && it.startsWith(id.dropLast(1))) } }
+            return ContextSource(if (yours) "Prompts (yours)" else "Prompts (code)", "Settings → Prompts → $where · " + if (yours) "changed by you" else "built-in text, in PromptCatalog.kt")
+        }
+        return when {
+            title == "System prompt" -> ContextSource("rows below", "made of the rows under it")
+            title.startsWith("Memory file") -> ContextSource("file", "$memoryFile · /memory opens it")
+            title.startsWith("Skills list") -> ContextSource("skill files", "each description: *.skill.md in $skillsFolder · the text around: Settings → Prompts → Skills")
+            title.startsWith("Project instructions") -> ContextSource("project file", "${title.substringAfter('(').removeSuffix(")")} in the Working folder (its first 3,000 characters)")
+            title == "Coding rules" -> prompts("Coding (Working folder set), Project commands", "tools-code", "tools-code-commands")
+            title == "Folders and tool rules" -> prompts("Tools note; folders, shell, web and mode follow your settings", "tools-*")
+            // the titles of requests saved before the rows were split
+            title == "Project and coding notes" -> prompts("Project…, Coding…; with the project's instructions file", "tools-project", "tools-project-notes", "tools-code", "tools-code-commands")
+            title == "Tools, folders and skills" -> prompts("Tools note; skill descriptions: *.skill.md in $skillsFolder", "tools-*")
+            title.startsWith("Goal") -> ContextSource("/goal", "set in this chat with /goal")
+            title == "Instructions and the date" -> ContextSource(if (ownSystemPrompt) "Console (yours)" else "Console (code)", "Settings → Console → System prompt" + (if (ownSystemPrompt) " (changed by you)" else " (the built-in one)") + " · Arcana's rules: Settings → Prompts")
+            title == "Tool definitions" -> ContextSource("code", "Kotlin code, core/…/*Tools.kt (not editable in the app) · MCP tools: from their servers")
+            title.startsWith("Summary") -> ContextSource("model", "written by a compaction · its instructions: Settings → Prompts → Compaction")
+            title == "Earlier conversation" || title == "This turn so far" -> ContextSource("this chat", "your messages, the replies and tool results")
+            title == "The message being answered" -> ContextSource("you", "what you typed, and the rows under it")
+            title == "What you typed" -> ContextSource("you", "the input line")
+            title == "Added by Arcana" -> ContextSource("vault, files", "vault excerpts and attached notes or files · Settings → Search, Chat")
+            else -> null
+        }
     }
 
     /** How many messages at the start of [now] are the same as in [before] (role, text and tool calls): what Ollama can reuse. */

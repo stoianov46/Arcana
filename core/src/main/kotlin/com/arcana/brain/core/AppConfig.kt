@@ -272,6 +272,8 @@ data class AppConfig(
     val askAfterWeb: Boolean = true,
     /** The model may ask to run shell commands (every one needs approval unless a rule allows it). On by default: coding needs builds and tests (proposal 0016). */
     val toolShell: Boolean = true,
+    /** Optional tools switched off (Settings → Tools: Internal tools, Work log tools), by name: they are not sent to the model, which makes every request smaller. */
+    val toolsOff: Set<String> = emptySet(),
     /** `git_commit` ends each commit message with [gitTrailerText] (Settings → Git). */
     val gitTrailer: Boolean = true,
     /** The co-author line added to a commit; `{model}` is the chat model's name. */

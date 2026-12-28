@@ -125,18 +125,41 @@ fun SplashScreen(app: AppContext) {
 /** Rows the start screen needs besides the wordmark and the check lines: the padding, the tagline, the gaps, the status line and the hint. */
 private const val SPLASH_EXTRA_ROWS = 6
 
-/** The app name in square pegs among stars, over the line the check tree hangs from. */
+/** The app name in a filled block font with a line-drawn shadow, the same style as CosmoCLI's wordmark; the checks hang under it as a tree. */
 private val WORDMARK = listOf(
-    "    ·          ✦              ·           ⋆          ·",
-    "  ⋆▣▣▣▣   ▣▣▣▣▣▣     ▣▣▣▣▣▣   ▣▣▣▣   ▣▣    ▣▣   ▣▣▣▣ ⋆",
-    "·▣▣    ▣▣ ▣▣    ▣▣ ▣▣       ▣▣    ▣▣ ▣▣▣▣  ▣▣ ▣▣    ▣▣ ·",
-    " ▣▣▣▣▣▣▣▣ ▣▣▣▣▣▣   ▣▣       ▣▣▣▣▣▣▣▣ ▣▣  ▣▣▣▣ ▣▣▣▣▣▣▣▣",
-    " ▣▣    ▣▣ ▣▣    ▣▣   ▣▣▣▣▣▣ ▣▣    ▣▣ ▣▣    ▣▣ ▣▣    ▣▣",
-    "  ✦           ·             ⋆              ·          ✦",
-    "━┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    " █████╗ ██████╗  ██████╗ █████╗ ███╗   ██╗ █████╗ ",
+    "██╔══██╗██╔══██╗██╔════╝██╔══██╗████╗  ██║██╔══██╗",
+    "███████║██████╔╝██║     ███████║██╔██╗ ██║███████║",
+    "██╔══██║██╔══██╗██║     ██╔══██║██║╚██╗██║██╔══██║",
+    "██║  ██║██║  ██║╚██████╗██║  ██║██║ ╚████║██║  ██║",
+    "╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝",
 )
 
 // Earlier wordmarks, kept to switch back to (utils/logo_preview.py shows more):
+//
+// Prompt line:
+// private val WORDMARK = listOf("❯ a r c a n a ▌")
+//
+// Thin box lines (the Calvin S style) among stars:
+// private val WORDMARK = listOf(
+//     "    ·          ✦              ·           ⋆          ·",
+//     "  ⋆           ╔═╗  ╦═╗  ╔═╗  ╔═╗  ╔╗╔  ╔═╗           ⋆",
+//     "·             ╠═╣  ╠╦╝  ║    ╠═╣  ║║║  ╠═╣             ·",
+//     "              ╩ ╩  ╩╚═  ╚═╝  ╩ ╩  ╝╚╝  ╩ ╩",
+//     "  ✦           ·             ⋆              ·          ✦",
+//     "━┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+// )
+//
+// Square pegs (shaded diagonally: 0.6 * col / width + 0.25 * row / height):
+// private val WORDMARK = listOf(
+//     "    ·          ✦              ·           ⋆          ·",
+//     "  ⋆▣▣▣▣   ▣▣▣▣▣▣     ▣▣▣▣▣▣   ▣▣▣▣   ▣▣    ▣▣   ▣▣▣▣ ⋆",
+//     "·▣▣    ▣▣ ▣▣    ▣▣ ▣▣       ▣▣    ▣▣ ▣▣▣▣  ▣▣ ▣▣    ▣▣ ·",
+//     " ▣▣▣▣▣▣▣▣ ▣▣▣▣▣▣   ▣▣       ▣▣▣▣▣▣▣▣ ▣▣  ▣▣▣▣ ▣▣▣▣▣▣▣▣",
+//     " ▣▣    ▣▣ ▣▣    ▣▣   ▣▣▣▣▣▣ ▣▣    ▣▣ ▣▣    ▣▣ ▣▣    ▣▣",
+//     "  ✦           ·             ⋆              ·          ✦",
+//     "━┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+// )
 //
 // Half blocks:
 // private val WORDMARK = listOf(
@@ -146,23 +169,13 @@ private val WORDMARK = listOf(
 //     "  ✦           ·             ⋆              ·          ✦",
 //     "━┯━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
 // )
-//
-// The original, filled blocks with a line shadow:
-// private val WORDMARK = listOf(
-//     " █████╗ ██████╗  ██████╗ █████╗ ███╗   ██╗ █████╗ ",
-//     "██╔══██╗██╔══██╗██╔════╝██╔══██╗████╗  ██║██╔══██╗",
-//     "███████║██████╔╝██║     ███████║██╔██╗ ██║███████║",
-//     "██╔══██║██╔══██╗██║     ██╔══██║██║╚██╗██║██╔══██║",
-//     "██║  ██║██║  ██║╚██████╗██║  ██║██║ ╚████║██║  ██║",
-//     "╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝",
-// )
 
 /** The stars are quiet: only the letters and the line carry the logo colours. */
 private const val STARS = "·✦⋆"
 private val WORDMARK_WIDTH = WORDMARK.maxOf { it.length }
 
 /**
- * The ARCANA wordmark, shaded from the top left down with the logo colours ([logoColor], as the sidebar logo); with [animate] the colours sweep along it
+ * The ARCANA wordmark, shaded left to right with the logo colours ([logoColor], as the sidebar logo); with [animate] the colours sweep along it
  * while the checks run. Drawn only when it fits; otherwise it takes no room.
  */
 @Composable
@@ -174,7 +187,7 @@ private fun Wordmark(animate: Boolean) {
         modifier = Modifier.drawBehind {
             WORDMARK.forEachIndexed { row, line ->
                 line.forEachIndexed { col, ch ->
-                    if (ch != ' ') drawText(row, col, ch.toString(), if (ch in STARS) Palette.Dim else logoColor(0.6 * col / (WORDMARK_WIDTH - 1) + 0.25 * row / (WORDMARK.size - 1) - tick / 40.0))
+                    if (ch != ' ') drawText(row, col, ch.toString(), if (ch in STARS) Palette.Dim else logoColor(col.toDouble() / (WORDMARK_WIDTH - 1) - tick / 40.0))
                 }
             }
         },

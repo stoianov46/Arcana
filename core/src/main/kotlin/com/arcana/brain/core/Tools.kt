@@ -49,6 +49,8 @@ class ToolSpec(
      * (proposal 0022). After a web page in the turn it asks like any change.
      */
     val appendOnly: Boolean = false,
+    /** True for a call that changes nothing outside the chat (a rule remembered for the session only): it runs without asking, unless a web page is in the turn. */
+    val inChatOnly: (JsonObject) -> Boolean = { false },
     val run: (JsonObject) -> String,
 )
 
@@ -139,13 +141,14 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** Every command (and the syntax check after an edit) starts inside this jail: the fake home, the allow-listed environment and the OS sandbox of an eval run ([ProcessJail]); null = the user's own shell, as in the chat. */ internal val jail: ProcessJail? = null,
     /** An eval run: the tools are the ones a case is about. The chat-only tools (the ones that read the user's own eval results) are left out, so a change to them never changes what a saved run was asked with (see [com.arcana.brain.core.eval.HarnessPrint]). */ internal val evalRun: Boolean = false,
     /** An eval run: nothing of the user's own is used (their global skills are neither found nor readable), only what the case's vault holds. */ internal val isolated: Boolean = jail != null,
-    /** The co-author line `git_commit` adds to a message (Settings → Git); blank = none. */ internal val commitTrailer: String = "") {
+    /** The co-author line `git_commit` adds to a message (Settings → Git); blank = none. */ internal val commitTrailer: String = "",
+    /** Optional tools the user switched off; an eval run ignores it, so saved runs stay comparable. */ private val toolsOff: Set<String> = emptySet()) {
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal(), jobs: Jobs = Jobs()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
         settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
         projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal, jobs,
-        commitTrailer = settings.commitTrailer,
+        commitTrailer = settings.commitTrailer, toolsOff = settings.toolsOff,
     )
 
     /** The user's own folders beside the settings (skills, reference notes) belong to the user's vault only: never to an eval's or a test's. */
@@ -197,7 +200,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         }
         val taken = map { it.name }.toSet() + ChatTools.names
         addAll(outside.filter { it.name !in taken })
-    }.filter { !readOnly || it.risk == ToolRisk.Read }
+    }.filter { !readOnly || it.risk == ToolRisk.Read }.filter { evalRun || it.name !in toolsOff }
 
     /** What is switched off and could be asked for with [TURN_ON_TOOLS]: `shell`, `web`; empty in plan mode (nothing but reading there). */
     val switchedOff: List<String> = if (readOnly) emptyList() else listOfNotNull("shell".takeIf { !shell }, "web".takeIf { !web })
@@ -240,10 +243,11 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val plan = if (!readOnly) "" else PromptCatalog.text("tools-plan")
         val shellNote = if (readOnly) "" else PromptCatalog.text(if (shell) "tools-shell-on" else "tools-shell-off")
         val webNote = if (readOnly) "" else PromptCatalog.text(if (web) "tools-web-on" else "tools-web-off")
+        val jobsNote = if (readOnly || !shell || evalRun) "" else PromptCatalog.text("tools-jobs")
         val skillNote = skillsPart()
         val projectNote = projectPart()
         val modeNote = PromptCatalog.text("tools-mode")
-        return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text(if (project == null) "tools-folders" else "tools-folders-project"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"
+        return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text(if (project == null) "tools-folders" else "tools-folders-project"), "home" to home) + "$allowed$projectNote$shellNote$jobsNote$webNote$skillNote$modeNote"
     }
 
     private fun skillsPart(): String = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to (vault?.let { Layout.skillsShown(it.root, skillsFolder) } ?: skillsFolder), "catalog" to Skills.catalog(skills))
@@ -251,7 +255,19 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     private fun projectPart(): String = if (project == null) "" else projectNote(project) + codeNote(project)
 
     /** The pieces of [describe] that the context view shows on rows of their own, by title; what is left of the note is the folders and the tool rules. */
-    fun describedParts(): List<Pair<String, String>> = listOf("Skills list (${skills.size})" to skillsPart(), "Project and coding notes" to projectPart()).filter { it.second.isNotBlank() }
+    fun describedParts(): List<Pair<String, String>> {
+        val own = project?.let(::projectInstructions)
+        return listOfNotNull(
+            "Skills list (${skills.size})" to skillsPart(),
+            own?.let { "Project instructions (${it.first})" to it.second },
+            project?.let { "Coding rules" to codeNote(it) },
+        ).filter { it.second.isNotBlank() }
+    }
+
+    /** The project's own instructions: the first of [PROJECT_FILES] in [dir], with its text cut at [PROJECT_NOTES_LIMIT] characters. */
+    private fun projectInstructions(dir: Path): Pair<String, String>? = PROJECT_FILES.firstNotNullOfOrNull { name ->
+        runCatching { dir.resolve(name).takeIf { Files.isRegularFile(it) }?.let { name to Files.readString(it).take(PROJECT_NOTES_LIMIT).trim() } }.getOrNull()
+    }
 
     /**
      * What the model is told about the project it works in: where it is, what is at its top level, and the project's own instructions
@@ -261,11 +277,9 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val top = runCatching {
             Files.list(dir).use { s -> s.map { (if (Files.isDirectory(it)) it.fileName.toString() + "/" else it.fileName.toString()) }.filter { !it.startsWith(".") && it.trimEnd('/') !in PROJECT_NOISE }.sorted().limit(40).toList() }
         }.getOrDefault(emptyList())
-        val notes = PROJECT_FILES.firstNotNullOfOrNull { name ->
-            runCatching { dir.resolve(name).takeIf { Files.isRegularFile(it) }?.let { name to Files.readString(it).take(PROJECT_NOTES_LIMIT) } }.getOrNull()
-        }
+        val notes = projectInstructions(dir)
         return PromptCatalog.fill(PromptCatalog.text("tools-project"), "dir" to dir.toString(), "top" to top.joinToString(", ").ifEmpty { "(empty)" }) +
-            (notes?.let { PromptCatalog.fill(PromptCatalog.text("tools-project-notes"), "file" to it.first, "notes" to it.second.trim()) } ?: " ")
+            (notes?.let { PromptCatalog.fill(PromptCatalog.text("tools-project-notes"), "file" to it.first, "notes" to it.second) } ?: " ")
     }
 
     /** The coding note and the commands that build and test this project (proposal 0016, phase 6): what the model is told in the Code profile. */

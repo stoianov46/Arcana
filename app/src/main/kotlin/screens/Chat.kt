@@ -329,6 +329,13 @@ fun ChatScreen(app: AppContext) {
         toast(if (on) "Answering from your vault: each question searches your notes and the answer cites them." else "Answering from the model's own knowledge.")
     }
 
+    /** `/tools-internal`, `/tools-worklog`: the whole group off when any of it is on, else all of it on. */
+    fun toggleToolGroup(what: String, group: Set<String>) {
+        val off = group.any { it !in app.config.toolsOff }
+        app.update(app.config.copy(toolsOff = if (off) app.config.toolsOff + group else app.config.toolsOff - group))
+        toast("$what ${if (off) "off" else "on"} (${group.joinToString(", ")})")
+    }
+
     fun toggleTools() {
         val on = !app.config.toolsEnabled
         app.update(app.config.copy(toolsEnabled = on))
@@ -726,6 +733,8 @@ fun ChatScreen(app: AppContext) {
             "/note" -> openNotePick()
             "/vault" -> toggleVault()
             "/tools" -> toggleTools()
+            "/tools-internal" -> toggleToolGroup("Internal tools", INTERNAL_TOOLS)
+            "/tools-worklog" -> toggleToolGroup("Work log tools", WORKLOG_TOOLS)
             "/memory" -> when (args.lowercase()) { "" -> openMemory(); "check" -> openMemoryCheck(); else -> toast("/memory takes only “check” after it.", error = true) }
             "/skills" -> skillsCommand(args)
             "/mcp" -> mcpCommand(args)
@@ -1237,7 +1246,16 @@ fun ChatScreen(app: AppContext) {
             ChatMode.Leave -> LeaveDialog(chat.title, chat.messages.size - chat.savedMessages)
             ChatMode.ConfirmClear -> ConfirmClearDialog(chat.title, chat.messages.size)
             ChatMode.Traces -> TracesView(chat, tracesView, app.config.plainGlyphs)
-            ChatMode.Context -> if (inspector.reading) ContextPartView(inspector.part(chat.lastContext), inspector.output) else ContextInspectorView(chat.lastContext, inspector.index, app.config.plainGlyphs, app.config.autoCompactPercent)
+            ChatMode.Context -> if (inspector.reading) ContextPartView(inspector.part(chat.lastContext), inspector.output) else {
+                val vault = app.openVault().getOrNull()
+                ContextInspectorView(
+                    chat.lastContext, inspector.index, app.config.plainGlyphs, app.config.autoCompactPercent,
+                    memoryFile = vault?.let { com.arcana.brain.core.Layout.tilde(it.memoryFile()) } ?: "ARCANA.md",
+                    skillsFolder = vault?.let { com.arcana.brain.core.Layout.skillsShown(it.root, app.skillsFolder()) } ?: "the skills folder",
+                    editedPrompts = app.config.promptOverrides.filterValues { it.isNotBlank() }.keys,
+                    ownSystemPrompt = app.config.systemPrompt != com.arcana.brain.core.AppConfig().systemPrompt,
+                )
+            }
             ChatMode.Artifacts -> ArtifactsDialog(chat.artifacts.toList(), app.openVault().getOrNull()?.root, artifactsDialog.index, app.config.plainGlyphs)
             ChatMode.Skills -> SkillsDialog(skillsFound, app.skillsFolder(), skillsDialog.index, app.config.skillsEnabled, app.config.toolsEnabled)
             ChatMode.ConfirmMemory -> ConfirmMemoryDialog(memoryAudit)
