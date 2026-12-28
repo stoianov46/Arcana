@@ -1,4 +1,4 @@
-# 0029 · Check the context cleanup and `apis_wiki` in real use
+# 0029 · Check the recent context and tool changes in real use
 
 Status: **accepted** (2026-12-28). A check, not a feature: use Arcana normally for a few days, then compare.
 
@@ -10,6 +10,12 @@ On 28 December several things that the model reads changed at once, and none was
 - all 14 skill descriptions were shortened to fit the 240 characters the model is shown;
 - paths are said correctly with a Working folder, and the `eval_results` description is shorter;
 - the new `apis_wiki` tool with 39 worldwide free services.
+
+Later the same day, also not tried with the real model:
+
+- `remember` with `scope: session` keeps a rule for one chat, and compaction is told to keep such rules word for word;
+- running background jobs are listed under the compaction summary;
+- a new instruction sentence says when to use a background job.
 
 Unit tests cannot show whether `qwen4` behaves the same or better.
 
@@ -38,8 +44,12 @@ From the saved traces (`~/.local/share/arcana/chats/traces/`), 22 to 28 December
 | 3 | Are skills still picked? | requests that match a skill: was `use_skill` called first | a matching skill ignored |
 | 4 | Is `apis_wiki` used for live facts? | weather, rates, versions: `apis_wiki` or straight to `web_search`; was the answer right | ignored, or a wrong service used |
 | 5 | Which tools are never used or picked wrongly? | tool counts and errors | decides whether rarely used tools are offered only when needed |
+| 6 | Do the rules of a chat survive compaction? | state a rule ("don't commit without approval"), then after a compaction look under the summary and watch what the model does | the rule is not saved, is missing under the summary, or is broken |
+| 7 | Are background jobs used, and not lost? | long commands (builds, servers): count `background`, `job_output`, `job_stop` calls; before there were none in about 1,540 `run_command` calls | a long command blocks the turn, or after compaction a job is forgotten or started twice |
 
-**Method:** after the days of use, run the `analyze-chat-traces` skill or ask Claude Code to compute the same numbers for chats started after 28 December, and go through the five questions.
+Add a row here for each later change that only real use can confirm; remove the row once it is checked.
+
+**Method:** after the days of use, run the `analyze-chat-traces` skill or ask Claude Code to compute the same numbers for chats started after 28 December, and go through the questions.
 
 ## Already seen
 
