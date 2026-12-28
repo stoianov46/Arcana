@@ -38,7 +38,7 @@ object Bootstrap {
         fun write(path: java.nio.file.Path, text: String, shown: String) {
             if (Files.exists(path)) return
             path.parent?.let { Files.createDirectories(it) }
-            Files.writeString(path, text)
+            Files.writeString(path, Vault.stamped(text, "", "setup"))
             made += shown
         }
         if (MEMORY in ids && !Files.exists(vault.memoryFile())) {

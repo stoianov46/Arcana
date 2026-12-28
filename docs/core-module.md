@@ -111,7 +111,7 @@ datetime) and Apache PDFBox. Tests: `core/src/test/kotlin/com/arcana/brain/core/
 |---|---|
 | `notes()` | all `*.md` not under a dot-folder (so `.trash`, `.obsidian` excluded), newest first |
 | `read(note)` | UTF-8 text; path is checked to stay inside the root (`resolve`) |
-| `create(folder, title, body, model)` | writes `Title.md` (title sanitized, `Title 2.md` if taken) with frontmatter `created/generator: arcana/model/tags: [arcana]` |
+| `create(folder, title, body, model, origin, via, why)` | writes `Title.md` (title sanitized, `Title 2.md` if taken) with frontmatter `created/generator: arcana/model/tags: [arcana]` and, when given, `via` and `why`; `stamp` / `stamped` put the same properties on notes made another way |
 | `append(note, heading?, body)` | appends, optionally under `## heading` |
 | `rename(note, newTitle)` | renames the file in its folder and rewrites `[[links]]`/`![[embeds]]` (title and path style, alias and heading kept, code skipped, ambiguous titles not guessed); returns `RenameResult(path, linksUpdated, notesChanged)` |
 | `replace(note, body)` | replaces body keeping frontmatter; old file copied to `.trash` first; returns backup path |

@@ -103,8 +103,9 @@ internal fun ToolBox.patchTool() = ToolSpec(
     val notes = ArrayList<String>()
     for (p in plans) {
         val saved = if (p.before != null) backup(p.file) else null
-        FileStamps.writeAtomic(p.file, p.after)
-        stamps.saw(p.file, p.after)
+        val after = if (p.before == null) signed(p.file, p.after, "apply_patch") else p.after
+        FileStamps.writeAtomic(p.file, after)
+        stamps.saw(p.file, after)
         runCatching { journal.record(p.file, if (p.before == null) ChangeJournal.Kind.Created else ChangeJournal.Kind.Replaced, "apply_patch", backup = saved) }
         notes += (if (p.before == null) "Created ${p.raw}" else "Patched ${p.raw}: ${p.applied!!.changes} change${if (p.applied.changes == 1) "" else "s"}" + (if (p.applied.notes.isEmpty()) "" else " (" + p.applied.notes.joinToString("; ") + ")")) + syntaxNote(p.file, jail)
     }

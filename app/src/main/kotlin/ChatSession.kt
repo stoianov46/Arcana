@@ -497,7 +497,11 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
     internal fun provenanceFor(vault: Vault): Provenance =
         provenance?.takeIf { it.first == vault.root }?.second ?: Provenance(vault).also { provenance = vault.root to it }
 
+    /** The message the run under way answers: what the tools write down as a new note's `why`. */
+    private var runRequest = ""
+
     internal fun beginRun(request: String) {
+        runRequest = request
         val origin = Origin.newRun(id)
         run = origin
         app.openVault().getOrNull()?.let { v ->
@@ -557,6 +561,8 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
             // [own]: a toolbox for a helper (the explorer) that must not mark files as read by the model, nor note changes or start jobs in this chat
             stamps = if (own) com.arcana.brain.core.FileStamps() else fileStamps, journal = if (own) com.arcana.brain.core.ChangeJournal() else changeJournal, jobs = if (own) com.arcana.brain.core.Jobs() else jobs,
         )
+        box.request = runRequest
+        box.chatSkill = { skillRun?.name }
         if (fence.isNotBlank()) box.fence = java.nio.file.Path.of(fence)
         return box
     }

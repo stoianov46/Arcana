@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Every new note says who added it (28 December 2026):** `generator`, `model`, `via` (the skill or tool) and `why` (your request) are written by Arcana on every note it creates, including quick captures, daily notes and files written by a tool. The model cannot change them. Your existing notes are not touched.
 - **The model is no longer told about effort levels (28 December 2026):** the `REASONING EFFORT` paragraph is gone from the system prompt and from Settings → Prompts. It only helped with "how do I make you think harder?", and it was sent with every request. Pick the level with `Ctrl+G` or `/effort`.
 - **Dialog buttons stay on screen (27 December 2026):** a command of many lines pushed `Run` and `Deny` out of sight. Dialogs now count every line, cut what does not fit and say how many are left out.
 - **A folded diff shows every changed place (27 December 2026):** one large change used to fill the view and hide the others. A long diff now shows a few lines of each place with `⋯` between them, and keeps up to 400 lines instead of 60.

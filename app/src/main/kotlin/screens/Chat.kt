@@ -290,7 +290,7 @@ fun ChatScreen(app: AppContext) {
         val result = runCatching {
             val vault = app.openVault().getOrThrow()
             val body = if (request.lastAnswerOnly) lastAnswer ?: error("There is no answer to save yet.") else transcript(chat.messages, app.config.model)
-            vault.create(app.config.outputFolder, saveTitle.text, body, app.config.model).path
+            vault.create(app.config.outputFolder, saveTitle.text, body, app.config.model, via = "save-chat", why = "You saved the chat “${chat.title}”").path
         }
         result.onSuccess { path ->
             chat.savedMessages = chat.messages.size

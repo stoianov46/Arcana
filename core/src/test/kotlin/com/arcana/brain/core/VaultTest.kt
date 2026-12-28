@@ -187,7 +187,7 @@ class VaultTest {
         val at = java.time.LocalDateTime.of(2026, 10, 25, 9, 5)
         assertEquals("Journal/2026-10-25 Sunday.md", vault.capture("first thought", daily, at))
         vault.capture("second thought", daily, at.plusMinutes(10))
-        assertEquals("---\nup: \"[[Thoughts Index]]\"\n---\n\n- 09:05 first thought\n- 09:15 second thought\n", vault.read("Journal/2026-10-25 Sunday.md"))
+        assertEquals("---\nup: \"[[Thoughts Index]]\"\ncreated: 2026-10-25T09:05\ngenerator: arcana\nvia: capture\n---\n\n- 09:05 first thought\n- 09:15 second thought\n", vault.read("Journal/2026-10-25 Sunday.md"))
         assertEquals(DailyNotes("Daily", "YYYY-MM-DD"), DailyNotes.detect(Vault(Files.createTempDirectory("none")), "Daily"), "defaults when the vault has no settings")
     }
 
@@ -200,7 +200,7 @@ class VaultTest {
         val at = java.time.LocalDateTime.of(2026, 11, 1, 9, 5)
         assertEquals("Research/Ask Anna about flights.md", vault.captureNote("Research", "Ask Anna about flights\nand hotels", at))
         assertEquals("Research/Ask Anna about flights 2.md", vault.captureNote("Research", "Ask Anna about flights", at), "a taken name gets a number")
-        assertEquals("---\ncreated: 2026-11-01T09:05\n---\n\nAsk Anna about flights\nand hotels\n", vault.read("Research/Ask Anna about flights.md"))
+        assertEquals("---\ncreated: 2026-11-01T09:05\ngenerator: arcana\nvia: capture\n---\n\nAsk Anna about flights\nand hotels\n", vault.read("Research/Ask Anna about flights.md"))
         assertEquals("New/Idea.md", vault.captureNote("New", "Idea", at), "the folder is made when it is missing")
         vault.write("Research/Ask Anna about flights.md", "edited\n")
         assertEquals("edited\n", vault.read("Research/Ask Anna about flights.md"))

@@ -319,7 +319,7 @@ private fun NoteComposerContent(app: AppContext, vault: Vault) {
             } else {
                 shown
             }
-            val saved = vault.create(app.config.outputFolder, title.text, body, app.config.model)
+            val saved = vault.create(app.config.outputFolder, title.text, body, app.config.model, via = "compose", why = "You saved it from the Compose screen")
             app.brain.changed()
             applied = true
             notes = vault.notes()

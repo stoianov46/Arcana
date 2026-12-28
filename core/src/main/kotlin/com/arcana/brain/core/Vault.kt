@@ -133,7 +133,7 @@ class Vault(root: Path, private val memoryPath: String = "") {
         val file = memoryFile()
         if (!Files.exists(file)) {
             file.parent?.let { Files.createDirectories(it) }
-            Files.writeString(file, MEMORY_TEMPLATE)
+            Files.writeString(file, stamped(MEMORY_TEMPLATE, "", "setup"))
         }
         return file
     }
@@ -203,7 +203,7 @@ class Vault(root: Path, private val memoryPath: String = "") {
     }
 
     /** [origin]: the run that writes the note, stamped as `origin` and `chat` in its properties (see [Origin]); null for a note made by hand or by the user's own save. */
-    fun create(folder: String, title: String, body: String, model: String, origin: Origin? = null): Note {
+    fun create(folder: String, title: String, body: String, model: String, origin: Origin? = null, via: String = "", why: String = ""): Note {
         val dir = if (folder.isBlank()) root else resolve(folder.trim('/'))
         Files.createDirectories(dir)
         val base = sanitizeTitle(title)
@@ -211,10 +211,15 @@ class Vault(root: Path, private val memoryPath: String = "") {
         var n = 2
         while (Files.exists(file)) file = dir.resolve("$base $n.md").also { n++ }
         val created = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
-        // Arcana's own properties; a properties block at the top of [body] is merged in (its keys win), never written as a second block
+        // Arcana's own properties; a properties block at the top of [body] is merged in (its keys win), never written as a second block. What says who made the note
+        // ([stamp]: generator, model, via, why) is Arcana's whatever [body] says: it is how the owner of the vault tells what software added a file
         val properties = parseProperties("created: $created\ngenerator: arcana\nmodel: $model\ntags: [arcana]" + (origin?.let { "\norigin: ${it.run}\nchat: ${it.chat}" } ?: ""))
         val (given, text) = splitFrontmatter(body)
         if (given.isNotEmpty()) properties.putAll(parseProperties(propertyText(given)))
+        // a report names its skill already: the same name is not written twice
+        val named = properties["skill"]?.firstOrNull()?.substringAfter(':')?.trim()
+        properties.putAll(stamp(model, if (via == named) "" else via, why))
+        if (via == named) properties.remove("via")
         if (properties.keys.none { it.equals("up", true) }) parentIndex(dir, file)?.let { properties["up"] = listOf("up: \"[[$it]]\"") }
         Files.writeString(file, renderProperties(properties) + text.trim() + "\n")
         return Note(file.relativeTo(root).toString().replace('\\', '/'), Files.getLastModifiedTime(file).toMillis())
@@ -283,7 +288,7 @@ class Vault(root: Path, private val memoryPath: String = "") {
 
     /**
      * A thought as a note of its own in [folder] (made if needed): named after its first line (cut at 60 characters, a number after it when the name is taken),
-     * with `created` as its only property and the whole thought as its text. Returns the new note's path.
+     * with `created`, `generator` and `via` as its properties and the whole thought as its text. Returns the new note's path.
      */
     fun captureNote(folder: String, text: String, now: LocalDateTime = LocalDateTime.now()): String {
         val clean = text.trim()
@@ -296,7 +301,7 @@ class Vault(root: Path, private val memoryPath: String = "") {
         var n = 2
         while (Files.exists(file)) file = dir.resolve("$base $n.md").also { n++ }
         val created = now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
-        Files.writeString(file, "---\ncreated: $created\n---\n\n$clean\n")
+        Files.writeString(file, "---\ncreated: $created\ngenerator: arcana\nvia: capture\n---\n\n$clean\n")
         return file.relativeTo(root).toString().replace('\\', '/')
     }
 
@@ -483,6 +488,28 @@ This note is read at the start of every chat (the first 8,000 characters). Edit 
                 } else current?.add(line.trimEnd())
             }
             return LinkedHashMap<String, List<String>>(out)
+        }
+
+        /** The properties that say who made a note: [model] and [why] are left out when blank, [via] too (how it was made: a tool, a skill, a screen). */
+        fun stamp(model: String, via: String, why: String = ""): LinkedHashMap<String, List<String>> {
+            val line = why.replace(Regex("\\s+"), " ").trim().let { if (it.length > WHY_CHARS) it.take(WHY_CHARS).trimEnd() + "…" else it }
+            return parseProperties(listOfNotNull(
+                "generator: arcana",
+                model.takeIf { it.isNotBlank() }?.let { "model: $it" },
+                via.takeIf { it.isNotBlank() }?.let { "via: $it" },
+                line.takeIf { it.isNotEmpty() }?.let { "why: \"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" },
+            ).joinToString("\n"))
+        }
+
+        private const val WHY_CHARS = 200
+
+        /** [text] of a new note written around [create] (a file tool, the setup): `created` when it has none, then [stamp] over whatever its properties say. */
+        fun stamped(text: String, model: String, via: String, why: String = "", now: LocalDateTime = LocalDateTime.now()): String {
+            val (block, rest) = splitFrontmatter(text)
+            val properties = if (block.isEmpty()) LinkedHashMap() else parseProperties(propertyText(block))
+            if ("created" !in properties) properties.putAll(parseProperties("created: ${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))}"))
+            properties.putAll(stamp(model, via, why))
+            return renderProperties(properties) + rest
         }
 
         fun renderProperties(properties: Map<String, List<String>>): String = "---\n" + properties.values.joinToString("\n") { it.joinToString("\n") } + "\n---\n\n"

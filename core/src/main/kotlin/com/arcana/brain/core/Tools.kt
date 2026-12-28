@@ -151,6 +151,21 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** The user's own folders beside the settings (skills, reference notes) belong to the user's vault only: never to an eval's or a test's. */
     private val ownFolders = !isolated && vault != null && ArcanaPaths.isUserVault(vault.root)
 
+    /** The message of yours these tools work for: set by the chat, null for every other user of the tools (evals, tests), whose files are left as written. It becomes a new note's `why`. */
+    var request: String? = null
+    /** The skill the chat is following (a chip on the message); [loadedSkill] is one the model loaded itself. A new note's `via` names it. */
+    var chatSkill: () -> String? = { null }
+    private var loadedSkill: String? = null
+    internal fun via(tool: String): String = if (request == null) "" else loadedSkill ?: chatSkill() ?: tool
+
+    /** [content] of a file a tool is about to create: a note in the vault (not in a hidden folder) says who made it ([Vault.stamped]); anything else is written as given. */
+    internal fun signed(file: Path, content: String, tool: String): String {
+        val root = vault?.root?.toAbsolutePath()?.normalize() ?: return content
+        val path = file.toAbsolutePath().normalize()
+        if (request == null || !path.fileName.toString().endsWith(".md") || !path.startsWith(root) || root.relativize(path).any { it.toString().startsWith(".") }) return content
+        return Vault.stamped(content, model, via(tool), request.orEmpty())
+    }
+
     val access = FileAccess(listOfNotNull(vault?.root, project) + folders + listOfNotNull(Layout.globalSkills().takeIf { ownFolders && skillsFolder.isNotBlank() && java.nio.file.Files.isDirectory(it) }, ArcanaPaths.reference().takeIf { ownFolders && java.nio.file.Files.isDirectory(it) })) // the user's own skills and Arcana's reference notes (see [ArcanaPaths]) are readable too
 
     /** The skills found now: a toolbox is built for each message, so a skill added in Obsidian is there at once. */
@@ -350,6 +365,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         ToolRisk.Read, { it.str("name") },
     ) { a ->
         val skill = Skills.find(skills, a.str("name")) ?: throw IllegalArgumentException("There is no skill called \"${a.str("name").trim()}\". Skills: ${skills.joinToString { it.name }}.")
+        loadedSkill = skill.name
         Skills.load(vault!!, skill)
     }
 

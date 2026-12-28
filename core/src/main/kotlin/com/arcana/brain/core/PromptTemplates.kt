@@ -165,7 +165,7 @@ object PromptTemplates {
         var file = dir.resolve("$base.md")
         var n = 2
         while (Files.exists(file)) file = dir.resolve("$base $n.md").also { n++ }
-        Files.writeString(file, noteText(body, description, skill))
+        Files.writeString(file, Vault.stamped(noteText(body, description, skill), "", "template"))
         return file.toString()
     }
 }

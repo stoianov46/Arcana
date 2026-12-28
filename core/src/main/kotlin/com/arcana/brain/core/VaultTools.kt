@@ -98,7 +98,7 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         ToolRisk.Write, { "“${it.str("title")}”" + it.str("folder").let { f -> if (f.isEmpty()) "" else " in $f" } },
         { a -> listOf("New note “${a.str("title")}”${a.str("folder").let { if (it.isEmpty()) "" else " in $it" }}") + a.str("content").lines().take(PREVIEW_LINES).map { "+ $it" } },
     ) { a ->
-        val note = vault.create(a.str("folder").trim('/').ifEmpty { outputFolder }, a.str("title"), a.str("content"), model, origin)
+        val note = vault.create(a.str("folder").trim('/').ifEmpty { outputFolder }, a.str("title"), a.str("content"), model, origin, via("create_note"), request.orEmpty())
         origin?.let { provenance?.touched(it, note.path, NoteAction.Created) }
         "Created ${note.path}"
     },

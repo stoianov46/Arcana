@@ -219,7 +219,7 @@ fun Vault.capture(text: String, daily: DailyNotes, now: LocalDateTime = LocalDat
     val file = root.resolve(path)
     if (!Files.exists(file)) {
         Files.createDirectories(file.parent)
-        Files.writeString(file, "---\nup: \"[[$THOUGHTS_INDEX]]\"\n---\n\n$line\n")
+        Files.writeString(file, "---\nup: \"[[$THOUGHTS_INDEX]]\"\ncreated: ${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))}\ngenerator: arcana\nvia: capture\n---\n\n$line\n")
         listThoughtDay(file)
     } else {
         val existing = Files.readString(file)
@@ -241,7 +241,7 @@ private fun listThoughtDay(file: java.nio.file.Path) {
         val index = file.resolveSibling("$THOUGHTS_INDEX.md")
         val link = "- [[$name]]"
         if (!Files.exists(index)) {
-            Files.writeString(index, "---\ntags: [index, thoughts]\ntype: index\n---\n\n# $THOUGHTS_INDEX\n\nEverything Capture wrote: one note per day (a line per thought) and thoughts saved as notes of their own. Arcana adds each here when it starts it.\n\n$link\n\nBack to [[Home]]\n")
+            Files.writeString(index, "---\ntags: [index, thoughts]\ntype: index\ngenerator: arcana\nvia: capture\n---\n\n# $THOUGHTS_INDEX\n\nEverything Capture wrote: one note per day (a line per thought) and thoughts saved as notes of their own. Arcana adds each here when it starts it.\n\n$link\n\nBack to [[Home]]\n")
             return@runCatching
         }
         val text = Files.readString(index)

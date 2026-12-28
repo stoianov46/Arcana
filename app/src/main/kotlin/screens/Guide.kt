@@ -450,7 +450,7 @@ Press `?` on any of these screens for its complete key map.
 - Hidden folders such as `.obsidian` and `.trash` are not listed as notes.
 
 ## What gets written
-- **New notes** start with frontmatter (`created`, `generator: arcana`, `model`, `tags: [arcana]`) followed by Markdown. In Obsidian, search `tag:#arcana` to find everything AI made.
+- **New notes** start with frontmatter (`created`, `generator: arcana`, `model`, `tags: [arcana]`) followed by Markdown. Every note Arcana adds also says how (`via`: a skill, a tool, capture, setup) and, when you asked for it in a chat, `why` (your words). In Obsidian, search `tag:#arcana` to find everything AI made.
 - **File names**: characters that cannot be used in links (`\ / : * ? " < > | # ^ [ ]`) become spaces. A name that already exists becomes `Name 2`.
 - **Where**: the *Output folder* in Settings → Vault (empty means the vault root).
 - **Add to note** appends to the end under a `## Heading`. **Replace note** swaps the text but keeps your own frontmatter.

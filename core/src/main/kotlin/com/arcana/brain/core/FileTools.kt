@@ -346,7 +346,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         if (a.bool("append")) {
             file.parent?.let { Files.createDirectories(it) }
             val sizeBefore = if (existed) Files.size(file) else 0L
-            Files.writeString(file, a.str("content"), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+            Files.writeString(file, if (existed) a.str("content") else signed(file, a.str("content"), "write_file"), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
             runCatching { stamps.saw(file, Files.readString(file)) }
             runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Appended else ChangeJournal.Kind.Created, "write_file", sizeBefore = sizeBefore) }
             return@ToolSpec "Appended ${a.str("content").length} characters to ${a.str("path")} (now ${Files.size(file)} bytes)."
@@ -356,8 +356,9 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
             stamps.refusal(file, now, a.str("path"), mustHaveRead = false)?.let { throw IllegalArgumentException(it) }
         }
         val saved = if (existed) backup(file) else null
-        FileStamps.writeAtomic(file, a.str("content"))
-        stamps.saw(file, a.str("content"))
+        val content = if (existed) a.str("content") else signed(file, a.str("content"), "write_file")
+        FileStamps.writeAtomic(file, content)
+        stamps.saw(file, content)
         runCatching { journal.record(file, if (existed) ChangeJournal.Kind.Replaced else ChangeJournal.Kind.Created, "write_file", backup = saved) }
         (if (existed) "Replaced " else "Created ") + "${a.str("path")} (${a.str("content").length} characters)" + (if (existed) ". The old version is backed up." else "") + syntaxNote(file, jail)
     },
