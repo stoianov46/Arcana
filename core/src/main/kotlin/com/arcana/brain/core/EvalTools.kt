@@ -23,16 +23,15 @@ private const val EVAL_TEXT = 700
 
 internal fun ToolBox.evalResultsTool(vault: Vault) = ToolSpec(
     "eval_results",
-    "Read the saved local-LLM eval results of this vault (the Evals screen). action: `models` lists every model variant (model · reasoning) with its runs; `runs` lists runs (filter by model and suite) with setup, pass counts and speed; " +
-        "`failures` shows the failed cases of the latest run with the reason; `case` shows what a test case asks and expects; `compare` rebuilds the comparison table and verdict for chosen models and suites. With model(s) and case_id, `case` also lists how each model did on that case (attempts passed, the reason), its label (headline or guard, ability, dev or holdout) and whether the case tells models apart. " +
-        "`attempts` (suite + case_id, model optional) shows the kept attempts of that case one by one: the tools called, the answer, what the loop flagged. `health` says which cases always pass, never pass or tell models apart and how the abilities are covered; `range` says whether the headline set still fits the models (little room, new level) and which models are the baseline; `advice` says what the user should do next on the Evals screen and which key does it; `labels` shows which headline/guard labels Recalibrate would change (a proposal: nothing is changed); `trace` (case_id, model and suite optional) gives the whole conversation of the newest failed attempt of that case: every message, tool call and result, and why it failed (only the last 20 runs keep traces); without case_id it lists the runs that have traces and their failed cases. All read only: runs, the baseline and the labels are changed only on the Evals screen. " +
-        "A model variant is a model plus its reasoning level, and levels differ between models (off/low/medium/high, or only on/off): call `models` first to see the exact names, then give a name from it, or model + level in words (`qwen4 off`, `qwen4 default`, `qwen4 thinking`). A name that matches nothing is answered with the names that exist; a name that stands for several variants is listed so you can ask the user which with ask_user. " +
-        "model and suite match by part of the name; models may be several, separated by commas. Use it when asked why a model failed, how runs differ, or to check a number.",
+    "Read the saved local-LLM eval results (the Evals screen), when asked why a model failed, how runs differ or to check a number. Read only. " +
+        "action: models (exact variant names: call it first) · runs · failures (latest run, with reasons) · case (what a case asks and expects, and how models did) · compare · attempts (suite + case_id: tools and answer of each) · " +
+        "trace (the whole conversation of a failed attempt) · health (which cases tell models apart) · range (does the set still fit) · advice (what to do next on the Evals screen) · labels (label changes proposed). " +
+        "A variant is a model plus its reasoning level: `qwen4 off`, `qwen4 default`. If a name stands for several, ask the user which.",
     schema(
-        "action" to ("string" to "models, runs, failures, case, compare, attempts, health, range, advice, labels or trace"),
-        "model" to ("string" to "Part of a model variant name, e.g. qwen4 or `qwen4:35b-a3b-iq3_xxs · off`; for compare several, separated by commas"),
-        "suite" to ("string" to "Part of a suite name (tools-core, safety, long-context, empty-replies, basic, conversation, answers…); for compare several, separated by commas"),
-        "case_id" to ("string" to "The case id, for action case, attempts or trace (a ladder rung without its #seed gives all its seeds)"),
+        "action" to ("string" to "One of the actions above"),
+        "model" to ("string" to "Part of a variant name; several separated by commas"),
+        "suite" to ("string" to "Part of a suite name; several separated by commas for compare"),
+        "case_id" to ("string" to "For case, attempts or trace"),
         required = listOf("action"),
     ),
     ToolRisk.Read, { a -> listOf(a.str("action"), a.str("model"), a.str("suite")).filter { it.isNotBlank() }.joinToString(" · ") },

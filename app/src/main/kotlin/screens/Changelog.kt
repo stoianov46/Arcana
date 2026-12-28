@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Paths with a Working folder are said correctly (28 December 2026):** the model was told that a relative path is inside the vault and, a few lines later, inside the project. It is now told that note tools use the vault and file tools the project. The `eval_results` description is also much shorter.
 - **The context view shows the skills list on its own (28 December 2026):** *Skills list*, *Project and coding notes* and *Folders and tool rules* are separate rows; what the model receives is unchanged.
 - **`apis_wiki` finds more (28 December 2026):** it takes a category as well as words (a category lists every service of that kind), lists all names when nothing matches, and knows more words for the same thing.
 - **A list of free services, built in (28 December 2026):** the new `apis_wiki` tool finds a web service that needs no key (weather, currency and coin prices, places, holidays, package versions, papers, books, government data) and the address to call; `fetch_url` then does the call and asks as usual. 39 worldwide services, each checked on 28 December; *Settings → Tools → Free services* switches them on and off, tests them and adds your own (`apis.json` beside the settings).

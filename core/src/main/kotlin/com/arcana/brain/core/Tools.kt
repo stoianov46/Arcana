@@ -243,7 +243,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val skillNote = skillsPart()
         val projectNote = projectPart()
         val modeNote = PromptCatalog.text("tools-mode")
-        return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text("tools-folders"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"
+        return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text(if (project == null) "tools-folders" else "tools-folders-project"), "home" to home) + "$allowed$projectNote$shellNote$webNote$skillNote$modeNote"
     }
 
     private fun skillsPart(): String = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to (vault?.let { Layout.skillsShown(it.root, skillsFolder) } ?: skillsFolder), "catalog" to Skills.catalog(skills))
