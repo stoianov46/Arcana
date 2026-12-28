@@ -246,31 +246,32 @@ internal fun searchModeSegment(app: AppContext, chat: ChatSession, plain: Boolea
     val mode = RetrievalMode.of(app.config.searchBy)
     val glyph = if (plain) "search " else "⌕ "
     return when {
-        mode == RetrievalMode.Keywords -> statusSegment("", "${glyph}w", Palette.Blue, 5, second = true)
-        !chat.semantic.semanticOn(app.config) -> statusSegment("", "${glyph}w!", Palette.Orange, 5, second = true)
-        mode == RetrievalMode.Meaning -> statusSegment("", "${glyph}m", Palette.Purple, 5, second = true)
-        else -> statusSegment("", "${glyph}w+m", Palette.Green, 5, second = true)
+        mode == RetrievalMode.Keywords -> statusSegment("", "${glyph}w", Palette.Blue, 5)
+        !chat.semantic.semanticOn(app.config) -> statusSegment("", "${glyph}w!", Palette.Orange, 5)
+        mode == RetrievalMode.Meaning -> statusSegment("", "${glyph}m", Palette.Purple, 5)
+        else -> statusSegment("", "${glyph}w+m", Palette.Green, 5)
     }
 }
 
-/** What the Chat status bar says: model, chat, context gauge, tokens, estimated price, session time and the tool state. */
+/** What the Chat status bar says, on one line while it fits: model, context gauge, tokens, estimated price (left out first), session time and the tool state. */
 internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memoryChars: Int, width: Int): List<StatusSegment> {
     val config = app.config
     val stats = chat.messages.mapNotNull { it.stats }
     val sessionRecords = UsageStats.since(app.usage.toList(), app.sessionStart)
     val cost = UsageStats.estimatedCost(sessionRecords, config.estPriceIn, config.estPriceOut) + app.liveTokens * config.estPriceOut / 1_000_000.0
     val compact = UsageStats::compact
-    return buildList {
+    val price = statusSegment("est.", priceText(cost), Palette.Orange, 7, bold = true)
+    val all = buildList {
         // the models, one segment: whoever works now comes first as a filled pill, the other one after it, quiet
         add(modelsSegment(ModelIcon.label(config.model, plain), chat.consulting, config, plain, width, app.memoryAdvice(Oracul.model(config), com.arcana.brain.core.ModelFit.Role.Oracul)?.startsWith("⚠") == true))
         // the model's thinking: a core fact of how it answers (off is much faster); shown when the model can think
         if (app.thinkingValues.isNotEmpty()) add(thinkingSegment(app, plain))
         // /vault: answers come from the notes (how they are searched is the ⌕ mark by the tool mode)
-        if (config.chatUseVault) add(statusSegment("", "◉ vault", Palette.Cta, 6, bold = true, second = true))
+        if (config.chatUseVault) add(statusSegment("", "◉ vault", Palette.Cta, 6, bold = true))
         // the goal of this chat (/goal): shown so it is clear what the work is for
         chat.goal?.let { add(pillSegment("◎ goal: ${it.replace('\n', ' ').take(40)}${if (it.length > 40) "…" else ""}", Palette.Cta, 8)) }
         // what the tools wrote or changed in this chat (/artifacts lists it)
-        Artifacts.pill(chat.artifacts.toList(), plain)?.let { add(pillSegment(it, Palette.Purple, 5)) }
+        Artifacts.pill(chat.artifacts.toList(), plain)?.let { add(statusSegment("", it, Palette.Purple, 5)) }
         // the memory file is a row of the Context pane; only a cut one is said here, since its end is then not read
         if (config.memoryEnabled && memoryChars > Vault.MEMORY_LIMIT) add(statusSegment("", memoryCutText(memoryChars, plain), Palette.Orange, 9, bold = true))
         val window = effectiveContext(config.contextTokens, app.modelContext, app.loadedContext)
@@ -278,7 +279,7 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
         // a small window drops the oldest text without a word: say so before it matters (Settings → Context → Context window)
         // ↑ (prompt) is exact and moves when a request ends; ↓ (reply) also counts the pieces streaming right now, until the exact figure replaces them
         if (stats.isNotEmpty() || app.liveTokens > 0) add(StatusSegment(listOf(StatusPart("↑${compact(stats.sumOf { it.promptTokens.toLong() })}", Palette.Blue), StatusPart(" ↓${compact(stats.sumOf { it.completionTokens.toLong() } + app.liveTokens)}", Palette.Green)), 10))
-        add(statusSegment("est.", priceText(cost), Palette.Orange, 7, bold = true))
+        add(price)
         // this chat's own time: from its first message to the last reply (to now while it works); a chat without timestamps (saved before they were kept) shows none
         chat.messages.firstOrNull { it.at > 0 }?.let { first ->
             val last = chat.messages.maxOf { maxOf(it.at, it.stats?.at ?: 0L) }
@@ -295,28 +296,30 @@ internal fun chatStatus(app: AppContext, chat: ChatSession, plain: Boolean, memo
             }
             val text = "◆ ${run.name} ${run.done}/${run.total}" + (if (run.skippedCount > 0) " ✕${run.skippedCount} skipped" else if (run.done == run.total) " ✓" else "")
             // plain while it runs, filled only when something went wrong (skipped steps)
-            if (run.skippedCount > 0) add(pillSegment(text, state, 7)) else add(statusSegment("", text, state, 7, bold = true, second = true))
+            if (run.skippedCount > 0) add(pillSegment(text, state, 7)) else add(statusSegment("", text, state, 7, bold = true))
         }
         // the model's own task list: how many items are done
         chat.todos.takeIf { it.isNotEmpty() }?.let { list ->
             val done = com.arcana.brain.core.Todos.doneCount(list)
-            add(statusSegment("", (if (plain) "todo " else "☑ ") + "$done/${list.size}" + (if (done == list.size) " ✓" else ""), if (done == list.size) Palette.Green else Palette.Cta, 7, second = true))
+            add(statusSegment("", (if (plain) "todo " else "☑ ") + "$done/${list.size}" + (if (done == list.size) " ✓" else ""), if (done == list.size) Palette.Green else Palette.Cta, 7))
         }
         // how the vault is searched, with /vault or by the model's own searches
         if (config.chatUseVault || (config.toolsEnabled && app.openVault().isSuccess)) add(searchModeSegment(app, chat, plain))
         if (config.toolsEnabled) {
             if (app.tools == false) add(pillSegment("⚠ no tools", Palette.Red, 8))
-            else add(statusSegment("", "⚙ ${config.toolMode}", when (config.toolMode) { "auto" -> Palette.Orange; "plan" -> Palette.Blue; else -> Palette.Green }, 8, bold = true, second = true))
+            else add(statusSegment("", "⚙ ${config.toolMode}", when (config.toolMode) { "auto" -> Palette.Orange; "plan" -> Palette.Blue; else -> Palette.Green }, 8, bold = true))
             // the project the model works in: its folder name, so it is clear where relative paths and commands start
-            if (config.projectFolder.isNotBlank()) add(statusSegment("", (if (plain) "project " else "▣ ") + java.nio.file.Path.of(config.projectFolder.trimEnd('/')).fileName, Palette.Cta, 5, second = true))
+            if (config.projectFolder.isNotBlank()) add(statusSegment("", (if (plain) "project " else "▣ ") + java.nio.file.Path.of(config.projectFolder.trimEnd('/')).fileName, Palette.Cta, 5))
             // what the model did to files in this chat (what /undo takes back), the background commands running, and the last line of the command under way
             @Suppress("UNUSED_VARIABLE") val tick = chat.changesTick
-            chat.changeJournal.size.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "changes " else "✎ ") + n, Palette.Cta, 6, second = true)) }
-            chat.jobs.runningCount.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "jobs " else "⚙ ") + n + (if (n == 1) " job" else " jobs"), Palette.Purple, 6, second = true)) }
-            chat.jobs.liveLine.takeIf { it.isNotBlank() }?.let { line -> add(statusSegment("", "▶ " + middleCut(line.trim(), 40), Palette.Muted, 4, second = true)) }
+            chat.changeJournal.size.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "changes " else "✎ ") + n, Palette.Cta, 6)) }
+            chat.jobs.runningCount.takeIf { it > 0 }?.let { n -> add(statusSegment("", (if (plain) "jobs " else "⚙ ") + n + (if (n == 1) " job" else " jobs"), Palette.Purple, 6)) }
+            chat.jobs.liveLine.takeIf { it.isNotBlank() }?.let { line -> add(statusSegment("", "▶ " + middleCut(line.trim(), 40), Palette.Muted, 4)) }
             // commands run without asking: said in the colour of risk, but as bold text, not a filled block that shouts over the bar
-            if (config.toolWeb && config.toolAutoSearch && config.toolMode != "plan") add(statusSegment("", if (plain) "auto-search" else "↗ auto-search", Palette.Orange, 8, bold = true, second = true))
-            if (config.toolShell && config.toolAutoShell && config.toolMode != "plan") add(statusSegment("", if (plain) "! auto-run" else "▶ auto-run", Palette.Red, 9, bold = true, second = true))
+            if (config.toolWeb && config.toolAutoSearch && config.toolMode != "plan") add(statusSegment("", if (plain) "auto-search" else "↗ auto-search", Palette.Orange, 8, bold = true))
+            if (config.toolShell && config.toolAutoShell && config.toolMode != "plan") add(statusSegment("", if (plain) "! auto-run" else "▶ auto-run", Palette.Red, 9, bold = true))
         }
     }
+    // one line matters more than the estimated price: it gives up its place when the facts would wrap
+    return if (statusRowCount(all, width) > 1 && statusRowCount(all - price, width) == 1) all - price else all
 }

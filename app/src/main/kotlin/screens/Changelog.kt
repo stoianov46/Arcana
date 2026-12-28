@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **One status line in Chat (29 December 2026):** tasks, search mode, tool mode, project and the `auto` warnings moved up beside the model and the context gauge, and the changed-files count is plain text. The estimated price is left out when that is what keeps it to one line.
 - **`remember` is purple (28 December 2026):** the rare call that keeps something stands out in Chat and in the traces.
 - **More room for the chat (28 December 2026):** the key bar and the "Message" title are gone (what is attached sits in the one row above the field). The status line no longer repeats the sampling values, memory size, thinking estimate or session total: the total is in the bottom bar (`Σ`), the model's abilities are under its name in the Status pane, and the search mode is a short `⌕ w+m` by the tool mode.
 - **Tool output reads as output (28 December 2026):** what a tool gave back (changes, unfolded results, the todo list) sits behind a thin line under its call, and the red and green rows no longer run the width of the chat.

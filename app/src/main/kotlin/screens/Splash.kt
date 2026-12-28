@@ -135,7 +135,7 @@ private val WORDMARK = listOf(
     "╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝",
 )
 
-// Earlier wordmarks, kept to switch back to (utils/logo_preview.py shows more):
+// Earlier wordmarks, kept to switch back to:
 //
 // Prompt line:
 // private val WORDMARK = listOf("❯ a r c a n a ▌")
