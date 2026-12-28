@@ -412,6 +412,9 @@ private fun mcpName(tool: String): String? = com.arcana.brain.core.mcp.McpTools.
 /** The mark of everything that comes from an MCP server (the same as in the "/" menu). */
 private fun mcpMark(plain: Boolean): String = if (plain) "[mcp]" else "⧉"
 
+/** A numbered row of the list a `todo` call answers with (the line after them, "1 of 2 done", is not one). */
+private val TODO_ROW = Regex("""^\d+\. """)
+
 /** The result of a tool, as a quiet line (or two) under the call: ✓ with what happened, ✕ with why not. */
 /** Lines of one result shown when the results are expanded (`e` while browsing); the rest is counted. */
 internal const val EXPANDED_RESULT_LINES = 40
@@ -423,10 +426,10 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     val mcp = message.toolName?.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX) == true
     // the task list is shown whole: it is the plan the user follows along
     if (message.toolName == com.arcana.brain.core.TODO && !text.startsWith("Error:")) {
-        val items = text.lineSequence().takeWhile { it.firstOrNull()?.isDigit() == true }.map { sanitizeForTerminal(it) }.toList()
+        val items = text.lineSequence().takeWhile { TODO_ROW.containsMatchIn(it) }.map { sanitizeForTerminal(it) }.toList()
         val summary = text.lineSequence().drop(items.size).firstOrNull().orEmpty()
-        return items.map { l -> Line("    ${if (plain) l else l.replace("[x]", "☑").replace("[~]", "▸").replace("[ ]", "☐")}".take(width), if ("[~]" in l) TodoActive else if ("[x]" in l) TodoDone else TodoOpen, bold = "[~]" in l, entry = entry) } +
-            listOf(Line("    ${sanitizeForTerminal(summary)}".take(width), TodoDone, entry = entry), Line(""))
+        return items.map { l -> resultLine(if (plain) l else l.replace("[x]", "☑").replace("[~]", "▸").replace("[ ]", "☐"), if ("[~]" in l) TodoActive else if ("[x]" in l) TodoDone else TodoOpen, width, entry, plain, bold = "[~]" in l) } +
+            listOf(resultLine(sanitizeForTerminal(summary), TodoDone, width, entry, plain), Line(""))
     }
     val failed = text.startsWith("Error:") || text.startsWith("The user denied") || text.startsWith("The user did not allow") ||
         text.startsWith("Timed out") || (text.startsWith("exit code ") && !text.startsWith("exit code 0"))
@@ -453,10 +456,10 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     if (diff.isNotEmpty()) lines += diffLines(diff, width, entry, expand, plain)
     else if (expand && (text.length > 80 || '\n' in text)) {
         val all = text.lines().flatMap { l -> wrapText(sanitizeForTerminal(l), (width - 6).coerceAtLeast(10)).ifEmpty { listOf("") } }
-        all.take(EXPANDED_RESULT_LINES).forEach { lines += Line("    $it".take(width), Palette.Dim, entry = entry) }
-        if (all.size > EXPANDED_RESULT_LINES) lines += Line("    … ${all.size - EXPANDED_RESULT_LINES} more lines (e folds the results; /traces has them whole)".take(width), Palette.Orange, entry = entry)
+        all.take(EXPANDED_RESULT_LINES).forEach { lines += resultLine(it, Palette.Dim, width, entry, plain) }
+        if (all.size > EXPANDED_RESULT_LINES) lines += resultLine("… ${all.size - EXPANDED_RESULT_LINES} more lines (e folds the results; /traces has them whole)", Palette.Orange, width, entry, plain)
     }
-    if (cut != null) lines += Line("    ${if (plain) "[cut]" else "✂"} ${sanitizeForTerminal(cut)}".take(width), Palette.Orange, entry = entry)
+    if (cut != null) lines += resultLine("${if (plain) "[cut]" else "✂"} ${sanitizeForTerminal(cut)}", Palette.Orange, width, entry, plain)
     return lines + Line("")
 }
 

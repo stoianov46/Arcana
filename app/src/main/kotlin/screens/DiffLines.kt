@@ -101,24 +101,39 @@ internal fun diffLines(diff: List<String>, width: Int, entry: Int, expand: Boole
     val rows = diffRows(diff)
     val shown = if (expand) rows else foldRows(rows)
     val digits = (rows.mapNotNull { it.number }.maxOrNull() ?: 0).toString().length
+    // the bands start after the gutter and stop short of the right edge, so a change does not read as a message of its own
+    val inner = (width - GUTTER - BAND_MARGIN).coerceAtLeast(10)
     val lines = shown.map { row ->
-        if (row.kind == 'h') return@map Line("    ${sanitizeForTerminal(row.text)}".take(width), Palette.Muted, entry = entry)
+        if (row.kind == 'h') return@map resultLine(sanitizeForTerminal(row.text), Palette.Muted, width, entry, plain)
         val changed = row.kind == '+' || row.kind == '-'
-        val number = "    ${row.number?.toString().orEmpty().padStart(digits)} "
+        val number = "${row.number?.toString().orEmpty().padStart(digits)} "
         val sign = "${row.kind} "
         val body = sanitizeForTerminal(row.text.replace("\t", "    "))
-        val text = (number + sign + body).take(width)
+        val room = (inner - number.length - sign.length).coerceAtLeast(0)
         val accent = when (row.kind) { '+' -> Palette.Green; '-' -> Palette.Red; else -> Palette.Muted }
-        // Ink paints a row's background only when the row is drawn run by run
+        val band = when (row.kind) { '+' -> Palette.GreenBg; '-' -> Palette.RedBg; else -> Color.Unspecified }
         val runs = listOf(
-            Run(number.take(width), accent),
-            Run(sign.take((width - number.length).coerceAtLeast(0)), accent, style = TextStyle.Bold),
-            Run(body.take((width - number.length - sign.length).coerceAtLeast(0)), if (changed) Palette.Text else Palette.Muted),
+            Run(gutter(plain), Palette.Dim),
+            Run(number, accent, background = band),
+            Run(sign, accent, background = band, style = TextStyle.Bold),
+            Run(if (changed) body.take(room).padEnd(room) else body.take(room), if (changed) Palette.Text else Palette.Muted, background = band),
         )
-        val fill = when (row.kind) { '+' -> Palette.GreenBg; '-' -> Palette.RedBg; else -> Color.Unspecified }
-        Line(text, if (changed) Palette.Text else Palette.Muted, entry = entry, runs = runs, fill = fill)
+        Line(runs.joinToString("") { it.text }, if (changed) Palette.Text else Palette.Muted, entry = entry, runs = runs)
     }
     val hidden = rows.count { it.kind != 'h' } - shown.count { it.kind != 'h' }
     if (hidden <= 0) return lines
-    return lines + Line("    … $hidden more lines (${if (plain) "Esc, e" else "Esc, then e"} unfolds)".take(width), Palette.Orange, entry = entry)
+    return lines + resultLine("… $hidden more lines (${if (plain) "Esc, e" else "Esc, then e"} unfolds)", Palette.Orange, width, entry, plain)
+}
+
+/** Columns of [gutter], and those left free after a band of a change. */
+private const val GUTTER = 4
+private const val BAND_MARGIN = 2
+
+/** The line down the left of everything a tool gave back, so it reads as part of the call above and not as a message. */
+private fun gutter(plain: Boolean) = if (plain) "  | " else "  │ "
+
+/** One row of a tool's result, behind the gutter. */
+internal fun resultLine(text: String, color: Color, width: Int, entry: Int, plain: Boolean, bold: Boolean = false): Line {
+    val runs = listOf(Run(gutter(plain), Palette.Dim), Run(text.take((width - GUTTER).coerceAtLeast(0)), color, style = if (bold) TextStyle.Bold else TextStyle.Unspecified))
+    return Line(runs.joinToString("") { it.text }, color, bold = bold, entry = entry, runs = runs)
 }

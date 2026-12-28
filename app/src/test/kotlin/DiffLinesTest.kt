@@ -25,12 +25,17 @@ class DiffLinesTest {
         assertEquals("", diffCounts(listOf("+ x", "… 3 more lines of the diff")))
     }
 
-    /** Ink paints a row's background only when the row has runs, so a changed row needs both. */
+    /** A change sits behind the result's left line: its band starts after it and stops short of the right edge. */
     @Test fun changedRowsCarryRunsAndABackground() {
         val lines = diffLines(listOf("- a", "+ b"), 40, 0, expand = false, plain = false)
         lines.forEach {
-            assertNotEquals(Color.Unspecified, it.fill)
-            assertEquals(it.text, it.runs!!.joinToString("") { run -> run.text })
+            val runs = it.runs!!
+            assertEquals("  │ ", runs.first().text)
+            assertEquals(Color.Unspecified, runs.first().background)
+            runs.drop(1).forEach { run -> assertNotEquals(Color.Unspecified, run.background) }
+            assertEquals(Color.Unspecified, it.fill)
+            assertEquals(38, it.text.length)
+            assertEquals(it.text, runs.joinToString("") { run -> run.text })
         }
     }
 

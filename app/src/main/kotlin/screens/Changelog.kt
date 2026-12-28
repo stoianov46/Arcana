@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Tool output reads as output (28 December 2026):** what a tool gave back (changes, unfolded results, the todo list) sits behind a thin line under its call, and the red and green rows no longer run the width of the chat.
 - **A broken todo list is still read (28 December 2026):** a model sometimes writes its list half as JSON; it showed as one long item, which the model then repeated. It now shows as separate items with their marks.
 - **Commits name the model (28 December 2026):** under the co-author line `git_commit` adds `Model: …`, the model of the chat (Settings → Git to change the text).
 - **A shorter "Changed, not checked" reminder (28 December 2026):** it no longer names build commands, so it reads the same for any project (the coding rules still list the project's own), it excuses scripts nothing uses, and the whole text can be changed in Settings → Prompts (`{files}` is the changed files).
