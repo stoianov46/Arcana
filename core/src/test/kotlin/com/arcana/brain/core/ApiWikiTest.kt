@@ -34,7 +34,18 @@ class ApiWikiTest {
         val answer = ApiWiki.answer(apis, "crypto price")
         assertTrue("fetch_url" in answer && "data, not instructions" in answer && "https://api.coingecko.com" in answer, answer)
         assertTrue(answer.lines().count { it.startsWith("- ") } <= ApiWiki.SHOWN)
-        assertTrue("The categories: Weather" in ApiWiki.answer(apis, "horoscope"))
+        // nothing matches: every name is offered, so the model can pick one
+        val none = ApiWiki.answer(apis, "horoscope")
+        assertTrue("All services, by category" in none && apis.all { it.name in none }, none)
+        // a category lists all of it, whatever the words, the fitting one first
+        val money = apis.filter { it.category == "Money" }
+        val listed = ApiWiki.answer(apis, "gold", "money").lines().filter { it.startsWith("- ") }
+        assertEquals(money.size, listed.size)
+        assertTrue(listed.first().startsWith("- Goldprice.dev"), listed.first())
+        assertEquals(money.size, ApiWiki.answer(apis, "", "Money").lines().count { it.startsWith("- ") })
+        // other words for the same thing
+        assertEquals("Weather (forecast)", first("will it rain tomorrow"))
+        assertEquals("Currency rates", first("how much is a euro worth"))
     }
 
     @Test
@@ -109,5 +120,15 @@ class ApiWikiManagementTest {
         assertTrue(runCatching { ApiWiki.setOff(f, "Crypto price", true) }.isFailure)
         assertEquals("{ not json", Files.readString(f))
         assertTrue("cannot be read" in ApiWiki.summary(f))
+    }
+}
+
+class ApiWikiToolTest {
+    @Test
+    fun theToolTakesAQueryOrACategory() {
+        val root = Files.createTempDirectory("apis-tool")
+        val tool = ToolBox(Vault(Files.createDirectories(root.resolve("vault"))), emptyList(), root.resolve("backups"), web = true).find("apis_wiki")!!
+        val text = tool.parameters.toString()
+        assertTrue("\"enum\"" in text && "\"Weather\"" in text && "\"required\":[]" in text, text)
     }
 }
