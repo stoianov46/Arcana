@@ -1364,7 +1364,7 @@ fun ChatScreen(app: AppContext) {
                 // while a dialog is open the docked panes stay (a short strip, or their column): the dialog gives up a few lines for a strip instead of pushing it out
                 val dialogOpen = question != null || approval != null
                 val paneReserve = if (dialogOpen && Docks.anyStrip(app.config)) DIALOG_STRIP_MAX else 0
-                val fileActionRows = if (showFiles && question == null && approval == null) breakIntoLines(files.actions(), LocalContentWidth.current).size else 0
+                val fileActionRows = if (showFiles && question == null && approval == null) breakIntoLines(files.actions(app.config.plainGlyphs), LocalContentWidth.current).size else 0
                 val below = fileActionRows + (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else inputRows + pendingRow.coerceAtLeast(1) + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
                 // the docked panes (thinking, status, trace): columns beside the conversation at its full height, strips above and below it, tabs where panes share a slot (see Docks)
                 val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap)
@@ -1401,7 +1401,7 @@ fun ChatScreen(app: AppContext) {
                             }
                         }
                         output.copyPlain = app.config.copyAs == "plain"
-                        if (showFiles) FilesBody(files, (plan.mainHeight - statusRow - 2).coerceAtLeast(3), width, app.config.plainGlyphs)
+                        if (showFiles) FilesBody(files, (plan.mainHeight - statusRow - 2).coerceAtLeast(3), panelWidth(), app.config.plainGlyphs)
                         else ScrollView(lines, scrollRows, output)
                         ReplyStatus(app, gen, compactingSince = chat.compactingSince.takeIf { chat.compacting }, compactingAuto = chat.compactingAuto, compactingPart = chat.compactingPart, consulting = chat.consulting, consultingSince = chat.consultingSince, consultingStage = chat.consultingStage)
                         chat.semantic.indexing?.let { Label((if (app.config.plainGlyphs) "" else "◌ ") + it, color = Palette.Blue) }
@@ -1475,7 +1475,7 @@ fun ChatScreen(app: AppContext) {
                     if (chat.attachments.rows > 0) AttachmentLine(chat.attachments) else VGap()
                     MessageField(input, !browsing && !showFiles, if (showFiles) "Tab back to the chat to type" else if (browsing) "Press Enter to type" else "Ask, think, or give an instruction…", maxInputRows(), effort?.let { v -> { EffortInline(v) } })
                     StatusBar(statusSegments)
-                    if (showFiles) ActionBar(files.actions(), LocalContentWidth.current)
+                    if (showFiles) ActionBar(files.actions(app.config.plainGlyphs), LocalContentWidth.current)
                 }
                 // one empty row under the whole screen, so the last row does not touch the footer (counted in the conversation's height above)
                 if (bottomGap > 0) Label(" ")

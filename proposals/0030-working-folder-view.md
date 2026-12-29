@@ -1,6 +1,6 @@
 # 0030: A view of the Working folder in Chat
 
-**Status:** phase 1 built (29 December 2026)
+**Status:** phases 1 and 2 (git state, compact folders) built (29 December 2026)
 
 ## Problem
 
@@ -37,14 +37,15 @@ Arcana changes files in the Working folder, but the chat shows only the changed 
 ```
 
 - **Tree:** folders first, `.git` and what `.gitignore` ignores left out, `●` on files this chat changed (and on the folders that hold them).
-- **File:** line numbers, highlighting, `+` on added lines. `d` shows only the changes, removed lines included.
-- **"Changed" means changed in this chat**, taken from the journal `/undo` uses: the text before the first change against the file now. A file a command made or changed counts when the folder is a git repository.
+- **File:** line numbers and highlighting. Two views, **Code** (no marks) and **Changes** (`d`).
+- **Two sources of "changed":** `●` is this chat (the journal `/undo` uses); the letter and row colour are git's state. **Changes** compares with the last commit in a repository, else with the text before this chat's first change.
 - **`a`** attaches the file (secret files are refused, as for the model's tools). **`o`** opens it in the system's editor; a file that could run (a script, an executable) opens as text.
 
 ## Phases
 
 1. **Viewer** (this change): tree, file, changes, attach, open. Tests: the tree, the "before" text of each kind of change, the keys, a screen check.
-2. Later, only if wanted: search by file name, a setting for the editor command (`idea`, `code`), showing deleted files, `git status` marks for changes made outside the chat.
+2. **Git and compact folders** (built): `git status` letters and row colours, deleted files, **Changes** since the last commit, one row for folders that hold only one folder (`c`). Tests: a real temporary repository, the shared rows and the way back up.
+3. Later, only if wanted: search by file name, a setting for the editor command (`idea`, `code`).
 
 ## Open questions
 

@@ -41,6 +41,15 @@ object Git {
         return out.takeIf { it.size <= limit }
     }
 
+    /** What `git [args]` prints in [dir], without its warnings; null when it fails or does not finish. For output that is parsed. */
+    fun output(dir: Path, args: List<String>, seconds: Long = 5): String? = try {
+        val p = ProcessBuilder(listOf("git", "--no-pager", "--no-optional-locks") + args).directory(dir.toFile())
+            .redirectError(ProcessBuilder.Redirect.DISCARD).redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null"))).start()
+        val buf = java.io.ByteArrayOutputStream()
+        val reader = Thread { runCatching { p.inputStream.copyTo(buf) } }.apply { isDaemon = true; start() }
+        if (!p.waitFor(seconds, TimeUnit.SECONDS)) { p.destroyForcibly(); null } else { reader.join(1_000); if (p.exitValue() == 0) buf.toString(Charsets.UTF_8) else null }
+    } catch (e: Exception) { null }
+
     /** The content of [rel] as of [commit], or null. */
     fun show(repo: Path, commit: String, rel: String): ByteArray? = try {
         val p = ProcessBuilder("git", "--no-pager", "show", "$commit:$rel").directory(repo.toFile()).redirectErrorStream(false).start()

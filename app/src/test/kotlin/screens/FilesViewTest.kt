@@ -2,6 +2,7 @@ package com.arcana.brain.app.screens
 
 import com.arcana.brain.app.SystemOpen
 import com.arcana.brain.core.ChangeJournal
+import com.arcana.brain.core.Git
 import com.idea.ink.input.Key
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,11 +28,12 @@ class FilesViewTest {
         val view = FilesState()
         view.show(root, journal.changes())
         assertEquals(file, view.selected)
-        assertTrue("* Main.kt" in view.text())
-        assertTrue("+     new()" in view.text(), view.text())
-        assertTrue("old()" !in view.text())
+        assertTrue("Main.kt" in view.text() && " *" in view.text(), view.text())
+        // the code is shown as it is, without marks
+        assertTrue("    new()" in view.text() && "+ " !in view.text() && "old()" !in view.text(), view.text())
+        assertTrue("d [Code] Changes" in view.text(), view.text())
         view.handle(Key.Text('d'))
-        assertTrue("-     old()" in view.text(), view.text())
+        assertTrue("-     old()" in view.text() && "+     new()" in view.text(), view.text())
         assertTrue(view.lines(10, 80, plain = true).all { it.text.length <= 80 })
     }
 
@@ -65,5 +67,70 @@ class FilesViewTest {
         assertEquals(listOf("open", source.toString()), SystemOpen.editCommand(source, "mac os x"))
         source.toFile().setExecutable(true)
         assertEquals(listOf("open", "-t", source.toString()), SystemOpen.editCommand(source, "mac os x"))
+    }
+
+    @Test
+    fun inARepositoryTheTreeShowsGitsStateAndChangesAreSinceTheCommit() {
+        val root = folder()
+        fun git(vararg args: String) = assertEquals(0, Git.run(root, listOf("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false") + args)?.first)
+        git("init", "-q")
+        val kept = root.file("kept.txt", "one\n")
+        val gone = root.file("old/gone.txt", "bye\n")
+        git("add", "-A"); git("commit", "-q", "-m", "c")
+        Files.writeString(kept, "two\n")
+        Files.delete(gone); Files.delete(gone.parent)
+        root.file("new.txt", "hi\n")
+        val view = FilesState()
+        view.show(root, emptyList())
+        assertEquals(mapOf(kept to 'M', gone to 'D', root.resolve("new.txt") to '?'), view.git!!.files.mapValues { it.value.mark.letter })
+        assertEquals("old", view.selected?.fileName.toString())
+        view.handle(Key.Enter)
+        view.handle(Key.Down)
+        assertTrue("Deleted." in view.text(), view.text())
+        assertEquals(FilesKey.Used, view.handle(Key.Text('a')))
+        view.handle(Key.Text('d'))
+        assertTrue("- bye" in view.text(), view.text())
+        view.handle(Key.Down)
+        assertEquals(kept, view.selected)
+        assertTrue("- one" in view.text() && "+ two" in view.text() && "since the last commit" in view.text(), view.text())
+    }
+
+    @Test
+    fun foldersThatHoldOnlyOneFolderShareARow() {
+        val root = folder()
+        root.file("src/main/kotlin/A.kt", "a")
+        root.file("z.txt", "z")
+        val view = FilesState()
+        view.show(root, emptyList())
+        assertEquals(listOf("src/main/kotlin", "z.txt"), view.entries.map { it.name })
+        view.handle(Key.Enter)
+        view.handle(Key.Down)
+        assertEquals("A.kt", view.selected?.fileName.toString())
+        view.handle(Key.Left)
+        assertEquals(root.resolve("src/main/kotlin"), view.selected)
+        view.handle(Key.Text('c'))
+        assertEquals(listOf("src", "main", "kotlin", "A.kt", "z.txt"), view.entries.map { it.name })
+        view.handle(Key.Left)
+        view.handle(Key.Left)
+        assertEquals(root.resolve("src/main"), view.selected)
+        view.handle(Key.Text('c'))
+        assertEquals(root.resolve("src/main/kotlin"), view.selected)
+    }
+
+    @Test
+    fun aFileLongerThanTheViewHasAScrollbar() {
+        val root = folder()
+        root.file("long.txt", (1..100).joinToString("\n") { "line $it" })
+        val view = FilesState()
+        view.show(root, emptyList())
+        fun rows() = view.lines(10, 60, plain = true).map { it.text }
+        assertTrue(rows().drop(2).all { it.length == 60 && (it.last() == '#' || it.last() == '|') }, rows().joinToString("\n"))
+        assertEquals('#', rows()[2].last())
+        view.handle(Key.Enter)
+        repeat(20) { view.handle(Key.PageDown) }
+        assertEquals('#', rows().last().last())
+        root.file("long.txt", "short")
+        view.reload(emptyList())
+        assertTrue(rows().none { it.endsWith("#") }, rows().joinToString("\n"))
     }
 }

@@ -7,8 +7,10 @@ import androidx.compose.runtime.setValue
 import com.arcana.brain.core.ChangeJournal
 import com.arcana.brain.core.GitIgnore
 import com.arcana.brain.core.WorkFiles
+import com.idea.ink.colors.mix
 import com.idea.ink.input.Key
 import com.idea.ink.text.sanitizeForTerminal
+import com.idea.ink.theme.InkColors
 import com.idea.ink.ui.*
 import com.jakewharton.mosaic.ui.Color
 import com.jakewharton.mosaic.ui.TextStyle
@@ -19,15 +21,16 @@ import java.nio.file.Path
 internal enum class FilesKey { Used, Close, Attach, OpenOutside }
 
 /**
- * The Files view of Chat (proposal 0030): the tree of the Working folder beside one file, with what this chat changed in it. A viewer: nothing here writes.
+ * The Files view of Chat (proposal 0030): the tree of the Working folder beside one file, with git's state and what this chat changed. A viewer: nothing here writes.
  * The tree has the keyboard first; `Enter` moves it into the file.
  */
 internal class FilesState {
-    /** What is shown of the file under the cursor. */
-    class Shown(val path: Path, val content: WorkFiles.Content, val before: String?, val diff: List<String>, val changed: Boolean) {
+    /**
+     * What is shown of the file under the cursor. [before] is what the Changes view compares with: the last commit in a repository ([committed]),
+     * else the text before this chat's first change.
+     */
+    class Shown(val path: Path, val content: WorkFiles.Content, val before: String?, val diff: List<String>, val committed: Boolean, val changed: Boolean) {
         val rows: List<DiffRow> = diffRows(diff)
-        /** The numbers (from 1) of the lines this chat added. */
-        val added: Set<Int> = rows.filter { it.kind == '+' }.mapNotNull { it.number }.toSet()
     }
 
     var root: Path? = null
@@ -36,7 +39,13 @@ internal class FilesState {
         private set
     var inFile = false
         private set
-    var diffOnly = false
+    /** The Changes view of a file instead of its code. */
+    var changesView = false
+        private set
+    /** Folders that hold only one folder share its row. */
+    var compact = true
+        private set
+    var git: WorkFiles.GitState? = null
         private set
     var entries: List<WorkFiles.Entry> = emptyList()
         private set
@@ -60,7 +69,7 @@ internal class FilesState {
         val base = folder.toAbsolutePath().normalize()
         val fresh = base != root
         if (fresh) {
-            root = base; selected = null; open.clear(); inFile = false; diffOnly = false; top = 0
+            root = base; selected = null; open.clear(); inFile = false; changesView = false; top = 0
         }
         reload(journal)
         if (!fresh) return
@@ -76,6 +85,7 @@ internal class FilesState {
         val base = root ?: return
         ignore = GitIgnore.forFolder(base)
         changes = WorkFiles.changed(base, journal)
+        git = WorkFiles.git(base)
         shown = null
         rebuild()
         revision++
@@ -83,17 +93,33 @@ internal class FilesState {
 
     private fun rebuild() {
         val base = root ?: return
-        entries = WorkFiles.tree(base, open, ignore, changes.keys)
-        if (entries.none { it.path == selected }) select(entries.firstOrNull()?.path)
+        val marked = git?.files.orEmpty()
+        entries = WorkFiles.tree(base, open, ignore, changes.keys + marked.keys, marked.filterValues { it.mark == WorkFiles.GitMark.Deleted }.keys, compact)
+        if (entries.none { it.path == selected }) {
+            // a folder that joined a row is found in that row
+            val joined = selected?.let { old -> entries.firstOrNull { it.dir && it.path.startsWith(old) } }
+            select((joined ?: entries.firstOrNull())?.path)
+        }
     }
+
+    private fun toggleCompact() {
+        compact = !compact
+        // the folders that were inside a shared row are open ones once they have rows of their own
+        if (!compact) open.toList().forEach { folder ->
+            var dir = folder.parent
+            while (dir != null && dir != root) { open.add(dir); dir = dir.parent }
+        }
+        rebuild()
+    }
+
+    /** The row of the closest folder above [path] that has one. */
+    private fun above(path: Path): Path? = generateSequence(path.parent) { it.parent }.takeWhile { it != root }.firstOrNull { dir -> entries.any { it.path == dir } }
 
     private fun select(path: Path?) {
         selected = path
         shown = null
         side = 0
         scroll = 0
-        // a changed file opens at its first change
-        current()?.added?.minOrNull()?.let { scroll = (it - 3).coerceAtLeast(0) }
     }
 
     /** The file under the cursor, read once; null on a folder. */
@@ -101,14 +127,25 @@ internal class FilesState {
         val path = selected ?: return null
         if (entries.any { it.path == path && it.dir }) return null
         shown?.takeIf { it.path == path }?.let { return it }
-        val content = WorkFiles.read(path)
+        val repo = git
+        val marked = repo?.files?.get(path)
+        val gone = marked?.mark == WorkFiles.GitMark.Deleted
+        val content = if (gone) WorkFiles.Content(emptyList()) else WorkFiles.read(path)
         val mine = changes[path].orEmpty()
-        val before = if (mine.isEmpty()) null else WorkFiles.before(path, mine)
+        var before: String? = null
+        var committed = false
+        if (repo != null) {
+            // a file git does not list is clean, or ignored: only the clean one is in the last commit
+            val rel = if (marked != null) marked.base else repo.prefix + (root?.relativize(path)?.joinToString("/") ?: "")
+            before = if (marked != null && rel == null) "" else rel?.let { WorkFiles.committed(repo, it) }
+            committed = before != null || marked != null
+        }
+        if (!committed && mine.isNotEmpty()) before = WorkFiles.before(path, mine)
         val diff = if (before == null || content.note != null) emptyList() else WorkFiles.diff(before, content.lines)
-        return Shown(path, content, before, diff, mine.isNotEmpty()).also { shown = it }
+        return Shown(path, content, before, diff, committed, mine.isNotEmpty()).also { shown = it }
     }
 
-    private fun length(s: Shown) = if (diffOnly) s.rows.size else s.content.lines.size
+    private fun length(s: Shown) = if (changesView) s.rows.size else s.content.lines.size
 
     private fun scrollBy(delta: Int) {
         val s = current() ?: return
@@ -120,10 +157,12 @@ internal class FilesState {
         if (entries.isNotEmpty()) select(entries[(at + delta).coerceIn(0, entries.size - 1)].path)
     }
 
+    /** In the Changes view, down to the next block of changed lines, then round to the first. */
     private fun nextChange() {
         val s = current() ?: return
-        if (diffOnly) return
-        val starts = s.added.filter { it - 1 !in s.added }.sorted()
+        if (!changesView) return
+        fun changed(i: Int) = s.rows.getOrNull(i)?.kind.let { it == '+' || it == '-' }
+        val starts = s.rows.indices.filter { changed(it) && !changed(it - 1) }
         val next = starts.firstOrNull { it - 3 > scroll } ?: starts.firstOrNull() ?: return
         scroll = (next - 3).coerceAtLeast(0)
     }
@@ -142,7 +181,7 @@ internal class FilesState {
             key == Key.Right && inFile -> { side += SIDE_STEP; true }
             key == Key.Left -> {
                 if (entry != null && entry.dir && entry.path in open) { open.remove(entry.path); rebuild() }
-                else selected?.parent?.takeIf { it != root }?.let { select(it) }
+                else selected?.let { above(it) }?.let { select(it) }
                 true
             }
             (key == Key.Enter || key == Key.Right) && !inFile && entry != null -> {
@@ -150,30 +189,32 @@ internal class FilesState {
                 else { if (entry.path !in open) open.add(entry.path) else if (key == Key.Enter) open.remove(entry.path); rebuild() }
                 true
             }
-            key.char == 'd' -> { diffOnly = !diffOnly; scroll = 0; if (!diffOnly) select(selected); true }
+            key.char == 'd' -> { changesView = !changesView; scroll = 0; side = 0; true }
             key.char == 'n' -> { nextChange(); true }
-            key.char == 'a' -> return if (current() != null) FilesKey.Attach else FilesKey.Used
-            key.char == 'o' -> return if (current() != null) FilesKey.OpenOutside else FilesKey.Used
+            key.char == 'c' -> { toggleCompact(); true }
+            // a deleted file has nothing to send or open
+            key.char == 'a' -> return if (current() != null && selected?.let { Files.exists(it) } == true) FilesKey.Attach else FilesKey.Used
+            key.char == 'o' -> return if (current() != null && selected?.let { Files.exists(it) } == true) FilesKey.OpenOutside else FilesKey.Used
             else -> false
         }
         if (used) revision++
         return if (used) FilesKey.Used else null
     }
 
-    /** `Files · folder · 2 changed`: the title of the frame. */
+    /** `Files · folder · branch · 2 changed`: the title of the frame. */
     fun title(): String {
-        val count = changes.keys.count { Files.isRegularFile(it) }
-        return "Files · ${root?.fileName ?: ""}" + if (count > 0) " · $count changed" else ""
+        val count = git?.files?.size ?: changes.keys.count { Files.isRegularFile(it) }
+        val branch = git?.branch.orEmpty()
+        return "Files · ${root?.fileName ?: ""}" + (if (branch.isNotEmpty()) " · $branch" else "") + if (count > 0) " · $count changed" else ""
     }
 
-    fun actions(): List<ActionItem> = listOf(
+    fun actions(plain: Boolean = false): List<ActionItem> = listOf(
         if (inFile) ActionItem("↑↓", "Scroll") else ActionItem("↑↓", "Move"),
         if (inFile) ActionItem("←→", "Sideways") else ActionItem("Enter", "Open", accent = Palette.Cta),
-        ActionItem("d", if (diffOnly) "Whole file" else "Changes only"),
-        ActionItem("n", "Next change"),
-        ActionItem("a", "Attach"),
-        ActionItem("o", "Open in editor"),
-    ) + (if (inFile) listOf(ActionItem("Esc", "Tree")) else emptyList()) + ActionItem("Tab", "Chat")
+        ActionItem("d", if (changesView) "Code" else "Changes"),
+    ) + (if (changesView) listOf(ActionItem("n", "Next change")) else emptyList()) +
+        ActionItem("a", "Attach") + ActionItem("o", "Open in editor") + ActionItem("c", if (!compact) "Compact" else if (plain) "Compact *" else "Compact ✓") +
+        (if (inFile) listOf(ActionItem("Esc", "Tree")) else emptyList()) + ActionItem("Tab", "Chat")
 
     /** Exactly [rows] lines of [width] columns: the tree, a rule and the file. */
     fun lines(rows: Int, width: Int, plain: Boolean): List<MdLine> {
@@ -183,33 +224,74 @@ internal class FilesState {
         page = (rows - 2).coerceAtLeast(1)
         val at = entries.indexOfFirst { it.path == selected }.coerceAtLeast(0)
         top = followScroll(top, at, rows, entries.size)
-        val file = fileLines(rows, fileWidth, plain)
+        // a file longer than its rows gets a scrollbar in the last column
+        val long = current()?.let { it.content.note == null && length(it) > page } == true
+        val file = fileLines(rows, if (long) fileWidth - 1 else fileWidth, plain).let { if (long) withBar(it, rows, fileWidth, plain) else it }
         val rule = if (plain) "| " else "│ "
+        val bands = bands()
         return (0 until rows).map { i ->
-            MdLine(treeRuns(entries.getOrNull(top + i), treeWidth, plain) + Run(rule, Palette.Dim) + file.getOrElse(i) { emptyList() })
+            MdLine(treeRuns(entries.getOrNull(top + i), treeWidth, plain, bands) + Run(rule, Palette.Dim) + file.getOrElse(i) { emptyList() })
         }
     }
 
-    private fun treeRuns(e: WorkFiles.Entry?, width: Int, plain: Boolean): List<Run> {
+    /** The rows of the file with a scrollbar beside the text: the thumb is as tall as the share on screen and sits where the window is. */
+    private fun withBar(file: List<List<Run>>, rows: Int, width: Int, plain: Boolean): List<List<Run>> {
+        val total = current()?.let { length(it) } ?: return file
+        val thumb = (page * page / total).coerceIn(1, page)
+        val at = ((scroll.toLong() * (page - thumb) + (total - page) / 2) / (total - page)).toInt()
+        return (0 until rows).map { i ->
+            val row = file.getOrElse(i) { emptyList() }
+            val body = i - 2
+            if (body < 0) return@map row
+            val gap = (width - 1 - row.sumOf { it.text.length }).coerceAtLeast(0)
+            val on = body in at until at + thumb
+            row + Run(" ".repeat(gap), Palette.Text) + Run(if (on) { if (plain) "#" else "█" } else { if (plain) "|" else "│" }, if (on) Palette.Muted else Palette.Dim)
+        }
+    }
+
+    /** The background of a row for each git state: the theme's own green and red, and weaker mixes for the other two. */
+    private fun bands(): Map<WorkFiles.GitMark, Color> {
+        val ink = InkColors(Palette.spec)
+        return mapOf(
+            WorkFiles.GitMark.Modified to mix(ink.orange, ink.surface, 0.18).toMosaic(),
+            WorkFiles.GitMark.Added to Palette.GreenBg,
+            WorkFiles.GitMark.Untracked to mix(ink.green, ink.surface, 0.08).toMosaic(),
+            WorkFiles.GitMark.Deleted to Palette.RedBg,
+        )
+    }
+
+    private fun treeRuns(e: WorkFiles.Entry?, width: Int, plain: Boolean, bands: Map<WorkFiles.GitMark, Color>): List<Run> {
         if (e == null) return listOf(Run(" ".repeat(width), Palette.Text))
         val isOpen = e.dir && e.path in open
-        val changed = if (e.dir) changes.keys.any { it.startsWith(e.path) } else e.path in changes
+        val inside = if (e.dir) git?.files?.filterKeys { it.startsWith(e.path) }?.values?.map { it.mark }.orEmpty() else emptyList()
+        // a folder takes the state its files share, else "changed"
+        val state = if (e.dir) inside.distinct().let { if (it.isEmpty()) null else it.singleOrNull() ?: WorkFiles.GitMark.Modified } else git?.files?.get(e.path)?.mark
+        val chat = if (e.dir) changes.keys.any { it.startsWith(e.path) } else e.path in changes
         val mark = when {
             e.dir -> if (isOpen) { if (plain) "v " else "▾ " } else { if (plain) "> " else "▸ " }
-            changed -> if (plain) "* " else "● "
+            state != null -> "${state.letter} "
             else -> "  "
         }
-        val name = sanitizeForTerminal(e.name) + if (e.dir && changed && !isOpen) { if (plain) " *" else " ●" } else ""
+        val suffix = if (e.dir && state != null && !isOpen) " ${state.letter}" else ""
+        val full = sanitizeForTerminal(e.name)
+        // a shared row that is too long keeps its end, the folder you would open
+        val room = (width - 2 - e.depth * 2 - mark.length - suffix.length).coerceAtLeast(2)
+        val name = (if ('/' in full && full.length > room) "…" + full.takeLast(room - 1) else full) + suffix
         val background = when {
-            e.path != selected -> Color.Unspecified
-            inFile -> Palette.SurfaceHigh
-            else -> Palette.Selected
+            e.path == selected -> if (inFile) Palette.SurfaceHigh else Palette.Selected
+            else -> state?.let { bands[it] } ?: Color.Unspecified
         }
-        val color = when { changed -> Palette.Cta; e.dir -> Palette.Accent; else -> Palette.Text }
-        return listOf(Run(fit("  ".repeat(e.depth) + mark + name, width), color, background))
+        val color = when (state) {
+            WorkFiles.GitMark.Modified -> Palette.Orange
+            WorkFiles.GitMark.Added, WorkFiles.GitMark.Untracked -> Palette.Green
+            WorkFiles.GitMark.Deleted -> Palette.Red
+            null -> if (e.dir) Palette.Accent else Palette.Text
+        }
+        val dot = if (!chat) "  " else if (plain) " *" else " ●"
+        return listOf(Run(fit("  ".repeat(e.depth) + mark + name, width - 2), color, background), Run(dot, Palette.Cta, background))
     }
 
-    /** The right side: the path and the counts, a blank row, then the file. */
+    /** The right side: the path and the two views, what is compared, then the file. */
     private fun fileLines(rows: Int, width: Int, plain: Boolean): List<List<Run>> {
         val base = root ?: return emptyList()
         val s = current()
@@ -218,21 +300,23 @@ internal class FilesState {
             return listOf(listOf(Run(text.take(width), Palette.Muted)))
         }
         val name = sanitizeForTerminal(base.relativize(s.path).toString())
-        val info = when {
-            !s.changed -> ""
-            s.before == null -> "changed, earlier text not kept"
-            else -> diffCounts(s.diff).ifEmpty { "changed" }
-        }
-        val room = (width - info.length - 1).coerceAtLeast(5)
+        val counts = if (s.diff.isEmpty()) "" else diffCounts(s.diff)
+        fun tab(label: String, on: Boolean) = if (on) Run(if (plain) "[$label]" else " $label ", Palette.Ink, Palette.Accent, TextStyle.Bold) else Run(" $label ", Palette.Muted)
+        val tabs = listOf(Run("d ", Palette.Cta, style = TextStyle.Bold), tab("Code", !changesView), tab("Changes", changesView))
+        val right = tabs.sumOf { it.text.length } + if (counts.isEmpty()) 0 else counts.length + 1
+        val room = (width - right - 1).coerceAtLeast(5)
         // a long path keeps its end, which names the file
         val path = if (name.length > room) "…" + name.takeLast(room - 1) else name
-        val header = listOf(Run(path.padEnd(room + 1), Palette.Text, style = TextStyle.Bold), Run(info, Palette.Cta))
         val out = ArrayList<List<Run>>()
-        out += header
-        out += emptyList<Run>()
-        val note = s.content.note ?: if (diffOnly && s.rows.isEmpty()) {
-            if (s.changed && s.before == null) "The text before the change was not kept." else "This chat did not change this file."
-        } else null
+        out += listOf(Run(path.padEnd(room + 1), Palette.Text, style = TextStyle.Bold)) + tabs + if (counts.isEmpty()) emptyList() else listOf(Run(" $counts", Palette.Cta))
+        out += if (changesView && s.before != null) listOf(Run((if (s.committed) "since the last commit" else "since this chat first changed it").take(width), Palette.Dim)) else emptyList<Run>()
+        val note = s.content.note ?: when {
+            !changesView -> if (git?.files?.get(s.path)?.mark == WorkFiles.GitMark.Deleted) "Deleted. Press d to see what was in it." else null
+            s.rows.isNotEmpty() -> null
+            s.committed -> "No changes since the last commit."
+            !s.changed -> "This chat did not change this file."
+            else -> "The text before the change was not kept."
+        }
         if (note != null) {
             out += listOf(Run(note.take(width), Palette.Muted))
             return out
@@ -252,11 +336,8 @@ internal class FilesState {
             val rest = textWidth - runs.sumOf { it.text.length }
             return listOf(Run(gutter, accent, band), Run(sign, accent, band, TextStyle.Bold)) + runs + Run(" ".repeat(rest.coerceAtLeast(0)), accent, band)
         }
-        if (diffOnly) s.rows.drop(scroll).take(body).forEach { out += if (it.kind == 'h') listOf(Run(sanitizeForTerminal(it.text).take(width), Palette.Muted)) else row(it.number, it.kind, it.text) }
-        else s.content.lines.drop(scroll).take(body).forEachIndexed { i, text ->
-            val number = scroll + i + 1
-            out += row(number, if (number in s.added) '+' else ' ', text)
-        }
+        if (changesView) s.rows.drop(scroll).take(body).forEach { out += if (it.kind == 'h') listOf(Run(sanitizeForTerminal(it.text).take(width), Palette.Muted)) else row(it.number, it.kind, it.text) }
+        else s.content.lines.drop(scroll).take(body).forEachIndexed { i, text -> out += row(scroll + i + 1, ' ', text) }
         return out
     }
 
