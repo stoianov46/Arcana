@@ -46,10 +46,14 @@ import com.arcana.brain.core.ToolBox.Companion.int
 internal fun ToolBox.shellTool() = ToolSpec(
     "run_command", "Run a shell command on the user's computer (macOS/Linux, the user's login shell) and get its exit code and output. For builds, tests, git and other tools. The user approves every command; it cannot wait for input, and it is stopped after the timeout. The answer starts with exit code N (0 = success); after a failed test run a digest: line names what failed. Example: run_command(command: \"./gradlew test\").",
     schema(
+        *listOfNotNull(
         "command" to ("string" to "The command line, for example: ./gradlew test, or: git log --oneline -5"),
         "cwd" to ("string" to "Folder to run in: absolute, ~/…, or relative to $relativeTo. Must be inside an allowed folder. Default: $relativeTo"),
         "timeout_seconds" to ("integer" to "Stop after this many seconds (default ${ShellPolicy.DEFAULT_SECONDS}, at most ${ShellPolicy.MAX_SECONDS})"),
         "background" to ("boolean" to "true: start it and return at once with a job id, for a server or a watcher that keeps running; read it with job_output, end it with job_stop"),
+        // not in an eval: a saved run must be asked with the same tools
+        ("tag" to ("string" to "A short name for this try, when you are debugging or trying fixes: fix null check")).takeIf { !evalRun },
+        ).toTypedArray(),
         required = listOf("command"),
     ),
     ToolRisk.Shell, { it.str("command") },
@@ -68,7 +72,7 @@ internal fun ToolBox.shellTool() = ToolSpec(
     require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
     // in a git repository the command's own changes are noted, so /undo can take them back (GitCheckpoint)
     if (a.bool("background")) {
-        val job = jobs.start(command, dir, jail)
+        val job = jobs.start(command, dir, jail, Compaction.tagOf(a))
         return@ToolSpec "Started job ${job.id}: $command\nIt keeps running. Read its output with job_output(id: ${job.id}) (wait_seconds: 5 waits for a first line), stop it with job_stop(id: ${job.id})."
     }
     // a jailed run (an eval) takes no git checkpoint: git would run with the real environment, and /undo is a chat feature

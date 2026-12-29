@@ -1,5 +1,6 @@
 package com.arcana.brain.core
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -98,6 +99,50 @@ object Compaction {
     fun withRules(summary: String, rules: List<String>): String {
         val own = summary.replace(Regex(Regex.escape(RULES_MARK) + "(\n- [^\n]*)*"), "").trim()
         return if (rules.isEmpty()) own else "$own\n\n$RULES_MARK" + rules.joinToString("") { "\n- $it" }
+    }
+
+    /** The name a `run_command` call was given with `tag`, on one line; empty when it has none. */
+    fun tagOf(arguments: JsonObject): String = (arguments["tag"] as? JsonPrimitive)?.contentOrNull.orEmpty().replace(Regex("\\s+"), " ").trim().take(60)
+
+    /** What a call is compared by when it is asked whether it was made before: a `tag` only names a try, so the same command under a new one is still the same call. */
+    fun callKey(name: String, arguments: JsonObject): String = name + " " + if (name == "run_command" && "tag" in arguments) JsonObject(arguments - "tag") else arguments
+
+    private const val TRIES_MARK = "Tries so far, the commands you tagged (kept by Arcana; do not repeat what failed without a change):"
+    private const val MAX_TRIES = 10
+
+    /** The tagged `run_command` calls among [messages] with how each ended, oldest first, numbered; the last [MAX_TRIES]. */
+    fun tries(messages: List<ChatMessage>): List<String> {
+        val out = ArrayList<String>()
+        messages.forEachIndexed { at, m ->
+            if (m.toolCalls.isEmpty()) return@forEachIndexed
+            // the results follow their calls in order
+            val results = messages.asSequence().drop(at + 1).takeWhile { it.toolCalls.isEmpty() && it.role != "assistant" }.filter { it.role == "tool" }.toList()
+            m.toolCalls.forEachIndexed { i, call ->
+                val tag = tagOf(call.function.arguments)
+                val result = results.getOrNull(i)
+                if (call.function.name != "run_command" || tag.isEmpty() || result == null) return@forEachIndexed
+                val command = (call.function.arguments["command"] as? JsonPrimitive)?.contentOrNull.orEmpty().replace(Regex("\\s+"), " ").trim().take(80)
+                out += "${out.size + 1}. $tag · $command · ${outcome(result.content)}"
+            }
+        }
+        return out.takeLast(MAX_TRIES)
+    }
+
+    private fun outcome(result: String): String {
+        val code = Regex("^exit code (-?\\d+)").find(result)?.groupValues?.get(1)
+        return when {
+            code == "0" -> "ok"
+            code != null -> "failed (exit $code)"
+            result.startsWith("Started job ") -> "started as " + result.removePrefix("Started ").substringBefore(':')
+            result.startsWith("Timed out") -> "timed out"
+            else -> "not run"
+        }
+    }
+
+    /** [summary] with the tries ([tries]) under it; a copy of an earlier list in the model's text is taken out first. */
+    fun withTries(summary: String, tries: List<String>): String {
+        val own = summary.replace(Regex(Regex.escape(TRIES_MARK) + "(\n\\d+\\. [^\n]*)*"), "").trim()
+        return if (tries.isEmpty()) own else "$own\n\n$TRIES_MARK\n" + tries.joinToString("\n")
     }
 
     /** Starts the todo list Arcana writes under a summary (see [withTodos]). */

@@ -552,7 +552,7 @@ object EvalRunner {
                 var question: String? = null
                 for (call in reply.calls) {
                     val spec = box.find(call.name)
-                    loop.note(call.name + " " + call.arguments).let { if (it > step) step = it }
+                    loop.note(com.arcana.brain.core.Compaction.callKey(call.name, call.arguments)).let { if (it > step) step = it }
                     val result: String
                     var approved: Boolean? = null
                     if (call.name == ASK_USER) {

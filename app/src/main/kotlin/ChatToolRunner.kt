@@ -179,7 +179,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             add(message)
             added += message
             noteToolUse(asked, error)
-            loopCalls.note(asked.name + " " + asked.arguments).let { if (it > loopStep) loopStep = it }
+            loopCalls.note(Compaction.callKey(asked.name, asked.arguments)).let { if (it > loopStep) loopStep = it }
             app.recordToolUse(ToolUseRecord(System.currentTimeMillis(), asked.name, 0, "invalid", error.length, workerModel))
             trace.close(span, com.arcana.brain.core.TraceStatus.BLOCKED, "arguments did not fit: " + checked.problems.joinToString("; "))
             skillRun?.let { it.observe(asked.name, asked.arguments.toString(), error, ran = false); skillTick++ }
@@ -213,7 +213,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         }
         val spec = box.find(call.name)
         // the same read, search or page asked for again in this turn, with nothing changed since: answer it from what the turn already has (no run, no dialog)
-        val callKey = call.name + " " + call.arguments
+        val callKey = Compaction.callKey(call.name, call.arguments)
         if (spec != null && spec.name !in NEVER_REMEMBERED) loopCalls.note(callKey).let { if (it > loopStep) loopStep = it }
         val earlier = if (spec != null && repeatable(spec)) turnCalls[callKey]?.takeIf { System.currentTimeMillis() - it.first < app.config.repeatMemorySeconds * 1000L }?.second else null
         if (earlier != null) {

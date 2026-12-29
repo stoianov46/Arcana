@@ -115,6 +115,8 @@ Before a call runs, and before it can ask anything (cache, folder grant, switche
 | `dev_docs` | Read | `query?`, `category?` | offered with the web switch, never in an eval, can be switched off (Settings → Tools); searches the built-in list of documentation addresses (`core/DevDocs.kt`, `resources/docs/dev_docs.json`; the user's `devdocs.json` replaces, adds and hides) |
 | `request_access` | chat tool | `reason` | the only tool a model has when tools are off (plus `ask_user`); asks the user to turn tools on or leave plan mode |
 
+**Tries** (`Compaction.tries`): `run_command` has an optional `tag` (not in eval runs). At a compaction the tagged calls are read from the chat and written under the summary with their result (ok, failed with the exit code, job, timed out, not run), the last 10. The repeat checks ignore the tag (`Compaction.callKey`).
+
 **Optional tools** (`toolsOff`; `/tools-internal`, `/tools-worklog`, Settings → Tools): *Internal tools* (`eval_results`) and *Work log tools* (`add_work`, `update_work`) can be switched off; an eval run ignores it. **Jobs and compaction:** running background jobs are written under the summary (`Compaction.withJobs`); the note `tools-jobs` says when to use one.
 
 **Web access always asks, by design:** `ToolRisk.Web` is never allowed "always" and Auto mode does not cover it, because the address or query itself can carry data out. The one exception the user can switch on is `toolAutoSearch` (Settings → Tools → *Search and fetch without asking*): `web_search` and `fetch_url` (`ChatSession.AUTO_WEB`) then run without a dialog (the `ask` rule); private addresses are still refused first (`WebPolicy`), `http_request` still asks for every request, and the Oracul's own calls (`oraculCall`) always ask.

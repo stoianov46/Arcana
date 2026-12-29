@@ -19,7 +19,7 @@ internal fun changeLine(c: ChangeJournal.Change, project: String): String {
 
 /** One row of a job: its id, state and the command with its last output line. */
 internal fun jobLine(j: Jobs.Job): String =
-    "#${j.id} " + (if (j.running) "▶ ${j.seconds()}s" else "■ exit ${j.exitCode}") + "  ${j.command.replace(Regex("\\s+"), " ").take(40)}" + (if (j.lastLine.isNotBlank()) "  › ${j.lastLine}" else "")
+    "#${j.id} " + (if (j.running) "▶ ${j.seconds()}s" else "■ exit ${j.exitCode}") + "  " + (if (j.tag.isEmpty()) "" else "[${j.tag}] ") + "${j.command.replace(Regex("\\s+"), " ").take(40)}" + (if (j.lastLine.isNotBlank()) "  › ${j.lastLine}" else "")
 
 /**
  * The Changes pane: what the model changed in this chat (the journal `/undo` reverts from) and the background jobs it started. Redraws when either changes ([ChatSession.changesTick]).

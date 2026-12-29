@@ -245,10 +245,11 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         val shellNote = if (readOnly) "" else PromptCatalog.text(if (shell) "tools-shell-on" else "tools-shell-off")
         val webNote = if (readOnly) "" else PromptCatalog.text(if (web) "tools-web-on" else "tools-web-off")
         val jobsNote = if (readOnly || !shell || evalRun) "" else PromptCatalog.text("tools-jobs")
+        val triesNote = if (readOnly || !shell || evalRun || project == null) "" else PromptCatalog.text("tools-tries")
         val skillNote = skillsPart()
         val projectNote = projectPart()
         val modeNote = PromptCatalog.text("tools-mode")
-        return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text(if (project == null) "tools-folders" else "tools-folders-project"), "home" to home) + "$allowed$projectNote$shellNote$jobsNote$webNote$skillNote$modeNote"
+        return "$plan ${where}" + PromptCatalog.fill(PromptCatalog.text(if (project == null) "tools-folders" else "tools-folders-project"), "home" to home) + "$allowed$projectNote$shellNote$jobsNote$triesNote$webNote$skillNote$modeNote"
     }
 
     private fun skillsPart(): String = if (skills.isEmpty()) "" else PromptCatalog.fill(PromptCatalog.text("tools-skills"), "folder" to (vault?.let { Layout.skillsShown(it.root, skillsFolder) } ?: skillsFolder), "catalog" to Skills.catalog(skills))
