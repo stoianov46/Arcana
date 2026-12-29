@@ -121,6 +121,7 @@ object ContextInspector {
         if (summaryAt >= 0) {
             val m = body[summaryAt]
             parts += ContextPart("Summary of the earlier chat", Compaction.messageTokens(m), m.content, "made by a compaction; the model is not sent what is above it", reused = same > summaryAt + offset)
+            Compaction.rulesUnder(m.content)?.let { parts += rulesPart(it.lines().size - 1, Compaction.tokens(it), it, "copied word for word under the summary", same > summaryAt + offset) }
         }
         val earlierFrom = if (summaryAt >= 0) summaryAt + 1 else 0
         val earlier = if (lastUser > earlierFrom) body.subList(earlierFrom, lastUser) else emptyList()
@@ -133,6 +134,7 @@ object ContextInspector {
                 "${earlier.size} messages: $yours yours, $replies replies, $results tool results",
                 reused = same >= earlierFrom + earlier.size + offset,
             )
+            rulesAmong(earlier, same >= earlierFrom + earlier.size + offset)?.let { parts += it }
         }
         if (lastUser >= 0) {
             val m = body[lastUser]
@@ -149,11 +151,23 @@ object ContextInspector {
             if (turn.isNotEmpty()) {
                 val calls = turn.flatMap { it.toolCalls }.size
                 parts += ContextPart("This turn so far", turn.sumOf { Compaction.messageTokens(it) }, transcript(turn), "$calls tool call${if (calls == 1) "" else "s"} and ${turn.count { it.role == "tool" }} results since your message", reused = same >= request.size)
+                rulesAmong(turn, same >= request.size)?.let { parts += it }
             }
         }
         val total = request.sumOf { Compaction.messageTokens(it) } + if (tools != null) Compaction.tokens(tools.toString()) else 0
         val cached = if (same <= 0) 0 else request.take(same).sumOf { Compaction.messageTokens(it) } + if (tools != null) Compaction.tokens(tools.toString()) else 0
         return ContextSnapshot(model, at, parts, total, window, cached.coerceAtMost(total), toolList.size)
+    }
+
+    /** What `remember` kept for this chat takes, as a row under the part of the request that holds it. */
+    private fun rulesPart(count: Int, tokens: Int, content: String, where: String, reused: Boolean) =
+        ContextPart("Rules for this chat ($count)", tokens, content, "saved by remember for this chat only; $where", depth = 1, reused = reused)
+
+    /** The rules saved by calls among [messages], counted from the answers that carry them. */
+    private fun rulesAmong(messages: List<ChatMessage>, reused: Boolean): ContextPart? {
+        val results = messages.filter { it.role == "tool" && it.toolName == "remember" && it.content.startsWith(Compaction.SESSION_RULE_MARK) }
+        if (results.isEmpty()) return null
+        return rulesPart(Compaction.sessionRules(results).size, results.sumOf { Compaction.messageTokens(it) }, Compaction.sessionRules(results).joinToString("\n") { "- $it" }, "in the answers of those calls", reused)
     }
 
     /**
@@ -179,6 +193,7 @@ object ContextInspector {
             title.startsWith("Goal") -> ContextSource("/goal", "set in this chat with /goal")
             title == "Instructions and the date" -> ContextSource(if (ownSystemPrompt) "Console (yours)" else "Console (code)", "Settings → Console → System prompt" + (if (ownSystemPrompt) " (changed by you)" else " (the built-in one)") + " · Arcana's rules: Settings → Prompts")
             title == "Tool definitions" -> ContextSource("code", "Kotlin code, core/…/*Tools.kt (not editable in the app) · MCP tools: from their servers")
+            title.startsWith("Rules for this chat") -> ContextSource("this chat", "remember with scope session · gone when the chat is")
             title.startsWith("Summary") -> ContextSource("model", "written by a compaction · its instructions: Settings → Prompts → Compaction")
             title == "Earlier conversation" || title == "This turn so far" -> ContextSource("this chat", "your messages, the replies and tool results")
             title == "The message being answered" -> ContextSource("you", "what you typed, and the rows under it")

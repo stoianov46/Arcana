@@ -91,6 +91,9 @@ object Compaction {
         .filter { it.role == "tool" && it.toolName == "remember" && it.content.startsWith(SESSION_RULE_MARK) }
         .map { it.content.removePrefix(SESSION_RULE_MARK).trim() }.distinct().takeLast(MAX_RULES)
 
+    /** The list of rules as it stands under [summary] (see [withRules]), with its heading; null when it has none. */
+    fun rulesUnder(summary: String): String? = Regex(Regex.escape(RULES_MARK) + "(\\n- [^\\n]*)+").find(summary)?.value
+
     /** [summary] with the chat's [rules] word for word under it; a copy of an earlier list in the model's text is taken out first. */
     fun withRules(summary: String, rules: List<String>): String {
         val own = summary.replace(Regex(Regex.escape(RULES_MARK) + "(\n- [^\n]*)*"), "").trim()
