@@ -89,7 +89,8 @@ Before a call runs, and before it can ask anything (cache, folder grant, switche
 | `list_work` | Read | `kind?` (todo, question, research), `state?` (open, inprogress, answered, abandoned) | `WorkCheck.list`: one line per work item, `id · kind · state · date · "text" · notes: …`, in the order of capture; thoughts are not items |
 | `update_work` | Write, always asks | `id`, `action` (close, reopen), `reason?` (answered, abandoned, merged), `note?` | `WorkCheck.close` / `reopen`: closes or reopens one item; `note` links the report (research) or answer (question) that finished it. A research item's backlog line is ticked (`-> [[note]]`, or `-> done/given up/merged <date>`) or unticked first, so the next `WorkMigration.sync` agrees; the generated notes are written again. Reopening an item answered only by a finished report leaves it answered and says so |
 | `consult` | chat tool, answered by the chat (only with *Specialists as tools*) | `stage`, `brief` | asks the analyst, planner or reviewer model and returns its text; at most 3 per message |
-| `remember` | Write, always asks (not for `scope: session`) | `text`, `scope?` | `scope: session` keeps a rule for this chat only: no file changes, no question (it asks after a web page), written under every compaction summary (`Compaction.withRules`); eval runs have the tool without it. Else it appends a line under "Remembered" in `ARCANA.md`; skips a fact that is already there, refuses a `[[link]]` / `.md` path that does not exist (`Vault.remember`) |
+| `add_memory` | Write, always asks | `text` | appends a line under "Remembered" in `ARCANA.md`; skips a fact that is already there, refuses a `[[link]]` / `.md` path that does not exist (`Vault.remember`) |
+| `add_session_rule` | Write, no question (it asks after a web page) | `text` | a rule for this chat only: no file changes, written under every compaction summary (`Compaction.withRules`); not offered in eval runs |
 | `write_file` | Write | `path`, `content` | create or replace; **backup** of the old file; creates parent dirs |
 | `edit_file` | Write | `path`, `old`, `new`, `replace_all?`, `edits?` | `old` must occur exactly once (or `replace_all`); `edits` is a list of `{old, new}` applied in order, all or nothing. Matching goes exact, then ignoring line ends, trailing spaces, indentation (the replacement is shifted to the file's indent), and says which was needed; a miss shows the nearest text with line numbers (`EditMatch`). A file that changed since the model read it is refused (`FileStamps`); a file never read in the chat is refused too. Atomic write, backup first; the answer shows the changed lines |
 | `delete_path` | Write, always asks | `path` | never erases: moves to `<vault>/.trash` (inside the vault) or `<config>/trash`; allowed roots, home and `.git`/`.obsidian` are refused |
@@ -324,7 +325,7 @@ locate…") gets a hidden "continue now" message (≤2 **in a row**: the counter
 
 ## Memory file
 
-The vault note `ARCANA.md` is added to the system prompt (see [functionality.md](functionality.md)); the `remember` tool appends to it.
+The vault note `ARCANA.md` is added to the system prompt (see [functionality.md](functionality.md)); the `add_memory` tool appends to it.
 The template holds eighteen rules for using tools. The tool definitions sent with every request are the exact tool list, so the note needs no copy of it.
 
 ## Rendering in chat (`screens/Chat.kt`)
@@ -379,7 +380,7 @@ Another program can use the vault: `arcana --mcp-serve` speaks MCP on stdin/stdo
 1. Capability: only vault + configured folders (real-path check; `..`, absolute paths and symlinks cannot escape). New folders are added
    only by the user (Settings, or the folder dialog). Shell commands are not sandboxed by folder (they run with the user's rights) except
    their working directory; that is why every one is shown first.
-2. Consent: every change, command and fetch needs `y`; `delete_path`, `move_path`, `remember`, shell and web never offer "always".
+2. Consent: every change, command and fetch needs `y`; `delete_path`, `move_path`, `add_memory`, shell and web never offer "always".
 3. Reversibility: replaced/edited files are backed up first; deletions go to a trash folder; notes are created with unique names; vault
    writes use `Vault` methods.
 4. Prompt injection: file, note and web text is untrusted. The dialog shows exactly what will be written, run or fetched; do not add

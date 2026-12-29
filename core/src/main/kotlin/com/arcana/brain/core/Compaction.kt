@@ -81,15 +81,17 @@ object Compaction {
         return if (jobs.isEmpty()) own else "$own\n\n$JOBS_MARK" + jobs.joinToString("") { (id, command) -> "\n- job $id: ${command.replace('\n', ' ').take(120)}" }
     }
 
-    /** The answer of `remember` with `scope: session`, followed by the rule: the chat itself is where these rules are kept. */
+    /** The answer of `add_session_rule`, followed by the rule: the chat itself is where these rules are kept. */
     const val SESSION_RULE_MARK = "Kept for this chat: "
+    /** The tools whose answer may carry [SESSION_RULE_MARK], the earlier names included: chats hold them. */
+    val SESSION_RULE_TOOLS = setOf("add_session_rule", "remember", "remember_session")
 
     private const val RULES_MARK = "Rules for this chat, as saved (kept by Arcana; follow them):"
     private const val MAX_RULES = 20
 
-    /** The rules `remember` kept for this chat among [messages], oldest first, each once. */
+    /** The rules `add_session_rule` kept for this chat among [messages], oldest first, each once. */
     fun sessionRules(messages: List<ChatMessage>): List<String> = messages
-        .filter { it.role == "tool" && it.toolName == "remember" && it.content.startsWith(SESSION_RULE_MARK) }
+        .filter { it.role == "tool" && it.toolName in SESSION_RULE_TOOLS && it.content.startsWith(SESSION_RULE_MARK) }
         .map { it.content.removePrefix(SESSION_RULE_MARK).trim() }.distinct().takeLast(MAX_RULES)
 
     /** The list of rules as it stands under [summary] (see [withRules]), with its heading; null when it has none. */

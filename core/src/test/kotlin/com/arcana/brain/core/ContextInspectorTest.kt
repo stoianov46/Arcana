@@ -65,13 +65,13 @@ class ContextInspectorTest {
     @Test
     fun theRulesKeptForTheChatAreARowUnderWhateverHoldsThem() {
         val summary = Compaction.summaryMessage(Compaction.withRules("we talked", listOf("do not commit", "answer short")))
-        val saved = ChatMessage.toolResult("remember", Compaction.SESSION_RULE_MARK + "use tabs")
+        val saved = ChatMessage.toolResult("add_session_rule", Compaction.SESSION_RULE_MARK + "use tabs")
         val snap = ContextInspector.inspect(listOf(ChatMessage.system("sys"), summary, ChatMessage.user("go"), saved), null, "m", 0)
         val rows = snap.parts.map { it.title to it.depth }
         assertEquals(listOf("Summary of the earlier chat" to 0, "Rules for this chat (2)" to 1), rows.subList(1, 3))
         assertEquals(listOf("This turn so far" to 0, "Rules for this chat (1)" to 1), rows.takeLast(2))
         assertTrue("do not commit" in snap.parts[2].text && "we talked" !in snap.parts[2].text)
-        assertTrue(ContextInspector.source("Rules for this chat (2)", "m", "s")!!.where.contains("scope session"))
+        assertTrue(ContextInspector.source("Rules for this chat (2)", "m", "s")!!.where.contains("add_session_rule"))
     }
 
     @Test

@@ -173,7 +173,7 @@ private fun NoteComposerContent(app: AppContext, vault: Vault) {
     /** The last message of [messages] with what was attached ([sent]) carried by it. */
     fun withAttachments(messages: List<ChatMessage>, sent: SentAttachments): List<ChatMessage> =
         if (sent.isEmpty) messages else messages.dropLast(1) + messages.last().copy(
-            images = sent.pictures.map { it.base64 }, imageNames = sent.pictures.map { it.name }, files = sent.files,
+            images = sent.pictures.map { it.base64 }, imageNames = sent.pictures.map { it.name }, imageSizes = sent.pictures.map { it.bytes }, files = sent.files,
         )
 
     fun resetToStart() {

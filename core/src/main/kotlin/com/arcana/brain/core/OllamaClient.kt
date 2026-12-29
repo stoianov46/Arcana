@@ -31,6 +31,8 @@ data class ChatMessage(
     val content: String,
     val images: List<String> = emptyList(),
     val imageNames: List<String> = emptyList(),
+    /** The file size in bytes of each of [imageNames], kept because the picture data is not (empty: a chat from before this was kept). */
+    val imageSizes: List<Long> = emptyList(),
     /** For a reply: its token counts and timing. */
     val stats: ReplyStats? = null,
     /** For a message of yours: the vault paths of the notes attached to it. Their text is read from the vault when the message is sent. */
@@ -85,7 +87,7 @@ data class ChatMessage(
 
         fun system(content: String) = ChatMessage("system", content)
         fun user(content: String, images: List<ImageAttachment> = emptyList(), notes: List<String> = emptyList(), files: List<FileAttachment> = emptyList()) =
-            ChatMessage("user", content, images.map { it.base64 }, images.map { it.name }, noteNames = notes, files = files, at = System.currentTimeMillis())
+            ChatMessage("user", content, images.map { it.base64 }, images.map { it.name }, imageSizes = images.map { it.bytes }, noteNames = notes, files = files, at = System.currentTimeMillis())
         fun assistant(content: String, stats: ReplyStats? = null, sources: List<String> = emptyList(), thinking: String = "", sourcesCut: List<String> = emptyList(), sourcesBy: String = "", sourcesInfo: List<String> = emptyList(), toolsUsed: List<String> = emptyList()) =
             ChatMessage("assistant", content, stats = stats, sources = sources, sourcesCut = sourcesCut, thinking = thinking, sourcesBy = sourcesBy, sourcesInfo = sourcesInfo, toolsUsed = toolsUsed, at = System.currentTimeMillis())
         fun assistantCalls(content: String, calls: List<ToolCall>, stats: ReplyStats? = null, thinking: String = "") =

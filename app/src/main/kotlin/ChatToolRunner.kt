@@ -166,7 +166,8 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
     gen.takeText()
     added += request
     var loopStep = LoopGuard.Step.None
-    for (asked in calls) {
+    for (raw in calls) {
+        val asked = toolbox?.redirected(raw) ?: raw
         // each call is a span of the turn's trace, under the round that asked for it; an approval's wait is recorded under it (awaitApproval)
         val span = trace.open(com.arcana.brain.core.TraceKind.TOOL, com.arcana.brain.core.mcp.McpTools.label(asked.name) ?: asked.name, toolbox?.find(asked.name)?.let { runCatching { it.summary(asked.arguments) }.getOrNull() }.orEmpty().replace(Regex("\\s+"), " "))
         traceSpan = span
@@ -359,7 +360,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         add(message)
         added += message
         noteToolUse(call, result)
-        if (call.name == "remember") when {
+        if (call.name == "add_memory") when {
             result.startsWith("Already remembered") -> app.recordEvent(Events.MEMORY, "duplicate")
             result.startsWith("Error:") && "dead path" in result -> app.recordEvent(Events.MEMORY, "refused")
         }

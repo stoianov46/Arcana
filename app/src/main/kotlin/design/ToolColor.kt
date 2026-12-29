@@ -2,7 +2,7 @@ package com.arcana.brain.app.design
 
 import com.jakewharton.mosaic.ui.Color
 
-// only `remember` is purple: the model's name above the calls can be, but a rare call worth noticing is given it
+// only `add_memory` and `add_session_rule` are purple: the model's name above the calls can be, but a rare call worth noticing is given it
 /**
  * The colour of a built-in tool, its call line in Chat and its mark in a trace. The owner's "elements": water only looks, fire reshapes, ember burns away, lightning acts,
  * sea goes far, violet is what is kept for good, and a question to you shades from lime to teal ([askColors]). MCP tools have [McpColor].
@@ -11,7 +11,7 @@ internal fun toolColor(name: String): Color = when (name) {
     "todo" -> TodoOpen
     "create_note", "append_to_note", "set_properties", "add_tags", "update_work", "add_work", "write_file", "edit_file", "move_path" -> ToolWrite
     "delete_path" -> ToolDelete
-    "remember" -> ToolMemory
+    "add_memory", "add_session_rule" -> ToolMemory
     "run_command" -> ToolShell
     "web_search", "fetch_url", "http_request" -> ToolWeb
     "ask_user", "request_mode", "request_access", "consult", "turn_on_tools" -> ToolAsk

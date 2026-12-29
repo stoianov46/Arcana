@@ -95,7 +95,7 @@ internal class SlashItem(
 internal val ToolExamples = mapOf(
     "search_notes" to "oracul second opinion", "list_notes" to "Skills", "read_note" to "Trip Planner", "create_note" to "Ideas/Weekend plan with three bullet points",
     "append_to_note" to "Trip Planner: add a packing list", "set_properties" to "Trip Planner status: done", "add_tags" to "Trip Planner travel, 2026",
-    "remember" to "I prefer short answers", "use_skill" to "coingecko-forecast", "wait" to "5 seconds", "web_search" to "ollama context window size",
+    "add_memory" to "I prefer short answers", "add_session_rule" to "do not commit without approval", "use_skill" to "coingecko-forecast", "wait" to "5 seconds", "web_search" to "ollama context window size",
     "fetch_url" to "https://example.com/page", "http_request" to "GET https://api.example.com/status", "run_command" to "ls -la ~/Downloads",
     "git_status" to "in ~/projects/app", "git_log" to "last 5 commits in ~/projects/app", "git_diff" to "in ~/projects/app", "list_dir" to "~/Downloads",
     "find_files" to "*.md in ~/Documents", "grep_files" to "TODO in ~/projects/app", "read_file" to "~/projects/app/README.md", "cat" to "~/projects/app/README.md",
@@ -145,12 +145,12 @@ internal val SlashCommands = listOf(
     SlashItem("/goal", "Set a goal: Arcana keeps working until a checker says it is met", false, usage = "e.g. /goal all notes in Inbox are tagged   (/goal alone shows it, /goal clear removes it)"),
     SlashItem("/artifacts", "List the files and notes the model wrote or changed in this chat (also f in browse mode)", false),
     SlashItem("/files", "The files of the Working folder in place of the chat, with git's state and what changed (also Tab on an empty field)", false),
-    SlashItem("/changes", "On/off: pane with the files the model changed (what /undo takes back) and its background commands", false),
-    SlashItem("/context", "What the model was sent with the last request, part by part (/context-pane keeps it in a pane)", false, usage = "/context   or   /context pane (a pane that follows every request)"),
-    SlashItem("/context-pane", "On/off: pane with what the model is sent, part by part, after every request", false),
-    SlashItem("/thinking", "On/off: pane with the model's live thoughts (the effort is /effort)", false),
-    SlashItem("/status", "On/off: pane with the model, sampling and context window ({ } resize its side)", false),
-    SlashItem("/trace", "On/off: pane showing the turn under way as a tree (rounds, tools, waits) with times and tokens", false),
+    SlashItem("/changes-panel", "On/off: pane with the files the model changed (what /undo takes back) and its background commands", false),
+    SlashItem("/context", "What the model was sent with the last request, part by part (/context-panel keeps it in a pane)", false),
+    SlashItem("/context-panel", "On/off: pane with what the model is sent, part by part, after every request", false),
+    SlashItem("/thinking-panel", "On/off: pane with the model's live thoughts (the effort is /effort)", false),
+    SlashItem("/status-panel", "On/off: pane with the model, sampling and context window ({ } resize its side)", false),
+    SlashItem("/trace-panel", "On/off: pane showing the turn under way as a tree (rounds, tools, waits) with times and tokens", false),
     SlashItem("/traces", "Browse every turn of this chat as a tree with times; copy or export one", false),
     SlashItem("/pane", "Move a pane (thinking, status, trace, context) to another slot, or to its next one; Ctrl+L moves the last used pane", false, usage = "e.g. /pane trace bottom   or   /pane status   (alone it lists the panes and slots)"),
     SlashItem("/append", "Add the last answer to the end of a note you pick", false),
@@ -179,11 +179,11 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     "/autorun" -> if (!config.toolShell) "SHELL OFF" to Palette.Dim else if (config.toolAutoShell) "ON" to Palette.Red else "OFF" to Palette.Dim
     "/memory" -> if (config.memoryEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/skills" -> if (config.skillsEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
-    "/thinking" -> if (config.thinkingPane) "ON" to Palette.Green else "OFF" to Palette.Dim
-    "/status" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
-    "/trace" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
-    "/changes" -> if (config.changesPane) "ON" to Palette.Green else "OFF" to Palette.Dim
-    "/context-pane" -> if (config.contextPane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/thinking-panel" -> if (config.thinkingPane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/status-panel" -> if (config.statusPane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/trace-panel" -> if (config.tracePane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/changes-panel" -> if (config.changesPane) "ON" to Palette.Green else "OFF" to Palette.Dim
+    "/context-panel" -> if (config.contextPane) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/mcp" -> if (config.mcpServers.isEmpty()) null else if (!config.mcpEnabled) "OFF" to Palette.Dim else "${config.mcpServers.count { it.enabled }} ON" to Palette.Green
     "/helpers" -> if (config.oraculEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
     "/roles" -> if (config.skillRolesEnabled) "ON" to Palette.Green else "OFF" to Palette.Dim
@@ -242,8 +242,8 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/model" to "switch the chat model: pick from the installed ones, /model name switches at once, --retry runs your last message again on it",
         "/effort" to "reasoning effort for the next message: pick from what the model offers (Ctrl+G; /effort xhigh sets it directly)",
         "/sampling" to "temperature, top P, top K, min P and the penalties: model defaults or your values (Ctrl+R)",
-        "/thinking" to "thoughts pane beside the conversation (its side resizes with its keys: ] [ left, { } right, ( ) bottom, < > top)",
-        "/status" to "status pane: model, sampling options (Ctrl+R edits them in it) and context window in a column ({ } resize the right side, ] [ the left)",
+        "/thinking-panel" to "thoughts pane beside the conversation (its side resizes with its keys: ] [ left, { } right, ( ) bottom, < > top)",
+        "/status-panel" to "status pane: model, sampling options (Ctrl+R edits them in it) and context window in a column ({ } resize the right side, ] [ the left)",
         "/mode" to "cycle the tools mode: ask, auto, plan (read-only)",
         "/tools" to "tools on or off (search, read and change notes and files; changes ask first)",
         "/tools-internal" to "Arcana's own tools on or off (eval_results)",
@@ -304,7 +304,7 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/note, /image" to "attach a note, a file or picture",
         "/artifacts" to "files and notes written in this chat",
         "/context" to "what the model was sent, part by part",
-        "/trace" to "trace pane: the turn under way as a tree (rounds, tool calls, waits for you, helpers, guards) with times and tokens",
+        "/trace-panel" to "trace pane: the turn under way as a tree (rounds, tool calls, waits for you, helpers, guards) with times and tokens",
         "/traces" to "every turn of this chat as a tree; c copies one as Markdown, e writes it to a file",
         "/pane" to "move a pane to a slot: /pane trace bottom, /pane status right-bottom; /pane trace alone: its next slot",
     )),

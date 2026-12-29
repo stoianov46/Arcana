@@ -53,6 +53,6 @@ object ModelSwitch {
      * the first time (the excerpts and notes are read again for the new model). A picture of a chat reopened from disk has no data any more and goes as its name only.
      */
     fun again(task: ChatMessage, now: Long = System.currentTimeMillis()): ChatMessage = ChatMessage(
-        role = "user", content = task.content, images = task.images, imageNames = task.imageNames, noteNames = task.noteNames, files = task.files, at = now,
+        role = "user", content = task.content, images = task.images, imageNames = task.imageNames, imageSizes = task.imageSizes, noteNames = task.noteNames, files = task.files, at = now,
     )
 }

@@ -159,13 +159,13 @@ object ContextInspector {
         return ContextSnapshot(model, at, parts, total, window, cached.coerceAtMost(total), toolList.size)
     }
 
-    /** What `remember` kept for this chat takes, as a row under the part of the request that holds it. */
+    /** What `add_session_rule` kept for this chat takes, as a row under the part of the request that holds it. */
     private fun rulesPart(count: Int, tokens: Int, content: String, where: String, reused: Boolean) =
         ContextPart("Rules for this chat ($count)", tokens, content, "saved by remember for this chat only; $where", depth = 1, reused = reused)
 
     /** The rules saved by calls among [messages], counted from the answers that carry them. */
     private fun rulesAmong(messages: List<ChatMessage>, reused: Boolean): ContextPart? {
-        val results = messages.filter { it.role == "tool" && it.toolName == "remember" && it.content.startsWith(Compaction.SESSION_RULE_MARK) }
+        val results = messages.filter { it.role == "tool" && it.toolName in Compaction.SESSION_RULE_TOOLS && it.content.startsWith(Compaction.SESSION_RULE_MARK) }
         if (results.isEmpty()) return null
         return rulesPart(Compaction.sessionRules(results).size, results.sumOf { Compaction.messageTokens(it) }, Compaction.sessionRules(results).joinToString("\n") { "- $it" }, "in the answers of those calls", reused)
     }
@@ -193,7 +193,7 @@ object ContextInspector {
             title.startsWith("Goal") -> ContextSource("/goal", "set in this chat with /goal")
             title == "Instructions and the date" -> ContextSource(if (ownSystemPrompt) "Console (yours)" else "Console (code)", "Settings → Console → System prompt" + (if (ownSystemPrompt) " (changed by you)" else " (the built-in one)") + " · Arcana's rules: Settings → Prompts")
             title == "Tool definitions" -> ContextSource("code", "Kotlin code, core/…/*Tools.kt (not editable in the app) · MCP tools: from their servers")
-            title.startsWith("Rules for this chat") -> ContextSource("this chat", "remember with scope session · gone when the chat is")
+            title.startsWith("Rules for this chat") -> ContextSource("this chat", "add_session_rule · gone when the chat is")
             title.startsWith("Summary") -> ContextSource("model", "written by a compaction · its instructions: Settings → Prompts → Compaction")
             title == "Earlier conversation" || title == "This turn so far" -> ContextSource("this chat", "your messages, the replies and tool results")
             title == "The message being answered" -> ContextSource("you", "what you typed, and the rows under it")

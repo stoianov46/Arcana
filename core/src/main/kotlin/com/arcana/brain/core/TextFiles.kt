@@ -8,7 +8,7 @@ import java.nio.file.Path
 
 /** A text file attached to a message: its name and what it says. The text goes to the model inside the message. */
 @Serializable
-data class FileAttachment(val name: String, val text: String, val truncated: Boolean = false)
+data class FileAttachment(val name: String, val text: String, val truncated: Boolean = false, /** The size of the file on disk in bytes (0 = not known). */ val size: Long = 0)
 
 /** The rules for text files (JSON, CSV, code, logs, Markdown…) sent with a message, and loading them. */
 object TextFiles {
@@ -48,7 +48,7 @@ object TextFiles {
     fun load(path: Path): FileAttachment {
         val text = if (isPdf(path)) pdfText(path) else Files.readString(path)
         require('\u0000' !in text) { "${path.fileName} is not a text file." }
-        return FileAttachment(path.fileName.toString(), text.take(MAX_CHARS), truncated = text.length > MAX_CHARS)
+        return FileAttachment(path.fileName.toString(), text.take(MAX_CHARS), truncated = text.length > MAX_CHARS, size = Files.size(path))
     }
 
     /** The text layer of a PDF, page by page. A scanned PDF with no text layer is refused. */

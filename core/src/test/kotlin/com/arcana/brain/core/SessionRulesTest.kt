@@ -4,16 +4,22 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class SessionRulesTest {
-    private fun kept(text: String) = ChatMessage.toolResult("remember", Compaction.SESSION_RULE_MARK + text)
+    private fun kept(text: String) = ChatMessage.toolResult("add_session_rule", Compaction.SESSION_RULE_MARK + text)
 
     @Test
     fun rulesAreReadFromTheChatAndStayUnderEverySummary() {
-        val chat = listOf(ChatMessage.user("hi"), kept("do not commit without approval"), ChatMessage.toolResult("remember", "Remembered in ARCANA.md."), kept("do not commit without approval"))
+        val chat = listOf(ChatMessage.user("hi"), kept("do not commit without approval"), ChatMessage.toolResult("add_memory", "Remembered in ARCANA.md."), kept("do not commit without approval"))
         val rules = Compaction.sessionRules(chat)
         assertEquals(listOf("do not commit without approval"), rules)
         val first = Compaction.withRules("the summary", rules)
         assertEquals(first, Compaction.withRules(first, rules))
         assertEquals("the summary", Compaction.withRules("the summary", emptyList()))
+    }
+
+    @Test
+    fun rulesSavedUnderTheEarlierNamesStillCount() {
+        val old = listOf("remember", "remember_session").map { ChatMessage.toolResult(it, Compaction.SESSION_RULE_MARK + "rule of $it") }
+        assertEquals(listOf("rule of remember", "rule of remember_session"), Compaction.sessionRules(old))
     }
 
     @Test

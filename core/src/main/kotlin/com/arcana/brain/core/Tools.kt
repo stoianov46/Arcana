@@ -322,8 +322,20 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
         }
     })
 
+    /**
+     * [call] under the tool that means it now. `remember` was both tools once (`scope: session` for a rule of one chat), and a model may copy it from an older turn:
+     * it goes to `add_session_rule` or `add_memory`. Without this a `scope` would be dropped as unknown and the rule would go to the memory file.
+     */
+    fun redirected(call: ToolCall): ToolCall {
+        if (call.name != "remember") return call
+        val scope = (call.arguments["scope"] as? JsonPrimitive)?.contentOrNull?.trim()
+        val name = if (scope.equals("session", ignoreCase = true) && find("add_session_rule") != null) "add_session_rule" else "add_memory"
+        return if (find(name) != null) ToolCall(ToolFunction(name, call.arguments)) else call
+    }
+
     /** Runs [call]; an unknown tool, bad arguments or a failure come back as text starting with "Error:". */
-    fun execute(call: ToolCall): String {
+    fun execute(asked: ToolCall): String {
+        val call = redirected(asked)
         OFF_TOOLS[call.name]?.takeIf { it in switchedOff }?.let { what -> return "Error: ${call.name} is switched off. Call $TURN_ON_TOOLS with what: \"$what\" and a reason to ask the user to turn it on." }
         val spec = find(call.name) ?: return "Error: there is no tool called ${call.name}. Available: ${specs.joinToString { it.name }}." + wrongNameHint(call.name)
         fenceReason(call)?.let { return "Error: blocked: the run is fenced to ${fence}: $it" }

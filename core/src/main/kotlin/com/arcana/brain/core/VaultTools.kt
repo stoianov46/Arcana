@@ -225,7 +225,8 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         val stuck = a.str("action").trim().lowercase() == "reopen" && state == WorkState.Answered
         "Now: " + WorkCheck.describe(item, state) + if (stuck) ". It stays answered because a finished report is linked to it: tell the user (they can set that report's status back if it is not really done)." else ""
     },
-    rememberTool(vault),
+    memoryTool(vault),
+    *(if (evalRun) emptyArray() else arrayOf(sessionRuleTool())),
     ToolSpec(
         "append_to_note", "Add text to the end of an existing note, optionally under a new heading.",
         schema(
@@ -355,26 +356,32 @@ internal fun ToolBox.semanticTool(search: SemanticSearch?) = ToolSpec(
 /** `project, #ai data` as the tags `project`, `ai`, `data`. */
 internal fun ToolBox.tagList(text: String): List<String> = text.split(Regex("[,\\s]+")).map { VaultIndex.cleanTag(it) }.filter { it.isNotEmpty() }
 
-/**
- * `remember`: a line for the memory file, or with `scope: session` a rule for this chat only, which Arcana writes under every compaction summary ([Compaction.withRules])
- * and which changes no file. An eval run has the tool as it was, so saved scores stay comparable.
- */
-private fun ToolBox.rememberTool(vault: Vault): ToolSpec {
-    val session = !evalRun
-    fun forChat(a: JsonObject) = session && a.str("scope").trim().equals("session", ignoreCase = true)
+/** `add_memory`: a line for the memory file. A rule for this chat only has its own tool ([sessionRuleTool]), so that a forgotten argument cannot write one here. */
+private fun ToolBox.memoryTool(vault: Vault): ToolSpec {
     val base = "Add one line to the user's memory file (ARCANA.md): a lasting fact or preference that every future chat should know. Use it only when the user asks you to remember something. The user confirms each line. A line that names a note must use its exact path (find_files); an unknown path is refused, and a fact that is already there is not added twice."
-    val text = "text" to ("string" to "One short sentence to remember")
     return ToolSpec(
-        "remember",
-        if (session) "$base With scope session: a rule for this chat only (what to do or never do, such as: do not commit without approval). Save one as soon as the user gives it: it is kept word for word through compaction, ARCANA.md is not changed, nothing is confirmed." else base,
-        if (session) ToolBox.schema(text, "scope" to ("string" to "session: this chat only. Leave out for ARCANA.md (every chat)"), required = listOf("text"))
-        else ToolBox.schema(text, required = listOf("text")),
-        ToolRisk.Write, { if (forChat(it)) "for this chat: ${it.str("text")}" else it.str("text") },
-        { a -> listOf(if (forChat(a)) "Remember for this chat only:" else "Remember in ARCANA.md (read in every chat):", "+ ${a.str("text").trim()}") },
-        alwaysAsk = true, confirmHeading = "Remember this?", inChatOnly = ::forChat,
+        "add_memory",
+        if (evalRun) base else "$base Use it for: \"remember that I …\", \"always …\", \"in every chat\", \"add to memory\". For \"remember for this session\" or \"this chat\", or a rule about the current task, use add_session_rule instead.",
+        ToolBox.schema("text" to ("string" to "One short sentence to remember"), required = listOf("text")),
+        ToolRisk.Write, { it.str("text") },
+        { a -> listOf("Remember in ARCANA.md (read in every chat):", "+ ${a.str("text").trim()}") },
+        alwaysAsk = true, confirmHeading = "Remember this?",
     ) { a ->
         require(a.str("text").isNotBlank()) { "Say what to remember." }
-        if (forChat(a)) Compaction.SESSION_RULE_MARK + a.str("text").trim().replace(Regex("\\s*\n\\s*"), " ")
-        else vault.remember(a.str("text"))?.let { "Already remembered: “$it”. Nothing was added." } ?: "Remembered in ARCANA.md."
+        vault.remember(a.str("text"))?.let { "Already remembered: “$it”. Nothing was added." } ?: "Remembered in ARCANA.md."
     }
 }
+
+/** `add_session_rule`: a rule for this chat only, which Arcana writes under every compaction summary ([Compaction.withRules]) and which changes no file. */
+private fun ToolBox.sessionRuleTool() = ToolSpec(
+    "add_session_rule",
+    "Keep a rule for this chat only: what to do or never do in the current work, such as: do not commit without approval. Use it for: \"remember for this session\", \"in this chat\", \"don't … in this task\". Save one as soon as the user gives it: it is kept word for word through compaction. It changes no file and asks nothing.",
+    ToolBox.schema("text" to ("string" to "The rule, as one short sentence"), required = listOf("text")),
+    ToolRisk.Write, { "for this chat: ${it.str("text")}" },
+    { a -> listOf("Remember for this chat only:", "+ ${a.str("text").trim()}") },
+    alwaysAsk = true, confirmHeading = "Remember this?", inChatOnly = { true },
+) { a ->
+    require(a.str("text").isNotBlank()) { "Say what to remember." }
+    Compaction.SESSION_RULE_MARK + a.str("text").trim().replace(Regex("\\s*\n\\s*"), " ")
+}
+

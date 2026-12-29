@@ -189,11 +189,11 @@ class ThinkAndKeepAliveTest {
     fun effortFindsTheOldThinkNameAndIsNotMixedUpWithTheThoughtsPane() {
         val items = listOf(
             com.arcana.brain.app.screens.SlashItem("/effort", "effort", false, aliases = listOf("/think")),
-            com.arcana.brain.app.screens.SlashItem("/thinking", "pane", false),
+            com.arcana.brain.app.screens.SlashItem("/thinking-panel", "pane", false),
         )
-        assertEquals(setOf("/effort", "/thinking"), com.arcana.brain.app.screens.slashMatches(items, "/think").map { it.name }.toSet(), "the old name still finds /effort (next to the pane)")
+        assertEquals(setOf("/effort", "/thinking-panel"), com.arcana.brain.app.screens.slashMatches(items, "/think").map { it.name }.toSet(), "the old name still finds /effort (next to the pane)")
         assertEquals(listOf("/effort"), com.arcana.brain.app.screens.slashMatches(items, "/eff").map { it.name })
-        assertEquals(listOf("/thinking"), com.arcana.brain.app.screens.slashMatches(items, "/thinki").map { it.name })
+        assertEquals(listOf("/thinking-panel"), com.arcana.brain.app.screens.slashMatches(items, "/thinki").map { it.name })
     }
 
     @Test

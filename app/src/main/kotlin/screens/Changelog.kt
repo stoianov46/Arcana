@@ -26,6 +26,9 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Two memory tools with clear names (29 December 2026):** `add_memory` writes a line to `ARCANA.md`, `add_session_rule` keeps a rule for this chat only. They replace `remember`, where a forgotten argument could put a passing rule in your memory file. Say "remember for this session…" for a rule, "remember that I…" or "add to memory" for a lasting fact.
+- **Pane commands end in `-panel` (29 December 2026):** the commands that show or hide a pane are now `/thinking-panel`, `/status-panel`, `/trace-panel`, `/changes-panel` and `/context-panel`. The old names (and `/context pane`) are gone; `/context` still opens the inspector.
+- **Attachment sizes in the chat (29 December 2026):** each attachment under your message now shows its file size, `[▣ Image 3] shot.png (245 KB)`. Messages sent before this show the name only.
 - **Tries that survive a compaction (29 December 2026):** `run_command` takes an optional `tag`; the tagged commands and how each ended are written under the summary (*Tries so far*, the last 10), so the model does not repeat a fix that failed. Jobs show their tag too.\n- **Coding stays in the project (29 December 2026):** the coding instructions now say that every file the work needs, temporary ones too, goes inside the Working folder, not into the vault.
 - **Documentation, found directly (29 December 2026):** the new `dev_docs` tool gives the model the addresses of the official documentation, guide and best practices of languages, frameworks and tools, so it reads the right site instead of a search result. Offered with the web; *Settings → Tools → Developer docs tool*.
 - **Session rules in the Context pane (29 December 2026):** what `remember` kept for this chat now has its own row, *Rules for this chat (3)*, under the part that holds it, with its size.

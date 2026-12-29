@@ -380,7 +380,7 @@ fun ChatScreen(app: AppContext) {
     fun movePane(id: PaneId? = null, to: com.idea.ink.layout.Slot? = null) {
         val c = app.config
         val pane = id ?: PaneId.of(app.focusPane.orEmpty())?.takeIf { Docks.enabled(c, it) } ?: PaneId.entries.firstOrNull { Docks.enabled(c, it) }
-            ?: return toast("No pane is on to move. Switch one on: /thinking, /status, /trace or /context pane (or /pane trace bottom: on, in that slot).")
+            ?: return toast("No pane is on to move. Switch one on: /thinking-panel, /status-panel, /trace-panel or /context-panel (or /pane trace bottom: on, in that slot).")
         val places = Docks.places(pane)
         val now = Docks.placement(c, pane)
         val target = to ?: places[(places.indexOf(now) + 1) % places.size]
@@ -447,7 +447,7 @@ fun ChatScreen(app: AppContext) {
     fun nextPaneTab() {
         val plan = app.shownPlan ?: Docks.plan(app.config, contentWidth, contentHeight, contentHeight, app.paneTabs)
         val boxes = plan.boxes.filter { it.tabs.size > 1 }
-        if (boxes.isEmpty()) return toast("Ctrl+T switches between panes that share a slot, and none do now. Put two panes in one slot in Settings → Console (or switch more on: /thinking, /status, /trace).")
+        if (boxes.isEmpty()) return toast("Ctrl+T switches between panes that share a slot, and none do now. Put two panes in one slot in Settings → Console (or switch more on: /thinking-panel, /status-panel, /trace-panel).")
         // every box that shows tabs moves on (there can be two, with four panes)
         boxes.forEach { box ->
             val next = box.tabs[(box.tabs.indexOf(box.active) + 1) % box.tabs.size]
@@ -749,20 +749,16 @@ fun ChatScreen(app: AppContext) {
             "/mcp" -> mcpCommand(args)
             "/eval" -> evalCommand(args)
             "/reindex" -> chat.semantic.reindex { text, error -> toast(text, error = error) }
-            "/thinking" -> toggleThinkingPane()
-            "/status" -> toggleStatusPane()
+            "/thinking-panel" -> toggleThinkingPane()
+            "/status-panel" -> toggleStatusPane()
             "/flow" -> setFlow(args)
             "/helpers" -> { val on = !app.config.oraculEnabled; app.update(app.config.copy(oraculEnabled = on)); toast(if (on) "Helper models on." else "Helper models off: only ${app.config.model} works (skill roles are separate: /roles).") }
             "/roles" -> { val on = !app.config.skillRolesEnabled; app.update(app.config.copy(skillRolesEnabled = on)); toast(if (on) "Skill roles on: skills use the worker, planner and reviewer they name." else "Skill roles off: a skill is run by ${app.config.model} alone.") }
-            "/context" -> when (args.trim().lowercase()) {
-                "" -> openContext()
-                "pane" -> toggleContextPane()
-                else -> toast("/context alone opens the inspector; /context pane keeps it in a pane that follows every request.", error = true)
-            }
-            "/context-pane" -> toggleContextPane()
-            "/changes" -> toggleChangesPane()
+            "/context" -> if (args.isBlank()) openContext() else toast("/context alone opens the inspector; /context-panel keeps it in a pane that follows every request.", error = true)
+            "/context-panel" -> toggleContextPane()
+            "/changes-panel" -> toggleChangesPane()
             "/files" -> openFiles()
-            "/trace" -> toggleTracePane()
+            "/trace-panel" -> toggleTracePane()
             "/pane" -> runPane(args)
             "/traces" -> { tracesView.open(); mode = ChatMode.Traces }
             "/artifacts" -> if (chat.artifacts.isEmpty()) toast("Nothing written or changed in this chat yet.") else { artifactsDialog.index = 0; mode = ChatMode.Artifacts }
@@ -849,8 +845,8 @@ fun ChatScreen(app: AppContext) {
             Command("Chat model: switch to another installed model", "Chat", "/model") { modelCommand("") },
             Command("Chat model: switch and run my last message again", "Chat", "/model --retry", ModelSwitch.lastTask(chat.messages.toList()) != null) { modelCommand("--retry") },
             Command("Sampling: temperature, top P, top K, min P, penalties", "Chat", "Ctrl+R") { openSampling() },
-            Command(if (app.config.thinkingPane) "Thinking pane: turn off" else "Thinking pane: show the model's thoughts live", "Chat", "/thinking") { toggleThinkingPane() },
-            Command(if (app.config.statusPane) "Status pane: turn off (model, sampling, context window)" else "Status pane: show model, sampling and context window", "Chat", "/status") { toggleStatusPane() },
+            Command(if (app.config.thinkingPane) "Thinking pane: turn off" else "Thinking pane: show the model's thoughts live", "Chat", "/thinking-panel") { toggleThinkingPane() },
+            Command(if (app.config.statusPane) "Status pane: turn off (model, sampling, context window)" else "Status pane: show model, sampling and context window", "Chat", "/status-panel") { toggleStatusPane() },
             Command("Tools mode: ${app.config.toolMode} → next (ask, auto, plan)", "Chat", "/mode", app.config.toolsEnabled) { cycleMode() },
             Command("Oracul: second opinion on the last answer", "Chat", "/oracul", lastAnswer != null) { runOracul(compare = false) },
             Command("Oracul: compare with another model's answer", "Chat", "/compare", lastAnswer != null) { runOracul(compare = true) },
@@ -863,8 +859,8 @@ fun ChatScreen(app: AppContext) {
             Command("Files of the Working folder: read them and see what this chat changed", "Chat", "Tab", app.config.projectFolder.isNotBlank()) { openFiles() },
             Command("Files and notes changed in this chat", "Chat", "Esc then f", chat.artifacts.isNotEmpty()) { artifactsDialog.index = 0; mode = ChatMode.Artifacts },
             Command("What the model was sent (context inspector)", "Chat", "/context", chat.lastContext != null) { openContext() },
-            Command(if (app.config.contextPane) "Context pane: turn off" else "Context pane: follow what the model is sent, part by part", "Chat", "/context-pane") { toggleContextPane() },
-            Command(if (app.config.tracePane) "Trace pane: turn off" else "Trace pane: follow the turn (rounds, tools, waits, times)", "Chat", "/trace") { toggleTracePane() },
+            Command(if (app.config.contextPane) "Context pane: turn off" else "Context pane: follow what the model is sent, part by part", "Chat", "/context-panel") { toggleContextPane() },
+            Command(if (app.config.tracePane) "Trace pane: turn off" else "Trace pane: follow the turn (rounds, tools, waits, times)", "Chat", "/trace-panel") { toggleTracePane() },
             Command("Traces: every turn of this chat as a tree with times", "Chat", "/traces") { tracesView.open(); mode = ChatMode.Traces },
             Command("Move the last used pane to its next slot", "Chat", Shortcuts.label("Ctrl+L"), PaneId.entries.any { Docks.enabled(app.config, it) }) { movePane() },
             Command("Select & copy", "Chat", "Esc then s", entries.isNotEmpty()) { browsing = true; output.beginSelect { toast(it.text) } },

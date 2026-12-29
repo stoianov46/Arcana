@@ -305,11 +305,11 @@ data class AppConfig(
     val statusPane: Boolean = false,
     /** The slot the status pane docks in: a column only, "right", "right-bottom", "left" or "left-bottom" (see [thinkingPanePlacement]). */
     val statusPanePlacement: String = "right",
-    /** A pane that follows the turn under way as a tree (model rounds, tool calls, waits for you, helper models, guards) with timings and tokens; `/trace` toggles it, `/traces` opens every turn of the chat. Off by default. */
+    /** A pane that follows the turn under way as a tree (model rounds, tool calls, waits for you, helper models, guards) with timings and tokens; `/trace-panel` toggles it, `/traces` opens every turn of the chat. Off by default. */
     val tracePane: Boolean = false,
     /** The slot the trace pane docks in (see [thinkingPanePlacement]); under the status pane by default, so turning both on splits the right side. */
     val tracePanePlacement: String = "right-bottom",
-    /** A pane that shows what the chat model was sent with its latest request, part by part (the `/context` inspector, kept up to date with every round); `/context pane` toggles it. Off by default. */
+    /** A pane that shows what the chat model was sent with its latest request, part by part (the `/context` inspector, kept up to date with every round); `/context-panel` toggles it. Off by default. */
     val contextPane: Boolean = false,
     /** The Changes pane: the files the model changed in this chat (what `/undo` would take back) and its background jobs. Off by default. */
     val changesPane: Boolean = false,

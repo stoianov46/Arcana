@@ -461,7 +461,7 @@ class DesignTest {
         val all = com.arcana.brain.app.screens.slashMatches(items, "")
         assertEquals(items.size, all.size)
         // a name that starts with the text comes first; /pane only contains it
-        assertEquals(listOf("/new", "/context-pane", "/pane"), com.arcana.brain.app.screens.slashMatches(items, "ne").map { it.name })
+        assertEquals(listOf("/new", "/changes-panel", "/context-panel", "/thinking-panel", "/status-panel", "/trace-panel", "/pane"), com.arcana.brain.app.screens.slashMatches(items, "ne").map { it.name })
         assertEquals(listOf("search_notes"), com.arcana.brain.app.screens.slashMatches(items, "search").map { it.name })
         // names that start with the text come before names that only contain it
         assertEquals(listOf("/note", "search_notes"), com.arcana.brain.app.screens.slashMatches(items, "not").map { it.name })
@@ -512,7 +512,7 @@ class DesignTest {
         assertEquals(SlashKind.Read, SlashKind.forTool("use_skill", ToolRisk.Read))
         assertEquals(SlashKind.Write, SlashKind.forTool("create_note", ToolRisk.Write))
         assertEquals(SlashKind.Write, SlashKind.forTool("set_properties", ToolRisk.Write))
-        assertEquals(SlashKind.Write, SlashKind.forTool("remember", ToolRisk.Write), "remember changes a file but is not a delete")
+        assertEquals(SlashKind.Write, SlashKind.forTool("add_memory", ToolRisk.Write), "remember changes a file but is not a delete")
         assertEquals(SlashKind.Danger, SlashKind.forTool("delete_path", ToolRisk.Write))
         assertEquals(SlashKind.Danger, SlashKind.forTool("move_path", ToolRisk.Write))
         assertEquals(SlashKind.Shell, SlashKind.forTool("run_command", ToolRisk.Shell))
@@ -662,7 +662,7 @@ class DesignTest {
         assertEquals("usage: /some_new_tool <path> <content>", toolUsage("some_new_tool", listOf("path", "content")), "a tool without a curated example shows its required arguments")
         assertEquals("needs no text: just /another", toolUsage("another", emptyList()))
         val withText = SlashCommands.filter { it.usage.isNotEmpty() }.map { it.name }
-        assertEquals(listOf("/oracul", "/revise", "/compare", "/undo", "/fence", "/model", "/effort", "/sampling", "/memory", "/skills", "/mcp", "/eval", "/flow", "/goal", "/context", "/pane"), withText, "exactly the commands that accept text carry an example")
+        assertEquals(listOf("/oracul", "/revise", "/compare", "/undo", "/fence", "/model", "/effort", "/sampling", "/memory", "/skills", "/mcp", "/eval", "/flow", "/goal", "/pane"), withText, "exactly the commands that accept text carry an example")
         assertTrue(SlashCommands.filter { it.usage.isEmpty() }.none { it.name in setOf("/oracul", "/revise", "/compare", "/flow", "/goal", "/memory") })
     }
 

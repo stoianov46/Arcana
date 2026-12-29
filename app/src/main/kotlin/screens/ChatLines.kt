@@ -157,15 +157,16 @@ internal fun messageLines(app: AppContext, message: ChatMessage, entry: Int, wid
             wrapText(markPlaceholders(sanitizeForTerminal(message.content), config.plainGlyphs), width).forEach { add(Line(it, Palette.UserText, background = band, entry = entry, runs = markedRuns(it, Palette.UserText, Palette.Cta))) }
             message.noteNames.forEach { add(Line(Skills.chipLabel(it)?.let { chip -> sanitizeForTerminal(chip) } ?: "▤ ${sanitizeForTerminal(it.removeSuffix(".md"))}", Palette.UserName, background = band, entry = entry)) }
             // the same number as in the text, so it is clear which attachment each mark means
-            fun attached(kind: MarkKind, names: List<String>, note: String = "") {
+            fun attached(kind: MarkKind, names: List<String>, sizes: List<Long>, note: String = "") {
                 val numbers = attachmentNumbers(message.content, kind, names.size)
                 names.forEachIndexed { i, name ->
                     val mark = numbers.getOrNull(i)?.let { attachmentMark(kind, it, config.plainGlyphs) } ?: if (config.plainGlyphs) "${kind.word}:" else kind.glyph
-                    add(Line("$mark ${sanitizeForTerminal(name)}$note", Palette.UserName, background = band, entry = entry))
+                    val size = sizes.getOrNull(i)?.takeIf { it > 0 }?.let { " (${ImageFiles.size(it)})" }.orEmpty()
+                    add(Line("$mark ${sanitizeForTerminal(name)}$size$note", Palette.UserName, background = band, entry = entry))
                 }
             }
-            attached(MarkKind.File, message.files.map { it.name })
-            attached(MarkKind.Picture, message.imageNames, if (message.images.isEmpty()) " (picture not kept)" else "")
+            attached(MarkKind.File, message.files.map { it.name }, message.files.map { it.size })
+            attached(MarkKind.Picture, message.imageNames, message.imageSizes, if (message.images.isEmpty()) " (picture not kept)" else "")
             add(Line("", background = band, entry = entry))
         } else {
             // the header belongs to the reply's first entry (its first block, else its first tool call); a reply with neither has none, so it never borrows the next message's entry
