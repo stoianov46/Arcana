@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Coding stays in the project (29 December 2026):** the coding instructions now say that every file the work needs, temporary ones too, goes inside the Working folder, not into the vault.
+- **Documentation, found directly (29 December 2026):** the new `dev_docs` tool gives the model the addresses of the official documentation, guide and best practices of languages, frameworks and tools, so it reads the right site instead of a search result. Offered with the web; *Settings → Tools → Developer docs tool*.
 - **Session rules in the Context pane (29 December 2026):** what `remember` kept for this chat now has its own row, *Rules for this chat (3)*, under the part that holds it, with its size.
 - **Git in the Files view, and compact folders (29 December 2026):** the tree shows what git says about each file (`M` `A` `?` `D`, with a coloured row, deleted files included), and the file has two views, plain **Code** and **Changes** since the last commit (`d`). Folders that hold only one folder now share a row, like *Compact middle packages* in an IDE (`c` turns it off). A file longer than the view has a scrollbar. `f` lists only the changed or only the new files. Inside a file the arrows only scroll it, and `Esc` goes back.
 - **Read your project without leaving the chat (29 December 2026):** with a Working folder set, `Tab` on an empty field (or `/files`) shows its files in place of the conversation: a tree, the file in colour, and what this chat changed (`●` on files). `a` attaches the file, `o` opens it in your editor. It only reads; `Tab` goes back.

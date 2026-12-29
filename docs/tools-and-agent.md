@@ -112,6 +112,7 @@ Before a call runs, and before it can ask anything (cache, folder grant, switche
 | `fetch_url` | Web | `url`, `offset?` | off by default (`toolWeb`); see "Web" |
 | `web_search` | Web | `query`, `limit?` | same switch as `fetch_url`; see "Web"; returns title, address and snippet per result (≤10) |
 | `apis_wiki` | Read | `query?`, `category?` | offered with the web switch, never in an eval; searches the built-in list of no-key services, see "Free services (`apis_wiki`)" |
+| `dev_docs` | Read | `query?`, `category?` | offered with the web switch, never in an eval, can be switched off (Settings → Tools); searches the built-in list of documentation addresses (`core/DevDocs.kt`, `resources/docs/dev_docs.json`; the user's `devdocs.json` replaces, adds and hides) |
 | `request_access` | chat tool | `reason` | the only tool a model has when tools are off (plus `ask_user`); asks the user to turn tools on or leave plan mode |
 
 **Optional tools** (`toolsOff`; `/tools-internal`, `/tools-worklog`, Settings → Tools): *Internal tools* (`eval_results`) and *Work log tools* (`add_work`, `update_work`) can be switched off; an eval run ignores it. **Jobs and compaction:** running background jobs are written under the summary (`Compaction.withJobs`); the note `tools-jobs` says when to use one.

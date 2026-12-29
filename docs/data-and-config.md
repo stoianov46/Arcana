@@ -157,6 +157,8 @@ then removed; a conflict is reported and left; running it again finishes an inte
 | `contextTokens` | 0 | `num_ctx` to ask Ollama for (0 = Ollama's default); the Chat gauge counts against it, capped at the model's maximum; with 0 it counts against `AppContext.loadedContext` (what Ollama really loaded, usually far below the model's maximum) and only then the model's maximum (`effectiveContext`); sizes are written `256k` / `32k` (`UsageStats.contextSize`: multiples of 1024), a window under 32k (`COMFORTABLE_CONTEXT`) adds an orange `⚠ ctx 4k` pill; Settings → Context window shows "Right now: Ollama runs … with a window of …" |
 | `estPriceIn` / `estPriceOut` | 3 / 15 | US dollars per million prompt / reply tokens, only for the estimated price in the status bars |
 
+**`devdocs.json`** (optional, beside `config.json`): your own entries for the `dev_docs` tool, `{"docs": [{"name", "category", "about", "docs", "guide"?, "practices"?, "llms"?, "keywords"?}], "off": [names]}`; a built-in name replaces that entry.
+
 **`apis.json`** (optional, beside `config.json`): your own free services for the `apis_wiki` tool, `{"apis": [{"name", "category", "about", "call", "keywords"}]}`; a name that is already built in replaces that entry. See [tools-and-agent.md](tools-and-agent.md).
 
 Adding a field: give it a default (old config files must still load), add a Settings row (see

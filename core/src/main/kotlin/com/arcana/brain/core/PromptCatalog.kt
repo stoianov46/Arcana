@@ -59,7 +59,8 @@ object PromptCatalog {
         "2) For a job of three steps or more keep a todo list. 3) Change files with edit_file (a small exact piece, or edits for several places); never write a whole file again to change a part; read a file before you edit it, and read it again if it may have changed. " +
         "4) After a change run the project's checks (below) and read the result; when something fails, fix the cause, not the test, unless the user asked for the test to change. " +
         "5) Make the smallest change that does the task; keep the project's style; no placeholders or TODO comments instead of code. " +
-        "6) Never say that something works without having run it. At the end say in a few lines: what you changed (files), which checks you ran and their result, and what is not done. If you are blocked, say what you need."
+        "6) Never say that something works without having run it. At the end say in a few lines: what you changed (files), which checks you ran and their result, and what is not done. If you are blocked, say what you need. " +
+        "7) Every file this work needs, temporary and test files too, goes inside the project: never into the vault, and no create_note for it unless the user asks for a note. Delete your temporary files when you are done."
     const val TOOLS_CODE_COMMANDS_DEFAULT = " Commands for this project: {commands}. Use these exact commands to build and test; a command that fails with the same error twice needs a different approach."
     const val TOOLS_PROJECT_NOTES_DEFAULT = " The project's own instructions ({file}), follow them:\n{notes}\n"
     const val DATE_LINE_DEFAULT = " Today is {date} (time zone {zone}). For the exact time use the current_time tool if you have it."
