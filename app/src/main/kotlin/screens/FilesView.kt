@@ -290,7 +290,7 @@ internal class FilesState {
     fun lines(rows: Int, width: Int, plain: Boolean): List<MdLine> {
         @Suppress("UNUSED_VARIABLE") val redraw = revision
         val treeWidth = (width * 3 / 10).coerceIn(14, 40)
-        val fileWidth = (width - treeWidth - 2).coerceAtLeast(10)
+        val fileWidth = (width - treeWidth - 3).coerceAtLeast(10)
         page = (rows - 2).coerceAtLeast(1)
         val at = entries.indexOfFirst { it.path == selected }.coerceAtLeast(0)
         top = followScroll(top, at, rows - 1, entries.size)
@@ -299,7 +299,8 @@ internal class FilesState {
         // a file longer than its rows gets a scrollbar in the last column
         val long = current()?.let { it.content.note == null && length(it) > page } == true
         val file = fileLines(rows, if (long) fileWidth - 1 else fileWidth, plain).let { if (long) withBar(it, rows, fileWidth, plain) else it }
-        val rule = if (plain) "| " else "│ "
+        // a column of air on both sides: the tree's rows are coloured up to their last column and would touch the line
+        val rule = if (plain) " | " else " │ "
         val bands = bands()
         return (0 until rows).map { i ->
             val tree = if (i == 0) treeHead else treeRuns(entries.getOrNull(top + i - 1), treeWidth, plain, bands)

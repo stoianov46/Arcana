@@ -9,6 +9,7 @@ One file per proposal, numbered in the order they were written: `NNNN-short-name
 | [0028](0028-roadmap.md) | Roadmap | accepted order | 16 steps: speed and context, then agent ability, then evals |
 | [0029](0029-check-context-and-apis-wiki.md) | Check the recent context and tool changes | accepted | A few days of real use after the 28 December changes (context cleanup, `apis_wiki`, session rules, jobs), then compare with the numbers from 305 earlier turns |
 | [0026](0026-context-management.md) | Context management | proposed | From 50 saved chats: tool results are 76 % of the context and most slow requests re-read text already sent. See why the cache was lost, fix that, then one clearing pass at 60 % of the window (all large old results, newest protected by size, recoverable, off until evals), and a summary that lists what was read. Takes over the context work of 0014 and 0016 phase 7 |
+| [0031](0031-compaction-summary-quality.md) | Compaction: a faster summary that loses less | proposed | The summary is made in fixed 30,000-character parts and sees only the start of each tool result: compare on saved chats first, then one pass when it fits, the start and end of results, skills added again and `/compact <focus>` |
 | [0024](0024-tool-families.md) | Tool families | accepted | Tools grouped in families (vault, files, git, run, jobs, web, system, assistant, outside) chosen once per chat; one shell with command groups (allow / ask / never, as in Claude Code) and `run_tests`; Settings → Tools rebuilt around families with one Approval section; `job_watch` for long runs; system tools for traces, usage and the work log |
 | [0016](0016-coding-harness.md) | A coding harness | in progress: phases 0 and 1 built, 2 to 7 in part (see the file) (branch `dev-coding`) | A Code profile on the one tool loop, not a second engine: tolerant and atomic edits, running and verifying (streamed output, digests, background jobs, project checks, a completion gate), a repository map, undo and isolation, a coding prompt and tool set, context stubs for old reads, screens for changes; a coding eval first to measure each phase. |
 | [0027](0027-evals-next.md) | Evals: what is left to build | proposed | Keep-or-revert after a change, prompt history as eval variants, a speed benchmark, keeping the set able to tell models apart |
@@ -31,7 +32,7 @@ Finished, shelved and merged proposals were deleted, to keep only what is still 
 | 0014 | merged into 0026 |
 | 0012, 0017, 0018, 0019, 0020, 0021, 0025 | open parts merged into 0027 |
 
-A new proposal takes the next number (0031); old numbers are not reused.
+A new proposal takes the next number (0032); old numbers are not reused.
 
 ## Status values
 
