@@ -32,6 +32,8 @@ class FilesViewTest {
         // the code is shown as it is, without marks
         assertTrue("    new()" in view.text() && "+ " !in view.text() && "old()" !in view.text(), view.text())
         assertTrue("d [Code] Changes" in view.text(), view.text())
+        // the keys are in the view itself
+        assertTrue("f all  c compact" in view.text() && "Enter open  a attach  o editor" in view.text(), view.text())
         view.handle(Key.Text('d'))
         assertTrue("-     old()" in view.text() && "+     new()" in view.text(), view.text())
         assertTrue(view.lines(10, 80, plain = true).all { it.text.length <= 80 })
@@ -50,7 +52,12 @@ class FilesViewTest {
         assertEquals("a.txt", view.selected?.fileName.toString())
         view.handle(Key.Enter)
         assertTrue(view.inFile)
+        // inside a file the arrows only scroll it: at its left edge they stay there
+        listOf(Key.Right, Key.Left, Key.Left, Key.Enter).forEach { assertEquals(FilesKey.Used, view.handle(it)) }
+        assertTrue(view.inFile)
+        assertEquals("a.txt", view.selected?.fileName.toString())
         assertEquals(FilesKey.Used, view.handle(Key.Escape))
+        assertTrue(!view.inFile)
         assertEquals(FilesKey.Attach, view.handle(Key.Text('a')))
         assertEquals(FilesKey.Close, view.handle(Key.Escape))
         assertEquals(FilesKey.Close, view.handle(Key.Tab))
@@ -92,7 +99,9 @@ class FilesViewTest {
         assertTrue("- bye" in view.text(), view.text())
         view.handle(Key.Down)
         assertEquals(kept, view.selected)
-        assertTrue("- one" in view.text() && "+ two" in view.text() && "since the last commit" in view.text(), view.text())
+        assertTrue("- one" in view.text() && "+ two" in view.text(), view.text())
+        // in a narrow view the keys stay and the words about the comparison go
+        assertTrue("since the last commit" !in view.text() && "since the last commit" in view.text(width = 130), view.text(width = 130))
     }
 
     @Test
@@ -132,5 +141,32 @@ class FilesViewTest {
         root.file("long.txt", "short")
         view.reload(emptyList())
         assertTrue(rows().none { it.endsWith("#") }, rows().joinToString("\n"))
+    }
+
+    @Test
+    fun theFilterListsOnlyWhatChangedOrIsNew() {
+        val root = folder()
+        fun git(vararg args: String) = assertEquals(0, Git.run(root, listOf("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false") + args)?.first)
+        git("init", "-q")
+        val kept = root.file("src/a/kept.txt", "one\n")
+        root.file("same.txt", "same\n")
+        git("add", "-A"); git("commit", "-q", "-m", "c")
+        Files.writeString(kept, "two\n")
+        root.file("lib/new.txt", "hi\n")
+        val view = FilesState()
+        view.show(root, emptyList())
+        fun names() = view.entries.map { it.name }
+        view.handle(Key.Text('f'))
+        assertEquals(listOf("lib", "new.txt", "src/a", "kept.txt"), names())
+        assertEquals("new.txt", view.selected?.fileName.toString())
+        assertTrue("only changed" in view.title())
+        view.handle(Key.Text('f'))
+        assertEquals(listOf("lib", "new.txt"), names())
+        // a folder can still be closed
+        view.handle(Key.Left)
+        view.handle(Key.Left)
+        assertEquals(listOf("lib"), names())
+        view.handle(Key.Text('f'))
+        assertEquals(listOf("lib", "src/a", "same.txt"), names().filter { it != "new.txt" })
     }
 }

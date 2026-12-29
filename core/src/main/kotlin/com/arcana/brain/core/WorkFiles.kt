@@ -28,10 +28,10 @@ object WorkFiles {
 
     /**
      * The rows under [root]: folders first, then files, by name; the content of a folder only when it is in [open]. `.git` and what `.gitignore` ignores are left out,
-     * unless it was changed ([keep]). [gone] are deleted files, listed where they were.
+     * unless it was changed ([keep]). [gone] are deleted files, listed where they were. With [only], just those files and their folders are listed.
      * With [compact], folders that hold only one folder are one row (`com/arcana/brain`) whose path is the last of them. A link to a folder is listed but never entered, so the tree cannot leave the folder or loop.
      */
-    fun tree(root: Path, open: Set<Path>, ignore: GitIgnore, keep: Set<Path> = emptySet(), gone: Set<Path> = emptySet(), compact: Boolean = false): List<Entry> {
+    fun tree(root: Path, open: Set<Path>, ignore: GitIgnore, keep: Set<Path> = emptySet(), gone: Set<Path> = emptySet(), compact: Boolean = false, only: Set<Path>? = null): List<Entry> {
         val out = ArrayList<Entry>()
         /** What a folder shows: each path and whether it is a folder. */
         fun children(dir: Path): List<Pair<Path, Boolean>> {
@@ -42,6 +42,7 @@ object WorkFiles {
                 .distinctBy { it.first }.filter { !Files.exists(it.first, LinkOption.NOFOLLOW_LINKS) }
             return (all.map { it to Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) } + missing)
                 .filter { (p, isDir) -> p.fileName.toString() !in HIDDEN && (!ignore.ignores(p, isDir) || p in keep || (isDir && keep.any { it.startsWith(p) })) }
+                .filter { (p, isDir) -> only == null || if (isDir) only.any { it.startsWith(p) } else p in only }
                 .sortedWith(compareBy<Pair<Path, Boolean>> { !it.second }.thenBy { it.first.fileName.toString().lowercase() })
                 .take(MAX_PER_FOLDER)
         }

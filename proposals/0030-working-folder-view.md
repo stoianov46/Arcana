@@ -44,7 +44,7 @@ Arcana changes files in the Working folder, but the chat shows only the changed 
 ## Phases
 
 1. **Viewer** (this change): tree, file, changes, attach, open. Tests: the tree, the "before" text of each kind of change, the keys, a screen check.
-2. **Git and compact folders** (built): `git status` letters and row colours, deleted files, **Changes** since the last commit, one row for folders that hold only one folder (`c`). Tests: a real temporary repository, the shared rows and the way back up.
+2. **Git and compact folders** (built): `git status` letters and row colours, deleted files, **Changes** since the last commit, one row for folders that hold only one folder (`c`), a tree filter for changed or new files (`f`). Tests: a real temporary repository, the shared rows and the way back up.
 3. Later, only if wanted: search by file name, a setting for the editor command (`idea`, `code`).
 
 ## Open questions
