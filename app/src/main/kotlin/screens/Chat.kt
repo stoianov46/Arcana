@@ -145,7 +145,7 @@ internal const val MaxNotes = 5
 /** How many queued messages are listed at the bottom of the conversation; the rest are counted. */
 internal const val QUEUE_SHOWN = 3
 
-internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model, Skills, Mcp }
+internal enum class ChatMode { Chat, History, PickNote, PickTarget, ConfirmReplace, Save, Leave, ConfirmClear, ConfirmCancel, ConfirmMemory, Artifacts, Think, Sampling, Status, Context, Traces, Model, Skills, Mcp, Files }
 
 /** What happens to the last answer when it is sent to an existing note. */
 internal enum class Target(val verb: String) { Append("Append"), Replace("Replace") }
@@ -420,6 +420,13 @@ fun ChatScreen(app: AppContext) {
         if (on) showPane(PaneId.Trace)
         app.update(app.config.copy(tracePane = on))
         toast(if (on) "Trace pane on (${Docks.placement(app.config, PaneId.Trace).title.lowercase()}): the turn under way as a tree of rounds, tool calls and waits, with times and tokens. /traces opens every turn of this chat; panes in one slot are tabs (Ctrl+T)." else "Trace pane off.")
+    }
+
+    val files = remember { FilesState() }
+    fun openFiles() {
+        val folder = com.arcana.brain.core.ToolSettings.projectFolder(app.config) ?: return toast("Set a Working folder (Settings → Tools → Working folder) to see its files here.", error = true)
+        files.show(folder, chat.changeJournal.changes())
+        mode = ChatMode.Files
     }
 
     fun toggleChangesPane() {
@@ -754,6 +761,7 @@ fun ChatScreen(app: AppContext) {
             }
             "/context-pane" -> toggleContextPane()
             "/changes" -> toggleChangesPane()
+            "/files" -> openFiles()
             "/trace" -> toggleTracePane()
             "/pane" -> runPane(args)
             "/traces" -> { tracesView.open(); mode = ChatMode.Traces }
@@ -852,6 +860,7 @@ fun ChatScreen(app: AppContext) {
             Command(if (app.config.toolAutoShell) "Shell commands: ask before running again" else "Shell commands: run without asking", "Chat", "/autorun", app.config.toolsEnabled && app.config.toolShell) { toggleAutoRun() },
             Command(if (app.config.toolsEnabled) "Tools: turn off" else "Tools: turn on (read and write notes and files)", "Chat", "/tools") { toggleTools() },
             Command(if (app.config.chatUseVault) "Answer from my vault: turn off" else "Answer from my vault: turn on", "Chat", "/vault") { toggleVault() },
+            Command("Files of the Working folder: read them and see what this chat changed", "Chat", "Tab", app.config.projectFolder.isNotBlank()) { openFiles() },
             Command("Files and notes changed in this chat", "Chat", "Esc then f", chat.artifacts.isNotEmpty()) { artifactsDialog.index = 0; mode = ChatMode.Artifacts },
             Command("What the model was sent (context inspector)", "Chat", "/context", chat.lastContext != null) { openContext() },
             Command(if (app.config.contextPane) "Context pane: turn off" else "Context pane: follow what the model is sent, part by part", "Chat", "/context-pane") { toggleContextPane() },
@@ -905,6 +914,7 @@ fun ChatScreen(app: AppContext) {
         if (approval != null || question != null) true else when (mode) {
             // no field here: the screen numbers, ? and Ctrl+P keep working
             ChatMode.Traces -> false
+            ChatMode.Files -> false
             // while a reply runs and the field is empty, the number keys switch screens (the reply keeps going); the first letter typed brings the field back
             ChatMode.Chat -> if (attachments.browsing) attachments.filtering else !browsing && !(gen.state == GenState.Running && input.text.isEmpty())
             ChatMode.History -> historyPicker.filtering
@@ -925,6 +935,7 @@ fun ChatScreen(app: AppContext) {
         ChatMode.Artifacts -> Hints("↑↓  choose", "Enter  open the note in the Library", "1-9  open that one", "any other key  back")
         ChatMode.Skills -> Hints("↑↓  choose", "Enter  use it", "o  open the skill note", "s  skills ${if (app.config.skillsEnabled) "off" else "on"}", "any other key  back")
         ChatMode.Traces -> {} // its buttons are on the screen
+        ChatMode.Files -> {} // its buttons are on the screen
         ChatMode.Context -> if (inspector.reading) Hints("↑↓  scroll", "PgUp/PgDn  page", "c  copy it", "Esc  back to the parts") else Hints("↑↓  choose", "Enter  read the part as sent", "c  copy it", "Esc  back")
         ChatMode.ConfirmMemory -> Hints("y  remove the repeated lines", "any other key  leave it as it is")
         ChatMode.ConfirmCancel -> Hints("Enter  cancel it", "y  cancel it", "any other key  keep going")
@@ -1053,6 +1064,25 @@ fun ChatScreen(app: AppContext) {
                     }
                 // a key the view has no use for goes on to the shell (screen numbers, ?, Ctrl+P)
                 if (!used && key == Key.Escape) { mode = ChatMode.Chat; true } else used
+            }
+            ChatMode.Files -> when (files.handle(key)) {
+                FilesKey.Used -> true
+                FilesKey.Close -> { mode = ChatMode.Chat; true }
+                FilesKey.Attach -> {
+                    files.selected?.let {
+                        if (com.arcana.brain.core.SecretFiles.isSecret(it)) toast("${it.fileName} holds secrets: it is not sent to the model.", error = true)
+                        else chat.attachments.add(it).let { (text, error) -> toast(text, error) }
+                    }
+                    true
+                }
+                FilesKey.OpenOutside -> { files.selected?.let { if (!SystemOpen.edit(it)) toast("Could not open ${it.fileName}.", error = true) }; true }
+                null -> when {
+                    key == Key.NextTab -> { nextPaneTab(); true }
+                    key == Key.MovePane -> { movePane(); true }
+                    key.char?.let { Docks.sideOfKey(it) }?.let { (dock, _) -> Docks.panesOn(app.config, dock).isNotEmpty() } == true ->
+                        { Docks.sideOfKey(key.char!!)!!.let { (dock, larger) -> stepSide(dock, larger) }; true }
+                    else -> false
+                }
             }
             ChatMode.Context -> {
                 if (!inspector.handle(key, chat.lastContext) { part, ok -> toast(if (ok) "Copied “${part.title}” (~${part.tokens} tokens)." else "Could not reach the clipboard.") }) mode = ChatMode.Chat
@@ -1201,6 +1231,8 @@ fun ChatScreen(app: AppContext) {
                 slashMatches.isNotEmpty() && key == Key.Down -> { slashIndex = (slashIndex + 1).mod(slashMatches.size); true }
                 // Tab completes the highlighted name into the field (`/revise `), ready for the text that follows; Enter runs it
                 slashMatches.isNotEmpty() && key == Key.Tab -> { input.set(slashMatches[slashIndex.coerceIn(0, slashMatches.size - 1)].name.let { if (it.startsWith("/")) it else "/$it" } + " "); true }
+                // Tab on an empty field: the files of the Working folder in place of the conversation
+                key == Key.Tab && input.text.isEmpty() && app.config.projectFolder.isNotBlank() -> { openFiles(); true }
                 slashMatches.isNotEmpty() && key == Key.Enter -> { useSlash(slashMatches[slashIndex.coerceIn(0, slashMatches.size - 1)]); true }
                 key == Key.Escape -> when {
                     // typing while a reply runs: the first Esc only leaves the field (to scroll, select and copy, or switch screens); the next one asks about cancelling
@@ -1300,7 +1332,7 @@ fun ChatScreen(app: AppContext) {
                     Picker(noteChoices(), notePicker, label = { it.path }, rows = bodyRows(extra = 4), icon = { "▤" }, iconColor = { Palette.Accent }, meta = { relativeTime(it.modified) }, placeholder = "Type to search your notes")
                 }
             }
-            ChatMode.Chat, ChatMode.Status -> {
+            ChatMode.Chat, ChatMode.Status, ChatMode.Files -> {
                 // read again after every message, so an edit of the file shows up
                 val memoryChars = remember(chat.messages.size, app.config.memoryEnabled, mode) { if (app.config.memoryEnabled) app.openVault().getOrNull()?.memoryLength() ?: 0 else 0 }
                 val count = chat.messages.size
@@ -1308,6 +1340,9 @@ fun ChatScreen(app: AppContext) {
                 val conversationTitle = "Conversation · ${chat.title}" + (if (count > 0) " · $count messages" else "") + (if (count > 0 && !app.config.keepChats) " · not kept" else "") + (if (chat.unsaved && count > 0) " · not in vault (Ctrl+S)" else "")
                 // the status bar sits under the message field (above the buttons): one row more in the count below
                 // the status bar wraps instead of dropping facts: reserve as many rows as it needs at this width
+                // the files stay current while the model works on them
+                androidx.compose.runtime.LaunchedEffect(mode, chat.changesTick, gen.state) { if (mode == ChatMode.Files) files.reload(chat.changeJournal.changes()) }
+                val showFiles = mode == ChatMode.Files
                 val statusSegments = chatStatus(app, chat, app.config.plainGlyphs, memoryChars, LocalContentWidth.current)
                 val statusRows = statusRowCount(statusSegments, LocalContentWidth.current)
                 // the footer's own line above the status bar is the gap now (it shows no hints in the Chat: the Chat has its own above the field)
@@ -1329,7 +1364,8 @@ fun ChatScreen(app: AppContext) {
                 // while a dialog is open the docked panes stay (a short strip, or their column): the dialog gives up a few lines for a strip instead of pushing it out
                 val dialogOpen = question != null || approval != null
                 val paneReserve = if (dialogOpen && Docks.anyStrip(app.config)) DIALOG_STRIP_MAX else 0
-                val below = (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else inputRows + pendingRow.coerceAtLeast(1) + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
+                val fileActionRows = if (showFiles && question == null && approval == null) breakIntoLines(files.actions(), LocalContentWidth.current).size else 0
+                val below = fileActionRows + (if (question != null) qLines.size + typeRows + 3 else if (approval != null) approvalLines(approval, approvalMax(paneReserve)).size + 3 else inputRows + pendingRow.coerceAtLeast(1) + slashMatches.size + (if (slashUsage.isEmpty()) 0 else 1)) + statusRows + panelActionRows
                 // the docked panes (thinking, status, trace): columns beside the conversation at its full height, strips above and below it, tabs where panes share a slot (see Docks)
                 val freeRows = outputRows(fixed = 2 + statusRow + below + bottomGap)
                 val blockRows = freeRows + statusRow + 2
@@ -1337,10 +1373,10 @@ fun ChatScreen(app: AppContext) {
                 app.shownPlan = plan
                 // queued messages are listed inside the conversation box, so queuing one never moves the field or the panes
                 // a blank row and a heading above the messages
-                val queuedRows = if (question == null && approval == null && chat.queued.isNotEmpty()) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) + 2 else 0
+                val queuedRows = if (!showFiles && question == null && approval == null && chat.queued.isNotEmpty()) chat.queued.size.coerceAtMost(QUEUE_SHOWN + 1) + 2 else 0
                 val scrollRows = (plan.mainHeight - statusRow - queuedRows - 2).coerceAtLeast(3)
                 val conversation: @Composable () -> Unit = {
-                    Panel(conversationTitle) {
+                    Panel(if (showFiles) files.title() else conversationTitle + if (app.config.projectFolder.isNotBlank()) " · Tab ▸ files" else "") {
                         val width = outputWidth()
                         val lines = buildList {
                             if (chat.messages.isEmpty() && gen.text.isEmpty()) {
@@ -1365,7 +1401,8 @@ fun ChatScreen(app: AppContext) {
                             }
                         }
                         output.copyPlain = app.config.copyAs == "plain"
-                        ScrollView(lines, scrollRows, output)
+                        if (showFiles) FilesBody(files, (plan.mainHeight - statusRow - 2).coerceAtLeast(3), width, app.config.plainGlyphs)
+                        else ScrollView(lines, scrollRows, output)
                         ReplyStatus(app, gen, compactingSince = chat.compactingSince.takeIf { chat.compacting }, compactingAuto = chat.compactingAuto, compactingPart = chat.compactingPart, consulting = chat.consulting, consultingSince = chat.consultingSince, consultingStage = chat.consultingStage)
                         chat.semantic.indexing?.let { Label((if (app.config.plainGlyphs) "" else "◌ ") + it, color = Palette.Blue) }
                         if (queuedRows > 0) QueuedMessages(chat.queued, width, app.config.plainGlyphs)
@@ -1436,8 +1473,9 @@ fun ChatScreen(app: AppContext) {
                     }
                     // one row between the panes and the field: empty, or what is attached to the next message
                     if (chat.attachments.rows > 0) AttachmentLine(chat.attachments) else VGap()
-                    MessageField(input, !browsing, if (browsing) "Press Enter to type" else "Ask, think, or give an instruction…", maxInputRows(), effort?.let { v -> { EffortInline(v) } })
+                    MessageField(input, !browsing && !showFiles, if (showFiles) "Tab back to the chat to type" else if (browsing) "Press Enter to type" else "Ask, think, or give an instruction…", maxInputRows(), effort?.let { v -> { EffortInline(v) } })
                     StatusBar(statusSegments)
+                    if (showFiles) ActionBar(files.actions(), LocalContentWidth.current)
                 }
                 // one empty row under the whole screen, so the last row does not touch the footer (counted in the conversation's height above)
                 if (bottomGap > 0) Label(" ")

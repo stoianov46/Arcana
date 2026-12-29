@@ -184,6 +184,9 @@ class Attachments(
             ?: (if (texts.isEmpty()) null else TextFiles.validate(texts, already = files.size))
     }
 
+    /** Attaches the file at [path], as choosing it in the browser does. */
+    fun add(path: Path): Pair<String, Boolean> = attach(listOf(path))
+
     /** Attaches [paths] (reading them now). Returns what to tell the user: the text, and whether it is an error. */
     private fun attach(paths: List<Path>): Pair<String, Boolean> {
         problem(paths)?.let { return it to true }

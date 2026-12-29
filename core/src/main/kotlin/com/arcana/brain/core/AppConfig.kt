@@ -436,6 +436,8 @@ class ConfigStore(val path: Path = defaultPath()) {
         if (c.dailyFolder.isEmpty()) c = c.copy(dailyFolder = AppConfig().dailyFolder)
         // evals got their own system prompt (21 December 2026): it starts as the chat's, the one every saved run was made with, so those runs keep matching new ones
         if (c.evalSystemPrompt == null) c = c.copy(evalSystemPrompt = c.systemPrompt)
+        // a saved co-author line that is the old default gets the model line added since (28 December 2026); a text of the user's own is left alone
+        if (c.gitTrailerText.trim() == "Co-authored-by: Arcana <arcana@local>") c = c.copy(gitTrailerText = DEFAULT_GIT_TRAILER)
         return c
     }
 

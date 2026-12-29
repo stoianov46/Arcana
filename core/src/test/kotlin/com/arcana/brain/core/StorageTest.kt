@@ -19,6 +19,15 @@ class StorageTest {
     }
 
     @Test
+    fun theOldCoAuthorDefaultGetsTheModelLine() {
+        val store = ConfigStore(Files.createTempDirectory("arcana").resolve("config.json"))
+        store.save(AppConfig(gitTrailerText = "Co-authored-by: Arcana <arcana@local>"))
+        assertEquals(DEFAULT_GIT_TRAILER, store.load().gitTrailerText)
+        store.save(AppConfig(gitTrailerText = "Signed-off-by: me"))
+        assertEquals("Signed-off-by: me", store.load().gitTrailerText)
+    }
+
+    @Test
     fun chatsAreSavedListedAndPruned() {
         val store = ChatStore(Files.createTempDirectory("chats").resolve("chats"))
         assertTrue(store.list().isEmpty())

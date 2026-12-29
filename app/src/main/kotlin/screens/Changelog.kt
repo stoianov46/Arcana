@@ -26,6 +26,8 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Read your project without leaving the chat (29 December 2026):** with a Working folder set, `Tab` on an empty field (or `/files`) shows its files in place of the conversation: a tree, the file in colour, and what this chat changed (`●` on files, `+` on lines, `d` for the changes only). `a` attaches the file, `o` opens it in your editor. It only reads; `Tab` goes back.
+- **The model line reaches saved settings (29 December 2026):** if your settings still held the old co-author text, commits did not name the model; the old text is now replaced by the new one, and a text you wrote yourself is kept.
 - **One status line in Chat (29 December 2026):** tasks, search mode, tool mode, project and the `auto` warnings moved up beside the model and the context gauge, and the changed-files count is plain text. The estimated price is left out when that is what keeps it to one line.
 - **`remember` is purple (28 December 2026):** the rare call that keeps something stands out in Chat and in the traces.
 - **More room for the chat (28 December 2026):** the key bar and the "Message" title are gone (what is attached sits in the one row above the field). The status line no longer repeats the sampling values, memory size, thinking estimate or session total: the total is in the bottom bar (`Σ`), the model's abilities are under its name in the Status pane, and the search mode is a short `⌕ w+m` by the tool mode.
