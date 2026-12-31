@@ -26,6 +26,11 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **obsidian-doctor shows each fix and asks (31 December 2026):** it first says what is wrong and what it would do, then goes through the fixes one by one: fix it, skip it, choose another way, or take or skip the rest of that kind.
+- **Notes their index does not list (31 December 2026):** a note with a parent (`up:`) but missing from that index looked fine to every check and unlinked in a graph. Vault hygiene now lists such notes, **obsidian-doctor** repairs them, and the doctor lists its own report in the index.
+- **Vault hygiene finds more bad links (31 December 2026):** a link to a skill (`[[x.skill]]`) passed for a file and was never reported; it now counts as a dead link. A new check lists notes that link a note of another domain. Both are in `vault_health`, on the Brain screen or in the Library, and **obsidian-doctor** can fix them.
+- **A renamed note stays in the vault (31 December 2026):** with a Working folder set, `move_path` could carry a note from the vault into the project. A relative new path now stays in the folder the file came from, and the question shows the full path when that is not the Working folder.
+- **`grep_files` searches one file too (31 December 2026):** the model can name a file, not only a folder; before, that call failed with "is a file, not a folder" and cost a step. A PDF, secret, too large or non-text file is refused with the reason.
 - **Two memory tools with clear names (29 December 2026):** `add_memory` writes a line to `ARCANA.md`, `add_session_rule` keeps a rule for this chat only. They replace `remember`, where a forgotten argument could put a passing rule in your memory file. Say "remember for this session…" for a rule, "remember that I…" or "add to memory" for a lasting fact.
 - **Pane commands end in `-panel` (29 December 2026):** the commands that show or hide a pane are now `/thinking-panel`, `/status-panel`, `/trace-panel`, `/changes-panel` and `/context-panel`. The old names (and `/context pane`) are gone; `/context` still opens the inspector.
 - **Attachment sizes in the chat (29 December 2026):** each attachment under your message now shows its file size, `[▣ Image 3] shot.png (245 KB)`. Messages sent before this show the name only.

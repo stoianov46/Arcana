@@ -139,4 +139,40 @@ class VaultHygieneTest {
         assertEquals(setOf("Gone Index"), quant.unresolved)
         assertTrue(VaultHygiene.check(vault, today, index).issues.none { it.kind == HygieneKind.Island && it.path != "Research/LLM/Quant.md" })
     }
+
+    @Test
+    fun aLinkToAnotherDomainInTheTextIsFlagged_andASkillLinkIsDead() {
+        val root = Files.createTempDirectory("arcana-domains")
+        fun put(path: String, text: String) { val f = root.resolve(path); Files.createDirectories(f.parent); Files.writeString(f, text) }
+        put("Research/LLM/Qwen.md", note(extra = "up: \"[[Dev Index]]\"\n") + "See [[Gemma]], [[Compose]], `[[Compose]]`, [[Idea]] and [[my-skill.skill]] ![[shot.PNG]].\n")
+        put("Research/LLM/Gemma.md", note())
+        put("Research/Dev/Compose.md", note())
+        put("Research/Dev/Dev Index.md", note("index") + "[[Qwen]]\n")
+        put("Explore/Idea.md", note() + "[[Qwen]]\n")
+        put("Projects/App/Plan.md", note() + "[[Compose]]\n")
+        val vault = Vault(root)
+        val found = VaultHygiene.check(vault, today).byKind.getValue(HygieneKind.CrossDomainLink)
+        assertEquals(listOf("Projects/App/Plan.md", "Research/LLM/Qwen.md"), found.map { it.path }, "an index, a property, code and a note outside the domains are not judged")
+        assertTrue("[[Compose]]" in found.last().message && "Idea" !in found.last().message && "Dev Index" !in found.last().message, found.last().message)
+        assertEquals(setOf("my-skill.skill"), VaultIndex.build(vault).note("Research/LLM/Qwen.md")!!.unresolved)
+    }
+
+    @Test
+    fun aNoteItsIndexDoesNotListIsFlaggedWithTheRightRepair() {
+        val root = Files.createTempDirectory("arcana-unlisted")
+        fun put(path: String, text: String) { val f = root.resolve(path); Files.createDirectories(f.parent); Files.writeString(f, text) }
+        fun up(name: String) = "up: \"[[$name]]\"\n"
+        put("Research/Dev/Dev Index.md", note("index") + "[[Listed]]\n")
+        put("Research/Dev/Listed.md", note(extra = up("Dev Index")))
+        put("Research/Dev/Missed.md", note(extra = up("Dev Index")))
+        put("Research/Dev/Child.md", note(extra = up("Listed")))
+        put("Research/Dev/Dev Reports Index.md", note("index", "generator: report-kit\n") + "`[[R 2026-11-01]]`\n")
+        put("Research/Dev/Reports/R 2026-11-01.md", note("report", "status: done\ndate: 2026-11-01\n" + up("Dev Reports Index")))
+        put("Thoughts/Thoughts Index.md", note("index"))
+        put("Thoughts/thought-2026-11-02.md", note("thought", up("Thoughts Index")))
+        val found = VaultHygiene.check(Vault(root), today).byKind.getValue(HygieneKind.NotInIndex)
+        assertEquals(listOf("Research/Dev/Missed.md", "Research/Dev/Reports/R 2026-11-01.md"), found.map { it.path }, "a parent that is no index and a thought file are not judged")
+        assertTrue("- [[Missed]]" in found[0].fix && "Research/Dev/Dev Index.md" in found[0].fix, found[0].fix)
+        assertTrue("rpt.py index --folder \"Research/Dev/Reports\"" in found[1].fix, found[1].fix)
+    }
 }

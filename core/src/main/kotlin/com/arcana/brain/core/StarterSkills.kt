@@ -13,7 +13,7 @@ object StarterSkills {
 name: obsidian-doctor
 description: "Check the health of the Obsidian vault and fix what the user agrees to: notes without a type, emoji or generic names, duplicates, loose notes in the root, unfinished or stale reports, notes linked to nothing, dead links, and work items (todos, questions, research) that look unfinished but were done outside Arcana. It writes a health report with a fix plan and fixes only what the user picks, asking about each item it cannot judge. Use it when the user asks to check, clean up, tidy, lint or doctor the vault, asks what is wrong with their notes, or says the Brain shows work as open that is already done."
 usage: "[a kind to focus on, for example dead links or islands]"
-version: 2
+version: 3
 type: skill
 output: Research/Vault/Reports
 tags: [skill, vault, hygiene, obsidian]
@@ -31,19 +31,21 @@ Finds what keeps the vault from being easy to navigate and fixes it with the use
 
 ## Rules
 
-- Change nothing before step 2 is answered. Fix only the kinds the user picked.
+- Change nothing the user did not agree to: step 2 picks the kinds, step 4 asks about each fix. Only the health report and its line in the index are written without asking.
 - Never delete a note. Duplicates are merged only when the user says so, and the older copy goes to the trash with `delete_path` (which asks).
 - Prefer the note tools: `set_properties` for a property (and for `up`, a note's one parent), `add_tags` for tags. Use `edit_file` only to change a link inside a note's text, and `move_path` to rename or move (both ask).
-- The vault is a tree: every note but `Home` has exactly one parent, its `up` property (`up: "[[<Folder> Index]]"`). Never add a link to an index by hand to connect a note, and never add a `## Related` / `## See also` list.
+- The vault is a tree: every note but `Home` has exactly one parent, its `up` property (`up: "[[<Folder> Index]]"`). The index lists the note in return. Add a line to an index only for a `notinindex` problem, and never to one made by `rpt.py` (rebuild it). Never add a `## Related` / `## See also` list.
 - A rename breaks `[[links]]` to the old name: before renaming, find them with `grep_files` (`[[Old Name`) and fix each one after the rename.
 - One fix at a time. If a tool fails, say which note and go on with the next.
-- Work items: never close or reopen one on a guess. Arcana cannot judge them alone (in progress, or waiting a long time): look for evidence first (`read_note` its linked notes, `search_notes` its words), then `ask_user` about that one item, quoting it, with the options `Done`, `Given up`, `Still open`, `Same as another item`; act only on the answer.
+- Work items: never close or reopen one on a guess. Arcana cannot judge them alone (in progress, or waiting a long time): look for evidence first (`read_note` its linked notes, `search_notes` its words), then `ask_user` about that one item, quoting it and the evidence, with the options `Done`, `Given up`, `Still open`, `Same as another item`; act only on the answer. That question replaces the one of step 4.
 
 ## 1. Check
 Call `vault_health` with no arguments. If the user named a kind, call it again with that `kind` and `limit` 50.
 
 ## 2. Ask
-Call `ask_user` with `multiple: true`: one option per kind that has problems, worst first, written as `<count> <kind>` (for example `12 notes without a type property`), plus `Only the report, fix nothing`.
+First write in the chat what you found, so the user knows what they choose: one line per kind that has problems, `<count> <kind>: <what is wrong, in plain words> → <what you would do>`, with up to 3 note names. Example: `2 notes that link another domain: Compose Notes, Agent Plan → write those names in backticks`.
+
+Then call `ask_user` with `multiple: true` and the question `Which problems shall we go through? I ask before each fix.` One option per kind, worst first, written as `<count> <kind> → <the fix in 2 to 6 words>` (for example `12 notes without a type → add a type`), plus `Only the report, fix nothing`. At most 9 options: with more kinds, join the smallest ones in one option that names them. No problems at all: say so, and ask with that last option alone.
 
 ## 3. Report
 Save one note with `create_note` in `Research/Vault/Reports`, titled `Vault Health <YYYY-MM-DD>`, starting with these properties:
@@ -54,32 +56,53 @@ type: report
 kind: health
 date: <YYYY-MM-DD>
 status: done
+summary: "<one sentence: how many problems, of which kinds>"
 tags: [report, vault, hygiene]
 ---
 ```
 
-Then: a table `| Kind | Count |` of every kind from step 1, a section `## To fix now` with the kinds the user picked and the notes of each, and a section `## Later` with the rest. Link the notes as `[[Note title]]`.
+Then: a table `| Kind | Count |` of every kind from step 1, a section `## To fix now` with the kinds the user picked and, for each note, the fix you propose, and a section `## Later` with the rest. Name the notes in backticks, never as `[[links]]`: a health report is a snapshot of one day, and most of its notes are of other domains.
+
+Then list the report in its index: when `~/.config/arcana/reference/report-kit/rpt.py` exists and `run_command` is in your tool list, run `python3 ~/.config/arcana/reference/report-kit/rpt.py index --folder Research/Vault/Reports`; otherwise `append_to_note` the line `- [[Vault Health <YYYY-MM-DD>]]` to the index named by the report's `up` property, if it has one.
+
+That also lists older health reports the index missed: say so in the chat, and do not ask about them in step 4.
 
 ## 4. Fix
-Work through the picked kinds in this order, one note at a time:
+Nothing picked: go to step 5. Otherwise work through the picked kinds in the order of the table, one fix at a time. A kind with more problems than step 1 listed: call `vault_health` with that `kind` and `limit` 50 first.
+
+For each fix:
+1. **Prepare it.** Read what you need and decide the exact change. Change nothing yet.
+2. **Ask** with `ask_user` (one choice, not `multiple`). The question has three short parts: `Fix <n> of <total>: <note>`, what is wrong, and the exact change with the old and the new value. Example: `Fix 2 of 5: Compose Notes. It has no type. Add type: reference?` Options:
+   - `Fix it`
+   - `Skip`
+   - another good way to fix it, when there is one (another type, name, folder or note)
+   - `Fix all the rest of this kind`, only when more of the kind are left and their fix needs no choice
+   - `Skip the rest of this kind`, only when more of the kind are left
+   - `Stop here`
+3. **Act on the answer only.** `Fix it`: do exactly what the question said. An answer in the user's own words: follow it. `Skip`, or a question closed without an answer: change nothing. `Stop here`: no more fixes, go to step 5.
+4. Say the result in one line and go on to the next fix.
+
+One action that repairs several notes (a rebuilt index) is one fix: ask once and name the notes. `Fix all the rest` never covers a rename, a move, a merge or a work item: ask about each. Moving a note asks once more in Arcana's own dialog; that is normal.
 
 | Kind | How to fix it |
 |---|---|
 | missingtype | read the note, choose one type (index, reference, exploration, analysis, adr, plan, comparison, checklist, template, article, guide, thought), `set_properties` with `type:` and, if it has none, `add_tags` |
 | island | find the index of its folder (`list_notes` on the folder: a note named `… Index`; a note in a `Reports` folder belongs to the `<Domain> Reports Index` beside it), then `set_properties` with `up: "[[<that index>]]"` on the island; no index in the folder or above: ask the user which index it belongs to |
-| dead_links | `search_notes` the missing title; one clear match: `edit_file` the link to it; no match: tell the user, do not invent a note |
+| dead_links | `search_notes` the missing title; one clear match: `edit_file` the link to it; a skill, template or other thing outside the vault (`[[… .skill]]`): `edit_file` the link to its plain name in backticks; no match: offer its name in backticks or leaving it, do not invent a note |
+| crossdomainlink | `read_file` the note, then `edit_file` each named `[[Note]]` in its text to the same name in backticks; leave the properties (`up`) alone |
+| notinindex | do what the `Fix:` of `vault_health` says: a reports index is rebuilt with its `run_command` (once per folder, it lists every report), any other index: `read_file` it, then `edit_file` to put the line in the list or under the heading where it belongs (`append_to_note` always writes at the end, with a second heading of the same name; use it only for an index without headings) |
 | reportnotdone | read it: finished in substance → `set_properties` `status: done`; not finished → list it for the user |
 | stalereport | list them for the user with their date: a refresh is a new run of the report's skill, not an edit |
-| symbolname, genericname | propose the new name in the chat, then `grep_files` the old links, `move_path` to the new name, fix the links |
+| symbolname, genericname | propose the new name in the question, then `grep_files` the old links, `move_path` to the new name, fix the links |
 | looseroot | propose the folder of its subject, then `move_path` it there |
 | duplicatename | read both, say how they differ, and `ask_user` which to keep; merge only if told to |
 | work | for each item (its id comes first): evidence, then `ask_user` (see Rules): Done → `update_work` `close` (with `note`, the report that answers it, if you found one); Given up → `close` reason `abandoned`; Same as another → `close` reason `merged`; Still open → nothing |
 
 ## 5. Check again
-Call `vault_health` again. `append_to_note` a section `## Result` to the report: each picked kind with its count before and after, and anything left undone with the reason.
+Call `vault_health` again. `append_to_note` a section `## Result` to the report: each picked kind with its count before and after, then what was fixed, what the user skipped, and what could not be done, with the reason.
 
 ## 6. Answer
-In the chat: what was fixed, what is left, and the report as `[[Vault Health <YYYY-MM-DD>]]`.
+In the chat: what was fixed, what was skipped, what is left, and the report as `[[Vault Health <YYYY-MM-DD>]]`.
 """.trimStart(),
         ),
         StarterSkill(

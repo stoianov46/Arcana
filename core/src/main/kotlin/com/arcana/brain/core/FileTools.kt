@@ -88,6 +88,17 @@ internal fun ToolBox.searchRoots(raw: String): List<Path> =
         require(Files.isDirectory(dir)) { "$raw is a file, not a folder." }
     })
 
+/** Where `grep_files` looks: like [searchRoots], but [raw] may also be one file. A file it could not search is refused with the reason, so that it does not read as "no match". */
+internal fun ToolBox.grepRoots(raw: String): List<Path> {
+    val file = if (raw.isBlank()) null else access.resolve(raw, base).takeIf { Files.isRegularFile(it) }
+    if (file == null) return searchRoots(raw)
+    require(!SecretFiles.isSecret(file)) { SecretFiles.refusal(raw) }
+    require(!TextFiles.isPdf(file)) { "$raw is a PDF, which grep_files cannot search. Use read_file to read its text." }
+    require(Files.size(file) <= TextFiles.MAX_FILE_BYTES) { "$raw is larger than ${TextFiles.MAX_FILE_BYTES / (1024 * 1024)} MB, too large to search." }
+    require(runCatching { Files.readAllLines(file) }.isSuccess) { "$raw cannot be read as text (a binary file, or not UTF-8)." }
+    return listOf(file)
+}
+
 // A glob (for example any .kt file anywhere, or Paywall in the name); without a slash it is matched against the file name only.
 internal fun ToolBox.globMatcher(glob: String): (Path, Path) -> Boolean {
     val pattern = glob.trim()
@@ -100,15 +111,16 @@ internal fun ToolBox.globMatcher(glob: String): (Path, Path) -> Boolean {
 internal enum class GrepOutput { Lines, Files, Count }
 
 /**
- * The hits of [regex] below [start]. [limit] counts the matching lines (context lines come on top); [perFile] caps the matches shown per file so one big file does not use up the answer.
+ * The hits of [regex] below [start], or in [start] itself when it is a file ([glob] and .gitignore then do not apply: the file was named). [limit] counts the matching lines (context lines come on top); [perFile] caps the matches shown per file so one big file does not use up the answer.
  * Lines: `file:12: text` for a match and `file-11- text` for a context line, `--` between groups that do not touch. Files: one path each. Count: `file: 7`.
  */
 internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int, context: Int = 0, perFile: Int = Int.MAX_VALUE, output: GrepOutput = GrepOutput.Lines): List<String> {
     val hits = ArrayList<String>()
     val accepts = if (glob.isBlank()) null else globMatcher(glob)
     var matches = 0
-    scan(start) { file, isDir ->
-        if (!isDir && Files.isRegularFile(file) && (accepts == null || accepts(start, file)) && !TextFiles.isPdf(file) && !SecretFiles.isSecret(file)) {
+    val single = Files.isRegularFile(start)
+    fun search(file: Path, isDir: Boolean): Boolean {
+        if (!isDir && Files.isRegularFile(file) && (single || accepts == null || accepts(start, file)) && !TextFiles.isPdf(file) && !SecretFiles.isSecret(file)) {
             val size = runCatching { Files.size(file) }.getOrDefault(Long.MAX_VALUE)
             if (size <= TextFiles.MAX_FILE_BYTES) {
                 val lines = runCatching { Files.readAllLines(file) }.getOrNull()
@@ -134,13 +146,14 @@ internal fun ToolBox.grep(start: Path, regex: Regex, glob: String, limit: Int, c
                                 matches += shown.size
                             }
                         }
-                        if (matches > limit) return@scan false
+                        if (matches > limit) return false
                     }
                 }
             }
         }
-        true
+        return true
     }
+    if (single) search(start, false) else scan(start, ::search)
     return hits
 }
 
@@ -279,7 +292,8 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
             "context: N adds N lines around each match (read a hit without a second call); output: files lists only the files that match, count gives the number of matching lines per file.",
         schema(
             "pattern" to ("string" to "Regular expression (a plain word works too), case-insensitive unless case_sensitive is true. Escape special characters like ( or . with a backslash"),
-            "path" to ("string" to "Directory to search in: absolute, ~/…, or relative to $relativeTo. Leave empty for every folder you may use"),
+            // An eval run keeps the older wording, so that saved scores stay comparable.
+            "path" to ("string" to "${if (evalRun) "Directory" else "File or directory"} to search in: absolute, ~/…, or relative to $relativeTo. Leave empty for every folder you may use"),
             "glob" to ("string" to "Only search files matching this glob, e.g. *.kt or src/**/*.java"),
             "context" to ("integer" to "Lines to show before and after each match (0 to 5, default 0)"),
             "case_sensitive" to ("boolean" to "true: match the case exactly (default false)"),
@@ -292,7 +306,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         require(a.str("pattern").isNotEmpty()) { "Give a pattern to search for." }
         val regex = try { if (a.bool("case_sensitive")) Regex(a.str("pattern")) else Regex(a.str("pattern"), RegexOption.IGNORE_CASE) } catch (e: Exception) { throw IllegalArgumentException("\"${a.str("pattern")}\" is not a valid regular expression (${e.message?.lineSequence()?.firstOrNull()}). Escape ( ) [ ] . * + ? with a backslash, or search for a simpler word.") }
         val raw = a.str("path")
-        val dirs = searchRoots(raw)
+        val dirs = grepRoots(raw)
         val hits = ArrayList<String>()
         val output = when (val o = a.str("output").trim().lowercase()) { "", "lines" -> GrepOutput.Lines; "files" -> GrepOutput.Files; "count" -> GrepOutput.Count; else -> throw IllegalArgumentException("output must be lines, files or count, not \"$o\".") }
         val context = (a.int("context") ?: 0).coerceIn(0, 5)
@@ -300,6 +314,7 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
         val cap = GREP_LIMIT * (1 + 2 * context)
         for (dir in dirs) if (hits.size <= cap) hits += grep(dir, regex, a.str("glob"), GREP_LIMIT, context, perFile, output)
         when {
+            hits.isEmpty() && dirs.singleOrNull()?.let { Files.isRegularFile(it) } == true -> "No line matches \"${a.str("pattern")}\" in $raw."
             hits.isEmpty() -> "No line matches \"${a.str("pattern")}\" inside ${raw.ifBlank { dirs.joinToString(", ") }}${if (a.str("glob").isBlank()) "" else " (files matching ${a.str("glob")})"}. Binary files, PDFs, hidden tooling folders, Library and build folders are not searched."
             hits.size > cap -> hits.take(cap).joinToString("\n") + "\n… more matches; narrow it with path or glob, or a more specific pattern"
             else -> hits.joinToString("\n")
@@ -431,20 +446,33 @@ internal fun ToolBox.fileTools(): List<ToolSpec> = listOf(
             required = listOf("from", "to"),
         ),
         ToolRisk.Write, { "${it.str("from")} → ${it.str("to")}" },
-        { a -> listOf(a.str("from"), "→ ${a.str("to")}", "Nothing is overwritten; Obsidian links to a moved note are not updated.") },
+        { a -> listOf(a.str("from"), "→ ${runCatching { moveTarget(a) }.getOrNull()?.takeIf { !it.startsWith(base ?: it) } ?: a.str("to")}", "Nothing is overwritten; Obsidian links to a moved note are not updated.") },
         alwaysAsk = true, confirmHeading = "Move this?",
     ) { a ->
         val from = writable(a.str("from"))
-        val to = writable(a.str("to"))
+        val to = moveTarget(a)
         requireExists(a.str("from"), from)
         requireNotRoot(a.str("from"), from)
         require(!Files.exists(to)) { "${a.str("to")} already exists; nothing was moved. Choose another name." }
         require(!(Files.isDirectory(from) && to.startsWith(from))) { "A folder cannot be moved into itself." }
         to.parent?.let { Files.createDirectories(it) }
         moveTree(from, to)
-        "Moved ${a.str("from")} to ${a.str("to")}."
+        "Moved ${a.str("from")} to ${if (base?.let { to.startsWith(it) } != false) a.str("to") else to.toString()}."
     },
 )
+
+/**
+ * Where `move_path` puts the item. A relative `to` belongs to the allowed folder that holds the source: with a Working folder a relative `from` may have been found
+ * in the vault (see [FileAccess.resolve]), and reading `to` against the Working folder would carry the note out of the vault. Another folder is named with an absolute path.
+ */
+private fun ToolBox.moveTarget(a: JsonObject): Path {
+    val raw = a.str("to").trim()
+    val from = access.resolve(a.str("from"), base)
+    val start = base
+    if (raw.isEmpty() || raw.startsWith("/") || raw.startsWith("~") || start == null || from.startsWith(start)) return writable(raw)
+    val root = access.roots.filter { from.startsWith(it) }.maxByOrNull { it.nameCount } ?: return writable(raw)
+    return writable(root.resolve(raw).normalize().toString())
+}
 
 /** The text of the file at [raw] for a preview: null when it is missing, a folder, too big or not text. */
 internal fun ToolBox.currentText(raw: String): String? = runCatching {

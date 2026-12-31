@@ -144,9 +144,9 @@ internal fun ToolBox.vaultTools(vault: Vault): List<ToolSpec> = listOf(
         schema(), ToolRisk.Read, { "" },
     ) { _ -> vaultInfo(vault) },
     ToolSpec(
-        VAULT_HEALTH, "Check the health of the vault, the same checks as the Brain screen's Vault hygiene, plus dead links and the work log: notes without a type property, names that start with an emoji or symbol, generic names (Index, Untitled), duplicate names, loose notes in the vault root, reports not finished, stale reports, notes linked to nothing, links to notes that do not exist, and work items (todos, questions, research) that may have been finished outside Arcana (in progress with no finished answer, or open a long time). Each problem comes with the note's path (or the item's id) and how to fix it. Read-only: it changes nothing.",
+        VAULT_HEALTH, "Check the health of the vault, the same checks as the Brain screen's Vault hygiene, plus dead links and the work log: notes without a type property, names that start with an emoji or symbol, generic names (Index, Untitled), duplicate names, loose notes in the vault root, reports not finished, stale reports, notes linked to nothing, ${if (evalRun) "" else "links to a note of another domain, notes their index does not list, "}links to notes that do not exist, and work items (todos, questions, research) that may have been finished outside Arcana (in progress with no finished answer, or open a long time). Each problem comes with the note's path (or the item's id) and how to fix it. Read-only: it changes nothing.",
         schema(
-            "kind" to ("string" to "Only one kind: ${HygieneKind.entries.joinToString { it.name.lowercase() }}, dead_links or work (default: all)"),
+            "kind" to ("string" to "Only one kind: ${HygieneKind.entries.filter { !evalRun || it != HygieneKind.CrossDomainLink && it != HygieneKind.NotInIndex }.joinToString { it.name.lowercase() }}, dead_links or work (default: all)"),
             "limit" to ("integer" to "How many notes to list per kind (default 10, at most 50)"),
         ),
         ToolRisk.Read, { it.str("kind").ifEmpty { "all checks" } },
@@ -294,7 +294,7 @@ internal fun ToolBox.vaultHealth(vault: Vault, kind: String, limit: Int): String
         if (kind.isEmpty() || kind == "dead_links") {
             appendLine()
             appendLine("✕ ${dead.size} dead link${if (dead.size == 1) "" else "s"} (kind: dead_links)")
-            dead.take(limit).forEach { (from, to) -> appendLine("- $from links to [[$to]], which matches no note. Fix: link the right note (find it with search_notes) or remove the link") }
+            dead.take(limit).forEach { (from, to) -> appendLine("- $from links to [[$to]], which matches no note. Fix: ${if (to.endsWith(".skill")) "a skill is outside the vault: write its name in backticks" else "link the right note (find it with search_notes) or remove the link"}") }
             if (dead.size > limit) appendLine("… and ${dead.size - limit} more")
         }
         if (kind.isEmpty() || kind == "work") {

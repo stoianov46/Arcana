@@ -15,6 +15,8 @@ data class NoteInfo(
     val links: Set<String>,
     /** Link targets that match no note. */
     val unresolved: Set<String>,
+    /** The part of [links] written in the note's text, not in its properties (`up:` builds the tree, a link in the text is the writer's). */
+    val textLinks: Set<String> = emptySet(),
 ) {
     val title: String get() = path.substringAfterLast('/').removeSuffix(".md")
     val folder: String get() = path.substringBeforeLast('/', "")
@@ -104,7 +106,8 @@ class VaultIndex(val notes: List<NoteInfo>) {
         private val FencedCode = Regex("""```.*?```""", RegexOption.DOT_MATCHES_ALL)
         private val InlineCode = Regex("""`[^`\n]*`""")
         /** A file name's end: a dot and one to five letters or digits, no space (`photo.png`, but not the `.6 35B-A3B…` inside `Qwen3.6 35B-A3B…`). */
-        private val FileExtension = Regex("""\.[A-Za-z0-9]{1,5}$""")
+        /** What a link to a file (not a note) ends with. A closed list: with "any short extension" `[[some-skill.skill]]` or `[[Qwen 3.8]]` passed for a file and was never reported as dead. */
+        private val FileExtension = Regex("""\.(avif|bmp|gif|heic|jpe?g|png|svg|tiff?|webp|3gp|flac|m4a|mp3|ogg|wav|mkv|mov|mp4|ogv|webm|pdf|canvas|base|excalidraw|epub|docx?|xlsx?|pptx?|odt|rtf|csv|tsv|txt|log|json|jsonl|ya?ml|toml|xml|html?|css|js|jsx|ts|tsx|py|sh|sql|kts?|java|c|h|cpp|go|rs|rb|swift|gradle|zip|gz|tar|7z)$""", RegexOption.IGNORE_CASE)
 
         /** Scans the vault once. Reading every note is the cost; the result is a plain value that screens can share. */
         fun build(vault: Vault): VaultIndex {
@@ -118,7 +121,7 @@ class VaultIndex(val notes: List<NoteInfo>) {
                 target = target.removeSuffix(".md").removeSuffix(".MD").trim('/')
                 byPathLower[target.lowercase()]?.let { return it.path }
                 byTitle[target.substringAfterLast('/').lowercase()]?.minByOrNull { it.path.length }?.let { return it.path }
-                // no note of that name: `[[photo.png]]` is a picture or file (a dot and a short extension without spaces), `[[Missing note]]` is a broken link
+                // no note of that name: `[[photo.png]]` is a picture or file (a known extension), `[[Missing note]]` is a broken link
                 return if (FileExtension.containsMatchIn(target)) "" else null
             }
             return VaultIndex(
@@ -130,15 +133,16 @@ class VaultIndex(val notes: List<NoteInfo>) {
                     val links = mutableSetOf<String>()
                     val unresolved = mutableSetOf<String>()
                     // a wikilink in a property value (`up: "[[LLM Index]]"`, proposals/0023) is a link too, as Obsidian draws it in the graph
-                    for (m in Wikilink.findAll(front) + Wikilink.findAll(clean)) {
+                    val textLinks = mutableSetOf<String>()
+                    for ((inText, m) in Wikilink.findAll(front).map { false to it } + Wikilink.findAll(clean).map { true to it }) {
                         when (val r = resolve(m.groupValues[1])) {
                             null -> unresolved += m.groupValues[1].substringBefore('|').substringBefore('#').trim()
                             "" -> Unit
-                            else -> links += r
+                            else -> { links += r; if (inText) textLinks += r }
                         }
                     }
                     val tags = frontmatterTags(front) + InlineTag.findAll(clean).map { it.groupValues[1] }.filter { t -> t.any { c -> !c.isDigit() } }
-                    NoteInfo(f.path, f.modified, body.split(Regex("\\s+")).count { it.isNotBlank() }, tags.toSet(), links, unresolved)
+                    NoteInfo(f.path, f.modified, body.split(Regex("\\s+")).count { it.isNotBlank() }, tags.toSet(), links, unresolved, textLinks)
                 },
             )
         }

@@ -56,4 +56,31 @@ class GrepAndGitIgnoreTest {
         assertTrue("1 more matches in this file" in per, per)
         assertTrue(box.execute(call("grep_files", "pattern" to "x", "output" to "nope")).startsWith("Error:"))
     }
+
+    @Test
+    fun grepTakesOneFileAsPath() {
+        val root = Files.createTempDirectory("arcana-grep-file")
+        val vault = Files.createDirectories(root.resolve("vault"))
+        val project = Files.createDirectories(root.resolve("p"))
+        Files.writeString(project.resolve("Reports Overview.md"), "[[One]]\nplain\n[[Two]] and [[Three]]\n")
+        Files.writeString(project.resolve("other.md"), "[[Four]]\n")
+        Files.writeString(project.resolve(".gitignore"), "*.log\n")
+        Files.writeString(project.resolve("run.log"), "[[Five]]\n")
+        Files.writeString(project.resolve(".env"), "KEY=[[x]]\n")
+        Files.writeString(project.resolve("doc.pdf"), "%PDF-1.4 [[x]]\n")
+        Files.write(project.resolve("data.bin"), byteArrayOf(0xC3.toByte(), 0x28, 0xFF.toByte()))
+        Files.write(project.resolve("big.txt"), ByteArray((TextFiles.MAX_FILE_BYTES + 1).toInt()) { 'a'.code.toByte() })
+        val box = ToolBox(Vault(vault), emptyList(), root.resolve("b"), project = project)
+        fun grep(path: String, vararg more: Pair<String, String>) = box.execute(call("grep_files", "pattern" to "\\[\\[", "path" to path, *more))
+        val lines = grep("Reports Overview.md")
+        assertTrue("Overview.md:1: [[One]]" in lines && "Overview.md:3: [[Two]]" in lines && "other.md" !in lines, lines)
+        assertTrue(grep("Reports Overview.md", "output" to "count").endsWith("Reports Overview.md: 2"))
+        assertTrue(grep("Reports Overview.md", "output" to "files").endsWith("Reports Overview.md"))
+        assertTrue("Overview.md:1:" in grep("Reports Overview.md", "glob" to "*.kt"), "a named file is searched whatever the glob")
+        assertTrue("run.log:1:" in grep("run.log"), "a named file is searched even when git ignores it")
+        val none = box.execute(call("grep_files", "pattern" to "absent", "path" to "other.md"))
+        assertEquals("No line matches \"absent\" in other.md.", none)
+        for (refused in listOf(".env", "doc.pdf", "data.bin", "big.txt", "missing.md")) assertTrue(grep(refused).startsWith("Error:"), refused)
+        assertTrue("is a file, not a folder" in box.execute(call("find_files", "name" to "x", "path" to "other.md")))
+    }
 }

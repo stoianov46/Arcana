@@ -486,4 +486,21 @@ class ToolsTest {
         assertTrue("PLAN MODE" in box.describe())
         assertTrue(box.execute(call("write_file", "path" to "x.txt", "content" to "x")).startsWith("Error"))
     }
+
+    @Test
+    fun aRenameInTheVaultStaysInTheVaultWhenAWorkingFolderIsSet() {
+        val root = Files.createTempDirectory("arcana-move")
+        val vaultDir = Files.createDirectories(root.resolve("vault"))
+        val project = Files.createDirectories(root.resolve("proj"))
+        Files.createDirectories(vaultDir.resolve("R")); Files.writeString(vaultDir.resolve("R/old.md"), "note")
+        Files.writeString(project.resolve("a.kt"), "code")
+        val box = ToolBox(Vault(vaultDir), emptyList(), root.resolve("b"), project = project)
+        val args = call("move_path", "from" to "R/old.md", "to" to "R/new.md")
+        assertTrue(vaultDir.resolve("R/new.md").toString() in box.find("move_path")!!.preview(args.arguments)[1], "the question shows where it really goes")
+        val said = box.execute(args)
+        assertTrue(Files.exists(vaultDir.resolve("R/new.md")) && !Files.exists(project.resolve("R")), said)
+        assertTrue(vaultDir.resolve("R/new.md").toString() in said, said)
+        assertEquals("Moved a.kt to src/a.kt.", box.execute(call("move_path", "from" to "a.kt", "to" to "src/a.kt")))
+        assertTrue(box.execute(call("move_path", "from" to "R/new.md", "to" to project.resolve("new.md").toString())).startsWith("Moved") && Files.exists(project.resolve("new.md")), "an absolute path still moves to another folder")
+    }
 }

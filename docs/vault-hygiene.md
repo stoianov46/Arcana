@@ -6,7 +6,7 @@ The Brain screen checks the vault for the habits that keep it navigable and show
 Code: `core/.../VaultHygiene.kt` (`HygieneKind`, `HygieneIssue`, `HygieneReport`, `VaultHygiene.check` / `checkNotes`), the UI in `app/.../screens/Home.kt`, tests in
 `core/src/test/.../VaultHygieneTest.kt`.
 
-## The eight checks
+## The ten checks
 
 | Kind | Symbol | The rule | Suggested fix (also what `c` sends to the model) |
 |---|---|---|---|
@@ -18,6 +18,8 @@ Code: `core/.../VaultHygiene.kt` (`HygieneKind`, `HygieneIssue`, `HygieneReport`
 | `ReportNotDone` | ◔ | `type: report` and `status` is not `done` (a missing status shows as "missing") | finish it with its skill (`REPORT_VALID=yes`, then `status: done`) or delete it |
 | `StaleReport` | ◷ | `type: report` older than its limit by `date:` (first 10 characters): **90 days** for `kind: landscape` and `compare`, **365** for every other kind (`VaultHygiene.STALE_DAYS`, `DEFAULT_STALE_DAYS`); a report without a readable date is not judged | open the Library, Reports view, press `f` (refresh: the old report becomes `superseded`, see [report-lifecycle.md](report-lifecycle.md)); superseded reports are skipped by this check and by *not finished* |
 | `Island` | ⊘ | no note links to it and it links to no note (`VaultIndex.orphans`, the same figure as "not linked to anything"); `thought-*` files are skipped | link it from the index of its area or from Home, or delete it |
+| `CrossDomainLink` | ⇄ | the note's text links a note of another domain (`Research/<Domain>` or `Projects/<name>`; `NoteInfo.textLinks`, so properties and code do not count); `type: index` notes and notes outside the domains are not judged | write the name in backticks |
+| `NotInIndex` | ☰ | the note's `up:` names a `type: index` note whose text does not link it (`up:` counts as a link, so it is no island); `thought-*` files are skipped | a reports index made by `rpt.py`: rebuild it with `rpt.py index`; any other: add a line for the note |
 
 Hidden folders (`.arcana/`, `.trash`, …) are never read: `Vault.notes()` leaves them out, as it does for the rest of the Brain.
 
@@ -30,7 +32,7 @@ Hidden folders (`.arcana/`, `.trash`, …) are never read: `Vault.notes()` leave
   `↑↓` / `j k` choose, `Enter` opens the note in the Library, `c` starts a new Chat with the note attached and the field holding
   `Fix this vault issue: <message>. Suggested fix: <fix>` (press `Enter` to type, `Enter` to send; nothing is sent by itself), `Esc` goes back to the Brain.
 
-- **The model, `vault_health`** (a Read tool, `ToolBox.vaultHealth`): the same eight checks plus **dead links** (links to notes that do not exist, `VaultIndex` unresolved links), each problem with the note's path and its fix, up to `limit` (default 10, at most 50) notes per kind; `kind` asks for one kind only (`missingtype`, `symbolname`, `genericname`, `duplicatename`, `looseroot`, `reportnotdone`, `stalereport`, `island`, `dead_links`) or the work log (`work`: items whose state the log and the notes disagree on, and items Arcana cannot judge alone, see `WorkCheck` in [research-backlog.md](research-backlog.md)). It changes nothing. The starter skill **`obsidian-doctor`** is built on it: it checks, asks which kinds to fix, writes `Research/Vault/Reports/Vault Health <date>.md`, fixes only what was picked and checks again. For work items it uses `list_work` and `update_work`, and asks you (`ask_user`: Done, Given up, Still open, Same as another item) about each item it cannot judge from the notes. See [tools-and-agent.md](tools-and-agent.md) and [skills.md](skills.md).
+- **The model, `vault_health`** (a Read tool, `ToolBox.vaultHealth`): the same ten checks plus **dead links** (links to notes that do not exist, `VaultIndex` unresolved links; only a known file extension such as `.png` or `.pdf` counts as a file, so `[[x.skill]]` is dead), each problem with the note's path and its fix, up to `limit` (default 10, at most 50) notes per kind; `kind` asks for one kind only (`missingtype`, `symbolname`, `genericname`, `duplicatename`, `looseroot`, `reportnotdone`, `stalereport`, `island`, `crossdomainlink`, `notinindex`, `dead_links`) or the work log (`work`: items whose state the log and the notes disagree on, and items Arcana cannot judge alone, see `WorkCheck` in [research-backlog.md](research-backlog.md)). It changes nothing. The starter skill **`obsidian-doctor`** is built on it: it checks, says what it found and what it would do, asks which kinds to go through, writes `Research/Vault/Reports/Vault Health <date>.md`, asks about each fix (fix, skip, another way, the rest of the kind, stop) and checks again. For work items it uses `list_work` and `update_work`, and asks you (`ask_user`: Done, Given up, Still open, Same as another item) about each item it cannot judge from the notes. See [tools-and-agent.md](tools-and-agent.md) and [skills.md](skills.md).
 
 ## How it runs
 

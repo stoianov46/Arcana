@@ -13,6 +13,8 @@ enum class HygieneKind(val label: String, val one: String, val icon: String) {
     ReportNotDone("reports not finished", "report not finished", "◔"),
     StaleReport("stale reports", "stale report", "◷"),
     Island("notes linked to nothing", "note linked to nothing", "⊘"),
+    CrossDomainLink("notes that link another domain", "note that links another domain", "⇄"),
+    NotInIndex("notes their index does not list", "note its index does not list", "☰"),
     ;
 
     /** `1 stale report`, `3 stale reports`. */
@@ -23,6 +25,9 @@ enum class HygieneKind(val label: String, val one: String, val icon: String) {
 data class HygieneIssue(val kind: HygieneKind, val path: String, val message: String, val fix: String) {
     val title: String get() = path.substringAfterLast('/').removeSuffix(".md")
 }
+
+/** The [index] that misses a note, and what to do about it. */
+data class HygieneFix(val index: String, val fix: String)
 
 /** All the problems found, by kind. */
 data class HygieneReport(val issues: List<HygieneIssue>) {
@@ -52,12 +57,42 @@ object VaultHygiene {
     /** Reads every note of [vault] once and checks it. [index] (the Brain's) tells which notes are islands; it is built here when not given. */
     fun check(vault: Vault, today: LocalDate = LocalDate.now(), index: VaultIndex? = null): HygieneReport {
         val notes = vault.notes().map { it.path to runCatching { vault.read(it.path) }.getOrDefault("") }
-        val orphans = (index ?: VaultIndex.build(vault)).orphans.map { it.path }.toSet()
-        return checkNotes(notes, orphans, today)
+        val map = index ?: VaultIndex.build(vault)
+        val orphans = map.orphans.map { it.path }.toSet()
+        val foreign = map.notes.associate { n -> n.path to n.textLinks.filter { crossesDomain(n.path, it) }.sorted() }.filterValues { it.isNotEmpty() }
+        return checkNotes(notes, orphans, today, foreign, unlisted(notes, map))
     }
 
-    /** The checks on notes already read: (vault path, text) pairs, and the paths that are islands. Hidden folders are not in [notes] to begin with. */
-    fun checkNotes(notes: List<Pair<String, String>>, islands: Set<String> = emptySet(), today: LocalDate = LocalDate.now()): HygieneReport {
+    /** For each note whose parent (`up:`) is an index that does not link it: that index and how to repair it. Obsidian counts `up:` as a link, so such a note is no island, but nobody finds it by reading the index. */
+    private fun unlisted(notes: List<Pair<String, String>>, map: VaultIndex): Map<String, HygieneFix> {
+        val texts = notes.toMap()
+        val byTitle = map.notes.groupBy { it.title.lowercase() }
+        return buildMap {
+            for ((path, text) in notes) {
+                val name = properties(text)["up"].orEmpty().removePrefix("[[").substringBefore("]]").substringBefore('|').substringBefore('#').trim().removeSuffix(".md")
+                if (name.isEmpty()) continue
+                val parent = map.note("$name.md") ?: byTitle[name.substringAfterLast('/').lowercase()]?.minByOrNull { it.path.length } ?: continue
+                val props = properties(texts[parent.path].orEmpty())
+                if (parent.path == path || props["type"] != "index" || path in parent.textLinks) continue
+                val folder = path.substringBeforeLast('/', "")
+                put(path, HygieneFix(parent.path,
+                    if (props["generator"] == "report-kit" && folder.endsWith("/Reports")) "rebuild the index with run_command: python3 ~/.config/arcana/reference/report-kit/rpt.py index --folder \"$folder\" (never edit it by hand)"
+                    else "add the line \"- [[${stem(path)}]]\" with a few words on what it holds to ${parent.path}"))
+            }
+        }
+    }
+
+    /** The domain a note belongs to: `Research/<Domain>` or `Projects/<name>`; null for a note anywhere else, which may link and be linked freely. */
+    private fun domain(path: String): String? = path.split('/').takeIf { it.size > 2 && it[0] in setOf("Research", "Projects") }?.let { "${it[0]}/${it[1]}" }
+
+    internal fun crossesDomain(from: String, to: String): Boolean {
+        val a = domain(from) ?: return false
+        val b = domain(to) ?: return false
+        return a != b
+    }
+
+    /** The checks on notes already read: (vault path, text) pairs, the paths that are islands, and for each note the notes of another domain its text links ([foreign]), and the notes missing from their index ([unlisted]). Hidden folders are not in [notes] to begin with. */
+    fun checkNotes(notes: List<Pair<String, String>>, islands: Set<String> = emptySet(), today: LocalDate = LocalDate.now(), foreign: Map<String, List<String>> = emptyMap(), unlisted: Map<String, HygieneFix> = emptyMap()): HygieneReport {
         val out = ArrayList<HygieneIssue>()
         val byName = notes.groupBy { plainKey(stem(it.first)) }
         for ((path, text) in notes) {
@@ -118,6 +153,14 @@ object VaultHygiene {
                 out += HygieneIssue(HygieneKind.Island, path, "no note links to it and it links to no note",
                     "link it from the index of its area (or from Home), or delete it if it is not needed")
             }
+            // 9. no links between domains in a note's text: the tree under Home joins them (an index is part of that tree)
+            val others = foreign[path].orEmpty()
+            if (others.isNotEmpty() && props["type"] != "index") {
+                out += HygieneIssue(HygieneKind.CrossDomainLink, path, "links ${others.joinToString(", ") { "[[${stem(it)}]]" }} of another domain",
+                    "write the name in backticks instead of the [[link]]")
+            }
+            // 10. an index lists its notes (a thought file is listed by Arcana)
+            unlisted[path]?.takeIf { !thought }?.let { out += HygieneIssue(HygieneKind.NotInIndex, path, "its parent ${stem(it.index)} does not list it", it.fix) }
         }
         return HygieneReport(out.sortedWith(compareBy({ it.kind.ordinal }, { it.path.lowercase() })))
     }
