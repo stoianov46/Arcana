@@ -21,7 +21,7 @@ How: `ChatSession.startSkillRun` remembers the start time and clears the stamped
 
 1. In the Reports view a stale report shows `◷ … stale, N d` (90 days for landscape and compare, 365 otherwise); the Brain hygiene list says the same and names the way: Reports view, `f`.
 2. `f` starts a fresh Chat with the report's skill attached and `Refresh [[<old>]]: <its question>` in the field (`s` still just runs the skill again). It works on any report not already superseded.
-3. The skill (a hard rule in research, landscape, compare, pool and forecast; not the digest) redoes the run, reading the old report for what the message lacks. The new report has `supersedes: "[[X]]"` and a first TL;DR bullet `Replaces [[X]].`.
+3. The skill (a hard rule in research, landscape, compare, pool and forecast; not the digest) redoes the run, reading the old report for what the message lacks. The new report has `supersedes: "[[X]]"` and a first TL;DR bullet ``Replaces `X`.``.
 4. When the new report's checks pass, the skill sets `status: superseded` and `superseded_by: "[[New]]"` on X.
 5. The new report's `rpt.py check --final` fails until X is marked (its FIX line gives the exact `set_properties` call).
 
@@ -53,7 +53,7 @@ Verify (manual): enable *Specialists as tools*, run a research skill, and check 
 3. Compare `tokens` with the Usage screen's session tokens before and after the run.
 4. Backdate a landscape or compare report by 5 months. Expected: `◷ stale`, counted in the list title and in the Brain hygiene list with a fix text that mentions `f`.
 5. Press `f` on it. Expected: Chat with the skill attached and `Refresh [[<title>]]: <question>` in the field; send it.
-6. After the run: the new report has `supersedes` and `Replaces [[old]]`; the old one is `superseded` with `superseded_by`; the old row shows `↻ replaced by <new>` and is no longer stale or unfinished; `f` on it says it was already replaced.
+6. After the run: the new report has `supersedes` and ``Replaces `old`.``; the old one is `superseded` with `superseded_by`; the old row shows `↻ replaced by <new>` and is no longer stale or unfinished; `f` on it says it was already replaced.
 7. In a scratch copy remove `status: superseded` from the old report and run `rpt.py check "<new>" --kind <kind> --final`. Expected: `FINAL_OK=no` with an exact FIX line, never `FINAL_OK=yes`.
 8. `s` on a report still only re-runs the skill (no `Refresh`, nothing replaced).
 

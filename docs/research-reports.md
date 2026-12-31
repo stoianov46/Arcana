@@ -58,7 +58,7 @@ plus `DEFAULT_STALE_DAYS`. A report without a readable date is never stale. Stal
 
 ## Links
 
-The index lists every report, and `rpt.py index` (the last step of each report skill) ends every report with `Back to [[<Domain> Reports Index]]` (idempotent), so the link goes both ways in the graph. Vault notes a report used are `[[linked]]` in its Sources. `Reports Overview` links the newest report of each domain.
+The index lists every report, and `rpt.py index` (the last step of each report skill) sets every report's `up:` property to `[[<Domain> Reports Index]]`, so the link goes both ways in the graph. That is a report's only link: other vault notes it used are named in backticks, also in its Sources (``- Vault note: `Name` - what it gave``), and `rpt.py check` fails on a `[[link]]` in the text. `Reports Overview` links the newest report of each domain.
 
 ## Vault shape per domain
 

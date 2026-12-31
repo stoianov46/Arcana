@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **A report has one link, its index (31 December 2026):** the report skills linked every vault note they read, so the graph joined reports to notes they only mention. Now other notes are named in backticks, and the report check fails on any other link.
 - **obsidian-doctor shows each fix and asks (31 December 2026):** it first says what is wrong and what it would do, then goes through the fixes one by one: fix it, skip it, choose another way, or take or skip the rest of that kind.
 - **Notes their index does not list (31 December 2026):** a note with a parent (`up:`) but missing from that index looked fine to every check and unlinked in a graph. Vault hygiene now lists such notes, **obsidian-doctor** repairs them, and the doctor lists its own report in the index.
 - **Vault hygiene finds more bad links (31 December 2026):** a link to a skill (`[[x.skill]]`) passed for a file and was never reported; it now counts as a dead link. A new check lists notes that link a note of another domain. Both are in `vault_health`, on the Brain screen or in the Library, and **obsidian-doctor** can fix them.
