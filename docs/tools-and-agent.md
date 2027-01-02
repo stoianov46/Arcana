@@ -114,6 +114,8 @@ Before a call runs, and before it can ask anything (cache, folder grant, switche
 | `web_search` | Web | `query`, `limit?` | same switch as `fetch_url`; see "Web"; returns title, address and snippet per result (≤10); the chat line under the call names who answered (`WebSearch.summary`: `Exa · 5 results`, plus `· Ollama did not answer` when a stand-in did) |
 | `apis_wiki` | Read | `query?`, `category?` | offered with the web switch, never in an eval; searches the built-in list of no-key services, see "Free services (`apis_wiki`)" |
 | `dev_docs` | Read | `query?`, `category?` | offered with the web switch, never in an eval, can be switched off (Settings → Tools); searches the built-in list of documentation addresses (`core/DevDocs.kt`, `resources/docs/dev_docs.json`; the user's `devdocs.json` replaces, adds and hides) |
+| `search_flights` | Web | `from`, `to`, `depart`, `return?`, `outbound?`, `airlines?`, `sort?`, `limit?` (≤30), `max_stops?`, `cabin?`, passengers, `alliance?`, `currency?` | offered with the web switch, never in an eval, can be switched off (Settings → Tools); see "Flights" |
+| `flight_calendar` | Web | `from`, `to`, `start`, `end` (≤183 days), `nights?` or `depart?`, and the same traveller arguments | as `search_flights`; lowest price per date |
 | `request_access` | chat tool | `reason` | the only tool a model has when tools are off (plus `ask_user`); asks the user to turn tools on or leave plan mode |
 
 **Tries** (`Compaction.tries`): `run_command` has an optional `tag` (not in eval runs). At a compaction the tagged calls are read from the chat and written under the summary with their result (ok, failed with the exit code, job, timed out, not run), the last 10. The repeat checks ignore the tag (`Compaction.callKey`).
@@ -337,6 +339,16 @@ and don't count as "last answer".
 
 A successful non-`Read` tool call calls `brain.changed()` so the
 Brain/Library reread the vault.
+
+## Flights (`search_flights`, `flight_calendar`)
+
+Code: `core/Flights.kt` (requests, reading, text; pure apart from `send`) and `core/FlightTools.kt` (the two `ToolSpec`s). Ported from the Python project *GoogleFlightParser*.
+
+- **Source.** Google has no public API for flights. `search_flights` reads the `ds:1` data inside the normal results page (`tfs` = the search as a base64 protobuf, `tfu` = list every flight); `flight_calendar` sends the request behind the website's date popup (`GetCalendarPicker`), two months per request with a 2-second pause between. Either can break when Google changes it: the error says the format changed.
+- **Round trip.** The first search lists outbound flights priced for the whole trip, each with an `outbound:` value; a second search with that value lists the return flights. In the calendar `nights` makes `start`/`end` departure dates, `depart` makes them return dates.
+- **When Google objects** (HTTP 403/429, a browser check, a consent page, its start page instead of results, gRPC status 13) the call fails with a sentence that says so and the link. Nothing retries or works around it, and the model is told not to report "no flights". The calendar is limited after a handful of requests.
+- **User-Agent.** The calendar is asked as `Arcana/1.0`; the results page needs a browser's name, because Google sends its start page to any other.
+- **Approval.** Risk `Web`, like `web_search`: asks each time unless *Search and fetch without asking* is on; the dialog shows everything that is sent. They take no address, so they are in `ApprovalPolicy.WEB_QUERIES` (no address check, not a reason to ask after a web page). Results are wrapped as `<untrusted>`.
 
 ## MCP servers (`core/mcp/`, proposal 0009)
 

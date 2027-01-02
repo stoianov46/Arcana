@@ -262,9 +262,11 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
             }
         }
         // a web address: refuse the private ones before asking anything, and when web access is off ask for it here and now
-        val address = if (spec?.risk == ToolRisk.Web) (call.arguments[if (call.name == "web_search") "query" else "url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().trim() else ""
+        // (a search has no address: its summary, the words or the route, stands for it)
+        val webQuery = call.name in ApprovalPolicy.WEB_QUERIES
+        val address = if (spec?.risk != ToolRisk.Web) "" else if (webQuery) spec.summary(call.arguments).trim() else (call.arguments["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().trim()
         if (spec?.risk == ToolRisk.Web && refusal == null) {
-            val blocked = if (call.name == "web_search") null else WebPolicy.refusal(address)
+            val blocked = if (webQuery) null else WebPolicy.refusal(address)
             if (blocked != null) refusal = "Error: $blocked"
             else if (!app.config.toolWeb && !folderDenied) {
                 val pending = Approval(
@@ -284,7 +286,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         // writing and editing, searches and plain pages, shell commands (a dangerous one is blocked or asks in every mode, see ShellPolicy); a delete or a move always asks.
         val tainted = app.config.askAfterWeb && webInTurn && spec != null && when (spec.risk) {
             ToolRisk.Read, ToolRisk.Write, ToolRisk.Shell -> false
-            ToolRisk.Web -> call.name != "web_search" && WebTaint.suspectAddress(address)
+            ToolRisk.Web -> !webQuery && WebTaint.suspectAddress(address)
             ToolRisk.Outside -> true
         }
         // a rule kept for this chat only changes no file, so it is not asked about (after a web page it is: the page may have written the rule)
@@ -299,7 +301,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
                 if (outside) listOf("a · ${spec.name.substringAfterLast("__")} then runs without asking in this chat, with any arguments, also after web pages.") else emptyList()
             val rule = if (shell && app.config.projectFolder.isNotBlank()) ShellPolicy.ruleFor(command) else null
             val pending = if (shell) Approval(call.name, "run_command", preview, heading = ApprovalPolicy.heading(spec), icon = "$", yes = "Run", always = rule != null, alwaysLabel = rule?.let { "Always in this project: $it".take(60) })
-            else if (spec.risk == ToolRisk.Web) Approval(call.name, call.name, preview, heading = ApprovalPolicy.heading(spec), icon = "↗", yes = if (call.name == "web_search") "Search" else if (call.name == "http_request") "Send" else "Fetch", always = false)
+            else if (spec.risk == ToolRisk.Web) Approval(call.name, call.name, preview, heading = ApprovalPolicy.heading(spec), icon = "↗", yes = if (webQuery) "Search" else if (call.name == "http_request") "Send" else "Fetch", always = false)
             else Approval(
                 call.name, "${com.arcana.brain.core.mcp.McpTools.label(call.name) ?: call.name}  ${spec.summary(call.arguments)}", preview,
                 heading = ApprovalPolicy.heading(spec), icon = if (spec.alwaysAsk || tainted) "!" else if (call.name.startsWith(com.arcana.brain.core.mcp.McpTools.PREFIX)) "⧉" else "⚙", always = ApprovalPolicy.offersAlways(spec, tainted), alwaysLabel = if (outside) "Allow in this chat" else null,
@@ -355,7 +357,7 @@ internal suspend fun ChatSession.runTools(text: String, calls: List<ToolCall>, s
         // what an outside (MCP) tool returned is material too: it is wrapped by the tool, and from now on in this turn changes and commands ask
         if (spec?.risk == ToolRisk.Outside && allowed && !result.startsWith("Error:")) webInTurn = true
         if (fromWeb) { webInTurn = true; WebTaint.host(address)?.let { webHosts += it } }
-        val message = ChatMessage.toolResult(call.name, if (fromWeb) WebTaint.wrap(if (call.name == "web_search") "web search: $address" else address, result) else result)
+        val message = ChatMessage.toolResult(call.name, if (fromWeb) WebTaint.wrap(if (call.name == "web_search") "web search: $address" else if (webQuery) "Google Flights: $address" else address, result) else result)
             .let { if (result.startsWith("Error:")) it else it.copy(diff = changed) }
         add(message)
         added += message
@@ -535,7 +537,7 @@ internal suspend fun ChatSession.stepLimit(used: Int): Int {
 }
 
 /** What may be answered from [turnCalls]: tools that only look (and the web reads, which would ask the user again for the same address). */
-internal fun ChatSession.repeatable(spec: com.arcana.brain.core.ToolSpec) = spec.name !in NEVER_REMEMBERED && (spec.risk == ToolRisk.Read || spec.name == "fetch_url" || spec.name == "web_search")
+internal fun ChatSession.repeatable(spec: com.arcana.brain.core.ToolSpec) = spec.name !in NEVER_REMEMBERED && (spec.risk == ToolRisk.Read || spec.name == "fetch_url" || spec.name in ApprovalPolicy.WEB_QUERIES)
 
 /** [com.arcana.brain.core.ReportRule] for [call], unless a report skill was attached or loaded in this chat. */
 internal fun ChatSession.reportRefusal(call: ToolCall, box: ToolBox): String? {

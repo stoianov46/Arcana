@@ -21,7 +21,10 @@ data class ApprovalSettings(val mode: String = "ask", val autoRead: Boolean = tr
  */
 object ApprovalPolicy {
     /** The web tools that *Search and fetch without asking* can let through; `http_request` always asks (its body and headers can carry data out). */
-    val AUTO_WEB = setOf("web_search", "fetch_url")
+    val AUTO_WEB = setOf("web_search", "fetch_url", "search_flights", "flight_calendar")
+
+    /** The web tools that send words or a route to a fixed service and take no address: there is no address to check, and the call is shown by its summary. */
+    val WEB_QUERIES = setOf("web_search", "search_flights", "flight_calendar")
 
     /**
      * True when [spec] must ask before it runs. [allowedAlways]: the user said "always" for this tool in this session; [tainted]: a web page is in this turn and the
@@ -46,7 +49,7 @@ object ApprovalPolicy {
     fun heading(spec: ToolSpec): String = when (spec.risk) {
         ToolRisk.Shell -> "Run this command?"
         ToolRisk.Outside -> "Use this outside tool?"
-        ToolRisk.Web -> when (spec.name) { "web_search" -> "Search the web?"; "http_request" -> "Send this HTTP request?"; else -> "Fetch this web page?" }
+        ToolRisk.Web -> when (spec.name) { "web_search" -> "Search the web?"; "search_flights", "flight_calendar" -> "Search Google Flights?"; "http_request" -> "Send this HTTP request?"; else -> "Fetch this web page?" }
         else -> spec.confirmHeading ?: if (spec.risk == ToolRisk.Read) "Allow this read?" else "Allow this change?"
     }
 

@@ -13,7 +13,7 @@ internal fun toolColor(name: String): Color = when (name) {
     "delete_path" -> ToolDelete
     "add_memory", "add_session_rule" -> ToolMemory
     "run_command" -> ToolShell
-    "web_search", "fetch_url", "http_request" -> ToolWeb
+    "web_search", "fetch_url", "http_request", "search_flights", "flight_calendar" -> ToolWeb
     "ask_user", "request_mode", "request_access", "consult", "turn_on_tools" -> ToolAsk
     else -> ToolRead
 }

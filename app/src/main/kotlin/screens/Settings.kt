@@ -39,6 +39,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.launch
 
+/** The two tools behind the *Flight tools* switch. */
+private val FLIGHT_TOOLS = setOf("search_flights", "flight_calendar")
+
 /** Backups and trash are pruned by age: what is older than this many days. */
 private const val PRUNE_DAYS = 30
 
@@ -441,6 +444,7 @@ private val declared: List<Setting> = listOf(
     stepper(Group.Evals, "Compare list width", "How much of a wide Evals → Compare the models list takes, in percent; the chosen model in depth gets the rest (a window under 100 columns stacks them). ←/→ step by about 1.5 (1 and 2 in turn). On the page, `[` and `]` change it without coming here.", LIBRARY_LIST_MIN..LIBRARY_LIST_MAX, 1, { it.evalsListPercent }, { c, n -> c.copy(evalsListPercent = n) }, unit = " %", move = ::sizeStep),
     stepper(Group.Evals, "Attempts per case", "At least this many attempts of every tools and answer case, whatever the suite says (0 = as the suite says, usually 1 to 3). A small model is lucky or unlucky from run to run; more runs make the pass rate steadier and the range on the Evals screen narrower, but cost more time and tokens.", 0..10, 1, { it.evalRepeats }, { c, n -> c.copy(evalRepeats = n) }, zero = "as the suite says"),
     toggle(Group.Tools, "Developer docs tool", "On (the default): dev_docs tells the model where the official documentation of a language, framework or tool is. Offered while Web pages is On. Off: it is not sent to the model, so every request is a little smaller; the next reply reads the chat again once. Your own entries go in devdocs.json beside the settings.", { "dev_docs" !in it.toolsOff }, { c, v -> c.copy(toolsOff = if (v) c.toolsOff - "dev_docs" else c.toolsOff + "dev_docs") }),
+    toggle(Group.Tools, "Flight tools", "On (the default): search_flights finds live flights and prices on Google Flights, and flight_calendar the cheapest dates. Offered while Web pages is On; each call asks, like a web search. Off: they are not sent to the model, so every request is a little smaller; the next reply reads the chat again once.", { "search_flights" !in it.toolsOff }, { c, v -> c.copy(toolsOff = if (v) c.toolsOff - FLIGHT_TOOLS else c.toolsOff + FLIGHT_TOOLS) }),
     toggle(Group.Tools, "Eval results tool", "On (the default): eval_results lets the chat model read your saved eval results (why a model failed, how runs differ). Off: it is not sent to the model, so every request is a little smaller; the next reply reads the chat again once. Eval runs are not affected.", { "eval_results" !in it.toolsOff }, { c, v -> c.copy(toolsOff = if (v) c.toolsOff - "eval_results" else c.toolsOff + "eval_results") }),
     toggle(Group.Tools, "Add work tool", "On (the default): add_work lets the model add a todo, question or research question to your work log. Off: it is not sent to the model, so every request is a little smaller; the next reply reads the chat again once. Eval runs are not affected.", { "add_work" !in it.toolsOff }, { c, v -> c.copy(toolsOff = if (v) c.toolsOff - "add_work" else c.toolsOff + "add_work") }),
     toggle(Group.Tools, "Update work tool", "On (the default): update_work lets the model close or reopen a work item. Off: it is not sent to the model, so every request is a little smaller; the next reply reads the chat again once. Eval runs are not affected.", { "update_work" !in it.toolsOff }, { c, v -> c.copy(toolsOff = if (v) c.toolsOff - "update_work" else c.toolsOff + "update_work") }),

@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Live flight prices (2 January 2027):** the new `search_flights` tool finds flights on Google Flights with live prices, one way or round trip with the return flights, and `flight_calendar` shows the lowest price of every date in up to six months ("when is it cheapest to fly in March?"). Offered with the web and asked like a web search; *Settings → Tools → Flight tools*.
 - **Web search shows who answered (2 January 2027):** the line under a `web_search` call starts with the service, `↳ ✓ Exa · 5 results`. When another one stepped in it says so: `DuckDuckGo · 5 results · Ollama did not answer`.
 - **Two more search backends, no key needed (1 January 2027):** *Settings → Tools → Search backend* has **Exa** (the whole web, at a limited rate; a free account's key in *Exa API key* gives more) and **Open sources** (Wikipedia, Stack Overflow, Hacker News, arXiv and Crossref together). Open sources are also tried last whenever the others do not answer, so a search rarely ends with nothing.
 - **Brave and SearXNG are gone (1 January 2027):** the search backends are now DuckDuckGo, Exa, Ollama and Open sources. Settings that named Brave or SearXNG go to DuckDuckGo; their key and address are dropped the next time settings are saved.

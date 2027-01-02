@@ -97,7 +97,7 @@ val REQUEST_ACCESS_DEFINITION: JsonObject = buildJsonObject {
 }
 
 /** The tools a switch turns off, and which switch: shown as "switched off" instead of "no such tool" when the model calls one. */
-val OFF_TOOLS = mapOf("run_command" to "shell", "web_search" to "web", "fetch_url" to "web", "http_request" to "web")
+val OFF_TOOLS = mapOf("run_command" to "shell", "web_search" to "web", "fetch_url" to "web", "http_request" to "web", "search_flights" to "web", "flight_calendar" to "web")
 
 const val TURN_ON_TOOLS = "turn_on_tools"
 

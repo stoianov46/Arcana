@@ -197,6 +197,8 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
             add(searchTool())
             // not in an eval: its list is data that changes, and a saved run must be asked with the same tools
             if (!evalRun) add(apiWikiTool(ApiWiki.userFile().takeIf { !isolated }))
+            // live prices change too
+            if (!evalRun) { add(searchFlightsTool()); add(flightCalendarTool()) }
             if (!evalRun) add(devDocsTool(DevDocs.userFile().takeIf { !isolated }))
         }
         val taken = map { it.name }.toSet() + ChatTools.names
