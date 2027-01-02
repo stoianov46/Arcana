@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Trip plans compare departure days (2 January 2027):** give `/create-trip-plan` a period ("3 weeks between 25 February and 5 April") and it looks at the price of the way out and of the way home, prices up to 3 departure days in full, and shows the plans side by side.
 - **`/skills` uses the whole height (2 January 2027):** the list grows with the window instead of stopping at 10 rows, so you scroll only when the skills really do not fit.
 - **No "run the checks" after a note (2 January 2027):** with a Working folder set, changing a note of your vault no longer sends the model back to run tests. Code in the Working folder is checked as before.
 - **Trip plans, and a clearer name for the flight email report (2 January 2027):** the new skill `/create-trip-plan` plans a trip of several flights: it searches Skiplagged, compares every order of your cities by the real total, prefers nonstop flights if you wish, and writes one plan with links and a checklist to `Research/Travel/Plans/`. Ask for a change later and it searches only the flights that moved and updates the same note. `/create-flight-price-report` is now called `/create-google-flights-emails-report`, which is what it reads.

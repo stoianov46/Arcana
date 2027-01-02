@@ -244,12 +244,14 @@ Written for the user from a real chat (2 January 2027: "3 weeks, Singapore and K
 | "At most 2 days" was answered by relabelling: the flights stayed, "3 nights" became "2 full days", and the note counted 3 nights in Kuala Lumpur where the flights give 2 | the meaning is asked, and the nights are computed from the day each flight lands |
 | The five booking links in the note were retyped by the model, and none matched the one Skiplagged returned | long links are never copied; the script builds the short search link of each flight |
 | The change meant working out dates by hand and searching again | `init` again with the new nights: only flights on new dates are searched, and the same note is updated |
-| The departure day was simply 1 March; the price calendar was never used | step 2 looks at the prices by day |
+| The departure day was simply 1 March; the price calendar was never used | with a period, `trip_plan.py days` adds the calendar prices of the first flight and of the flight home for every day that fits, and picks up to 3 days; their real prices are then searched and the plans of all days stand side by side |
 | The flight from Antalya was given up after "busy" answers | every flight is a search still to do, or a gap that the plan names |
 | About 18 "busy" answers, many after waits of a few seconds | one call at a time, waits of 15, 30 and 45 seconds, then another flight first |
 | The note's parent was not a link | real nights, the plans compared, a checklist, and `up: "[[Travel Index]]"` |
 
 The plan is an ordinary note (`type: plan`, in `Research/Travel/Plans/`, where the user asked for it), not a report: it changes until the trip is booked. Writing it again keeps the properties, the ticked boxes and everything under `## My notes`; a note marked `status: done` is refused.
+
+**Why several days are searched and the calendar does not decide:** it is recent, not live, and nearly flat (on 2 January 2027 it gave $331 for 25 February to 5 March, while the live search for 1 March gave $308, and $344 nonstop). Days within 3 % count as equal, and the picks lie at least 3 days apart. To keep the searches few, the first day gets every order of the cities and the other days only the route that won on it (8 + 5 + 5 searches in this trip).
 
 The technique is general: the script keeps the state in a file and prints the exact next call (`NEXT:` with the arguments, `LEG=` for the record), so a small model never has to remember what is left. `init` can be run again when the user changes their mind: prices found the same day are kept. `scripts/test_trip_plan.py` holds the chat's prices as an offline test.
 
