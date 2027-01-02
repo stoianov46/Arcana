@@ -68,6 +68,17 @@ object McpSetup {
         return Control(changed, enabled, "${server.name} is ${if (on) "on" else "off"}" + (if (on && !enabled) ", but MCP tools are off as a whole: /mcp on turns them on" else if (!on) ": its tools are no longer offered and it is stopped" else "") + ".")
     }
 
+    /** The longest note: it goes to the model with every tool of the server, so it is kept short. */
+    const val MAX_NOTE = 160
+
+    /** [server] with the note typed in [line]: words that start with `#` are its tags, the rest says what it is for; a blank line clears both. */
+    fun withNote(server: McpServerConfig, line: String): McpServerConfig {
+        val (tags, about) = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.partition { it.length > 1 && it.startsWith("#") }
+        val text = about.joinToString(" ")
+        require(text.length <= MAX_NOTE) { "Keep the note to $MAX_NOTE characters (this is ${text.length}): the model reads it with every tool of the server" }
+        return server.copy(about = text, tags = tags.map { it.trimStart('#').trimEnd(',', ';') }.filter { it.isNotEmpty() }.distinct())
+    }
+
     fun stateOf(server: McpServerConfig, tool: String): McpToolState = when { tool in server.off -> McpToolState.Off; tool in server.allow -> McpToolState.Allow; else -> McpToolState.Ask }
 
     /** [server] with [tool] set to [state]: it is in exactly the list that state names (or in neither, for Ask). */

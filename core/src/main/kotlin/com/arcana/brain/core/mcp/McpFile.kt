@@ -19,7 +19,7 @@ import kotlinx.serialization.json.put
 /**
  * The MCP servers as a file in the format other tools use (`.mcp.json`, Claude Desktop): `{"mcpServers": {"name": {"command": …, "args": […], "env": {…}}}}`, or `{"url": …, "headers": {…}}`
  * for a server reached over HTTP. It is Arcana's one place for the servers (`mcp.json` beside `config.json`): the Settings page reads and writes it, and the user can edit it by hand.
- * Arcana's own extras sit in the same entries, where other tools ignore them: `"enabled": false` (also read: `"disabled": true`), `"allow": [tools that run without asking]`, `"off": [tools not offered]`, `"timeout": seconds one tool call may take`.
+ * Arcana's own extras sit in the same entries, where other tools ignore them: `"enabled": false` (also read: `"disabled": true`), `"allow": [tools that run without asking]`, `"off": [tools not offered]`, `"timeout": seconds one tool call may take`, `"about": "what it is for"`, `"tags": [the user's own tags]`.
  */
 object McpFile {
     private val json = Json { prettyPrint = true; prettyPrintIndent = "  " }
@@ -34,6 +34,8 @@ object McpFile {
                 put(s.name, buildJsonObject {
                     if (s.remote) { if (s.transport.isNotBlank()) put("type", s.transport); put("url", s.url); if (s.headers.isNotEmpty()) put("headers", strings(s.headers)); if (s.oauth.clientId.isNotBlank()) put("oauth", oauth(s.oauth)) }
                     else { put("command", s.command); if (s.args.isNotEmpty()) put("args", buildJsonArray { s.args.forEach { add(JsonPrimitive(it)) } }); if (s.env.isNotEmpty()) put("env", strings(s.env)) }
+                    if (s.about.isNotBlank()) put("about", s.about)
+                    if (s.tags.isNotEmpty()) put("tags", buildJsonArray { s.tags.forEach { add(JsonPrimitive(it)) } })
                     if (!s.enabled) put("enabled", false)
                     if (s.allow.isNotEmpty()) put("allow", buildJsonArray { s.allow.forEach { add(JsonPrimitive(it)) } })
                     if (s.off.isNotEmpty()) put("off", buildJsonArray { s.off.forEach { add(JsonPrimitive(it)) } })
@@ -78,6 +80,7 @@ object McpFile {
                 enabled = (e["enabled"] as? JsonPrimitive)?.booleanOrNull ?: !disabled, allow = list(e["allow"], "$name allow"), off = list(e["off"], "$name off"),
                 timeoutSeconds = (e["timeout"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.coerceIn(0, 3600) ?: 0,
                 oauth = oauth ?: McpOAuthConfig(),
+                about = text(e["about"]).replace(Regex("\\s+"), " ").trim(), tags = list(e["tags"], "$name tags").map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct(),
             )
         }
     }

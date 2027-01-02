@@ -21,6 +21,20 @@ class McpFileTest {
         assertEquals(emptyList(), McpFile.parse("")); assertEquals(emptyList(), McpFile.parse("{}"))
     }
 
+    @Test fun aServerCarriesTheUsersNoteAndTags() {
+        val s = McpSetup.withNote(docs, "  Flight prices #travel  and links #travel #cheap, ")
+        assertEquals("Flight prices and links", s.about); assertEquals(listOf("travel", "cheap"), s.tags)
+        assertEquals("Flight prices and links #travel #cheap", s.note); assertEquals(s, McpSetup.withNote(s, s.note), "what is shown for editing reads back the same")
+        assertEquals(listOf(s), McpFile.parse(McpFile.toJson(listOf(s)))); assertTrue(s.sameLaunch(docs), "a note never restarts the server")
+        assertEquals(docs, McpSetup.withNote(s, " ")); assertFalse("about" in McpFile.toJson(listOf(docs)) || "tags" in McpFile.toJson(listOf(docs)))
+        assertEquals("160", Regex("\\d+").find(assertFailsWith<IllegalArgumentException> { McpSetup.withNote(docs, "x".repeat(161)) }.message!!)!!.value)
+        val byHand = McpFile.parse("""{"mcpServers": {"a": {"command": "x", "about": "Line one\n two", "tags": ["#one", "one", " "]}}}""").single()
+        assertEquals("Line one two", byHand.about); assertEquals(listOf("one"), byHand.tags)
+        val tool = McpTool("t", "Finds.", kotlinx.serialization.json.JsonObject(emptyMap()))
+        assertTrue("Your note: Flight prices and links #travel #cheap" in McpTools.preview(s, tool, kotlinx.serialization.json.JsonObject(emptyMap())))
+        assertTrue(McpTools.tokens(s, tool) > McpTools.tokens(docs, tool), "the model is told what the server is for")
+    }
+
     @Test fun anEntryCopiedFromAnotherToolWorks() {
         val other = """{"mcpServers": {"fs": {"command": "npx", "args": ["-y", "srv"], "env": {"A": "b"}},
             "remote": {"url": "https://h/mcp", "headers": {"X-Key": "1"}, "type": "http"}, "later": {"command": "x", "disabled": true}}}"""

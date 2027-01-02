@@ -73,11 +73,18 @@ data class McpServerConfig(
     val timeoutSeconds: Int = 0,
     /** OAuth for a server reached over HTTP: how a hosted server (Google's Gmail MCP) is signed in to. Blank [McpOAuthConfig.clientId] = no OAuth. */
     val oauth: McpOAuthConfig = McpOAuthConfig(),
+    /** The user's own words on what the server is for: shown beside its name and given to the model with each of its tools. */
+    val about: String = "",
+    /** The user's own tags (without `#`), shown beside the server's name. */
+    val tags: List<String> = emptyList(),
 ) {
+    /** [about] and [tags] as one line, the way the user types them: `Flight prices #travel #cheap`. Blank when neither is set ([McpSetup.withNote] reads it back). */
+    val note: String get() = (listOf(about) + tags.map { "#$it" }).filter { it.isNotBlank() }.joinToString(" ")
+
     /** The server is reached with the older HTTP+SSE transport. */
     val sse: Boolean get() = remote && (transport.equals("sse", ignoreCase = true) || (transport.isBlank() && runCatching { java.net.URI(url).path.trimEnd('/').endsWith("/sse") }.getOrDefault(false)))
 
-    /** The same program or address started the same way: what [allow], [off] and [enabled] change does not need the server restarted. */
+    /** The same program or address started the same way: what [allow], [off], [enabled], [about] and [tags] change does not need the server restarted. */
     fun sameLaunch(other: McpServerConfig): Boolean = command == other.command && args == other.args && env == other.env && url == other.url && headers == other.headers && transport == other.transport && oauth == other.oauth
 
     /** What runs or answers, as the approval dialog shows it: the command line, or the address. */

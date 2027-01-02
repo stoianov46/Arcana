@@ -266,6 +266,8 @@ internal fun McpDetails(app: AppContext, server: McpServerConfig?, totalTokens: 
             return@Panel
         }
         val st = McpRegistry.shared.status(listOf(server)).single()
+        if (server.about.isNotBlank()) Fact("About", server.about)
+        if (server.tags.isNotEmpty()) Fact("Tags", server.tags.joinToString(" ") { "#$it" }, Palette.Accent)
         Fact("Starts", if (server.remote) "over HTTP · ${server.url}" else "a program · ${server.commandLine}")
         Fact("Status", when {
             !server.enabled -> "off (not offered, not running)"

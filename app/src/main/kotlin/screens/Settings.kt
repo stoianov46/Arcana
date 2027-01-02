@@ -672,7 +672,7 @@ internal fun mcpRows(config: AppConfig): List<McpRow> {
             st?.running == true -> "~${com.arcana.brain.core.UsageStats.compact((st.tokens).toLong())} tokens · ${st.tools.size} of ${st.listed.size} tools · connected${if (st.info.isNotBlank()) " (${st.info})" else ""}"
             else -> "not connected yet (c) · ${s.commandLine.take(50)}"
         }
-        McpRow(s, s.name, meta, (st?.error != null || st?.changed == true) && s.enabled)
+        McpRow(s, s.name, if (s.note.isBlank()) meta else "${s.note.take(60)} · $meta", (st?.error != null || st?.changed == true) && s.enabled)
     } + McpRow(null, "Add a server…", "name command arguments…   or   name https://address")
 }
 
@@ -689,7 +689,7 @@ private sealed interface Editing {
     /** One eval run, ready to start, running in front of the user, or finished; [back] is where Esc returns. */
     data class EvalRun(val session: com.arcana.brain.app.EvalSession, val back: Editing) : Editing
     data class McpTools(val server: String) : Editing
-    data class Typing(val setting: Setting, val editor: Editor.Text) : Editing
+    data class Typing(val setting: Setting, val editor: Editor.Text, /** Where Enter and Esc return; null = the list of settings. */ val back: Editing? = null) : Editing
     data class PickModel(val target: Editor.Model, val models: List<String>, val details: Map<String, String> = emptyMap(), val ticked: androidx.compose.runtime.snapshots.SnapshotStateList<String> = androidx.compose.runtime.mutableStateListOf(), val machine: String = "") : Editing
     data object PickTheme : Editing
     data class PickFolder(val browser: DirectoryPickerState, val title: String, val subtitle: String) : Editing
@@ -1029,7 +1029,7 @@ fun SettingsScreen(app: AppContext) {
         is Editing.PickFolder ->
             Hints(*mode.browser.hints().toTypedArray())
         Editing.ServiceList -> Hints("↑↓  move", "Space  on / off", "t  test", "e  edit", "a  add", "x  delete", "/  filter", "o  open file", "Esc  done")
-        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "s  sign out", "t  tools", "T  accept changed tools", "x  remove", "Esc  done")
+        Editing.McpList -> Hints("↑↓  move", "Space  on / off", "a  add", "e  edit mcp.json", "o  open it elsewhere", "r  reload", "c  connect", "s  sign out", "t  tools", "n  note and tags", "T  accept changed tools", "x  remove", "Esc  done")
         Editing.EvalList -> Hints("↑↓  choose a suite", "Enter  its cases and exact prompts", "r  prepare a run (nothing starts yet)", "K  keep failed cases as regressions", "e  open your suites folder", "Esc  back")
         is Editing.EvalCases -> Hints("↑↓  choose a case", "r  prepare this case alone", "a  prepare the whole suite", "Esc  back")
         is Editing.EvalRun -> when (mode.session.phase) {
@@ -1077,8 +1077,8 @@ fun SettingsScreen(app: AppContext) {
     KeyHandler { key ->
         when (mode) {
             is Editing.Typing -> when {
-                key == Key.Escape -> { editing = null; true }
-                key == Key.Enter -> { commitText(mode.setting, mode.editor); true }
+                key == Key.Escape -> { editing = mode.back; true }
+                key == Key.Enter -> { commitText(mode.setting, mode.editor); if (editing == null) editing = mode.back; true }
                 else -> field.onKey(key)
             }
             is Editing.PickModel -> when {
@@ -1175,6 +1175,13 @@ fun SettingsScreen(app: AppContext) {
                     key == Key.Escape -> { editing = null; true }
                     key.char == 'a' -> { add(); true }
                     key.char == 'e' || key.char == 'v' -> { openMcpEditor(); true }
+                    key.char == 'n' && row?.server != null -> {
+                        val name = row.server.name
+                        field.set(row.server.note)
+                        editing = Editing.Typing(Setting(Group.Tools, "Note for $name", "What this server is for, in your own words. Words that start with # are tags:\n  Flight prices and booking links #travel #flights\nIt is shown beside the server and in the question before a call; the model reads the words (not the tags) with each of its tools. An empty line removes it.", { "" }),
+                            Editor.Text { c, v -> c.copy(mcpServers = c.mcpServers.map { if (it.name == name) com.arcana.brain.core.mcp.McpSetup.withNote(it, v) else it }) }, back = Editing.McpList)
+                        true
+                    }
                     key.char == 'o' -> { notice = if (app.openMcpFile()) Notice("mcp.json is open in your editor. Save it, then press r here to load it.") else Notice("Could not start an editor. Open ${tilde(app.mcpFile.toString())} yourself, then press r.", isError = true); true }
                     key.char == 'r' -> { val p = app.reloadMcp(); mcpTick++; notice = if (p == null) Notice("Loaded ${app.config.mcpServers.size} server(s) from mcp.json") else Notice("mcp.json: $p. The servers are unchanged.", isError = true); true }
                     key.char == 'c' -> {
@@ -1452,7 +1459,7 @@ fun SettingsScreen(app: AppContext) {
                         listOfNotNull(
                             ActionItem("Space", "On / off", accent = Palette.Cta), ActionItem("c", "Connect"),
                             ActionItem("s", "Sign out", accent = Palette.Orange).takeIf { selected != null && com.arcana.brain.core.mcp.McpRegistry.shared.signedIn(selected) },
-                            ActionItem("t", "Tools"), ActionItem("a", "Add"), ActionItem("e", "Edit mcp.json"), ActionItem("o", "Open elsewhere"),
+                            ActionItem("t", "Tools"), ActionItem("n", "Note, tags").takeIf { selected != null }, ActionItem("a", "Add"), ActionItem("e", "Edit mcp.json"), ActionItem("o", "Open elsewhere"),
                             ActionItem("r", "Reload"), ActionItem("x", "Remove"),
                         ),
                         style = ActionStyle.Button,

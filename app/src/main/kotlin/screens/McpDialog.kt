@@ -130,7 +130,7 @@ fun McpPanel(app: AppContext, d: McpDialog) {
                 meta = { s ->
                     val st = d.statuses[s.name]
                     val account = if (s.oauth.clientId.isBlank()) "" else if (McpRegistry.shared.signedIn(s)) "✓ signed in · " else "signed out · "
-                    account + when {
+                    (if (s.note.isBlank()) "" else "${s.note.take(60)} · ") + account + when {
                         !s.enabled -> "off"
                         st?.error != null -> "⚠ ${st.error}"
                         st?.running != true -> "not connected · c"

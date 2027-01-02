@@ -127,6 +127,7 @@ Usage:
             var failed = false
             registry.status(servers).forEach { s ->
                 out(if (!s.enabled) "${s.name}: switched off" else if (s.error != null) "${s.name}: FAILED: ${s.error}".also { failed = true } else "${s.name}: ${s.info.ifEmpty { "ok" }}, ${s.tools.size} tools")
+                servers.firstOrNull { it.name == s.name }?.note?.takeIf { it.isNotBlank() }?.let { out("  $it") }
                 s.tools.forEach { out("  ${it}") }
             }
             return if (failed) 1 else 0

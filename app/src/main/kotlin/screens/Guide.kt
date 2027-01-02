@@ -425,6 +425,7 @@ Press `?` on any of these screens for its complete key map.
 ## MCP: tools from other programs
 - **Where:** Settings → Tools → *MCP servers*, or `/mcp` in Chat. The servers live in `mcp.json`.
 - **In the list:** `a` add · `e` edit the file here · `o` open it elsewhere · `r` reload · `c` connect · `t` tools · `Space` on/off · `x` remove.
+- **Your note and tags:** `n` on a server in Settings: type what it is for and any `#tags`. They are shown beside its name; the model reads the words, not the tags.
 - **Safety:** every MCP tool asks each time (`t` sets *asks / allowed / hidden*). In the question, `a` *Allow in this chat* stops asking for that one tool in this chat, with any arguments, also after web pages; another chat or a restart asks again. Hidden tools cost no context. The master switch is *MCP tools* in Settings → Tools, or `/mcp off`.
 - **Your account (Gmail and other sign-ins):** *Settings → Tools → MCP servers* and `/mcp` show **signed in** or **signed out**. `s` signs out; `c` signs in again, with any account.
 - **Telling them apart:** built-in tools are marked `⚙`, MCP calls and their results `⧉ mcp:server › tool` in their own colour, followed by `◎ read` or `✎ write` when the server says which.

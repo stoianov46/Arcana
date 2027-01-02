@@ -178,12 +178,13 @@ internal fun mcpListHelp(): List<KeySection> = listOf(
         "c" to "connect and list its tools",
         "s" to "sign out of the server (c signs in again, with any account)",
         "t" to "set each tool: asks / allowed / hidden",
+        "n" to "your note on what it is for, with #tags",
         "x" to "remove the server",
         "Esc" to "done",
     )),
     about("Safety and cost", "Every MCP tool asks each time unless you allow it.", "What a tool returns is treated as untrusted text.", "Arcana does not sandbox a server: it runs with", "your rights.", "Every tool offered adds to each request: the token", "figures show it. Hidden tools cost nothing."),
     KeySection("In the editor (e)", listOf("Ctrl+S" to "save exactly what you typed", "Esc" to "close (asks if unsaved)", "Tab" to "indent", "↑ ↓ ← →  PgUp PgDn" to "move")),
-    about("The file", "Standard format: { \"mcpServers\": { \"name\": { … } } }", "Arcana extras: enabled, allow, off, type (sse/http).", "A mistake marks its line; invalid JSON is not saved.", "(In the editor ? is a letter: press ? from this list.)"),
+    about("The file", "Standard format: { \"mcpServers\": { \"name\": { … } } }", "Arcana extras: enabled, allow, off, about, tags,", "type (sse/http).", "A mistake marks its line; invalid JSON is not saved.", "(In the editor ? is a letter: press ? from this list.)"),
     KeySection("Elsewhere", listOf("Settings → Tools" to "MCP tools: the master switch", "/mcp" to "status and cost in Chat", "/mcp off|on [server]" to "switch all or one", "/mcp edit" to "this editor", "arcana --mcp" to "check the servers")),
 )
 

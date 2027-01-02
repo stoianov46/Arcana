@@ -68,13 +68,15 @@ object McpTools {
         put("function", buildJsonObject { put("name", name); put("description", description); put("parameters", schema) })
     }.toString())
 
-    private fun describe(server: McpServerConfig, tool: McpTool) = "(Outside tool from the MCP server ${server.name}.) ${tool.description}".take(700)
+    private fun describe(server: McpServerConfig, tool: McpTool) =
+        "(Outside tool from the MCP server ${server.name}${if (server.about.isBlank()) "" else ": ${server.about.take(McpSetup.MAX_NOTE).trimEnd('.')}"}.) ${tool.description}".take(700)
 
     private fun text(v: kotlinx.serialization.json.JsonElement) = (v as? JsonPrimitive)?.content ?: v.toString()
 
     /** The lines of the approval dialog: whose tool it is, what the server runs, the server's own claim about it, and the arguments in full. */
     internal fun preview(server: McpServerConfig, tool: McpTool, args: JsonObject): List<String> = buildList {
         add("Outside tool ${tool.name} on the MCP server ${server.name}.")
+        if (server.note.isNotBlank()) add("Your note: ${server.note}")
         add("The server runs as: ${server.commandLine}")
         if (tool.destructiveHint == true) add("The server says this tool may destroy data (its claim, not checked by Arcana).")
         else if (tool.readOnlyHint == true) add("The server says this tool only reads (its claim, not checked by Arcana).")
