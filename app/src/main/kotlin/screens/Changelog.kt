@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **`/skills` uses the whole height (2 January 2027):** the list grows with the window instead of stopping at 10 rows, so you scroll only when the skills really do not fit.
 - **No "run the checks" after a note (2 January 2027):** with a Working folder set, changing a note of your vault no longer sends the model back to run tests. Code in the Working folder is checked as before.
 - **Trip plans, and a clearer name for the flight email report (2 January 2027):** the new skill `/create-trip-plan` plans a trip of several flights: it searches Skiplagged, compares every order of your cities by the real total, prefers nonstop flights if you wish, and writes one plan with links and a checklist to `Research/Travel/Plans/`. Ask for a change later and it searches only the flights that moved and updates the same note. `/create-flight-price-report` is now called `/create-google-flights-emails-report`, which is what it reads.
 - **Travel tools as a group (2 January 2027):** `/tools-travel` in Chat, or *Settings → Tools → Travel tools*, switches `search_flights` and `flight_calendar` on or off together.

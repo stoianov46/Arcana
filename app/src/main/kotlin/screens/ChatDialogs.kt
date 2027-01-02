@@ -161,20 +161,41 @@ internal fun ArtifactsDialog(artifacts: List<com.arcana.brain.core.Artifact>, ro
         ActionBar(listOf(ActionItem("↑↓", "Choose"), ActionItem("Enter", "Open in the Library", openable.getOrNull(sel) == true, accent = Palette.Cta), ActionItem("1-9", "Open that one"), ActionItem("any other key", "Back")), style = ActionStyle.Button)
 }
 
+/** Which rows of a list of [count] fit in [space] rows with [selected] in view: the first one and how many. A longer list gives up two rows for its "more above" and "more below" lines. */
+internal fun listWindow(count: Int, selected: Int, space: Int): Pair<Int, Int> {
+    if (count <= space) return 0 to count
+    val rows = (space - 2).coerceAtLeast(1)
+    return (selected - rows + 1).coerceIn(0, count - rows) to rows
+}
+
+/** The lines under the chosen skill in `/skills`, as they take rows at [width]. */
+private fun skillDetailRows(sk: com.arcana.brain.core.Skill, width: Int): Int {
+    fun rows(text: String) = com.idea.ink.ui.wrapText(text, width).size.coerceAtLeast(1)
+    return rows(sk.description) + rows(skillUse(sk)) + (if (sk.handles.isEmpty()) 0 else 1) + rows(skillFile(sk)) + sk.problems.sumOf { rows("⚠ $it") }
+}
+
+private fun skillUse(sk: com.arcana.brain.core.Skill) = "Use: /${sk.name}${if (sk.usage.isBlank()) "" else " " + sk.usage}"
+
+private fun skillFile(sk: com.arcana.brain.core.Skill) = "File: ${sk.path} · ${sk.chars} chars${if (sk.files.size > 1) " · ${sk.files.size} files" else ""}"
+
 /**
  * `/skills`: every skill found (the vault's skills folder, then your own), one row each with its version and what it does; the chosen one shows how to use it,
  * where it lives and what needs attention. Listed also while skills are off, so you can see what turning them on gives.
+ * The list fills the height of the screen; the box under it is as high as its longest skill needs, so the list keeps its size while you move.
  */
 @Composable
 internal fun SkillsDialog(skills: List<com.arcana.brain.core.Skill>, folder: String, selected: Int, on: Boolean, tools: Boolean) {
         val sel = selected.coerceIn(0, (skills.size - 1).coerceAtLeast(0))
-        val rows = 10
-        val first = (sel - rows + 1).coerceAtLeast(0)
         val width = (LocalContentWidth.current - 8).coerceAtLeast(30)
+        val actions = listOf(ActionItem("↑↓", "Choose"), ActionItem("Enter", "Use it", on && skills.isNotEmpty(), accent = Palette.Cta), ActionItem("o", "Open the note"), ActionItem("s", if (on) "Skills off" else "Skills on"), ActionItem("any other key", "Back"))
+        val detail = skills.maxOfOrNull { skillDetailRows(it, width) } ?: 0
+        // the header and its gap (3), the frame of each panel (2), and the buttons
+        val space = (LocalContentHeight.current - 3 - 2 - (if (skills.isEmpty()) 0 else detail + 2) - actionBarRows(actions, ActionStyle.Button)).coerceAtLeast(3)
+        val (first, rows) = listWindow(skills.size, sel, space)
         ScreenHeader("Chat", "Skills")
         VGap()
         val state = if (!on) "off: the model is not told about them (s turns them on)" else if (!tools) "on, but tools are off (/tools): a skill cannot act" else "on"
-        Panel("${skills.size} skill${if (skills.size == 1) "" else "s"} · $folder/ · $state", accent = if (on) Palette.Purple else Palette.Dim) {
+        Panel("${skills.size} skill${if (skills.size == 1) "" else "s"} · $folder/ · $state", Modifier.height(space + 2), accent = if (on) Palette.Purple else Palette.Dim) {
             if (skills.isEmpty()) Hint("None yet: one folder per skill in $folder/ (see the Skills Guide note).")
             if (first > 0) Hint("… $first more above")
             skills.drop(first).take(rows).forEachIndexed { j, sk ->
@@ -187,15 +208,15 @@ internal fun SkillsDialog(skills: List<com.arcana.brain.core.Skill>, folder: Str
             if (first + rows < skills.size) Hint("… ${skills.size - first - rows} more below")
         }
         skills.getOrNull(sel)?.let { sk ->
-            Panel("/${sk.name}", accent = Palette.Dim) {
+            Panel("/${sk.name}", Modifier.height(detail + 2), accent = Palette.Dim) {
                 com.idea.ink.ui.wrapText(sk.description, width).forEach { Label(it) }
-                Label("Use: /${sk.name}${if (sk.usage.isBlank()) "" else " " + sk.usage}", color = Palette.Accent)
+                Label(skillUse(sk), color = Palette.Accent)
                 if (sk.handles.isNotEmpty()) Label("Offered for: ${sk.handles.joinToString { it.title.lowercase() }} in the Brain", color = Palette.Muted)
-                Label("File: ${sk.path} · ${sk.chars} chars${if (sk.files.size > 1) " · ${sk.files.size} files" else ""}", color = Palette.Dim)
+                Label(skillFile(sk), color = Palette.Dim)
                 sk.problems.forEach { Warning(it) }
             }
         }
-        ActionBar(listOf(ActionItem("↑↓", "Choose"), ActionItem("Enter", "Use it", on && skills.isNotEmpty(), accent = Palette.Cta), ActionItem("o", "Open the note"), ActionItem("s", if (on) "Skills off" else "Skills on"), ActionItem("any other key", "Back")), style = ActionStyle.Button)
+        ActionBar(actions, style = ActionStyle.Button)
 }
 
 @Composable
