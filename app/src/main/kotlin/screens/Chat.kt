@@ -331,11 +331,11 @@ fun ChatScreen(app: AppContext) {
         toast(if (on) "Answering from your vault: each question searches your notes and the answer cites them." else "Answering from the model's own knowledge.")
     }
 
-    /** `/tools-internal`, `/tools-worklog`: the whole group off when any of it is on, else all of it on. */
+    /** `/tools-internal`, `/tools-worklog`, `/tools-travel`: the whole group off when any of it is on, else all of it on. */
     fun toggleToolGroup(what: String, group: Set<String>) {
         val off = group.any { it !in app.config.toolsOff }
         app.update(app.config.copy(toolsOff = if (off) app.config.toolsOff + group else app.config.toolsOff - group))
-        toast("$what ${if (off) "off" else "on"} (${group.joinToString(", ")})")
+        toast("$what ${if (off) "off" else "on"} (${group.joinToString(", ")})" + if (!off && group == TRAVEL_TOOLS && !app.config.toolWeb) ". They are offered once Web pages is on (Settings → Tools)." else "")
     }
 
     fun toggleTools() {
@@ -744,6 +744,7 @@ fun ChatScreen(app: AppContext) {
             "/tools" -> toggleTools()
             "/tools-internal" -> toggleToolGroup("Internal tools", INTERNAL_TOOLS)
             "/tools-worklog" -> toggleToolGroup("Work log tools", WORKLOG_TOOLS)
+            "/tools-travel" -> toggleToolGroup("Travel tools", TRAVEL_TOOLS)
             "/memory" -> when (args.lowercase()) { "" -> openMemory(); "check" -> openMemoryCheck(); else -> toast("/memory takes only “check” after it.", error = true) }
             "/skills" -> skillsCommand(args)
             "/mcp" -> mcpCommand(args)

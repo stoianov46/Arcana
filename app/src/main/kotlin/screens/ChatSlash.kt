@@ -123,6 +123,7 @@ internal val SlashCommands = listOf(
     SlashItem("/tools", "On/off: let the model search, read and change notes and files (asks first)", false),
     SlashItem("/tools-internal", "On/off: the tool that reads Arcana's own data (eval_results); off makes every request smaller", false),
     SlashItem("/tools-worklog", "On/off: the tools that add, close and reopen work items (add_work, update_work)", false),
+    SlashItem("/tools-travel", "On/off: the flight tools (search_flights, flight_calendar); they also need Web pages on", false),
     SlashItem("/oracul", "Ask the Oracul model for a second opinion on the last answer", false, usage = "e.g. /oracul qwen3:30b   (ask that model just this once)"),
     SlashItem("/revise", "The main model revises its answer using the Oracul's opinion", false, usage = "e.g. /revise focus on the edge case   (your note is added)"),
     SlashItem("/takeover", "The Oracul model finishes the turn the main model failed (Esc cancels)", false),
@@ -172,6 +173,7 @@ internal fun slashState(name: String, config: AppConfig, toolsSupported: Boolean
     }
     "/tools-internal" -> groupState(config, INTERNAL_TOOLS)
     "/tools-worklog" -> groupState(config, WORKLOG_TOOLS)
+    "/tools-travel" -> groupState(config, TRAVEL_TOOLS)
     "/mode" -> if (!config.toolsEnabled) "TOOLS OFF" to Palette.Dim else config.toolMode.uppercase() to when (config.toolMode) { "auto" -> Palette.Orange; "plan" -> Palette.Blue; else -> Palette.Green }
     "/oracul" -> if (!config.oraculEnabled) "HELPERS OFF" to Palette.Dim else if (config.oraculModel.isBlank()) "NO MODEL" to Palette.Dim else (if (config.oraculAuto == "off") "MANUAL" else "AUTO ${config.oraculAuto.uppercase()}") to Palette.Green
     "/compact" -> if (config.autoCompactPercent > 0) "AUTO ${config.autoCompactPercent}%" to Palette.Green else "MANUAL" to Palette.Dim
@@ -249,6 +251,7 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
         "/tools" to "tools on or off (search, read and change notes and files; changes ask first)",
         "/tools-internal" to "Arcana's own tools on or off (eval_results)",
         "/tools-worklog" to "work log tools on or off (add_work, update_work)",
+        "/tools-travel" to "travel tools on or off (search_flights, flight_calendar)",
         "/fence" to "fence this chat to one folder (/fence off removes it)",
         "/files" to "the files of the Working folder in place of the chat (Tab on an empty field): read them, see what changed, attach one or open it in your editor",
         "/undo" to "take back the last file change the model made (/undo 3, /undo all); a file you changed since is not overwritten",
@@ -311,9 +314,10 @@ fun chatKeySections(): List<com.arcana.brain.app.navigation.KeySection> = listOf
     )),
 )
 
-/** The tools the user can switch off, in the two groups of Settings → Tools. */
+/** The tools the user can switch off, in the groups of Settings → Tools. */
 internal val INTERNAL_TOOLS = setOf("eval_results")
 internal val WORKLOG_TOOLS = setOf("add_work", "update_work")
+internal val TRAVEL_TOOLS = setOf("search_flights", "flight_calendar")
 
 /** The badge of a group's command: on when all of it is offered, partly when the rows in Settings differ. */
 private fun groupState(config: AppConfig, group: Set<String>): Pair<String, com.jakewharton.mosaic.ui.Color> = when (group.count { it in config.toolsOff }) {
