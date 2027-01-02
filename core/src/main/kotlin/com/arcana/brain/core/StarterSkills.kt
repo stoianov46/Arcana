@@ -2,8 +2,10 @@ package com.arcana.brain.core
 
 /** A skill that [Bootstrap] puts into a new vault: its name (the folder), the text of its entry note and its other [files] (path in the folder → text), such as a script. */
 class StarterSkill(val name: String, val text: String, val files: Map<String, String> = emptyMap()) {
-    /** The entry note for a skill that lives in [folder]: `{{skill}}` in its commands becomes the full path, so that a model runs them as written. */
-    fun entry(folder: java.nio.file.Path): String = text.replace("{{skill}}", folder.toAbsolutePath().toString().replace(" ", "\\ "))
+    /** The entry note for a skill that lives in [folder], with the [ReportKit] in [kit]: `{{skill}}` and `{{kit}}` in its commands become the full paths, so that a model runs them as written. */
+    fun entry(folder: java.nio.file.Path, kit: java.nio.file.Path): String = text.replace("{{skill}}", shell(folder)).replace("{{kit}}", shell(kit))
+
+    private fun shell(path: java.nio.file.Path) = path.toAbsolutePath().toString().replace(" ", "\\ ")
 
     companion object {
         /** A skill kept as files in the resources (`skills/<name>/`), for one that has a script. */
@@ -12,6 +14,18 @@ class StarterSkill(val name: String, val text: String, val files: Map<String, St
             return StarterSkill(name, read("$name.skill.md"), files.associateWith { read(it) })
         }
     }
+}
+
+/** The report kit: the script (`rpt.py`) and the standard that the report skills share. The setup puts it in `reference/report-kit/` beside the skills. */
+object ReportKit {
+    const val FOLDER = "report-kit"
+    val files: Map<String, String> = listOf("rpt.py", "ollama_page.py", "Report Standard.md").associateWith { name ->
+        ReportKit::class.java.getResourceAsStream("/report-kit/$name")?.use { it.readBytes().decodeToString() } ?: error("no resource report-kit/$name")
+    }
+
+    /** Where it belongs for the skills in [skillsDir]: a vault that keeps its own skills gets it in its `.arcana`, all others in the settings folder. */
+    fun folder(vault: Vault, skillsDir: java.nio.file.Path): java.nio.file.Path =
+        (if (skillsDir.startsWith(vault.root)) vault.root.resolve(Layout.INTERNAL).resolve("reference") else ArcanaPaths.reference()).resolve(FOLDER)
 }
 
 /** The skills (and the guide to writing more) a new vault starts with. Plain Markdown: the user is meant to read, change and copy them. */
@@ -227,6 +241,16 @@ Turns a raw list of todos into finished work in four phases. Do not skip a phase
 """.trimStart(),
         ),
         StarterSkill.fromResources("create-trip-plan", "scripts/trip_plan.py"),
+        StarterSkill.fromResources("analyze-chat-traces", "scripts/traces.py"),
+        StarterSkill.fromResources("ascii-bar-chart"),
+        StarterSkill.fromResources("create-defi-forecast-report", "reference/Forecast Math Reference.md", "reference/GeckoTerminal API Reference.md", "reference/Report Example.md", "scripts/gt_forecast.py"),
+        StarterSkill.fromResources("create-defi-pool-report", "reference/API Notes (verified).md", "reference/DeFi Pool Analysis Skill - Design & API Catalog.md", "reference/DeFi Pools API Reference - Complete Guide.md", "scripts/dp_pool.py"),
+        StarterSkill.fromResources("create-dev-digest-report"),
+        StarterSkill.fromResources("create-dev-research-report"),
+        StarterSkill.fromResources("create-explore-report"),
+        StarterSkill.fromResources("create-harness-findings-report", "reference/code-map.md", "scripts/harness.py"),
+        StarterSkill.fromResources("create-llm-compare-report"),
+        StarterSkill.fromResources("create-llm-landscape-report"),
     )
 
     /** `Skills Guide.md` in the skills folder: short, for the person who writes the next skill. */

@@ -25,7 +25,7 @@ object Bootstrap {
             SetupItem(MEMORY, "Memory file", "${Layout.tilde(vault.memoryFile())}: who you are and the rules that make a model use its tools; read in every chat", Files.exists(vault.memoryFile())),
             SetupItem(SKILLS_FOLDER, "Skills folder", "$skills/: where skills (runbooks the model follows step by step) live", Files.isDirectory(skillsDir)),
             SetupItem(SKILLS_GUIDE, "Skills guide", "$skills/Skills Guide.md: how to write a skill", Files.exists(skillsDir.resolve("Skills Guide.md"))),
-            SetupItem(STARTER_SKILLS, "Starter skills", "${StarterSkills.all.joinToString { it.name }}: ready to use, and examples to copy", StarterSkills.all.all { s -> (s.files.keys + "${s.name}.skill.md").all { Files.exists(skillsDir.resolve("${s.name}/$it")) } }),
+            SetupItem(STARTER_SKILLS, "Starter skills", "${StarterSkills.all.size} skills (${StarterSkills.all.take(4).joinToString { it.name }}, reports on software, language models and DeFi…) and the script they share: ready to use, and examples to copy", StarterSkills.all.all { s -> (s.files.keys + "${s.name}.skill.md").all { Files.exists(skillsDir.resolve("${s.name}/$it")) } } && ReportKit.files.keys.all { Files.exists(ReportKit.folder(vault, skillsDir).resolve(it)) }),
             SetupItem(OUTPUT, "Output folder", "${config.outputFolder.ifEmpty { "(vault root)" }}/: where notes Arcana writes go", config.outputFolder.isEmpty() || Files.isDirectory(vault.root.resolve(config.outputFolder))),
         )
     }
@@ -50,10 +50,14 @@ object Bootstrap {
             made += "$skills/"
         }
         if (SKILLS_GUIDE in ids) write(skillsDir.resolve("Skills Guide.md"), StarterSkills.GUIDE, "$skills/Skills Guide.md")
+        val kit = ReportKit.folder(vault, skillsDir)
         if (STARTER_SKILLS in ids) StarterSkills.all.forEach { skill ->
             val folder = skillsDir.resolve(skill.name)
-            write(folder.resolve("${skill.name}.skill.md"), skill.entry(folder), "$skills/${skill.name}/${skill.name}.skill.md")
+            write(folder.resolve("${skill.name}.skill.md"), skill.entry(folder, kit), "$skills/${skill.name}/${skill.name}.skill.md")
             skill.files.forEach { (path, text) -> write(folder.resolve(path), text, "$skills/${skill.name}/$path", note = false) }
+        }
+        if (STARTER_SKILLS in ids) ReportKit.files.forEach { (name, text) ->
+            write(kit.resolve(name), text, if (kit.startsWith(vault.root)) vault.root.relativize(kit.resolve(name)).toString() else Layout.tilde(kit.resolve(name)), note = false)
         }
         if (OUTPUT in ids && config.outputFolder.isNotEmpty() && !Files.isDirectory(vault.root.resolve(config.outputFolder))) {
             Files.createDirectories(vault.root.resolve(config.outputFolder))

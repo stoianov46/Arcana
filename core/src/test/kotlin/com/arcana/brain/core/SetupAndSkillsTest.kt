@@ -43,8 +43,11 @@ class SetupAndSkillsTest {
         // the user's own memory file stays exactly as it is
         Files.writeString(vaultDir.resolve("ARCANA.md"), "my own rules")
         val made = Bootstrap.create(vault, config, Bootstrap.items(vault, config).map { it.id }.toSet())
+        val fromFiles = StarterSkills.all.map { it.name } - setOf("obsidian-doctor", "save-note", "decompose")
         assertEquals("my own rules", Files.readString(vaultDir.resolve("ARCANA.md")))
-        assertEquals(listOf(".arcana/skills/", ".arcana/skills/Skills Guide.md", ".arcana/skills/obsidian-doctor/obsidian-doctor.skill.md", ".arcana/skills/save-note/save-note.skill.md", ".arcana/skills/decompose/decompose.skill.md", ".arcana/skills/create-trip-plan/create-trip-plan.skill.md", ".arcana/skills/create-trip-plan/scripts/trip_plan.py", "Arcana/"), made)
+        assertEquals(listOf(".arcana/skills/", ".arcana/skills/Skills Guide.md", ".arcana/skills/obsidian-doctor/obsidian-doctor.skill.md", ".arcana/skills/save-note/save-note.skill.md", ".arcana/skills/decompose/decompose.skill.md", "Arcana/"), made.filterNot { it.substringAfter(".arcana/skills/").substringBefore("/") in fromFiles || "report-kit" in it })
+        fromFiles.forEach { assertTrue(".arcana/skills/$it/$it.skill.md" in made, it) }
+        assertEquals(listOf("rpt.py", "ollama_page.py", "Report Standard.md").map { ".arcana/reference/report-kit/$it" }, made.filter { "report-kit" in it })
         assertTrue(Bootstrap.items(vault, config).all { it.done })
         assertEquals(emptyList(), Bootstrap.create(vault, config, Bootstrap.items(vault, config).map { it.id }.toSet()), "a second run creates nothing")
         // only what was asked for
@@ -154,23 +157,31 @@ class SetupAndSkillsTest {
         val vault = Vault(Files.createDirectories(root.resolve("vault")))
         Bootstrap.create(vault, AppConfig(), setOf(Bootstrap.SKILLS_GUIDE, Bootstrap.STARTER_SKILLS))
         val found = Skills.discover(vault, ".arcana/skills").sortedBy { it.name }
-        assertEquals(listOf("create-trip-plan", "decompose", "obsidian-doctor", "save-note"), found.map { it.name }, "the guide is a note, not a skill")
+        assertEquals(StarterSkills.all.map { it.name }.sorted(), found.map { it.name }, "the guide is a note, not a skill")
+        val byName = found.associateBy { it.name }
         found.forEach { skill -> assertTrue(skill.description.isNotBlank() && skill.problems.isEmpty(), "${skill.name}: ${skill.problems}") }
-        assertEquals(listOf("ask_user", "create_note"), Skills.requirementsOf(vault, found[1].path).map { it.tool })
-        assertEquals(listOf("vault_health", "ask_user", "create_note", "vault_health"), Skills.requirementsOf(vault, found[2].path).map { it.tool })
+        assertEquals(listOf("ask_user", "create_note"), Skills.requirementsOf(vault, byName.getValue("decompose").path).map { it.tool })
+        assertEquals(listOf("vault_health", "ask_user", "create_note", "vault_health"), Skills.requirementsOf(vault, byName.getValue("obsidian-doctor").path).map { it.tool })
         found.forEach { assertTrue(Files.readString(vault.root.resolve(it.path)).length < 18_000) }
         // a skill with a script: the script is there as it is, and the commands name its full path
-        val trip = vault.root.resolve(found[0].path)
+        val trip = vault.root.resolve(byName.getValue("create-trip-plan").path)
         val script = trip.resolveSibling("scripts/trip_plan.py")
         assertTrue(Files.readString(script).startsWith("#!/usr/bin/env python3\n"), "a script gets no note properties")
         val text = Files.readString(trip)
-        assertTrue("python3 ${script.toAbsolutePath()}" in text && "{{" !in text && "/Users/stoianovk" !in text + Files.readString(script), "portable commands")
-        assertEquals("python3 /a\\ b/x", StarterSkill("x", "python3 {{skill}}").entry(java.nio.file.Path.of("/a b/x")))
+        assertTrue("python3 ${script.toAbsolutePath()}" in text, "a command names the script's full path")
+        assertEquals("python3 /a\\ b/x /k", StarterSkill("x", "python3 {{skill}} {{kit}}").entry(java.nio.file.Path.of("/a b/x"), java.nio.file.Path.of("/k")))
+        // every path a command names is there, and nothing of the author's computer is shipped
+        found.forEach { skill ->
+            val note = Files.readString(vault.root.resolve(skill.path))
+            assertTrue("{{skill}}" !in note && "{{kit}}" !in note, skill.name)
+            Regex("python3 (/\\S+\\.py)").findAll(note).forEach { assertTrue(Files.exists(java.nio.file.Path.of(it.groupValues[1])), "${skill.name}: ${it.groupValues[1]}") }
+        }
+        (StarterSkills.all.flatMap { s -> listOf(s.name to s.text) + s.files.toList() } + ReportKit.files.toList()).forEach { (name, body) -> assertTrue(!Regex("/Users/[a-z]").containsMatchIn(body), "$name has a path of one computer") }
         // the tools each skill names are real ones
         val box = ToolBox(vault, emptyList(), root.resolve("b"))
-        val real = box.specs.map { it.name } + listOf("ask_user", "todo", "run_command") // these three belong to the chat
+        val real = box.specs.map { it.name } + listOf("ask_user", "todo", "run_command", "web_search", "fetch_url") // these belong to the chat, or need the web switched on
         StarterSkills.all.forEach { starter ->
-            val needs = starter.text.substringAfter("needs: [").substringBefore("]").split(",").map { it.trim() }
+            val needs = starter.text.substringAfter("needs: [", "").substringBefore("]").split(",").map { it.trim() }.filter { it.isNotEmpty() }
             assertTrue(needs.all { it in real || it.startsWith("mcp__") }, "${starter.name} needs a tool that does not exist: ${needs - real.toSet()}")
         }
     }

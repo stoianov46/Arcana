@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Report skills come with Arcana (2 January 2027):** ten more skills are starter skills now, with the script they share: reports on any subject, developer news and research, language models and DeFi pools, the two that study Arcana's own runs, and a chart. "Set up the vault" in the palette adds the ones you do not have; a skill that is there is never changed.
 - **Trip planning comes with Arcana (2 January 2027):** `/create-trip-plan` is now a starter skill, so every new setup gets it ("Set up the vault" in the palette adds it to an older one). It no longer recommends flights that cannot connect: it looks for a later flight home, or one the next day and names the night at the airport. Given a period, it always compares departure days.
 - **Trip plans compare departure days (2 January 2027):** give `/create-trip-plan` a period ("3 weeks between 25 February and 5 April") and it looks at the price of the way out and of the way home, prices up to 3 departure days in full, and shows the plans side by side.
 - **`/skills` uses the whole height (2 January 2027):** the list grows with the window instead of stopping at 10 rows, so you scroll only when the skills really do not fit.
