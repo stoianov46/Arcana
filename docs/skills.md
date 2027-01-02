@@ -257,7 +257,7 @@ The plan is an ordinary note (`type: plan`, in `Research/Travel/Plans/`, where t
 
 The technique is general: the script keeps the state in a file and prints the exact next call (`NEXT:` with the arguments, `LEG=` for the record), so a small model never has to remember what is left. `init` can be run again when the user changes their mind: prices found the same day are kept. `core/src/test/resources/skills/create-trip-plan/test_trip_plan.py` holds the chats' prices as offline tests; `TripPlanScriptTest` runs them with the build.
 
-Its neighbour `create-google-flights-emails-report` (until 2 January 2027 `create-flight-price-report`) is only the price history of tracked flights from Gmail; each description names the other, so the model picks the right one.
+Its neighbour `create-tracked-flights-price-report` (until 2 January 2027 `create-flight-price-report`) is only the price history of tracked flights from Gmail; each description names the other, so the model picks the right one.
 
 ### Links out of a skill that lives outside the vault (or in `.arcana/`)
 
