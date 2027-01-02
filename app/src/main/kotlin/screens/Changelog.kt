@@ -26,6 +26,7 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Trip planning comes with Arcana (2 January 2027):** `/create-trip-plan` is now a starter skill, so every new setup gets it ("Set up the vault" in the palette adds it to an older one). It no longer recommends flights that cannot connect: it looks for a later flight home, or one the next day and names the night at the airport. Given a period, it always compares departure days.
 - **Trip plans compare departure days (2 January 2027):** give `/create-trip-plan` a period ("3 weeks between 25 February and 5 April") and it looks at the price of the way out and of the way home, prices up to 3 departure days in full, and shows the plans side by side.
 - **`/skills` uses the whole height (2 January 2027):** the list grows with the window instead of stopping at 10 rows, so you scroll only when the skills really do not fit.
 - **No "run the checks" after a note (2 January 2027):** with a Working folder set, changing a note of your vault no longer sends the model back to run tests. Code in the Working folder is checked as before.

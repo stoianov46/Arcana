@@ -1,0 +1,154 @@
+"""Offline tests of trip_plan.py with the prices of the chat of 2 January 2027: python3 test_trip_plan.py (TripPlanScriptTest.kt runs it with the build)"""
+import json, os, re, subprocess, sys, tempfile, unittest
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.environ.get("TRIP_PLAN_SCRIPT") or os.path.join(HERE, "../../../../main/resources/skills/create-trip-plan/scripts/trip_plan.py")
+STOPS = "Singapore SIN 3, Kuala Lumpur KUL 3, Koh Samui USM 13, Bangkok BKK 2"
+FOUND = [("IST SIN 2027-03-01", "368, 0, 10h30m, Turkish Airlines, 17:15, 08:45 +1"), ("IST KUL 2027-03-01", "344, 0, 10h15m, Turkish Airlines, 15:20, 06:35+1"),
+         ("SIN KUL 2027-03-05", "60, 0, 1h, AirAsia, 08:55, 09:55"), ("KUL SIN 2027-03-05", "$23, Nonstop, 1h 20m, Scoot, 06:55, 08:15"), ("SIN USM 2027-03-08", "154, 0, 1h50m, Scoot, 18:05, 18:55"),
+         ("USM BKK 2027-03-21", "156, 0, 1h15m, Bangkok Airways, 07:55, 09:10"), ("BKK IST 2027-03-23", "357, 0, 10h25m, Turkish Airlines, 10:20, 16:45")]
+
+
+class TripPlanTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(); self.data = os.path.join(self.dir, "t.json")
+
+    def put(self, path, text):
+        with open(path, "w", encoding="utf-8") as f: f.write(text)
+
+    def text(self, path):
+        with open(path, encoding="utf-8") as f: return f.read()
+
+    def run_it(self, *args, ok=True):
+        r = subprocess.run([sys.executable, SCRIPT, args[0], "--data", self.data, *args[1:]], capture_output=True, text=True, env={**os.environ, "TRIP_PLAN_TODAY": "2027-01-02", "ARCANA_CONFIG": os.path.join(self.dir, "config.json")})
+        self.assertEqual(r.returncode, 0 if ok else 1, r.stdout + r.stderr); return r.stdout
+
+    def init(self, *more, ok=True, start="IST", end="IST", stops=STOPS, flexible="SIN,KUL", depart="2027-03-01"):
+        return self.run_it("init", "--stops", stops, "--flexible", flexible, "--start", start, "--end", end, "--depart", depart, "--outbound-days", "1", *more, ok=ok)
+
+    def price_all(self):
+        for leg, o in FOUND: self.run_it("add", "--leg", leg, "--option", o)
+        out = self.run_it("add", "--leg", "KUL USM 2027-03-08", "--none", "nonstop")
+        self.assertIn('"maxStops": "one"', out)
+        return self.run_it("add", "--leg", "KUL USM 2027-03-08", "--option", "178, 1, 7h10m, Scoot, 11:15, 17:25")
+
+    def test_the_order_the_chat_missed_wins(self):
+        out = self.init(); self.assertIn("SEARCHES=8", out); self.assertIn('"maxStops": "none"', out); self.assertIn('"includeHiddenCity": false', out)
+        self.assertIn("LEGS_PRICED=yes", self.price_all())
+        out = self.run_it("compare")
+        self.assertIn("PLAN 1: IST > KUL > SIN > USM > BKK > IST | USD 1,034 | 5 flights, all nonstop", out)
+        self.assertIn("PLAN 2: IST > SIN > KUL > USM > BKK > IST | USD 1,119 | 5 flights, 1 with a stop", out)
+        self.assertIn("COMPARE_OK=yes", out)
+
+    def test_the_note_is_written_checked_and_updated(self):
+        self.init(); self.price_all(); note = os.path.join(self.dir, "n.md")
+        self.assertIn("create_note first", self.run_it("write", "--out", note, ok=False)); self.assertIn("--out is needed", self.run_it("write", ok=False))
+        self.put(note, "---\ncreated: 2027-01-02\nstatus: draft\n---\n# x\n")
+        self.run_it("write", "--plan", "1", "--out", note); text = self.text(note)
+        for want in ("type: plan", "created: 2027-01-02", "**Total:** USD 1,034 for 5 flights, all nonstop", "| Kuala Lumpur | Tue 02 Mar | Fri 05 Mar | 3 |", "https://skiplagged.com/flights/KUL/SIN/2027-03-05", "| 2 | Mon 01 Mar | Tue 23 Mar | IST > SIN > KUL", "## My notes"): self.assertIn(want, text)
+        self.put(note, text.replace("USD 1,034 for", "USD 1,081 for")); self.assertNotIn("PLAN_VALID", self.run_it("check", ok=False))
+        # the user ticks a box, writes a line, and then wants 2 nights in Kuala Lumpur and Singapore
+        self.put(note, text.replace("- [ ] Travel insurance", "- [x] Travel insurance") + "hotel: ask Anna\n"); self.assertIn("PLAN_VALID=yes", self.run_it("check"))
+        out = self.init("--nonstop", "only", stops="Singapore SIN 2, Kuala Lumpur KUL 2, Koh Samui USM 15, Bangkok BKK 2", flexible="")
+        self.assertIn(f"NOTE={note}", out); self.assertIn("LEFT=2", out)
+        out = self.init(stops="Kuala Lumpur KUL 2, Singapore SIN 2, Koh Samui USM 15, Bangkok BKK 2", flexible=""); self.assertIn("LEFT=2", out)
+        self.run_it("add", "--leg", "KUL SIN 2027-03-04", "--option", "27, 0, 1h, Batik Air, 10:30, 11:30"); self.run_it("add", "--leg", "SIN USM 2027-03-06", "--option", "179, 0, 1h50m, Scoot, 18:05, 18:55")
+        self.run_it("write"); text = self.text(note); self.assertIn("PLAN_VALID=yes", self.run_it("check"))
+        for want in ("USD 1,063 for 5 flights", "| Kuala Lumpur | Tue 02 Mar | Thu 04 Mar | 2 |", "| Koh Samui | Sat 06 Mar | Sun 21 Mar | 15 |", "- [x] Travel insurance", "hotel: ask Anna"): self.assertIn(want, text)
+        self.assertEqual(1, text.count("summary:")); self.assertEqual(1, text.count("## My notes"))
+        self.put(note, text.replace("status: draft", "status: done")); self.assertIn("marked done", self.run_it("write", ok=False))
+
+    DAYS = ("days", "--from", "IST", "--first", "KUL", "--last", "BKK", "--to", "IST", "--nights", "20", "--outbound-days", "1", "--earliest", "2027-02-25", "--latest", "2027-04-05")
+    # what Skiplagged's calendars answered on 2 January 2027
+    OUT = "2027-02-25..2027-03-05 331, 2027-03-06..2027-03-07 375, 2027-03-08..2027-03-10 351, 2027-03-11..2027-03-12 364, 2027-03-13 375, 2027-03-14 336, 2027-03-15 $351"
+    BACK = "2027-03-18..2027-03-27 328, 2027-03-28 354, 2027-03-29..2027-03-31 351, 2027-04-01..2027-04-02 328, 2027-04-03 354, 2027-04-04..2027-04-05 328"
+
+    def test_days_look_at_the_way_out_and_the_way_home(self):
+        out = self.run_it(*self.DAYS)
+        self.assertIn("WINDOW=2027-02-25..2027-03-15 (leave), 2027-03-18..2027-04-05 (fly home)", out)
+        self.assertIn('{"origin": "IST", "destination": "KUL", "departureDate": "2027-03-06"', out); self.assertIn('{"origin": "BKK", "destination": "IST", "departureDate": "2027-03-27"', out)
+        out = self.run_it(*self.DAYS, "--out", self.OUT, "--back", self.BACK)
+        self.assertIn("DAY=2027-02-25 fly home 2027-03-18: USD 331 + 328 = 659", out); self.assertIn("DAYS_OK=yes", out); self.assertNotIn("have no price", out)
+        self.assertIn("--depart 2027-02-25,2027-03-14,2027-03-05", out)
+        # a cheap way out with a dear way home loses
+        out = self.run_it(*self.DAYS, "--out", "2027-02-25 100, 2027-03-01 200, 2027-03-08 300", "--back", "2027-03-18 900, 2027-03-22 300, 2027-03-29 300")
+        self.assertIn("--depart 2027-03-01,2027-03-08,2027-02-25", out); self.assertIn("16 of 19 days have no price", out)
+        self.assertIn("do not fit", self.run_it(*self.DAYS[:-1], "2027-03-10", ok=False)); self.assertIn("must be a day", self.run_it(*self.DAYS, "--out", "cheap", "--back", self.BACK, ok=False))
+
+    def test_other_days_price_only_the_best_route_and_are_shown_side_by_side(self):
+        out = self.init(depart="2027-03-01,2027-03-08"); self.assertIn("SEARCHES=13 at most", out); self.assertIn("LEFT=8", out)
+        out = self.price_all(); self.assertIn("LEFT=5", out); self.assertIn("LEG=IST KUL 2027-03-08", out); self.assertNotIn("SIN KUL", out)
+        self.assertIn("have no price yet", self.run_it("compare", ok=False))
+        for leg, price in (("IST KUL 2027-03-08", 320), ("KUL SIN 2027-03-12", 25), ("SIN USM 2027-03-15", 150), ("USM BKK 2027-03-28", 150), ("BKK IST 2027-03-30", 340)):
+            out = self.run_it("add", "--leg", leg, "--option", f"{price}, 0, 2h, X, 10:00, 12:00" + ("+1" if leg.startswith("IST") else ""))
+        self.assertIn("LEGS_PRICED=yes", out); out = self.run_it("compare")
+        self.assertIn("PLAN 1: IST > KUL > SIN > USM > BKK > IST | USD 985", out); self.assertIn("OPTION=Plan 2: Mon 01 Mar to Tue 23 Mar, IST > KUL > SIN > USM > BKK > IST, USD 1,034", out)
+        note = os.path.join(self.dir, "n.md"); self.put(note, "---\nstatus: draft\n---\n"); self.run_it("write", "--plan", "2", "--out", note); text = self.text(note)
+        self.assertIn("| 1 | Mon 08 Mar | Tue 30 Mar | IST > KUL > SIN > USM > BKK > IST | USD 985 | -49 |", text); self.assertIn("PLAN_VALID=yes", self.run_it("check"))
+        self.assertIn("1 to 3 days", self.init(depart="2027-03-01,2027-03-04,2027-03-08,2027-03-11", ok=False))
+
+    def test_every_day_has_an_option(self):
+        self.init(start="AYT,IST", end="AYT,IST", depart="2027-03-01,2027-03-08")
+        for _ in range(40):
+            m = re.search(r"LEG=(.+)", self.run_it("next"))
+            if not m: break
+            self.run_it("add", "--leg", m[1], "--option", f"{500 if m[1] >= '' and m[1].endswith(('03-08', '03-12', '03-15', '03-28', '03-30')) else 100}, 0, 2h, X, 10:00, 12:00")
+        options = [l for l in self.run_it("compare").splitlines() if l.startswith("OPTION=")]
+        self.assertEqual(4, len(options)); self.assertTrue(any("Mon 08 Mar to" in o for o in options), options)
+
+    def test_home_is_counted_and_always_connects(self):
+        self.assertIn("SEARCHES=12", self.init("--home", "AYT", start="AYT,IST", end="IST"))
+        self.price_all()
+        for leg in ("AYT SIN 2027-03-01", "AYT KUL 2027-03-01"): self.run_it("add", "--leg", leg, "--none", "nothing found")
+        # the long flights leave at 15:20 (KUL) and 17:15 (SIN): land by 14:15, and each plan checks its own
+        out = self.run_it("next"); self.assertIn("LEG=AYT IST 2027-03-01", out); self.assertIn('"arrivalTimeLatest": 855', out); self.assertIn("land by 14:15", out)
+        out = self.run_it("add", "--leg", "AYT IST 2027-03-01", "--option", "40, 0, 1h20m, Pegasus, 13:30, 14:50", "--option", "55, 0, 1h20m, Pegasus, 08:00, 09:20")
+        self.assertIn("LEG=IST AYT 2027-03-23", out); self.assertIn('"departureTimeEarliest": 1185', out); self.assertIn("leave at 19:45 or later", out)
+        out = self.run_it("add", "--leg", "IST AYT 2027-03-23", "--option", "30, 0, 1h20m, Pegasus, 18:00, 19:20"); self.assertIn("LEG=IST AYT 2027-03-24", out); self.assertNotIn("TimeEarliest", out)
+        self.assertIn("LEGS_PRICED=yes", self.run_it("add", "--leg", "IST AYT 2027-03-24", "--option", "30, 0, 1h20m, Pegasus, 08:00, 09:20"))
+        out = self.run_it("compare"); self.assertIn("PLAN 1: AYT > IST > KUL > SIN > USM > BKK > IST > AYT | USD 1,119", out)
+        self.assertIn("A night at IST: you land on Tue 23 Mar at 16:45 and fly on Wed 24 Mar at 08:00", out); self.assertIn("2 plans are left out", out)
+
+    def test_the_impossible_way_home_of_2_january_is_searched_again(self):
+        """The plan that recommended Istanbul to Antalya at 07:35 after landing at 16:45: its data had no time in the search."""
+        args = {"stops": "Kuala Lumpur KUL 2, Singapore SIN 2, Koh Samui USM 14, Bangkok BKK 2", "flexible": "", "depart": "2027-02-25", "start": "IST", "end": "IST"}
+        more = ("--home", "AYT", "--earliest", "2027-02-25", "--exact-day"); self.init(*more, "--latest", "2027-04-05", **args)
+        for leg, o in (("AYT IST 2027-02-25", "40, 0, 1h30m, TK2445, 04:25, 05:55"), ("IST KUL 2027-02-25", "319, 0, 10h15m, TK62, 15:20, 06:35+1"), ("KUL SIN 2027-02-28", "42, 0, 1h10m, AK701, 06:05, 07:15"), ("SIN USM 2027-03-02", "146, 0, 1h50m, TR648, 18:05, 18:55"),
+                       ("USM BKK 2027-03-16", "81, 0, 1h15m, PG102, 07:00, 08:15"), ("BKK IST 2027-03-18", "425, 0, 10h25m, TK65, 10:20, 16:45"), ("IST AYT 2027-03-18", "40, 0, 1h20m, TK2408, 07:35, 08:55")): self.run_it("add", "--leg", leg, "--option", o)
+        trip = json.loads(self.text(self.data)); trip["flights"]["IST AYT 2027-03-18"].pop("bound"); self.put(self.data, json.dumps(trip))
+        out = self.run_it("next"); self.assertIn("LEG=IST AYT 2027-03-18", out); self.assertIn('"departureTimeEarliest": 1185', out); self.assertIn("have no price yet", self.run_it("compare", ok=False))
+        evening = json.loads(self.text(self.data)); self.assertIn("LEGS_PRICED=yes", self.run_it("add", "--leg", "IST AYT 2027-03-18", "--option", "55, 0, 1h20m, TK2438, 21:00, 22:20")); self.assertNotIn("A night", self.run_it("compare"))
+        self.put(self.data, json.dumps(evening)); self.assertIn("LEG=IST AYT 2027-03-19", self.run_it("add", "--leg", "IST AYT 2027-03-18", "--none", "no connection"))
+        # the day after is outside the user's period: then there is no such plan, instead of an impossible one
+        self.init(*more, "--latest", "2027-03-18", **args); self.assertIn("no plan is complete", self.run_it("compare", ok=False))
+
+    def test_the_night_before_when_no_flight_reaches_the_long_one(self):
+        self.init("--home", "AYT", flexible="", start="IST", end="AYT", stops="Bangkok BKK 5")
+        self.run_it("add", "--leg", "IST BKK 2027-03-01", "--option", "300, 0, 9h, TK, 01:50, 15:00"); out = self.run_it("add", "--leg", "BKK AYT 2027-03-07", "--option", "300, 1, 14h, TK, 10:00, 20:00")
+        self.assertIn("LEG=AYT IST 2027-02-28", out); self.assertIn('"arrivalTimeLatest": 1370', out)
+        self.run_it("add", "--leg", "AYT IST 2027-02-28", "--option", "40, 0, 1h20m, TK, 20:00, 21:20"); self.assertIn("A night at IST: you land on Sun 28 Feb", self.run_it("compare"))
+
+    def test_a_period_needs_its_days_compared(self):
+        period = ("--earliest", "2027-02-25", "--latest", "2027-04-05")
+        self.assertIn("run the days command", self.init(*period, ok=False)); self.init(*period, "--exact-day"); self.init(*period, depart="2027-03-01,2027-03-08")
+
+    def test_the_title_is_free_and_says_where_the_note_goes(self):
+        self.init(); self.price_all(); self.assertIn("name no vault", self.run_it("title", ok=False))
+        self.put(os.path.join(self.dir, "config.json"), json.dumps({"vaultPath": self.dir})); folder = os.path.join(self.dir, "Research/Travel/Plans"); os.makedirs(folder)
+        name = "Trip Plan - Singapore to Bangkok - Mar 2027 2027-01-02"; self.assertIn(f"NOTE_PATH={os.path.join(folder, name + '.md')}", self.run_it("title"))
+        self.put(os.path.join(folder, name + ".md"), "x"); self.assertIn(f"TITLE={name} 2\n", self.run_it("title"))
+
+    def test_a_change_of_plan_keeps_the_prices(self):
+        self.init(); self.price_all()
+        self.assertIn("LEFT=0", self.init()); self.assertIn("LEFT=1", self.init("--nonstop", "only"))
+
+    def test_nothing_is_guessed(self):
+        self.assertIn("flies home on 2027-03-23, after", self.init("--latest", "2027-03-20", ok=False))
+        self.init(); self.assertIn("have no price yet", self.run_it("compare", ok=False))
+        self.assertIn("no plan has the flight", self.run_it("add", "--leg", "KUL SIN 2027-03-09", "--option", "1, 0, 1h, X, 01:00, 02:00", ok=False))
+        self.assertIn("hidden-city", self.run_it("add", "--leg", "KUL SIN 2027-03-05", "--option", "9, 0, 1h, X, 01:00, 02:00, Hidden city", ok=False))
+        self.assertIn("needs 6 values", self.run_it("add", "--leg", "KUL SIN 2027-03-05", "--option", "9, 0", ok=False))
+        self.assertIn("in the past", self.run_it("init", "--stops", STOPS, "--start", "IST", "--end", "IST", "--depart", "2026-01-01", ok=False))
+
+
+if __name__ == "__main__":
+    unittest.main()

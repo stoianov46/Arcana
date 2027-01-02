@@ -1,7 +1,18 @@
 package com.arcana.brain.core
 
-/** A skill that [Bootstrap] puts into a new vault: its name (the folder) and the text of its entry note. */
-class StarterSkill(val name: String, val text: String)
+/** A skill that [Bootstrap] puts into a new vault: its name (the folder), the text of its entry note and its other [files] (path in the folder → text), such as a script. */
+class StarterSkill(val name: String, val text: String, val files: Map<String, String> = emptyMap()) {
+    /** The entry note for a skill that lives in [folder]: `{{skill}}` in its commands becomes the full path, so that a model runs them as written. */
+    fun entry(folder: java.nio.file.Path): String = text.replace("{{skill}}", folder.toAbsolutePath().toString().replace(" ", "\\ "))
+
+    companion object {
+        /** A skill kept as files in the resources (`skills/<name>/`), for one that has a script. */
+        fun fromResources(name: String, vararg files: String): StarterSkill {
+            fun read(path: String) = StarterSkill::class.java.getResourceAsStream("/skills/$name/$path")?.use { it.readBytes().decodeToString() } ?: error("no resource skills/$name/$path")
+            return StarterSkill(name, read("$name.skill.md"), files.associateWith { read(it) })
+        }
+    }
+}
 
 /** The skills (and the guide to writing more) a new vault starts with. Plain Markdown: the user is meant to read, change and copy them. */
 object StarterSkills {
@@ -215,6 +226,7 @@ Turns a raw list of todos into finished work in four phases. Do not skip a phase
 - Finish with a summary per item: done, partly, or skipped and why.
 """.trimStart(),
         ),
+        StarterSkill.fromResources("create-trip-plan", "scripts/trip_plan.py"),
     )
 
     /** `Skills Guide.md` in the skills folder: short, for the person who writes the next skill. */

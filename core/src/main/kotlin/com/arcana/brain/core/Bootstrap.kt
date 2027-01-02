@@ -25,7 +25,7 @@ object Bootstrap {
             SetupItem(MEMORY, "Memory file", "${Layout.tilde(vault.memoryFile())}: who you are and the rules that make a model use its tools; read in every chat", Files.exists(vault.memoryFile())),
             SetupItem(SKILLS_FOLDER, "Skills folder", "$skills/: where skills (runbooks the model follows step by step) live", Files.isDirectory(skillsDir)),
             SetupItem(SKILLS_GUIDE, "Skills guide", "$skills/Skills Guide.md: how to write a skill", Files.exists(skillsDir.resolve("Skills Guide.md"))),
-            SetupItem(STARTER_SKILLS, "Starter skills", "${StarterSkills.all.joinToString { it.name }}: ready to use, and examples to copy", StarterSkills.all.all { Files.exists(skillsDir.resolve("${it.name}/${it.name}.skill.md")) }),
+            SetupItem(STARTER_SKILLS, "Starter skills", "${StarterSkills.all.joinToString { it.name }}: ready to use, and examples to copy", StarterSkills.all.all { s -> (s.files.keys + "${s.name}.skill.md").all { Files.exists(skillsDir.resolve("${s.name}/$it")) } }),
             SetupItem(OUTPUT, "Output folder", "${config.outputFolder.ifEmpty { "(vault root)" }}/: where notes Arcana writes go", config.outputFolder.isEmpty() || Files.isDirectory(vault.root.resolve(config.outputFolder))),
         )
     }
@@ -35,10 +35,10 @@ object Bootstrap {
         val skillsDir = Layout.skillsDir(vault.root, config.skillsFolder)
         val skills = if (skillsDir.startsWith(vault.root)) vault.root.relativize(skillsDir).toString() else Layout.tilde(skillsDir)
         val made = ArrayList<String>()
-        fun write(path: java.nio.file.Path, text: String, shown: String) {
+        fun write(path: java.nio.file.Path, text: String, shown: String, note: Boolean = true) {
             if (Files.exists(path)) return
             path.parent?.let { Files.createDirectories(it) }
-            Files.writeString(path, Vault.stamped(text, "", "setup"))
+            Files.writeString(path, if (note) Vault.stamped(text, "", "setup") else text)
             made += shown
         }
         if (MEMORY in ids && !Files.exists(vault.memoryFile())) {
@@ -50,7 +50,11 @@ object Bootstrap {
             made += "$skills/"
         }
         if (SKILLS_GUIDE in ids) write(skillsDir.resolve("Skills Guide.md"), StarterSkills.GUIDE, "$skills/Skills Guide.md")
-        if (STARTER_SKILLS in ids) StarterSkills.all.forEach { write(skillsDir.resolve("${it.name}/${it.name}.skill.md"), it.text, "$skills/${it.name}/${it.name}.skill.md") }
+        if (STARTER_SKILLS in ids) StarterSkills.all.forEach { skill ->
+            val folder = skillsDir.resolve(skill.name)
+            write(folder.resolve("${skill.name}.skill.md"), skill.entry(folder), "$skills/${skill.name}/${skill.name}.skill.md")
+            skill.files.forEach { (path, text) -> write(folder.resolve(path), text, "$skills/${skill.name}/$path", note = false) }
+        }
         if (OUTPUT in ids && config.outputFolder.isNotEmpty() && !Files.isDirectory(vault.root.resolve(config.outputFolder))) {
             Files.createDirectories(vault.root.resolve(config.outputFolder))
             made += "${config.outputFolder}/"
