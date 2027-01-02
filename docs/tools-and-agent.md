@@ -350,6 +350,13 @@ Code: `core/Flights.kt` (requests, reading, text; pure apart from `send`) and `c
 - **User-Agent.** The calendar is asked as `Arcana/1.0`; the results page needs a browser's name, because Google sends its start page to any other.
 - **Approval.** Risk `Web`, like `web_search`: asks each time unless *Search and fetch without asking* is on; the dialog shows everything that is sent. They take no address, so they are in `ApprovalPolicy.WEB_QUERIES` (no address check, not a reason to ask after a web page). Results are wrapped as `<untrusted>`.
 
+### Skiplagged beside them (an MCP server, no code of ours)
+
+Google refuses automated requests often, the calendar most of all (other projects report that since August 2026 the related requests need a header only Google's own page makes). For prices by date and for trips of several flights the choice is therefore **Skiplagged's official MCP server**, `https://mcp.skiplagged.com/mcp`: free, no account or key, read only. It is added in *Settings → Tools → MCP servers* like any server; of its 15 tools `sk_flights_search`, `sk_flex_departure_calendar` and `sk_flex_return_calendar` are enough (the others in `off`: all definitions together are about 94,000 characters, these three 24,000).
+
+- **Why as an MCP server and not inside `flight_calendar`:** its page invites use from AI assistants, while the site's terms forbid other automated access without permission and allow personal, noncommercial use only. So Arcana talks to it only as an MCP client.
+- **What to know:** it answers "busy" often (16 of 25 searches in a real chat on 2 January 2027): one call at a time, with growing waits. Hidden-city tickets are on by default (`includeHiddenCity: false` leaves them out). Calendar prices are recent, not live.
+
 ## MCP servers (`core/mcp/`, proposal 0009)
 
 Tools of programs the user adds. They are set up in *Settings → Tools → MCP servers*, and kept in **`mcp.json`** beside `config.json` (`~/.config/arcana/mcp.json`; `McpFile`), in the format other tools use, so an entry can be copied from or to their `.mcp.json`:

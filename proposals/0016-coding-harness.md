@@ -2,7 +2,7 @@
 
 Status: **in progress, merged into `develop` (squashed from `dev-coding`, 2026-12-09)** (2026-12-08): see "Where it stands" below. The open questions are answered with the recommended answers until the owner says otherwise.
 
-## Where it stands (2026-12-08, branch `dev-coding`)
+## Where it stands (2026-12-08; the branch `dev-coding` was merged on 2026-12-09 and removed on 2027-01-02)
 
 | Phase | State | What is built (and where) |
 |---|---|---|

@@ -231,6 +231,28 @@ A second reference skill, written for the user (not a starter skill): `~/.config
 
 Lessons from building it against the live APIs: keyless DexPaprika serves only 24 h of candles (history comes from GeckoTerminal); the DexPaprika `fee` is `null` for Uniswap v3 (the fee comes from GeckoTerminal); the search result lists tokens without symbols; GeckoTerminal's own symbol search is full of noise, so symbols are resolved to addresses first; `token=quote` is only right when the BASE token is the stablecoin, so the script reads both token prices and picks the side (and for a pair with no stablecoin it charts the pair's own ratio, `currency=token`); GeckoTerminal's free tier answers 429 quickly, so the script spaces its calls and waits a 429 out itself (a run takes 15 s to a few minutes: `timeout_seconds` 300). The forecast is a no-drift random walk whose 10-90 band is **calibrated against past windows**; the fee yield of a concentrated range is shown both as a theoretical ceiling and as a rule of thumb (efficiency capped at 5x, times the share of past windows the price stayed inside). Success tokens (`VALID=yes`, `FINAL_OK=yes`) appear only on success (tricky moment 18).
 
+## 9b. The model searches, the script decides (`create-trip-plan`)
+
+Written for the user from a real chat (2 January 2027: "3 weeks, Singapore and Kuala Lumpur, Samui, Bangkok, from Antalya or Istanbul"). What went wrong there, and what the skill does about it:
+
+| In the chat | In the skill |
+|---|---|
+| The first answer recommended Singapore → Kuala Lumpur → Singapore → Samui "because of nonstop flights". Its own prices already held a better order (Kuala Lumpur → Singapore → Samui: all nonstop, one flight less). It found that only after the user asked for more detail, in the middle of explaining the wrong one | `trip_plan.py compare` builds every allowed order and sorts them; the model may not name a winner or a total before |
+| That plan was given as $1,081: a $60 flight was counted as $23 (really $1,118; the better order is $1,038) | the script adds up, and `check` compares the note with the data |
+| Which cities may swap, and the wish for nonstop flights, came out only after searches had started | both are asked in step 1 |
+| "A few days" became 3 nights; the user wanted at most 2, and said so when the note was written | vague nights are asked, never guessed |
+| The change meant working out dates by hand and searching again | `init` again with the new nights: only flights on new dates are searched, and the same note is updated |
+| The departure day was simply 1 March; the price calendar was never used | step 2 looks at the prices by day |
+| The flight from Antalya was given up after "busy" answers | every flight is a search still to do, or a gap that the plan names |
+| About 18 "busy" answers, many after waits of a few seconds | one call at a time, waits of 15, 30 and 45 seconds, then another flight first |
+| The note had no links ("not saved here") and a parent that is not a link | links, real nights, the plans compared, a checklist, and `up: "[[Travel Index]]"` |
+
+The plan is an ordinary note (`type: plan`, in `Research/Travel/Plans/`, where the user asked for it), not a report: it changes until the trip is booked. Writing it again keeps the properties, the ticked boxes and everything under `## My notes`; a note marked `status: done` is refused.
+
+The technique is general: the script keeps the state in a file and prints the exact next call (`NEXT:` with the arguments, `LEG=` for the record), so a small model never has to remember what is left. `init` can be run again when the user changes their mind: prices found the same day are kept. `scripts/test_trip_plan.py` holds the chat's prices as an offline test.
+
+Its neighbour `create-google-flights-emails-report` (until 2 January 2027 `create-flight-price-report`) is only the price history of tracked flights from Gmail; each description names the other, so the model picks the right one.
+
 ### Links out of a skill that lives outside the vault (or in `.arcana/`)
 
 A report or any other visible note must not contain a `[[wikilink]]` to a skill or its reference notes when the skills folder is hidden: Obsidian shows it as unresolved. A skill's text should tell the model to write the skill's name in backticks, and a script that builds report text should write plain text (as `gt_forecast.py` does). Links from a skill to visible notes (research, the DeFi notes in `Research/DeFi/`) resolve by name and are fine.

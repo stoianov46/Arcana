@@ -52,6 +52,7 @@ A **family** is a named group of tools with one entry in a table (`ToolFamilies.
 | `run` | `run_command` with its **command groups** (see 2), `run_tests` | a working folder is set and *Shell commands* is on, or a skill names it | per command group |
 | `jobs` | `job_output`, `job_stop`, **new** `job_watch` (jobs start with `run_command background: true`) | with `run` | as the command that started it |
 | `web` | `web_search`, `fetch_url`, `http_request` | switched on | as now (Ask after web: a query or an outside tool) |
+| `travel` | `search_flights`, `flight_calendar` (**built** 2027-01-02 as a group: `/tools-travel`, *Settings → Tools → Travel tools*) | with `web`, unless switched off | as `web_search` |
 | `system` | `eval_results`, **new** `traces`, **new** `usage`, `chat_stats` (with `format`), `vault_info`, `vault_health`, `work` (merges `list_work` / `add_work` / `update_work`) | always (read only), or a skill names it | read free; `work` changes by the mode |
 | `assistant` | `ask_user`, `todo`, `remember`, `use_skill`, `consult`, `current_time`, `wait` | always | as now |
 | `outside` | each MCP server is a family of its own | per server, as now | as now |

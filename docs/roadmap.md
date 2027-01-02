@@ -111,6 +111,8 @@ Arcana as a local-first research AI-agent system (positioning of 2026-11-03: mod
 | Context inspector `/context` (a usage diagram like Claude Code's: 10 × 10 grid, progress bar, auto-compact zone; then what the model was sent, part by part, with tokens and what Ollama reused), live `tok/s` while a reply streams, `◇ embed` in the bottom bar | [functionality.md](functionality.md) | done |
 | Start screen (model, vault, memory, skills, tools, search; Settings → Appearance → *Start screen*) | [functionality.md](functionality.md) | done |
 | `vault_info` and `vault_health` tools; starter skill `obsidian-doctor`; `chat_stats` reports compaction | [tools-and-agent.md](tools-and-agent.md), [skills.md](skills.md) | done |
+| Flights: `search_flights` and `flight_calendar` (Google Flights), switched together with `/tools-travel`; Skiplagged's MCP server for prices by date | [tools-and-agent.md](tools-and-agent.md) | done (Google often refuses the calendar) |
+| Your own note and tags on an MCP server | [tools-and-agent.md](tools-and-agent.md) | done |
 
 ## Directions (proposals)
 
