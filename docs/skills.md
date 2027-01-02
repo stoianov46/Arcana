@@ -241,11 +241,13 @@ Written for the user from a real chat (2 January 2027: "3 weeks, Singapore and K
 | That plan was given as $1,081: a $60 flight was counted as $23 (really $1,118; the better order is $1,038) | the script adds up, and `check` compares the note with the data |
 | Which cities may swap, and the wish for nonstop flights, came out only after searches had started | both are asked in step 1 |
 | "A few days" became 3 nights; the user wanted at most 2, and said so when the note was written | vague nights are asked, never guessed |
+| "At most 2 days" was answered by relabelling: the flights stayed, "3 nights" became "2 full days", and the note counted 3 nights in Kuala Lumpur where the flights give 2 | the meaning is asked, and the nights are computed from the day each flight lands |
+| The five booking links in the note were retyped by the model, and none matched the one Skiplagged returned | long links are never copied; the script builds the short search link of each flight |
 | The change meant working out dates by hand and searching again | `init` again with the new nights: only flights on new dates are searched, and the same note is updated |
 | The departure day was simply 1 March; the price calendar was never used | step 2 looks at the prices by day |
 | The flight from Antalya was given up after "busy" answers | every flight is a search still to do, or a gap that the plan names |
 | About 18 "busy" answers, many after waits of a few seconds | one call at a time, waits of 15, 30 and 45 seconds, then another flight first |
-| The note had no links ("not saved here") and a parent that is not a link | links, real nights, the plans compared, a checklist, and `up: "[[Travel Index]]"` |
+| The note's parent was not a link | real nights, the plans compared, a checklist, and `up: "[[Travel Index]]"` |
 
 The plan is an ordinary note (`type: plan`, in `Research/Travel/Plans/`, where the user asked for it), not a report: it changes until the trip is booked. Writing it again keeps the properties, the ticked boxes and everything under `## My notes`; a note marked `status: done` is refused.
 
