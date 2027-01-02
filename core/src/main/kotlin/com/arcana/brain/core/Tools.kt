@@ -125,7 +125,7 @@ class FileAccess(roots: List<Path>) {
  * files inside the allowed folders. A failed call returns "Error: …" as its result, so the model can react to it.
  */
 class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val backups: Path, internal val outputFolder: String = "", internal val model: String = "Arcana", internal val readOnly: Boolean = false, internal val shell: Boolean = false, internal val web: Boolean = false,
-    internal val searchBackend: String = "duckduckgo", internal val searchUrl: String = "", internal val searchKey: String = "", internal val ollamaKey: String = "",
+    internal val searchBackend: String = "duckduckgo", internal val ollamaKey: String = "", internal val exaKey: String = "",
     /** The vault folder that holds skills (see [Skills]); blank turns skills off. */ internal val skillsFolder: String = "",
     /** The project the user works on (see [projectNote]): allowed like the vault, and what a relative path or a default folder means. */ internal val project: Path? = null,
     /** The semantic search of the vault ([SemanticSearch]); null = no embedding model is set up, and the `semantic_search` tool is not offered. */ internal val semantic: SemanticSearch? = null,
@@ -146,7 +146,7 @@ class ToolBox(internal val vault: Vault?, folders: List<Path>, internal val back
     /** A toolbox from the settings ([ToolSettings.of]) and the services beside them: the way the app makes one. */
     constructor(vault: Vault?, settings: ToolSettings, semantic: SemanticSearch? = null, projectSearch: ProjectSearch? = null, origin: Origin? = null, provenance: Provenance? = null, outside: List<ToolSpec> = emptyList(), stamps: FileStamps = FileStamps(), journal: ChangeJournal = ChangeJournal(), jobs: Jobs = Jobs()) : this(
         vault, settings.folders, settings.backups, settings.outputFolder, settings.model, settings.readOnly, settings.shell, settings.web,
-        settings.searchBackend, settings.searchUrl, settings.searchKey, settings.ollamaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
+        settings.searchBackend, settings.ollamaKey, settings.exaKey, settings.skillsFolder, settings.project, semantic, settings.searchTuning,
         projectSearch, settings.notesSearch, settings.searchMode, origin, provenance, outside, stamps, journal, jobs,
         commitTrailer = settings.commitTrailer, toolsOff = settings.toolsOff,
     )

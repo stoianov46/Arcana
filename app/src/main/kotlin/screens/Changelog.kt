@@ -26,6 +26,10 @@ private fun changePages() = listOf(
         "Latest", "The latest work",
         """
 # The latest work
+- **Web search shows who answered (2 January 2027):** the line under a `web_search` call starts with the service, `↳ ✓ Exa · 5 results`. When another one stepped in it says so: `DuckDuckGo · 5 results · Ollama did not answer`.
+- **Two more search backends, no key needed (1 January 2027):** *Settings → Tools → Search backend* has **Exa** (the whole web, at a limited rate; a free account's key in *Exa API key* gives more) and **Open sources** (Wikipedia, Stack Overflow, Hacker News, arXiv and Crossref together). Open sources are also tried last whenever the others do not answer, so a search rarely ends with nothing.
+- **Brave and SearXNG are gone (1 January 2027):** the search backends are now DuckDuckGo, Exa, Ollama and Open sources. Settings that named Brave or SearXNG go to DuckDuckGo; their key and address are dropped the next time settings are saved.
+- **Web search says why it failed (1 January 2027):** a refusal now quotes the service itself: Ollama asks for credits, or says the key is wrong. When another backend answers in place of your choice, the result says so and why, and the approval question names every service that may get the words.
 - **A report has one link, its index (31 December 2026):** the report skills linked every vault note they read, so the graph joined reports to notes they only mention. Now other notes are named in backticks, and the report check fails on any other link.
 - **obsidian-doctor shows each fix and asks (31 December 2026):** it first says what is wrong and what it would do, then goes through the fixes one by one: fix it, skip it, choose another way, or take or skip the rest of that kind.
 - **Notes their index does not list (31 December 2026):** a note with a parent (`up:`) but missing from that index looked fine to every check and unlinked in a graph. Vault hygiene now lists such notes, **obsidian-doctor** repairs them, and the doctor lists its own report in the index.

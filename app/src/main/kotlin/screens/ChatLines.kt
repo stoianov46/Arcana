@@ -434,7 +434,9 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     }
     val failed = text.startsWith("Error:") || text.startsWith("The user denied") || text.startsWith("The user did not allow") ||
         text.startsWith("Timed out") || (text.startsWith("exit code ") && !text.startsWith("exit code 0"))
-    val first = sanitizeForTerminal(if (mcp) text.take(400).replace(Regex("\\s+"), " ") else text.lineSequence().firstOrNull().orEmpty())
+    // a web search says who answered it; the words are already under the call
+    val search = if (message.toolName == "web_search" && !failed) com.arcana.brain.core.WebSearch.summary(text) else null
+    val first = if (search != null) "${search.first} · ${search.second}" else sanitizeForTerminal(if (mcp) text.take(400).replace(Regex("\\s+"), " ") else text.lineSequence().firstOrNull().orEmpty())
     val diff = message.diff.takeIf { !failed }.orEmpty()
     val size = if (diff.isNotEmpty()) diffCounts(diff).let { if (it.isEmpty()) "" else "  ($it)" }
         else if (text.length > 80 || '\n' in text) "  (${text.length} characters · ${if (expand) "e folds" else "Esc, e unfolds"})" else ""
@@ -451,6 +453,9 @@ internal fun toolResultLines(message: ChatMessage, plain: Boolean, width: Int, e
     val runs = if (counts != null) {
         val (added, removed) = counts.value.drop(1).dropLast(1).split(' ')
         listOf(Run(shown.take(counts.range.first + 1), Palette.Muted), Run(added, Palette.Green), Run(" ", Palette.Muted), Run(removed, Palette.Red), Run(")", Palette.Muted))
+    } else if (search != null && search.first in shown) {
+        val name = shown.indexOf(search.first)
+        listOf(Run(shown.take(name), Palette.Muted), Run(search.first, toolColor("web_search"), style = TextStyle.Bold), Run(shown.drop(name + search.first.length), Palette.Muted))
     } else if (at < 0) null else listOf(Run(shown.take(at), Palette.Muted), Run(mcpMark(plain), McpColor), Run(shown.drop(at + mcpMark(plain).length), Palette.Muted))
     val lines = mutableListOf(Line(shown, if (failed) Palette.Red else Palette.Muted, entry = entry, runs = runs))
     // a file change shows what changed instead of the text the model got

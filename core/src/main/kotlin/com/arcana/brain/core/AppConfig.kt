@@ -153,11 +153,10 @@ data class AppConfig(
     val keepAlive: String = "",
     /** A tool call the model wrote as text instead of making it: "auto" runs it as a real call, "ask" shows it first, "off" leaves it as text. */
     val textCalls: String = "auto",
-    /** Where web_search looks: "duckduckgo" (no setup), "searxng" (a server the user runs, at [searchUrl]) or "brave" (needs [searchKey]) or "ollama" (Ollama's hosted search, needs [ollamaKey]). */
+    /** Where web_search looks: "duckduckgo" (no setup), "ollama" (Ollama's hosted search, needs [ollamaKey] and credits), "exa" (Exa; [exaKey] is optional) or "open" (the open sources, see [OpenSearch]). */
     val searchBackend: String = "duckduckgo",
-    val searchUrl: String = "",
-    val searchKey: String = "",
     val ollamaKey: String = "",
+    val exaKey: String = "",
     /** The Oracul (see [Oracul]): the model that gives second opinions; blank = off. */
     val oraculModel: String = "",
     /** The master switch for every helper model: the Oracul and its second opinions, the judge, the flow, the specialists (`consult`) and the router. Off: only the chat model works (skill roles have their own switch, [skillRolesEnabled]). The models stay set, so switching back loses nothing. */
@@ -433,6 +432,8 @@ class ConfigStore(val path: Path = defaultPath()) {
         var c = config
         if (c.dailyFormat == "YYYY-MM-DD") c = c.copy(dailyFormat = AppConfig().dailyFormat)
         // and one saved when thought files lay in the vault root: they now get a folder of their own
+        // Brave and SearXNG were backends until January 2027
+        if (c.searchBackend == "brave" || c.searchBackend == "searxng") c = c.copy(searchBackend = AppConfig().searchBackend)
         if (c.dailyFolder.isEmpty()) c = c.copy(dailyFolder = AppConfig().dailyFolder)
         // evals got their own system prompt (21 December 2026): it starts as the chat's, the one every saved run was made with, so those runs keep matching new ones
         if (c.evalSystemPrompt == null) c = c.copy(evalSystemPrompt = c.systemPrompt)

@@ -115,6 +115,18 @@ class SelectEntriesTest {
     }
 
     @Test
+    fun aWebSearchResultSaysWhoAnswered() {
+        val app = app()
+        val found = "Search results for \"${"long words ".repeat(20)}\" (via duckduckgo). Open one with fetch_url:\n\n1. A\n   https://a.dev\n   text\n\n2. B\n   https://b.dev"
+        fun shown(result: String) = messageLines(app, ChatMessage.toolResult("web_search", com.arcana.brain.core.WebTaint.wrap("web search: x", result)), 0, 100).first().text
+        assertTrue("✓ DuckDuckGo · 2 results  (" in shown(found), shown(found))
+        val instead = shown("$found\n(The chosen search backend, Ollama, did not answer, so DuckDuckGo did. Ollama wants credits.)")
+        assertTrue("✓ DuckDuckGo · 2 results · Ollama did not answer" in instead, instead)
+        assertTrue("✓ SearXNG · 2 results" in shown(found.replace("via duckduckgo", "via searxng")), "a chat saved before it was removed")
+        assertTrue("✕ Error: Exa" in shown("Error: Exa is limiting searches"))
+    }
+
+    @Test
     fun theContextMeterEstimatesAtOnceAfterACompactionAndGoesBackToTheRealCountsWithTheNextReply() {
         val stats = com.arcana.brain.core.ReplyStats(promptTokens = 99_000, completionTokens = 300, totalMillis = 1000)
         val before = mutableListOf(

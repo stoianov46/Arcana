@@ -20,9 +20,8 @@ data class ToolSettings(
     val shell: Boolean = false,
     val web: Boolean = false,
     val searchBackend: String = "duckduckgo",
-    val searchUrl: String = "",
-    val searchKey: String = "",
     val ollamaKey: String = "",
+    val exaKey: String = "",
     /** The vault folder of skills; blank = skills off. */
     val skillsFolder: String = "",
     /** The project folder when one is set and exists. */
@@ -57,7 +56,7 @@ data class ToolSettings(
             readOnly = config.toolMode == "plan",
             shell = config.toolShell,
             web = config.toolWeb,
-            searchBackend = config.searchBackend, searchUrl = config.searchUrl, searchKey = config.searchKey, ollamaKey = config.ollamaKey,
+            searchBackend = config.searchBackend, ollamaKey = config.ollamaKey, exaKey = config.exaKey,
             skillsFolder = if (config.skillsEnabled) skillsFolder else "",
             project = projectFolder(config),
             searchTuning = SearchTuning.of(config),

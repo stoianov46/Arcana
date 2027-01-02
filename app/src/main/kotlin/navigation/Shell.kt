@@ -475,7 +475,6 @@ private fun footerSegments(app: AppContext, navigator: Navigator): FooterFacts {
         app.gpu?.let { g -> add(statusSegment("gpu", "${g.percent}%" + if (g.memoryBytes > 0) " · ${"%.1f".format(java.util.Locale.ROOT, g.memoryBytes / 1e9)} GB" else "", if (g.percent >= 5) Palette.Green else Palette.Muted, 1).shortened(statusSegment(if (plain) "g" else "▦", "${g.percent}%", if (g.percent >= 5) Palette.Green else Palette.Muted, 1))) }
         if (app.chat.compacting) add(statusSegment("", if (plain) "compacting" else "◌ compacting…", Palette.Blue, 7))
         com.arcana.brain.app.screens.hardwareWarnings(app, plain).forEach { (text, color) -> add(statusSegment("", text, color, 8, bold = true)) }
-        if (app.searxDown) add(statusSegment("", if (plain) "SearXNG offline" else "⚠ SearXNG offline", Palette.Warn, 8, bold = true))
         if (navigator.focusMode) add(statusSegment("", "✎ EDITING  Esc", Palette.Cta, 10, bold = true))
     }
     return FooterFacts(segments, shorts)
@@ -534,14 +533,6 @@ private fun Footer(app: AppContext, navigator: Navigator, hint: String, columns:
             if ((working || tick % 5 == 0) && app.connection is Connection.Online) runCatching { app.refreshLoadedContext() }
             tick++
             kotlinx.coroutines.delay(2_000)
-        }
-    }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) {
-            val c = app.config
-            app.searxDown = c.toolWeb && c.searchBackend == "searxng" &&
-                !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arcana.brain.core.WebSearch.searxReachable(c.searchUrl) }
-            kotlinx.coroutines.delay(15_000)
         }
     }
     val row = footerRows(app, navigator, columns).first()

@@ -47,9 +47,11 @@ class AskAfterWebTest {
     private fun app(server: HttpServer, configure: AppConfig.() -> AppConfig): AppContext {
         val dir = Files.createTempDirectory("arcana-askafterweb")
         val vault = Files.createTempDirectory("vault-web")
+        // the search goes to the fake server in Ollama's place
+        com.arcana.brain.core.WebSearch::class.java.getDeclaredField("ollamaAddress").apply { isAccessible = true }.set(null, "http://127.0.0.1:${server.address.port}/search")
         val store = ConfigStore(dir.resolve("config.json"))
         store.save(AppConfig(ollamaUrl = "http://127.0.0.1:${server.address.port}", model = "qwen", keepChats = false, vaultPath = vault.toString(), toolsEnabled = true, toolMode = "auto",
-            toolAutoRead = true, searchBackend = "searxng", searchUrl = "http://127.0.0.1:${server.address.port}").configure())
+            toolAutoRead = true, searchBackend = "ollama", ollamaKey = "k").configure())
         return AppContext(store, UsageStore(dir.resolve("usage.jsonl")), ToolUseStore(dir.resolve("tool-usage.jsonl")), ChatStore(dir.resolve("chats")), EventStore(dir.resolve("events.jsonl")))
             .also { it.scope = CoroutineScope(Dispatchers.Default) }
     }

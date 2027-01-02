@@ -47,11 +47,13 @@ internal fun ToolBox.searchTool() = ToolSpec(
     "web_search", "Search the web and get the best results: title, address and a snippet each. Use it to find current information or a page, then read a result with fetch_url. The user approves every search; only the search words are sent. If it says search is paused, do not retry.",
     schema("query" to ("string" to "The search words"), "limit" to ("integer" to "How many results (default ${WebSearch.DEFAULT_LIMIT}, at most ${WebSearch.MAX_LIMIT})"), required = listOf("query")),
     ToolRisk.Web, { it.str("query") },
-    preview = { a -> listOf("Search the web for:", a.str("query").trim(), "Sent to ${WebSearch.describe(searchBackend, searchUrl)}; nothing else leaves your computer.") },
+    preview = { a -> listOf("Search the web for:", a.str("query").trim(), "Sent to ${WebSearch.describe(searchBackend)}; only these words leave your computer.") +
+        WebSearch.describeFallback(searchBackend, ollamaKey, exaKey).let { if (it.isEmpty()) emptyList() else listOf("If it does not answer: $it.") } },
 ) { a ->
     val query = a.str("query").trim()
-    val (used, results) = WebSearch.searchWithFallback(query, a.int("limit") ?: WebSearch.DEFAULT_LIMIT, searchBackend, searchUrl, searchKey, ollamaKey)
-    WebSearch.format(query, used, results) + (if (used != searchBackend.ifBlank { "duckduckgo" }) "\n(The chosen search backend was limiting requests, so $used answered.)" else "")
+    val (used, results, failed) = WebSearch.searchWithFallback(query, a.int("limit") ?: WebSearch.DEFAULT_LIMIT, searchBackend, ollamaKey, exaKey)
+    WebSearch.format(query, used, results) + (if (used != searchBackend.ifBlank { "duckduckgo" }) "\n(The chosen search backend, ${WebSearch.label(searchBackend)}, did not answer, so ${WebSearch.label(used)} did. ${failed.firstOrNull().orEmpty()})" else "") +
+        (if (used == "open") "\n(These come only from ${OpenSearch.NAMES}, not from the whole web: a page missing here may still exist.)" else "")
 }
 
 internal fun ToolBox.webTool() = ToolSpec(

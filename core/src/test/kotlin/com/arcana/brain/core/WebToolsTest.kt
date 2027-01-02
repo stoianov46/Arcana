@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Web tools: web_search (the parsers, the fallback order and the DuckDuckGo cooldown, a local SearXNG), fetch_url against a local server, http_request and curl refused, the web policy, HTML to text, failed-read messages. */
+/** Web tools: web_search (the parsers, the fallback order and the DuckDuckGo cooldown, a server in Ollama's place), fetch_url against a local server, http_request and curl refused, the web policy, HTML to text, failed-read messages. */
 class WebToolsTest {
     @Test
     fun httpRequestIsTheGatedWayToPostAndCurlIsRefused() {
@@ -59,26 +59,84 @@ class WebToolsTest {
     fun aLimitedSearchBackendFallsBackToTheOnesThatAreSetUpAndDuckDuckGoCoolsDown() {
         WebSearch.resetCooldown()
         try {
-            assertEquals(listOf("duckduckgo"), WebSearch.order("duckduckgo", "", ""))
-            assertEquals(listOf("duckduckgo", "brave", "searxng"), WebSearch.order("duckduckgo", "http://localhost:8080", "key"))
-            assertEquals(listOf("brave", "searxng", "duckduckgo"), WebSearch.order("brave", "http://x", "k"))
-            assertEquals(listOf("ollama", "searxng", "duckduckgo"), WebSearch.order("ollama", "http://x", "", "ok"))
-            assertEquals(listOf("duckduckgo", "ollama", "brave"), WebSearch.order("duckduckgo", "", "k", "ok"))
+            assertEquals(listOf("duckduckgo", "open"), WebSearch.order("duckduckgo"))
+            assertEquals(listOf("duckduckgo", "ollama", "exa", "open"), WebSearch.order("duckduckgo", "k", "k"))
+            assertEquals(listOf("ollama", "duckduckgo", "open"), WebSearch.order("ollama", "k"))
+            assertEquals(listOf("exa", "duckduckgo", "open"), WebSearch.order("exa"), "chosen, Exa needs no key")
+            assertEquals(listOf("open", "exa", "duckduckgo"), WebSearch.order("open", exaKey = "k"), "another backend falls back to Exa only with a key")
             val calls = ArrayList<String>()
             val hit = SearchResult("A", "https://a.dev", "")
-            val (used, results) = WebSearch.searchWithFallback("q", 5, "duckduckgo", "", "key") { b -> calls += b; if (b == "duckduckgo") throw SearchLimited("limited") else listOf(hit) }
-            assertEquals("brave", used); assertEquals(listOf(hit), results); assertEquals(listOf("duckduckgo", "brave"), calls)
+            val (used, results, failed) = WebSearch.searchWithFallback("q", 5, "duckduckgo", "key") { b -> calls += b; if (b == "duckduckgo") throw SearchLimited("limited") else listOf(hit) }
+            assertEquals("ollama", used); assertEquals(listOf(hit), results); assertEquals(listOf("duckduckgo", "ollama"), calls); assertEquals(listOf("limited"), failed)
+            // the open sources finding nothing is not "nothing on the web" while the chosen backend refused
+            val none = runCatching { WebSearch.searchWithFallback("q", 5, "duckduckgo") { b -> if (b == "open") emptyList() else throw SearchLimited("limited") } }.exceptionOrNull()
+            assertTrue("have nothing on it" in none?.message.orEmpty() && "Web search is paused" in none?.message.orEmpty(), none?.message)
+            assertEquals("open", WebSearch.searchWithFallback("q", 5, "open") { emptyList() }.used)
             // nothing set up: the error names the way out and says not to retry
-            val e = runCatching { WebSearch.searchWithFallback("q", 5, "duckduckgo", "", "") { throw SearchLimited("DuckDuckGo is limiting requests right now (HTTP 202).") } }.exceptionOrNull()
-            assertTrue(e != null && "HTTP 202" in e.message.orEmpty() && "Brave Search" in e.message.orEmpty() && "Do NOT call web_search again" in e.message.orEmpty(), e?.message)
+            val e = runCatching { WebSearch.searchWithFallback("q", 5, "duckduckgo") { throw SearchLimited("DuckDuckGo is limiting requests right now (HTTP 202).") } }.exceptionOrNull()
+            assertTrue(e != null && "HTTP 202" in e.message.orEmpty() && "Exa (works without a key" in e.message.orEmpty() && "Do NOT call web_search again" in e.message.orEmpty(), e?.message)
             // it says what to do instead: no guessing addresses, carry on from the vault, mark claims unverified; it no longer sends the model to "a page you know"
             val advice = e!!.message.orEmpty()
             assertTrue("do NOT guess addresses" in advice && "search_notes" in advice && "unverified" in advice && "wait tool cannot help" in advice, advice)
             assertTrue("read a page you know" !in advice, advice)
             assertTrue("fetch_url directly" in advice && "never one built from a guess" in advice, advice)
-            assertEquals(50, WebSearch.braveQuery((1..80).joinToString(" ") { "w$it" }).split(" ").size, "Brave takes at most 50 words")
-            assertEquals(400, WebSearch.braveQuery("x".repeat(900)).length, "and 400 characters")
         } finally { WebSearch.resetCooldown() }
+    }
+
+    @Test
+    fun exaAnswersAreReadAndItsRateLimitIsNotMistakenForAnAnswer() {
+        fun event(text: String, meta: String = "") = "event: message\ndata: " + """{"result":{$meta"content":[{"type":"text","text":${kotlinx.serialization.json.JsonPrimitive(text)}}]},"jsonrpc":"2.0","id":1}""" + "\n\n"
+        val two = "Title: Coroutines basics | Kotlin\nURL: https://kotlinlang.org/a\nPublished: N/A\nAuthor: N/A\nHighlights:\n## Scope\n\nTitle: not a new result\n\n---\n\nTitle: Second\nURL: https://b.dev/x\nPublished: N/A\nAuthor: N/A\nHighlights:\nmore"
+        val hits = WebSearch.parseExa(event(two), 5)
+        assertEquals(listOf("https://kotlinlang.org/a", "https://b.dev/x"), hits.map { it.url })
+        assertEquals("Coroutines basics | Kotlin", hits[0].title); assertEquals("## Scope Title: not a new result", hits[0].snippet); assertEquals("more", hits[1].snippet)
+        assertEquals(1, WebSearch.parseExa(event(two), 1).size)
+        val limited = runCatching { WebSearch.parseExa(event("You've hit Exa's free MCP rate limit.", """"_meta":{"ai.exa/rateLimited":true},"""), 5) }.exceptionOrNull()
+        assertTrue(limited is SearchLimited && "Exa API key" in limited.message.orEmpty(), limited?.message)
+        assertTrue("bad key" in runCatching { WebSearch.parseExa("""{"jsonrpc":"2.0","error":{"code":1,"message":"bad key"}}""", 5) }.exceptionOrNull()?.message.orEmpty())
+    }
+
+    @Test
+    fun settingsThatNameARemovedBackendGoToTheDefault() {
+        for ((old, now) in listOf("brave" to "duckduckgo", "searxng" to "duckduckgo", "ollama" to "ollama", "exa" to "exa")) {
+            val file = Files.createTempDirectory("arcana-old").resolve("config.json")
+            Files.writeString(file, """{"searchBackend":"$old","searchUrl":"http://localhost:8080","searchKey":"x"}""")
+            assertEquals(now, ConfigStore(file).load().searchBackend)
+        }
+    }
+
+    @Test
+    fun aRefusalIsQuotedInTheServicesOwnWords() {
+        assertEquals(": Add usage credits to use web search", WebSearch.said("""{"error":"Add usage credits to use web search (ref: 35301cd9-4193)"}"""))
+        assertEquals(": The provided subscription token is invalid", WebSearch.said("""{"error":{"code":"SUBSCRIPTION_TOKEN_INVALID","detail":"The provided subscription token is invalid."}}"""))
+        assertEquals("", WebSearch.said("<html>no</html>")); assertEquals("", WebSearch.said("""{"a":1}"""))
+    }
+
+    @Test
+    fun theOpenSourcesAreAskedTogetherAndOneThatFailsDoesNotFailTheSearch() {
+        assertEquals(listOf("Lean", "theorem", "prover", "AI", "agent"), OpenSearch.keywords("How is the Lean theorem prover used with AI agent software 2025?"))
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        OpenSearch.reset()
+        try {
+            OpenSearch.read = { url ->
+                asked += url
+                when {
+                    "wikipedia" in url -> """{"query":{"search":[{"title":"Lean (proof assistant)","snippet":"a <b>theorem</b> prover"}]}}"""
+                    "stackexchange" in url -> throw SearchLimited("HTTP 429")
+                    "algolia" in url -> """{"hits":[{"title":"Lean theorem talk","objectID":"7","points":3,"created_at":"2026-10-09T17:42:12Z"}]}"""
+                    "arxiv" in url -> "<feed><entry><id>http://arxiv.org/abs/1</id><title>Theorem proving\n in Lean</title><summary>s &amp; t</summary></entry></feed>"
+                    else -> """{"message":{"items":[{"title":["Lean manufacturing"],"URL":"https://doi.org/x"}]}}"""
+                }
+            }
+            val found = OpenSearch.search("Lean theorem prover", 10)
+            assertEquals(listOf("https://en.wikipedia.org/wiki/Lean_%28proof_assistant%29", "https://news.ycombinator.com/item?id=7", "https://arxiv.org/abs/1"), found.map { it.url }, "one shared word is not a hit")
+            assertEquals("Theorem proving in Lean · arXiv", found[2].title)
+            asked.clear(); OpenSearch.search("Lean theorem prover", 10)
+            assertTrue(asked.none { "stackexchange" in it }, "a source that refused is left alone")
+            assertTrue(asked.none { "arxiv" in it }, "arXiv is not asked twice within three seconds")
+            OpenSearch.reset(); OpenSearch.read = { error("offline") }
+            assertTrue(runCatching { OpenSearch.search("Lean theorem prover", 5) }.exceptionOrNull() is SearchLimited)
+        } finally { OpenSearch.reset() }
     }
 
     @Test
@@ -146,7 +204,7 @@ class WebToolsTest {
     }
 
     @Test
-    fun webSearchParsesAllThreeBackendsAndAsksBeforeEverySearch() {
+    fun webSearchParsesTheBackendsAndAsksBeforeEverySearch() {
         val ddg = """<div class="results"><div class="result results_links"><h2 class="result__title"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1&amp;rut=abc">Example <b>Domain</b> &amp; more</a></h2>
             <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa">This domain is for use in <b>examples</b>.</a></div>
             <div class="result result--ad"><a class="result__a" href="https://duckduckgo.com/y.js?ad=1">An ad</a><a class="result__snippet">ad text</a></div>
@@ -157,38 +215,41 @@ class WebToolsTest {
         assertEquals("This domain is for use in examples.", d[0].snippet)
         assertEquals(1, WebSearch.parseDuckDuckGo(ddg, 1).size)
         assertTrue(runCatching { WebSearch.parseDuckDuckGo("<html>Unfortunately, bots use DuckDuckGo too. anomaly-modal</html>", 5) }.exceptionOrNull()!!.message!!.contains("human check"))
-        val searx = WebSearch.parseSearx("""{"results":[{"title":"A","url":"https://a.dev","content":"about <b>a</b>"},{"url":"https://b.dev"},{"title":"no url"}]}""", 5)
-        assertEquals(listOf("A", "https://b.dev"), searx.map { it.title }); assertEquals("about a", searx[0].snippet)
         val ollama = WebSearch.parseOllama("""{"results":[{"title":"O <b>hit</b>","url":"https://o.dev","content":"about o"},{"title":"no url"}]}""", 5)
         assertEquals(listOf(SearchResult("O hit", "https://o.dev", "about o")), ollama)
         assertTrue(runCatching { WebSearch.parseOllama("""{"error":"x"}""", 5) }.exceptionOrNull()!!.message!!.contains("Ollama"))
-        val brave = WebSearch.parseBrave("""{"web":{"results":[{"title":"Brave <strong>hit</strong>","url":"https://c.dev","description":"desc"}]}}""", 5)
-        assertEquals("Brave hit", brave.single().title)
         assertTrue(WebSearch.format("kotlin", "duckduckgo", d).contains("1. Example Domain & more\n   https://example.com/a?x=1\n   This domain"))
-        assertTrue(WebSearch.format("zzz", "brave", emptyList()).startsWith("No results"))
-        // a SearXNG server on the user's own network is reachable (they configured it); the tool asks before every search
+        assertTrue(WebSearch.format("zzz", "exa", emptyList()).startsWith("No results"))
+        // what the chat shows is read back from the same text, so a change of the wording must keep both
+        assertEquals("Exa" to "no results", WebSearch.summary(WebSearch.format("zzz", "exa", emptyList())))
+        assertEquals("DuckDuckGo" to (if (d.size == 1) "1 result" else "${d.size} results"), WebSearch.summary(WebSearch.format("say \"hi\" (via exa)", "duckduckgo", d)))
+        assertEquals(null, WebSearch.summary("Error: DuckDuckGo is limiting requests"))
+        // a whole search through the tool, against a server in Ollama's place; the tool asks before every search
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0)
         server.createContext("/search") { ex ->
-            val body = """{"results":[{"title":"Hit for ${ex.requestURI.query.substringAfter("q=").substringBefore("&")}","url":"https://hit.dev","content":"snippet"}]}""".toByteArray()
+            val body = """{"results":[{"title":"Hit for ${Regex("\"query\":\"([^\"]*)").find(ex.requestBody.readBytes().decodeToString())?.groupValues?.get(1)}","url":"https://hit.dev","content":"snippet"}]}""".toByteArray()
             ex.responseHeaders.add("Content-Type", "application/json"); ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) }
         }
         server.start()
+        val address = WebSearch::class.java.getDeclaredField("ollamaAddress").apply { isAccessible = true }
+        val real = address.get(null)
         try {
             val root = Files.createTempDirectory("arcana-search")
-            val box = ToolBox(null, listOf(root), root.resolve("b"), web = true, searchBackend = "searxng", searchUrl = "http://127.0.0.1:${server.address.port}")
+            val box = ToolBox(null, listOf(root), root.resolve("b"), web = true, searchBackend = "ollama", ollamaKey = "k")
+            address.set(null, "http://127.0.0.1:${server.address.port}/search")
             val out = box.execute(call("web_search", "query" to "kotlin flow", "limit" to "3"))
-            assertTrue("1. Hit for kotlin+flow" in out && "https://hit.dev" in out, out)
+            assertTrue("1. Hit for kotlin flow" in out && "https://hit.dev" in out, out)
             val spec = box.find("web_search")!!
             assertEquals(ToolRisk.Web, spec.risk)
-            assertTrue(spec.preview(call("web_search", "query" to "kotlin flow").arguments).any { "SearXNG" in it })
+            assertTrue(spec.preview(call("web_search", "query" to "kotlin flow").arguments).any { "ollama.com" in it })
             // Changed 2026-11-24: this test predates the fallback (WebSearch.searchWithFallback). A backend that is not set up now hands the search on to the
-            // others, and DuckDuckGo needs no setup, so these two calls went out to the real DuckDuckGo and passed only when it failed (offline or a human check).
+            // others, and DuckDuckGo needs no setup, so this call went out to the real DuckDuckGo and passed only when it failed (offline or a human check).
             // DuckDuckGo is put in its cooldown here, so there is nothing to fall back to: no network, and the reply is the chosen backend's own reason.
             WebSearch::class.java.getDeclaredField("duckBlockedUntil").apply { isAccessible = true }.setLong(null, System.currentTimeMillis() + 60_000)
+            OpenSearch.read = { error("no network in tests") }
             try {
-                assertTrue("No SearXNG address" in ToolBox(null, listOf(root), root.resolve("b"), web = true, searchBackend = "searxng").execute(call("web_search", "query" to "x")))
-                assertTrue("No Brave Search API key" in ToolBox(null, listOf(root), root.resolve("b"), web = true, searchBackend = "brave").execute(call("web_search", "query" to "x")))
-            } finally { WebSearch.resetCooldown() }
+                assertTrue("No Ollama API key" in ToolBox(null, listOf(root), root.resolve("b"), web = true, searchBackend = "ollama").execute(call("web_search", "query" to "x")))
+            } finally { WebSearch.resetCooldown(); OpenSearch.reset() }
             // switched off: not offered, and a call says how to ask for it
             val off = ToolBox(null, listOf(root), root.resolve("b"))
             assertTrue(off.find("web_search") == null && off.find("run_command") == null && off.switchedOff == listOf("shell", "web"))
@@ -198,6 +259,7 @@ class WebToolsTest {
             assertTrue("- web_search(query, limit?)" in box.cheatSheet())
             assertTrue(ToolBox(null, listOf(root), root.resolve("b"), readOnly = true).find("web_search") == null)
         } finally {
+            address.set(null, real)
             server.stop(0)
         }
     }

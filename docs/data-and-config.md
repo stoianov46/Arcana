@@ -97,10 +97,9 @@ then removed; a conflict is reported and left; running it again finishes an inte
 | `toolShell` / `toolWeb` | true / false | `run_command` / `fetch_url` and `web_search` may be used (each call still asks) |
 | `gitTrailer` / `gitTrailerText` | true / `Co-authored-by: Arcana <arcana@local>\nModel: {model}` | `git_commit` ends each message with these lines (Settings → Git); `\n` starts a new line, `{model}` is the chat model; an empty text restores the default |
 | `embedModel` | `""` | the Ollama embedding model of the semantic search (`semantic_search` tool, `/reindex`); blank = off. The index is the file `~/.config/arcana/embeddings/<hash of vault and model>/index.bin`; see [semantic-search.md](semantic-search.md) |
-| `searchBackend` | `duckduckgo` | `duckduckgo` / `ollama` / `searxng` / `brave`: where `web_search` looks |
-| `searchUrl` | `""` | address of the user's SearXNG server (used only by that backend) |
+| `searchBackend` | `duckduckgo` | `duckduckgo` / `exa` / `ollama` / `open`: where `web_search` looks |
 | `ollamaKey` | `""` | Ollama API key (ollama.com/settings/keys) for the `ollama` search backend (the row is shown only while Ollama is the chosen backend; the key stays in effect as a fallback when another backend is chosen); plain text in `config.json`, the Settings row shows only its last 4 characters |
-| `searchKey` | `""` | Brave Search API key (Settings row *Brave API key*, shown only while the Brave backend is chosen), stored in plain text in `config.json` (keep the file private); the Settings row shows only its last 4 characters |
+| `exaKey` | `""` | optional Exa API key (dashboard.exa.ai) for the `exa` backend; with it Exa is also a fallback; plain text in `config.json`, the Settings row (shown only while Exa is chosen) shows its last 4 characters |
 | `textCalls` | `auto` | a tool call written as text: `auto` runs it, `ask` shows it first, `off` leaves it |
 | `toolAutoSearch` | false | `web_search` and `fetch_url` run without asking (Settings → Tools → *Search and fetch without asking*; needs `toolWeb`; HTTP requests still ask, the Oracul always asks); the Chat status bar shows an orange `↗ auto-search` |
 | `askAfterWeb` | `true` | after a web result in a turn, a fetch of an address with a query and an outside (MCP) tool ask even in Auto mode; writes, searches, plain pages and commands run as the mode says (Settings → Tools → *Ask after web*; see tools-and-agent.md) |
