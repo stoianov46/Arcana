@@ -70,4 +70,24 @@ class VerifyGateTest {
         assertNull(VerifyGate.reminder(user + editOf("/work/other/notes.md"), emptyList(), project), "a file elsewhere needs no project check")
         assertNull(VerifyGate.reminder(user + editOf("/work/proj/../other/a.md"), emptyList(), project))
     }
+
+    @Test
+    fun aNoteOfTheVaultNeedsNoProjectCheck() {
+        val root = java.nio.file.Files.createTempDirectory("gate")
+        val project = java.nio.file.Files.createDirectories(root.resolve("proj/src")).parent
+        val vault = java.nio.file.Files.createDirectories(root.resolve("vault/Research/Plans")).parent.parent
+        java.nio.file.Files.writeString(vault.resolve("Research/Plans/Trip.md"), "x")
+        java.nio.file.Files.writeString(vault.resolve("README.md"), "x")
+        java.nio.file.Files.writeString(project.resolve("README.md"), "x")
+        val user = listOf(ChatMessage.user("do it"))
+        fun nudge(path: String, project: java.nio.file.Path, tool: String = "edit_file") = VerifyGate.reminder(user + turn(call(tool, "path" to path), "Done"), emptyList(), project, vault)
+        assertNull(nudge("Research/Plans/Trip.md", project), "the file tool wrote it in the vault")
+        assertNull(nudge("Research/Plans/Gone.md", project, "delete_path"), "a deleted note: its folder is only in the vault")
+        assertNull(nudge(vault.resolve("README.md").toString(), project))
+        assertNotNull(nudge("README.md", project), "the project's own file comes first")
+        assertNotNull(nudge("src/new.kt", project))
+        assertNotNull(nudge("lib/new.kt", project), "in neither: the project is the base")
+        assertNull(nudge("Research/Plans/Trip.md", vault), "the vault itself is the Working folder: a note is still a note")
+        assertNotNull(nudge("tools/run.py", vault), "code in it is still checked")
+    }
 }

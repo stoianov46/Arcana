@@ -899,7 +899,7 @@ class ChatSession(internal val app: AppContext, internal val store: ChatStore) {
         if (app.config.verifyGate && verifyNudges < 1 && skillRun == null && open.isEmpty()) {
             val project = com.arcana.brain.core.ToolSettings.projectFolder(app.config)
             val commands = project?.let { com.arcana.brain.core.ProjectCommands.detect(it) }?.filterKeys { it in setOf("test", "build", "typecheck") }?.values.orEmpty()
-            if (project != null) com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands, project)?.let { text ->
+            if (project != null) com.arcana.brain.core.VerifyGate.reminder(messages.toList(), commands, project, app.openVault().getOrNull()?.root)?.let { text ->
                 verifyNudges++
                 app.recordEvent(Events.TODO_NUDGE, "verify")
                 app.scope.launch { yield(); sendOwn(text) }

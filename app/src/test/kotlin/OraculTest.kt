@@ -940,6 +940,31 @@ class OraculTest {
     }
 
     @Test
+    fun aChangedVaultNoteSendsNobodyBackToRunChecks() {
+        val f = fake()
+        f.script = { model, body ->
+            if (model != "worker" || "\"tools\"" !in body) null
+            else when (Regex("\"role\":\"tool\"").findAll(body).count()) {
+                0 -> call("read_file", """{"path":"Plans/Trip.md"}""")
+                1 -> call("edit_file", """{"path":"Plans/Trip.md","old":"one","new":"two"}""")
+                else -> null
+            }
+        }
+        try {
+            val root = Files.createTempDirectory("arcana-gate-note")
+            val vault = Files.createDirectories(root.resolve("v"))
+            val project = Files.createDirectories(root.resolve("p"))
+            val note = Files.createDirectories(vault.resolve("Plans")).resolve("Trip.md")
+            Files.writeString(note, "one\n")
+            val a = app(f) { copy(toolsEnabled = true, toolMode = "auto", vaultPath = vault.toString(), projectFolder = project.toString()) }
+            a.chat.send("Change one to two in my trip note")
+            Thread.sleep(3500)
+            assertEquals("two\n", Files.readString(note))
+            assertTrue(a.chat.messages.none { VerifyGate.isNudge(it.content) }, "a note needs no project check")
+        } finally { f.server.stop(0) }
+    }
+
+    @Test
     fun theHelperSwitchAndTheSkillRolesSwitchWorkApart() {
         val f = fake()
         try {
