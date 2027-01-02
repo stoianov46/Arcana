@@ -233,27 +233,27 @@ Lessons from building it against the live APIs: keyless DexPaprika serves only 2
 
 ## 9b. The model searches, the script decides (`create-trip-plan`)
 
-A starter skill since version 3 (source: `core/src/main/resources/skills/create-trip-plan/`). Written from a real chat (2 January 2027: "3 weeks, Singapore and Kuala Lumpur, Samui, Bangkok, from Antalya or Istanbul"). What went wrong there, and what the skill does about it:
+A starter skill since version 3 (source: `core/src/main/resources/skills/create-trip-plan/`). Written after a chat that went wrong (places, dates and flights here are changed: "3 weeks, Buenos Aires and Rio de Janeiro, Florianopolis, Sao Paulo, from Porto or Lisbon"). What went wrong there, and what the skill does about it:
 
 | In the chat | In the skill |
 |---|---|
-| The first answer recommended Singapore → Kuala Lumpur → Singapore → Samui "because of nonstop flights". Its own prices already held a better order (Kuala Lumpur → Singapore → Samui: all nonstop, one flight less). It found that only after the user asked for more detail, in the middle of explaining the wrong one | `trip_plan.py compare` builds every allowed order and sorts them; the model may not name a winner or a total before |
+| The first answer recommended Buenos Aires → Rio de Janeiro → Buenos Aires → Florianopolis "because of nonstop flights". Its own prices already held a better order (Rio de Janeiro → Buenos Aires → Florianopolis: all nonstop, one flight less). It found that only after the user asked for more detail, in the middle of explaining the wrong one | `trip_plan.py compare` builds every allowed order and sorts them; the model may not name a winner or a total before |
 | That plan was given as $1,081: a $60 flight was counted as $23 (really $1,118; the better order is $1,038) | the script adds up, and `check` compares the note with the data |
 | Which cities may swap, and the wish for nonstop flights, came out only after searches had started | both are asked in step 1 |
 | "A few days" became 3 nights; the user wanted at most 2, and said so when the note was written | vague nights are asked, never guessed |
-| "At most 2 days" was answered by relabelling: the flights stayed, "3 nights" became "2 full days", and the note counted 3 nights in Kuala Lumpur where the flights give 2 | the meaning is asked, and the nights are computed from the day each flight lands |
+| "At most 2 days" was answered by relabelling: the flights stayed, "3 nights" became "2 full days", and the note counted 3 nights in Rio de Janeiro where the flights give 2 | the meaning is asked, and the nights are computed from the day each flight lands |
 | The five booking links in the note were retyped by the model, and none matched the one Skiplagged returned | long links are never copied; the script builds the short search link of each flight |
 | The change meant working out dates by hand and searching again | `init` again with the new nights: only flights on new dates are searched, and the same note is updated |
-| The departure day was simply 1 March; the price calendar was never used | with a period, `trip_plan.py days` adds the calendar prices of the first flight and of the flight home for every day that fits, and picks up to 3 days; their real prices are then searched and the plans of all days stand side by side |
-| (the skill itself, version 2) It recommended Istanbul → Antalya at 07:35 after landing in Istanbul at 16:45 the same day, with only a warning | a plan whose flights do not connect (3 hours) is no plan. The flight between home and the long one is searched last, with the time it must keep to (`departureTimeEarliest`, `arrivalTimeLatest`); when none connects, the day after (or before) is searched and the night at the airport is named |
+| The departure day was simply 10 May; the price calendar was never used | with a period, `trip_plan.py days` adds the calendar prices of the first flight and of the flight home for every day that fits, and picks up to 3 days; their real prices are then searched and the plans of all days stand side by side |
+| (the skill itself, version 2) It recommended Lisbon → Porto at 07:35 after landing in Lisbon at 16:45 the same day, with only a warning | a plan whose flights do not connect (3 hours) is no plan. The flight between home and the long one is searched last, with the time it must keep to (`departureTimeEarliest`, `arrivalTimeLatest`); when none connects, the day after (or before) is searched and the night at the airport is named |
 | (version 2) The model read one calendar, skipped `days` and planned one departure day of a period of weeks | `init` refuses a single day when the period leaves room for more, unless `--exact-day` says the user named it |
-| The flight from Antalya was given up after "busy" answers | every flight is a search still to do, or a gap that the plan names |
+| The flight from Porto was given up after "busy" answers | every flight is a search still to do, or a gap that the plan names |
 | About 18 "busy" answers, many after waits of a few seconds | one call at a time, waits of 15, 30 and 45 seconds, then another flight first |
 | The note's parent was not a link | real nights, the plans compared, a checklist, and `up: "[[Travel Index]]"` |
 
 The plan is an ordinary note (`type: plan`, in `Research/Travel/Plans/`, where the user asked for it), not a report: it changes until the trip is booked. Writing it again keeps the properties, the ticked boxes and everything under `## My notes`; a note marked `status: done` is refused.
 
-**Why several days are searched and the calendar does not decide:** it is recent, not live, and nearly flat (on 2 January 2027 it gave $331 for 25 February to 5 March, while the live search for 1 March gave $308, and $344 nonstop). Days within 3 % count as equal, and the picks lie at least 3 days apart. To keep the searches few, the first day gets every order of the cities and the other days only the route that won on it (8 + 5 + 5 searches in this trip).
+**Why several days are searched and the calendar does not decide:** it is recent, not live, and nearly flat (once it gave $331 for 6 May to 14 May, while the live search for 10 May gave $308, and $344 nonstop). Days within 3 % count as equal, and the picks lie at least 3 days apart. To keep the searches few, the first day gets every order of the cities and the other days only the route that won on it (8 + 5 + 5 searches in this trip).
 
 The technique is general: the script keeps the state in a file and prints the exact next call (`NEXT:` with the arguments, `LEG=` for the record), so a small model never has to remember what is left. `init` can be run again when the user changes their mind: prices found the same day are kept. `core/src/test/resources/skills/create-trip-plan/test_trip_plan.py` holds the chats' prices as offline tests; `TripPlanScriptTest` runs them with the build.
 

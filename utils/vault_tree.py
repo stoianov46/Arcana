@@ -35,12 +35,12 @@ MOVES = [
     ("Research/Arcana Propose - Probe - Compose.md", "Projects/Arcana/Architecture/Arcana Propose - Probe - Compose.md"),
 ]
 # a folder that moves whole (with its non-note files), and the text that names its old place
-FOLDER_MOVES = [("Reports/create-dosar-analysis-report", "Research/Dosar/Reports")]
+FOLDER_MOVES = [("Reports/create-progress-report", "Research/Progress/Reports")]
 
 # new index notes: path -> (title line, intro)
 NEW_INDEXES = {
     "Research/Vault/Vault Index.md": ("Vault", "The vault's own notes: how it is organised, the overview of all reports, and the vault health reports."),
-    "Research/Dosar/Dosar Index.md": ("Dosar", "The dosar register: monthly CSV snapshots compared by the `create-dosar-analysis-report` skill."),
+    "Research/Progress/Progress Index.md": ("Progress", "Progress reports of a private skill."),
 }
 # parents that the folder rule cannot find (vault path -> parent title)
 OVERRIDES = {}   # (prompt templates used to need one; they left the vault: proposal 0022 follow-up)
@@ -52,7 +52,7 @@ BACK_LINE = re.compile(r"^[ \t]*(?:[-*][ \t]+)?(?:←[ \t]*)?back to[ \t]+.*$", 
 GRAPH_GROUPS = [  # first match wins in Obsidian, so the narrow folders come first
     ("path:Research/LLM/Benchmark", 0xE8A33D), ("path:Prompts", 0xD4C25A),
     ("path:Research/LLM", 0x5B8DEF), ("path:Research/Dev", 0x45B37A), ("path:Research/DeFi", 0xC75BD1),
-    ("path:Research/Dosar", 0xE06C6C), ("path:Research/Vault", 0x9AA0A6), ("path:Projects", 0x3FB8C4),
+    ("path:Research/Progress", 0xE06C6C), ("path:Research/Vault", 0x9AA0A6), ("path:Projects", 0x3FB8C4),
     ("path:Thoughts", 0xB0B6BE), ("path:Explore", 0xF08A4B),
 ]
 
@@ -401,7 +401,7 @@ def run(root, apply):
         if len(kept) != len(home.split("\n")):
             log.append(f"Home.md: removed the line with {gone}")
             home = "\n".join(kept)
-    for name, label in (("Dosar Index", "Dosar"), ("Vault Index", "Vault")):
+    for name, label in (("Progress Index", "Progress"), ("Vault Index", "Vault")):
         if f"[[{name}]]" in home or "## Research" not in home:
             continue
         home = re.sub(r"(## Research\n(?:- .*\n)*)", lambda m: m.group(1) + f"- **{label}** - [[{name}]]\n", home, count=1)

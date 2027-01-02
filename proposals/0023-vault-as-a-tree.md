@@ -24,7 +24,7 @@ Checked on 2026-12-16 in `~/Obsidian/Master` (130 notes, 394 links between them,
    - In addition, `Benchmark Prompts Index` is a star of 23 notes joined to the rest by one link.
 6. **Notes in the wrong place:**
    - `Research/` holds `Where Things Go` and `Reports Overview`, the scaffold note, and a second copy of `No saved eval runs to analyze 2026-12-09` (it differs from the copy in `Projects/Arcana/Harness Findings/`).
-   - `Reports/create-dosar-analysis-report/` sits outside every domain.
+   - `Reports/create-progress-report/` sits outside every domain.
 7. **Dead links:**
    - `Research Backlog` (6) and `Todos` (1) point to notes moved to the trash by 0022.
    - `VERIFY` (5).
@@ -71,7 +71,7 @@ Home
 │   └── Ollama LLM Families Index → family references, LLM Model Links Hub
 ├── Dev Index             → Dev Reports Index, Architecture, Design, Engineering (ADRs), Sources
 ├── DeFi Index            → DeFi Reports Index, DeFi Reference Index
-├── Dosar Index (new)     → Dosar Reports Index → CSV progress reports
+├── Progress Index (new)     → Progress Reports Index → progress reports
 └── Vault Index (new)     → Vault Reports Index, Where Things Go, Reports Overview
 ```
 
@@ -96,7 +96,7 @@ work_item: w-…             # only a report that answers a work item (0022)
 ---
 ```
 
-- **`type`:** already on all but 9 notes. The existing values are kept, and the dosar and benchmark types keep theirs.
+- **`type`:** already on all but 9 notes. The existing values are kept, and the progress and benchmark types keep theirs.
 - **`up:`** is the only new property. It is a list-free text property holding one wikilink, so Obsidian draws it in the graph, renames it with the note, and shows it under Properties.
 - **Breadcrumbs (optional plugin):** if installed, it reads `up` and adds the "parent / siblings" navigation bar.
 
@@ -119,7 +119,7 @@ These rules say what stays and what goes. The script applies the first three; th
 | scaffold | `Research/` | `.trash` (placeholder) | — |
 | No saved eval runs to analyze 2026-12-09 | `Research/` | `.trash` after a diff; the copy in Harness Findings stays | — |
 | Arcana Propose - Probe - Compose | `Research/` | `Projects/Arcana/Architecture/` | Arcana Architecture Index |
-| CSV progress … (both) and `details/` | `Reports/create-dosar-analysis-report/` | `Research/Dosar/Reports/` (the dosar skill's `output`, `OUT` and `check` paths change with it) | Dosar Reports Index |
+| Progress reports (both) and `details/` | `Reports/create-progress-report/` | `Research/Progress/Reports/` (the progress skill's `output`, `OUT` and `check` paths change with it) | Progress Reports Index |
 | Luminance Architecture Analysis | `Projects/Luminance/` | stays | Projects Index |
 | `Prompts/Run … Benchmark` (4) | `Prompts/` | stays (Arcana's `PromptTemplates.FOLDER`) | Benchmark Prompts Index |
 | `Prompts/Check Arbitrum USDC ETH pool` | `Prompts/` | stays | DeFi Index |
@@ -132,7 +132,7 @@ These go in `.obsidian/graph.json`:
 
 - **Filter:** none by folder: prompts and benchmark prompts stay visible. Their own colour (`path:Prompts`, `path:Research/LLM/Benchmark`) sets them apart.
 - **Existing files only:** on. This hides dead links.
-- **Groups, one colour per branch:** `path:Research/LLM`, `path:Research/Dev`, `path:Research/DeFi`, `path:Research/Vault`, `path:Research/Dosar`, `path:Research/LLM/Benchmark`, `path:Prompts`, `path:Projects`, `path:Thoughts`, `path:Explore`.
+- **Groups, one colour per branch:** `path:Research/LLM`, `path:Research/Dev`, `path:Research/DeFi`, `path:Research/Vault`, `path:Research/Progress`, `path:Research/LLM/Benchmark`, `path:Prompts`, `path:Projects`, `path:Thoughts`, `path:Explore`.
 - **Forces:** a slightly higher repel force and a longer link distance, so the fans separate.
 
 ## Changes in Arcana
@@ -186,7 +186,7 @@ A Python script (`vault_tree.py`, kept in the Arcana repo under `scripts/` or in
    - The vault has no uncommitted changes.
    - Arcana isn't running.
 2. **Move** the notes in the table above (Obsidian closed, or with "Automatically update internal links" on; names stay the same, so links hold either way).
-3. **Create** `Vault Index`, `Dosar Index` and `Dosar Reports Index`. Each has `type: index`, `up: "[[Home]]"`, and a list of its children.
+3. **Create** `Vault Index`, `Progress Index` and `Progress Reports Index`. Each has `type: index`, `up: "[[Home]]"`, and a list of its children.
 4. **Set `up:`** on every note:
    - the index of its folder;
    - else the index one folder up;
@@ -240,7 +240,7 @@ Result: 43 links became text in 8 notes; 234 graph lines (from 304 before 0023),
 
 Taken with the owner on 2026-12-16:
 
-1. **Dosar moves** to `Research/Dosar/Reports/` under `Dosar Index` → `Dosar Reports Index`. The dosar skill's output folder and paths move with it.
+1. **Progress moves** to `Research/Progress/Reports/` under `Progress Index` → `Progress Reports Index`. The progress skill's output folder and paths move with it.
 2. **The Kim notes stay as they are.** They are drafts with nothing to do with Arcana; they only lose their second parent.
 3. **Links inside a sentence are kept.** Only "Related" / "See also" / "Links" lists, `Back to` lines and the generated header links are removed. The remaining note-to-note links are listed in the report for information; nothing waits on an answer.
 4. **Benchmark prompts and `Prompts/` stay visible** in the graph. The benchmark prompts stay under `Benchmark Prompts Index` → `LLM Index`, and the prompt notes get the index of their subject as parent (see *Where notes move*). No folder is filtered out of the graph; only dead links are hidden.

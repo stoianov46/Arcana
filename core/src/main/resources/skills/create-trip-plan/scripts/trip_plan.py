@@ -3,13 +3,13 @@
 trip_plan.py: a trip of several flights, compared in every allowed order. The model searches the prices; this script says which search is next,
 builds every order, adds up the totals, checks the nights and writes the plan. Python 3 standard library only.
 
-  days     --from IST --first KUL --last BKK --to IST --nights 20 --earliest D --latest D    the days the trip can leave, and the two calendars to ask
-           ... --out "2027-02-25..2027-03-05 331, 2027-03-06 375" --back "2027-03-18 328, ..."   the best 3 days by both prices
-  init     --stops "Singapore SIN 3, Kuala Lumpur KUL 3" --start AYT,IST --end AYT,IST --depart 2027-03-01[,2027-03-08] [...]   the trip (prices already found are kept)
+  days     --from LIS --first GIG --last GRU --to LIS --nights 20 --earliest D --latest D    the days the trip can leave, and the two calendars to ask
+           ... --out "2027-05-06..2027-05-14 331, 2027-05-15 375" --back "2027-05-27 328, ..."   the best 3 days by both prices
+  init     --stops "Buenos Aires EZE 3, Rio de Janeiro GIG 3" --start OPO,LIS --end OPO,LIS --depart 2027-05-10[,2027-05-17] [...]   the trip (prices already found are kept)
   next                                       the searches that are still missing
-  add      --leg "KUL SIN 2027-03-05" --option "23, 0, 1h20m, Scoot, 06:55, 08:15" [--option ...]    what a search found
-  add      --leg "KUL USM 2027-03-08" --none nonstop      no nonstop flight: the next search allows one stop
-  add      --leg "KUL USM 2027-03-08" --none "why"        nothing found: a gap, and no plan uses this flight
+  add      --leg "GIG EZE 2027-05-14" --option "23, 0, 1h20m, Airline B, 06:55, 08:15" [--option ...]    what a search found
+  add      --leg "GIG FLN 2027-05-17" --none nonstop      no nonstop flight: the next search allows one stop
+  add      --leg "GIG FLN 2027-05-17" --none "why"        nothing found: a gap, and no plan uses this flight
   compare                                    every order with its total, best first (COMPARE_OK=yes)
   title    --plan 1                          a title that is not taken, and where its note will be (TITLE=, FOLDER=, NOTE_PATH=)
   write    --plan 1 --out NOTE.md            write the plan into the note, or update it: properties, ticked boxes and "## My notes" are kept
@@ -244,12 +244,12 @@ def say_next(trip, first=""):
 
 
 def day_prices(text, what):
-    """{day: price} from "2027-02-25..2027-03-05 331, 2027-03-06 375"."""
+    """{day: price} from "2027-05-06..2027-05-14 331, 2027-05-15 375"."""
     out = {}
     for part in text.split(","):
         m = re.fullmatch(r"\s*(\d{4}-\d\d-\d\d)(?:\s*\.\.\s*(\d{4}-\d\d-\d\d))?\s*[ =:]\s*\D{0,4}(\d+(?:\.\d+)?)\s*", part)
         if not m:
-            fail(f'{what}: {part.strip()!r} must be a day, or first..last day, and its price. Example: "2027-02-25..2027-03-05 331, 2027-03-06 375"')
+            fail(f'{what}: {part.strip()!r} must be a day, or first..last day, and its price. Example: "2027-05-06..2027-05-14 331, 2027-05-15 375"')
         day, last = a_date(m[1], what), a_date(m[2] or m[1], what)
         if not 0 <= (last - day).days <= 120:
             fail(f"{what}: {part.strip()!r} ends before it starts, or is too long")
@@ -307,7 +307,7 @@ def cmd_init(a):
     for part in a.stops.split(","):
         m = re.fullmatch(r"\s*(.+?)\s+([A-Za-z]{3})\s+(\d+)\s*", part)
         if not m:
-            fail(f'--stops: {part.strip()!r} must be: place, airport code, nights. Example: "Singapore SIN 3, Kuala Lumpur KUL 3"')
+            fail(f'--stops: {part.strip()!r} must be: place, airport code, nights. Example: "Buenos Aires EZE 3, Rio de Janeiro GIG 3"')
         stops.append({"name": m[1], "code": m[2].upper(), "nights": int(m[3])})
     if len({s["code"] for s in stops}) != len(stops):
         fail("--stops: every airport may be there once")
@@ -381,7 +381,7 @@ def minutes(text):
 
 def option(text):
     f = [x.strip() for x in text.split(",")]
-    example = '"23, 0, 1h20m, Scoot, 06:55, 08:15"'
+    example = '"23, 0, 1h20m, Airline B, 06:55, 08:15"'
     if len(f) < 6:
         fail(f"--option {text!r} needs 6 values: price, stops, duration, airline, departure, arrival. Example: {example}")
     # two airlines may be written with a comma: what is between the duration and the first time is the airline

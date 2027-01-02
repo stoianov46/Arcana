@@ -5,7 +5,7 @@ version: 3
 type: skill
 output: Research/Travel/Plans
 tags: [skill, travel, flights, trip, plan]
-usage: "<cities and nights, when, from where, e.g. 3 weeks between 25 Feb and 5 April from Antalya: Singapore and Kuala Lumpur 3 nights each, Samui 2 weeks, Bangkok 2>"
+usage: "<cities and nights, when, from where, e.g. 3 weeks between 6 May and 14 June from Porto: Buenos Aires and Rio de Janeiro 3 nights each, Florianopolis 2 weeks, Sao Paulo 2>"
 inputs: [cities, nights, dates, start and end airport]
 needs: [todo, ask_user, wait, run_command, create_note, mcp__skiplagged__sk_flights_search, mcp__skiplagged__sk_flex_departure_calendar]
 requires:
@@ -41,28 +41,28 @@ Write your task list with `todo`. Then take from the request:
 |---|---|
 | Cities, and nights in each | `ask_user` |
 | When: the earliest day and the latest day home | `ask_user` |
-| Start and end airports (several are fine: `AYT,IST`) | `ask_user` |
+| Start and end airports (several are fine: `OPO,LIS`) | `ask_user` |
 | Home airport: where the user lives, when the trip may start or end somewhere else | take the city they want to come back to; else leave it out |
 | **May cities swap places?** | `ask_user`: `Which cities may swap places if that is cheaper or has nonstop flights?`, one option per pair, and `Keep my order` |
 | **Stops** | `ask_user`: `Nonstop flights?`, options `Prefer nonstop`, `Nonstop only`, `Cheapest, stops are fine` |
 
 Ask only for what the request does not say, all of it **now**: these answers change every search. **"A few days" is not a number: ask** (options `2 nights each`, `3 nights each`, `4 nights each`); the longest stay gets what is left. **"At most 2 days" can mean 2 nights or 2 full days (3 nights): ask**, and keep to it: never rename 3 nights to "2 full days". The nights must add up to the length of the trip. Say in one line what you assumed (1 adult, economy, US dollars).
 
-Use 3-letter airport codes (Singapore SIN, Kuala Lumpur KUL, Koh Samui USM, Bangkok BKK, Istanbul IST, Antalya AYT).
+Use 3-letter airport codes (Buenos Aires EZE, Rio de Janeiro GIG, Florianopolis FLN, Sao Paulo GRU, Lisbon LIS, Porto OPO).
 
 ## Step 2: The departure days
 
 **The user gave an exact day:** skip this step, use that day and add `--exact-day` to `TP init`. **The user changes a plan:** the same with the day of the plan, unless they ask for another.
 
-**The user gave a period** [REQUIRED: `TP init` refuses a single day then] ("3 weeks between 25 February and 5 April"):
+**The user gave a period** [REQUIRED: `TP init` refuses a single day then] ("3 weeks between 6 May and 14 June"):
 
 1. ```
-   TP days --from IST --first KUL --last BKK --to IST --nights 20 --outbound-days 1 --earliest 2027-02-25 --latest 2027-04-05
+   TP days --from LIS --first GIG --last GRU --to LIS --nights 20 --outbound-days 1 --earliest 2027-05-06 --latest 2027-06-14
    ```
    `--from` and `--to`: the start and end airport with the most flights; `--first` and `--last`: the first and the last city. `--nights`: all nights together. It prints the days that fit and two calendar calls.
 2. Make the two calendar calls, **one after the other** ("busy": see step 4).
 3. Run the same command again with the prices added, only the days it named, equal prices in a row as `first..last`:
-   `--out "2027-02-25..2027-03-05 331, 2027-03-06 375"` (first calendar) `--back "2027-03-18..2027-03-27 328"` (second calendar).
+   `--out "2027-05-06..2027-05-14 331, 2027-05-15 375"` (first calendar) `--back "2027-05-27..2027-06-05 328"` (second calendar).
 4. `DAYS_OK=yes`: it prints up to 3 days for `--depart`. Use them all.
 
 Calendar prices are recent, not live, and count flights with stops: they only choose which days to search. Never put one in a plan. If a calendar stays busy, take 3 days spread over the period and say so.
@@ -70,14 +70,14 @@ Calendar prices are recent, not live, and count flights with stops: they only ch
 ## Step 3: Set up the trip [REQUIRED]
 
 ```
-TP init --stops "Kuala Lumpur KUL 2, Singapore SIN 2, Koh Samui USM 14, Bangkok BKK 2" --flexible "KUL,SIN" --start "AYT,IST" --end "AYT,IST" --home AYT --depart 2027-02-25,2027-03-05,2027-03-14 --outbound-days 1 --earliest 2027-02-25 --latest 2027-04-05 --nonstop prefer
+TP init --stops "Rio de Janeiro GIG 2, Buenos Aires EZE 2, Florianopolis FLN 14, Sao Paulo GRU 2" --flexible "GIG,EZE" --start "OPO,LIS" --end "OPO,LIS" --home OPO --depart 2027-05-06,2027-05-14,2027-05-23 --outbound-days 1 --earliest 2027-05-06 --latest 2027-06-14 --nonstop prefer
 ```
 
 - `--stops`: place, code, nights, separated by commas, in the user's order.
 - `--depart`: 1 to 3 days with commas. The first day gets every order; the others only the route that won on it.
 - `--flexible`: the codes that may swap places; leave it out when the order is fixed.
 - `--home`: the flight between home and another start or end airport is then searched and counted too.
-- `--outbound-days 1` when the first flight lands the next day (Turkey to Asia), else leave it out.
+- `--outbound-days 1` when the first flight lands the next day (Europe to South America), else leave it out.
 - `--nonstop`: `prefer`, `only` or `any`. Also `--adults 2`, `--currency EUR`.
 
 It prints the orders, how many searches are needed and the first one. If there are more than 14, tell the user the number and go on. New searches appear after the first day is priced: that is right.
@@ -89,10 +89,10 @@ Repeat until the script prints `LEGS_PRICED=yes`:
 1. Call `mcp__skiplagged__sk_flights_search` with exactly the arguments after `NEXT:`.
 2. Record the **two cheapest** rows, and a third when it has a clearly better time. For a flight between home and another airport (`This flight must …`) record all rows: the time decides. The script asks for these last, and for the day before or after when none connects.
    ```
-   TP add --leg "KUL SIN 2027-03-06" --option "23, 0, 1h20m, Scoot, 06:55, 08:15" --option "34, 0, 1h, Batik Air Malaysia OD803, 10:30, 11:30"
+   TP add --leg "GIG EZE 2027-05-15" --option "23, 0, 1h20m, Airline B, 06:55, 08:15" --option "34, 0, 1h, Airline E XE914, 10:30, 11:30"
    ```
    `--leg` is the `LEG=` line. An option is: price, stops, duration, airline, departure, arrival (`+1` when it lands the next day), and then the Type column if it is not `—` (`virtual interline`).
-   Put the flight number after the airline when the row's Book link shows it (`%22OD803%22` is OD803).
+   Put the flight number after the airline when the row's Book link shows it (`%22XE914%22` is XE914).
    **Never copy a Book link**: it is about 1,000 characters, and one wrong character breaks it. The script links the search page of each flight and day.
 3. No nonstop flight: `TP add --leg "…" --none nonstop`. The script then asks for the same flight with one stop.
 
@@ -133,7 +133,7 @@ Reply in 4 lines: the route, the total and how many flights are nonstop, what to
 
 ## The user wants a change afterwards
 
-"At most 2 nights in Singapore", "one day later", "two people": run `TP init` again with **all** values and the change in them, then steps 4 to 6. Only flights on new dates are searched. "Try 8 March too": `--depart` with both days, and the plans stand side by side. Nights taken from one city go to the longest stay, unless the user says something else; say where they went.
+"At most 2 nights in Buenos Aires", "one day later", "two people": run `TP init` again with **all** values and the change in them, then steps 4 to 6. Only flights on new dates are searched. "Try 17 May too": `--depart` with both days, and the plans stand side by side. Nights taken from one city go to the longest stay, unless the user says something else; say where they went.
 
 ## If something goes wrong
 
